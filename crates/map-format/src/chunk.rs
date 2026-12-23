@@ -52,6 +52,8 @@ pub struct Chunk {
     pub lanes: Vec<LanePiece>,
     pub water: Vec<WaterSurface>,
     pub objects: Vec<ObjectPlacement>,
+    /// Each span belongs to the chunk of its first pole.
+    pub power_spans: Vec<PowerSpan>,
 }
 
 /// Matches the OSM `highway` hierarchy. Order is importance, highest first.
@@ -243,11 +245,54 @@ pub struct WaterSurface {
 pub enum ObjectKind {
     BridgePier,
     GuidePost,
-    TreePlaceholder,
+    PowerPole,
+    HouseGable,
+    HouseHip,
+    Warung,
+    Coconut,
+    CoconutYoung,
+    Banana,
+    TreeRound,
+    TreeWide,
+    TreeTall,
+    Bush,
 }
 
 impl ObjectKind {
-    pub const ALL: [Self; 3] = [Self::BridgePier, Self::GuidePost, Self::TreePlaceholder];
+    pub const ALL: [Self; 13] = [
+        Self::BridgePier,
+        Self::GuidePost,
+        Self::PowerPole,
+        Self::HouseGable,
+        Self::HouseHip,
+        Self::Warung,
+        Self::Coconut,
+        Self::CoconutYoung,
+        Self::Banana,
+        Self::TreeRound,
+        Self::TreeWide,
+        Self::TreeTall,
+        Self::Bush,
+    ];
+
+    pub fn is_plant(self) -> bool {
+        self >= Self::Coconut
+    }
+
+    /// Models have their own size; other kinds are unit boxes to be stretched.
+    pub fn is_model(self) -> bool {
+        self >= Self::PowerPole
+    }
+}
+
+/// Wires between two poles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PowerSpan {
+    /// Feet of the poles.
+    pub from: QPoint,
+    pub to: QPoint,
+    /// Directions of the two poles, like [`ObjectPlacement::yaw`].
+    pub yaw: [u16; 2],
 }
 
 /// Placement of an instanced object. `position` is the bottom centre.
@@ -257,7 +302,7 @@ pub struct ObjectPlacement {
     pub position: QPoint,
     /// Clockwise from north, in 1/65536 of a turn.
     pub yaw: u16,
-    /// Width, height and depth in centimetres.
+    /// Width, height and depth in centimetres; for models their scale in percent.
     pub size_cm: [u16; 3],
 }
 

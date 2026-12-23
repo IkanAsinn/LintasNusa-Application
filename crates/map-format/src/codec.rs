@@ -206,6 +206,14 @@ pub fn encode_chunk(chunk: &Chunk) -> Vec<u8> {
             o.size_cm.iter().for_each(|&v| w.u16(v));
         }
     });
+    w.section(b"WIRE", |w| {
+        w.len(chunk.power_spans.len());
+        for s in &chunk.power_spans {
+            put_point(w, s.from);
+            put_point(w, s.to);
+            s.yaw.iter().for_each(|&v| w.u16(v));
+        }
+    });
     seal(
         CHUNK_MAGIC,
         chunk.id.island,
@@ -220,7 +228,7 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
     let file = open(CHUNK_MAGIC, bytes)?;
     let mut r = Reader::new(&file.payload);
     let (mut terrain, mut roads, mut junctions) = (None, None, None);
-    let (mut lanes, mut water, mut objects) = (None, None, None);
+    let (mut lanes, mut water, mut objects, mut spans) = (None, None, None, None);
     while !r.is_empty() {
         let (tag, mut s) = r.section()?;
         match &tag {
@@ -230,6 +238,7 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
             b"LANE" => lanes = Some(many(&mut s, 22, get_lane)?),
             b"WATR" => water = Some(many(&mut s, 5 + 8 * BASE_CELLS, get_water)?),
             b"OBJS" => objects = Some(many(&mut s, 22, get_object)?),
+            b"WIRE" => spans = Some(many(&mut s, 28, get_span)?),
             _ => {}
         }
     }
@@ -242,7 +251,8 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
         junctions: junctions.ok_or(missing.clone())?,
         lanes: lanes.ok_or(missing.clone())?,
         water: water.ok_or(missing.clone())?,
-        objects: objects.ok_or(missing)?,
+        objects: objects.ok_or(missing.clone())?,
+        power_spans: spans.ok_or(missing)?,
     })
 }
 
@@ -402,6 +412,14 @@ fn get_water(r: &mut Reader) -> Result<WaterSurface> {
         kind: pick(&WaterKind::ALL, r.u8()?.into(), "water kind")?,
         level: r.i32()?,
         cells: (0..BASE_CELLS).map(|_| r.u64()).collect::<Result<_>>()?,
+    })
+}
+
+fn get_span(r: &mut Reader) -> Result<PowerSpan> {
+    Ok(PowerSpan {
+        from: get_point(r)?,
+        to: get_point(r)?,
+        yaw: [r.u16()?, r.u16()?],
     })
 }
 

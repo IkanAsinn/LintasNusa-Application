@@ -63,3 +63,20 @@ vec2 rain_rings(vec2 metres, float time) {
 	}
 	return total * rain * 0.35;
 }
+
+// Slow change between lush and dry grass.
+vec3 ground_tint(vec4 big, vec4 small) {
+	return mix(vec3(0.52, 0.63, 0.44), vec3(0.80, 0.76, 0.60), smoothstep(0.15, 0.85, big.r * 0.65 + small.r * 0.35));
+}
+
+// Colour of the rice plot at a place, and the distance to its dikes.
+vec3 rice_color(vec2 metres, vec4 noise, out vec2 to_edge) {
+	vec2 bent = metres + vec2(sin(metres.y * 0.0245437 * 2.0), sin(metres.x * 0.0245437 * 3.0)) * 5.0;
+	float row = floor(bent.y / 32.0);
+	vec2 plot = vec2(bent.x + mod(row, 16.0) * 27.0, bent.y) / vec2(64.0, 32.0);
+	vec2 cell = vec2(mod(floor(plot.x), 8.0), mod(row, 16.0));
+	vec2 r = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+	to_edge = (0.5 - abs(fract(plot) - 0.5)) * vec2(64.0, 32.0);
+	vec3 base = r.x < 0.35 ? vec3(0.115, 0.215, 0.030) : (r.x < 0.8 ? vec3(0.060, 0.125, 0.018) : vec3(0.300, 0.225, 0.055));
+	return base * (0.75 + 0.3 * r.y + 0.2 * noise.r);
+}

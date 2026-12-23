@@ -2,7 +2,7 @@
 
 use crate::car_model::CarModel;
 use crate::convert::*;
-use crate::streamer::{GROUND_LAYER, Streamer};
+use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::physics_server_3d::{BodyMode, BodyParameter, BodyState};
@@ -58,7 +58,7 @@ impl Car {
             .transform(offset)
             .done();
         server.body_set_collision_layer(body, CAR_LAYER);
-        server.body_set_collision_mask(body, GROUND_LAYER);
+        server.body_set_collision_mask(body, GROUND_LAYER | OBSTACLE_LAYER);
         let inertia = to_godot(params.body.inertia.diagonal());
         for (param, value) in [
             (BodyParameter::MASS, params.body.mass_kg.to_variant()),

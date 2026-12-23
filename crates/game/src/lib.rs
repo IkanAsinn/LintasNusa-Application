@@ -14,6 +14,7 @@ mod drive_test;
 mod drive_world;
 mod graphics;
 mod route;
+mod scenery;
 mod streamer;
 
 struct LintasNusaExtension;

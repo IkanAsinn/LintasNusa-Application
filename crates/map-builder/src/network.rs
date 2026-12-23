@@ -81,6 +81,34 @@ fn leading_number(value: &str, unit: &str) -> Option<f64> {
     number.parse().ok().filter(|v: &f64| *v > 0.0)
 }
 
+/// Reads a length in metres or feet: "7", "7.5 m", "7,5", "24 ft", "24'".
+fn length(value: &str) -> Option<f64> {
+    let value = value.trim().replace(',', ".");
+    let feet = ["ft", "'"].iter().find_map(|unit| value.strip_suffix(unit));
+    match feet {
+        Some(number) => leading_number(number, "").map(|v| v * 0.3048),
+        None => leading_number(&value, "m"),
+    }
+}
+
+/// Reads `width:lanes`, such as "3.5|3.5|3".
+fn sum_of_lanes(value: &str) -> Option<f64> {
+    value.split('|').map(length).sum()
+}
+
+/// Lanes on a pavement of known width, when nobody counted them.
+fn lanes_that_fit(width: f64, oneway: bool) -> f64 {
+    if oneway {
+        (width / 3.4).round().max(1.0)
+    } else if width < 4.6 {
+        1.0
+    } else if width < 10.0 {
+        2.0
+    } else {
+        2.0 * (width / 7.0).round().max(1.0)
+    }
+}
+
 fn is_set(way: &Way, key: &str) -> bool {
     way.tag(key).is_some_and(|v| v != "no")
 }
@@ -96,19 +124,40 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
             fallback
         })
     };
-    let lanes = or_default(
-        way.tag("lanes").and_then(|v| leading_number(v, "")),
-        f64::from(base.lanes),
-        estimated::LANES,
-    )
-    .clamp(1.0, 12.0);
-    let width = or_default(
-        fix.and_then(|f| f.width_m)
-            .or(way.tag("width").and_then(|v| leading_number(v, "m"))),
-        lanes * base.lane_width_m,
-        estimated::WIDTH,
-    )
-    .clamp(2.0, 60.0);
+    let oneway = match way.tag("oneway") {
+        Some("yes" | "true" | "1") => 1,
+        Some("-1" | "reverse") => -1,
+        Some(_) => 0,
+        None => i8::from(class == RoadClass::Motorway || way.tag("junction") == Some("roundabout")),
+    };
+    // Widths come from the map wherever it has them, in this order.
+    let measured = fix
+        .and_then(|f| f.width_m)
+        .or_else(|| way.tag("width").and_then(length))
+        .or_else(|| way.tag("width:carriageway").and_then(length))
+        .or_else(|| way.tag("width:lanes").and_then(sum_of_lanes));
+    let known_width = measured.or_else(|| way.tag("est_width").and_then(length));
+    let count = |key: &str| way.tag(key).and_then(|v| leading_number(v, ""));
+    let known_lanes = fix
+        .and_then(|f| f.lanes.map(f64::from))
+        .or_else(|| count("lanes"))
+        .or_else(|| Some(count("lanes:forward")? + count("lanes:backward")?));
+    let usual_lanes = match known_width {
+        // A narrow road is narrow, whatever its class usually looks like.
+        Some(width) => lanes_that_fit(width, oneway != 0),
+        // Defaults count both directions.
+        None if oneway != 0 => (f64::from(base.lanes) / 2.0).ceil(),
+        None => f64::from(base.lanes),
+    };
+    let lanes = or_default(known_lanes, usual_lanes, estimated::LANES)
+        .round()
+        .clamp(1.0, 12.0);
+    let guess = known_width.unwrap_or(lanes * base.lane_width_m);
+    let width = or_default(measured, guess, estimated::WIDTH).clamp(1.5, 60.0);
+    let shoulder = fix
+        .and_then(|f| f.shoulder_m)
+        .or_else(|| way.tag("shoulder:width").and_then(length))
+        .unwrap_or(base.shoulder_m.min(0.2 * width));
     let speed = or_default(
         way.tag("maxspeed").and_then(|v| leading_number(v, "km/h")),
         f64::from(base.speed_kmh),
@@ -125,7 +174,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         surface: surface.unwrap_or(parse_surface(&base.surface).expect("checked on load")),
         lanes: lanes as u8,
         half_width: width / 2.0,
-        shoulder: base.shoulder_m,
+        shoulder,
         speed_kmh: speed as u8,
         max_grade: fix.and_then(|f| f.max_grade).unwrap_or(base.max_grade),
         max_shift: fix
@@ -135,14 +184,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         profile_smoothing: base.profile_smoothing_m,
         bridge: is_set(way, "bridge"),
         tunnel: is_set(way, "tunnel"),
-        oneway: match way.tag("oneway") {
-            Some("yes" | "true" | "1") => 1,
-            Some("-1" | "reverse") => -1,
-            Some(_) => 0,
-            None => {
-                i8::from(class == RoadClass::Motorway || way.tag("junction") == Some("roundabout"))
-            }
-        },
+        oneway,
         estimated: guessed,
     })
 }
@@ -420,5 +462,48 @@ mod tests {
         assert_eq!(n.attrs[0].estimated & estimated::WIDTH, 0);
         assert_ne!(n.attrs[0].estimated & estimated::LANES, 0);
         assert_ne!(n.attrs[1].estimated & estimated::MAXSPEED, 0);
+    }
+
+    fn attrs_of(tags: &[(&str, &str)]) -> WayAttrs {
+        let way = Way {
+            id: 5,
+            nodes: vec![1, 2],
+            tags: tags
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        };
+        way_attrs(
+            &way,
+            &RoadDefaults::load(None).unwrap(),
+            &Overrides::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn width_follows_the_map() {
+        let village = attrs_of(&[("highway", "residential"), ("width", "3")]);
+        assert_eq!((village.half_width, village.lanes), (1.5, 1));
+        assert_eq!(village.estimated & estimated::WIDTH, 0);
+        let city = attrs_of(&[("highway", "residential"), ("width", "14,5 m")]);
+        assert_eq!((city.half_width, city.lanes), (7.25, 4));
+        let lanes = attrs_of(&[("highway", "primary"), ("width:lanes", "3.5|3.5|3")]);
+        assert_eq!(lanes.half_width, 5.0);
+        let feet = attrs_of(&[("highway", "primary"), ("width", "20 ft")]);
+        assert!((feet.half_width - 3.048).abs() < 1e-9);
+        // A rough width is used, but stays marked as an estimate.
+        let rough = attrs_of(&[("highway", "tertiary"), ("est_width", "4")]);
+        assert_eq!((rough.half_width, rough.lanes), (2.0, 1));
+        assert_ne!(rough.estimated & estimated::WIDTH, 0);
+    }
+
+    #[test]
+    fn one_carriageway_of_a_motorway_has_half_of_the_lanes() {
+        let toll = attrs_of(&[("highway", "motorway")]);
+        assert_eq!(toll.lanes, 2);
+        assert!((toll.half_width - 3.6).abs() < 1e-9);
+        let split = attrs_of(&[("highway", "trunk"), ("oneway", "yes"), ("lanes", "3")]);
+        assert_eq!(split.lanes, 3);
     }
 }

@@ -23,7 +23,9 @@ pub struct CameraRig {
     heading: Vec3,
     pitch: f32,
     distance: f32,
-    pub look: f32,
+    /// Right and up, from -1 to 1.
+    pub look: [f32; 2],
+    pub look_back: bool,
 }
 
 impl CameraRig {
@@ -39,7 +41,8 @@ impl CameraRig {
             heading: Vec3::NEG_Z,
             pitch: 0.0,
             distance: 6.6,
-            look: 0.0,
+            look: [0.0; 2],
+            look_back: false,
         }
     }
 
@@ -77,7 +80,13 @@ impl CameraRig {
 
         let (position, basis, fov) = match self.view {
             View::Cabin => {
-                let turn = Quat::from_rotation_y(-self.look * 1.2) * Quat::from_rotation_x(-0.05);
+                let side = if self.look_back {
+                    2.4
+                } else {
+                    self.look[0] * 1.5
+                };
+                let turn = Quat::from_rotation_y(-side)
+                    * Quat::from_rotation_x(self.look[1] * 0.45 - 0.05);
                 (
                     at + orientation * DRIVER_EYES,
                     Mat3::from_quat(orientation * turn),
@@ -91,8 +100,13 @@ impl CameraRig {
                 (p, Mat3::from_cols(right, right.cross(look), -look), 62.0)
             }
             View::Chase => {
-                let turned = Quat::from_rotation_y(-self.look * 2.6) * self.heading;
-                let slope = Vec3::Y * self.pitch.tan() * 0.8;
+                let side = if self.look_back {
+                    std::f32::consts::PI
+                } else {
+                    self.look[0] * 2.8
+                };
+                let turned = Quat::from_rotation_y(-side) * self.heading;
+                let slope = Vec3::Y * (self.pitch.tan() * 0.8 + self.look[1] * 0.35);
                 let mut p = at - (turned + slope) * self.distance + Vec3::Y * 2.0;
                 let world = WorldPos::from_local(p, origin);
                 if let Some(h) = ground(world.plane()) {

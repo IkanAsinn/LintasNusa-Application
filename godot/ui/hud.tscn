@@ -82,15 +82,3 @@ theme_override_styles/panel = SubResource("panel")
 
 [node name="Text" type="Label" parent="Help"]
 theme_override_font_sizes/font_size = 18
-text = "W / S  gas / rem
-A / D  setir
-Spasi  rem tangan
-Q / E  gigi turun / naik
-(otomatis: berhenti, lalu Q untuk mundur, E untuk maju)
-M  otomatis atau manual
-C  kamera
-R  kembali ke jalan terdekat
-V  ganti cuaca
-T  maju satu jam
-F4  kualitas grafis
-F1  tampilkan atau sembunyikan bantuan"

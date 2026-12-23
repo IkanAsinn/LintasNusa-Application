@@ -44,7 +44,7 @@ pub struct MeshData {
     /// Plain sRGB colour.
     pub colors: Vec<[f32; 3]>,
     /// Texture weights. Terrain: farmland, forest, sand, rock; what is missing
-    /// to 1 is grass. Road: asphalt, concrete, gravel, painted lines; all zero
+    /// to 1 is grass. Road: asphalt, concrete, gravel, code of the painted lanes; all zero
     /// is the verge.
     pub blend: Vec<[f32; 4]>,
     /// Terrain: metres east and north in the chunk. Road: metres right of the
@@ -266,8 +266,25 @@ pub fn terrain_mesh(tile: &TerrainTile) -> MeshData {
     m
 }
 
-fn surface_paint(surface: RoadSurface, marked: bool) -> Paint {
-    let lines = if marked { 1.0 } else { 0.0 };
+/// Narrower two-way roads have no painted lines.
+const MIN_PAINTED_WIDTH: f32 = 5.0;
+
+/// What the road shader needs to draw lines: lanes / 32, plus a half on one-way
+/// roads. 0 means no lines at all.
+fn painted_lanes(strip: &RoadStrip) -> f32 {
+    let hard = matches!(strip.surface, RoadSurface::Asphalt | RoadSurface::Concrete);
+    let Some(middle) = strip.stations.get(strip.stations.len() / 2) else {
+        return 0.0;
+    };
+    let width = 2.0 * f32::from(middle.half_width) * UNIT as f32;
+    let oneway = middle.has(station_flags::ONEWAY);
+    if !hard || width < MIN_PAINTED_WIDTH || (strip.lanes < 2 && !oneway) {
+        return 0.0;
+    }
+    f32::from(strip.lanes.min(15)) / 32.0 + if oneway { 0.5 } else { 0.0 }
+}
+
+fn surface_paint(surface: RoadSurface, lines: f32) -> Paint {
     match surface {
         RoadSurface::Asphalt => Paint {
             color: [0.33, 0.33, 0.33],
@@ -335,8 +352,7 @@ fn section(s: &Station) -> Section {
 pub fn road_mesh(strip: &RoadStrip) -> MeshData {
     let mut m = MeshData::default();
     let sections: Vec<Section> = strip.stations.iter().map(section).collect();
-    let marked = strip.surface == RoadSurface::Asphalt || strip.surface == RoadSurface::Concrete;
-    let pavement = surface_paint(strip.surface, marked);
+    let pavement = surface_paint(strip.surface, painted_lanes(strip));
     // (left point, right point, colour) of each band; bands do not share
     // vertices, which keeps the edges between materials sharp.
     let bands = [
@@ -422,7 +438,7 @@ pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
     let mut m = MeshData::default();
     for &(p, part) in &patch.vertices {
         let color = match part {
-            PatchPart::Pavement => surface_paint(patch.surface, false),
+            PatchPart::Pavement => surface_paint(patch.surface, 0.0),
             _ => ROAD_VERGE,
         };
         let p = p.to_local();

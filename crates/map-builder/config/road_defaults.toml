@@ -1,5 +1,10 @@
 # Values used when an OSM way has no tag. Every value taken from here is marked
 # as an estimate in the chunk. These are design guesses, not measured data.
+#
+# Width: `width`, `width:carriageway` or `width:lanes` from OSM always win, then
+# `est_width`, then lanes x lane_width_m from here. Correct a single road with
+# width_m in the overrides file of its region. `lanes` counts both directions; a
+# one-way road gets half of it. No shoulder is wider than a fifth of the road.
 
 # How far the smoothed centre line may move from an original OSM node, in metres.
 max_shift_m = 2.0
@@ -50,7 +55,7 @@ surface = "asphalt"
 
 [class.tertiary]
 lanes = 2
-lane_width_m = 2.8
+lane_width_m = 2.75
 shoulder_m = 0.8
 speed_kmh = 40
 max_grade = 0.14
@@ -60,7 +65,7 @@ surface = "asphalt"
 
 [class.residential]
 lanes = 2
-lane_width_m = 2.5
+lane_width_m = 2.0
 shoulder_m = 0.5
 speed_kmh = 30
 max_grade = 0.15
@@ -70,7 +75,7 @@ surface = "asphalt"
 
 [class.service]
 lanes = 1
-lane_width_m = 3.5
+lane_width_m = 3.0
 shoulder_m = 0.5
 speed_kmh = 20
 max_grade = 0.15
@@ -80,7 +85,7 @@ surface = "asphalt"
 
 [class.track]
 lanes = 1
-lane_width_m = 3.0
+lane_width_m = 2.5
 shoulder_m = 0.5
 speed_kmh = 20
 max_grade = 0.18

@@ -9,6 +9,7 @@ const HELP_SECONDS := 14.0
 @onready var rpm: ProgressBar = $Drive/Rows/Rpm
 @onready var info: Label = $Info/Text
 @onready var help: Control = $Help
+@onready var help_text: Label = $Help/Text
 
 var _shown_for := 0.0
 
@@ -19,12 +20,17 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	visible = world.has_begun() and not world.hides_hud()
+	if world.has_begun() and Input.is_action_just_pressed("show_help"):
+		_shown_for = HELP_SECONDS
+		help.visible = not help.visible
 	if not visible:
 		return
 	if _shown_for < HELP_SECONDS:
 		_shown_for += delta
 		if _shown_for >= HELP_SECONDS:
 			help.visible = false
+	if help.visible:
+		help_text.text = world.help_text()
 	var v := world.hud()
 	speed.text = "%d" % roundi(v.speed_kmh)
 	gear.text = v.gear
@@ -39,8 +45,3 @@ func _process(delta: float) -> void:
 		lines.append("Peta buatan, bukan tempat asli")
 	info.text = "\n".join(lines)
 
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and not event.is_echo() and event.physical_keycode == KEY_F1:
-		_shown_for = HELP_SECONDS
-		help.visible = not help.visible

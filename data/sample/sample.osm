@@ -778,8 +778,9 @@
     <nd ref="-359"/>
     <nd ref="-57"/>
     <tag k="highway" v="secondary"/>
-    <tag k="name" v="Jalan Contoh Pegunungan"/>
+    <tag k="name" v="Jalan Contoh Desa"/>
     <tag k="surface" v="asphalt"/>
     <tag k="synthetic" v="yes"/>
+    <tag k="width" v="4.5"/>
   </way>
 </osm>

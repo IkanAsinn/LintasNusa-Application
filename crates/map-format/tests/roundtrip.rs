@@ -81,6 +81,11 @@ fn sample_chunk() -> Chunk {
             yaw: 16_384,
             size_cm: [12, 90, 12],
         }],
+        power_spans: vec![PowerSpan {
+            from: point(5),
+            to: point(91),
+            yaw: [3, 40_000],
+        }],
     }
 }
 

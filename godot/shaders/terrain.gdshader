@@ -36,22 +36,11 @@ void add(inout vec4 color, inout vec4 surface, inout float total, float index, f
 
 // Rice fields: plots split by low dikes, each at its own stage of growth.
 vec3 rice_field(vec2 metres, vec3 photo, vec4 noise, vec2 dx, vec2 dy) {
-	vec2 bent = metres + vec2(sin(metres.y * 0.0245437 * 2.0), sin(metres.x * 0.0245437 * 3.0)) * 5.0;
-	float row = floor(bent.y / 32.0);
-	vec2 plot = vec2(bent.x + mod(row, 16.0) * 27.0, bent.y) / vec2(64.0, 32.0);
-	vec2 cell = vec2(mod(floor(plot.x), 8.0), mod(row, 16.0));
-	vec2 r = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
-	vec3 young = vec3(0.115, 0.215, 0.030);
-	vec3 full = vec3(0.060, 0.125, 0.018);
-	vec3 ripe = vec3(0.300, 0.225, 0.055);
-	vec3 base = r.x < 0.35 ? young : (r.x < 0.8 ? full : ripe);
-	base *= 0.85 + 0.3 * r.y;
+	vec2 to_edge;
+	vec3 base = rice_color(metres, noise, to_edge);
 	float pixel = length(dx) + length(dy);
-	float lines = sin(bent.x * 6.28318 / 0.5 + noise.r * 3.0) * smoothstep(0.25, 0.05, pixel);
-	base *= 1.0 + 0.22 * lines;
 	float detail = dot(photo, vec3(0.33)) / 0.12;
 	base *= mix(1.0, clamp(detail, 0.4, 1.8), 0.6);
-	vec2 to_edge = (0.5 - abs(fract(plot) - 0.5)) * vec2(64.0, 32.0);
 	float dike = smoothstep(0.75 + pixel, 0.35, min(to_edge.x, to_edge.y) + (noise.g - 0.5) * 0.5);
 	return mix(base, mix(photo * vec3(0.5, 0.62, 0.4), vec3(0.12, 0.085, 0.05), noise.r * 0.7), dike);
 }
@@ -99,12 +88,11 @@ void fragment() {
 	surface /= max(total, 1e-4);
 
 	// Slow changes in colour over tens and hundreds of metres.
-	vec3 lush = vec3(0.50, 0.72, 0.42);
-	vec3 dry = vec3(0.84, 0.86, 0.58);
 	float green = 1.0 - max(w.b, w.a);
-	vec3 tint = mix(lush, dry, smoothstep(0.15, 0.85, big.r * 0.65 + small.r * 0.35));
+	vec3 tint = ground_tint(big, small);
 	vec3 albedo = color.rgb * mix(vec3(1.0), tint, green);
 	albedo *= 0.82 + 0.36 * big.g;
+	albedo = mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 1.0 - 0.28 * green);
 	albedo = mix(albedo, rice_field(metres, color.rgb, small, dx, dy), w.r);
 	// From afar the undergrowth hides the forest floor.
 	float cover = w.g * (0.35 + 0.65 * smoothstep(12.0, 70.0, distance)) * smoothstep(0.2, 0.6, small.g + 0.25 * smoothstep(12.0, 70.0, distance));

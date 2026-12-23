@@ -6,7 +6,8 @@ use crate::junction::{Mouth, build_mouths};
 use crate::lanes::{build_lanes, cut_into_chunks};
 use crate::network::{Network, build_network};
 use crate::road::Road;
-use crate::terrain::{Ground, far_position, hash01};
+use crate::scenery::{Village, scatter_plants};
+use crate::terrain::{Ground, far_position};
 use crate::{Result, in_file, osm};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
 use glam::DVec2;
@@ -78,17 +79,20 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             .push(junction_patch(m, id, &network, &roads));
     }
 
+    let village = Village::plan(source.seed, island, &network, &roads, &ground);
+    let mut spans = village.spans();
     let tiles = in_parallel(&ids, |&id| {
         let tile = ground.tile(id);
-        let trees = scatter_trees(id, &source, &ground, &tile);
-        (tile, trees)
+        let plants = scatter_plants(id, source.seed, &ground, &tile, &village);
+        (tile, plants)
     });
     let chunks: Vec<Chunk> = ids
         .iter()
         .zip(tiles)
-        .map(|(&id, (terrain, trees))| {
+        .map(|(&id, (terrain, plants))| {
             let mut placed = objects.remove(&id).unwrap_or_default();
-            placed.extend(trees);
+            placed.extend(plants);
+            placed.extend(village.objects_in(id));
             placed.sort_by_key(|o| o.kind);
             Chunk {
                 id,
@@ -99,6 +103,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
                 junctions: patches.remove(&id).unwrap_or_default(),
                 lanes: lanes.remove(&id).unwrap_or_default(),
                 objects: placed,
+                power_spans: spans.remove(&id).unwrap_or_default(),
             }
         })
         .collect();
@@ -281,7 +286,7 @@ fn junction_patch(m: &Mouth, id: ChunkId, net: &Network, roads: &[Road]) -> Junc
     }
 }
 
-fn yaw_units(direction: DVec2) -> u16 {
+pub(crate) fn yaw_units(direction: DVec2) -> u16 {
     let turns = libm::atan2(direction.x, direction.y) / std::f64::consts::TAU;
     (turns.rem_euclid(1.0) * 65536.0).round() as u32 as u16
 }
@@ -342,45 +347,6 @@ fn place_objects(
                     place(ObjectKind::GuidePost, p, up, yaw, [0.14, 1.0, 0.14]);
                 }
             }
-        }
-    }
-    out
-}
-
-fn scatter_trees(
-    id: ChunkId,
-    source: &RegionSource,
-    ground: &Ground,
-    tile: &TerrainTile,
-) -> Vec<ObjectPlacement> {
-    const GRID: i64 = 32;
-    let step = CHUNK_SIZE / GRID as f64;
-    let mut out = Vec::new();
-    for y in 0..GRID {
-        for x in 0..GRID {
-            let key = (i64::from(id.x) * GRID + x, i64::from(id.y) * GRID + y);
-            let random = |salt: u64| hash01(key.0, key.1, source.seed.wrapping_mul(97) + salt);
-            let local = DVec2::new(x as f64 + random(1), y as f64 + random(2)) * step;
-            let vertex = (local / BASE_SPACING).round();
-            let class = tile.classes[vertex.y as usize * BASE_VERTS + vertex.x as usize];
-            let density = match class {
-                land::FOREST => 0.8,
-                land::GRASS => 0.12,
-                land::FARMLAND => 0.02,
-                _ => 0.0,
-            };
-            let p = id.origin() + local;
-            if random(3) >= density || ground.road_distance(p) < 7.0 {
-                continue;
-            }
-            let height = 5.0 + 7.0 * random(4);
-            let up = tile.height_at(local.x, local.y) - 0.2;
-            out.push(ObjectPlacement {
-                kind: ObjectKind::TreePlaceholder,
-                position: QPoint::from_world(WorldPos::new(p.x, p.y, up), id.origin()),
-                yaw: (random(5) * 65535.0) as u16,
-                size_cm: [height * 0.6, height, height * 0.6].map(|v| (v * 100.0) as u16),
-            });
         }
     }
     out
@@ -489,11 +455,14 @@ fn write_report(
             let earth = || (start..=end).map(|i| road.stations[i].up - road.ground[i]);
             let _ = writeln!(
                 out,
-                "  way {}: {}{}, {:.0} m, naik {:.0} -> {:.0} m, tanjakan maks {:.1}% (batas {:.0}%), radius min {:.0} m, timbunan {:.1} m, galian {:.1} m{}",
+                "  way {}: {}{}, {:.0} m, lebar {:.1} m ({} lajur, bahu {:.1} m), naik {:.0} -> {:.0} m, tanjakan maks {:.1}% (batas {:.0}%), radius min {:.0} m, timbunan {:.1} m, galian {:.1} m{}",
                 a.way,
                 class_name(a.class),
                 if a.bridge { " (jembatan)" } else { "" },
                 s[s.len() - 1].along - s[0].along,
+                a.half_width * 2.0,
+                a.lanes,
+                a.shoulder,
                 s[0].up,
                 s[s.len() - 1].up,
                 grade * 100.0,

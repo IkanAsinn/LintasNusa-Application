@@ -286,6 +286,12 @@ impl Sample {
             ("surface", "asphalt"),
             ("name", "Jalan Contoh Pegunungan"),
         ];
+        let village = [
+            ("highway", "secondary"),
+            ("width", "4.5"),
+            ("surface", "asphalt"),
+            ("name", "Jalan Contoh Desa"),
+        ];
         let bridge = [("bridge", "yes"), ("layer", "1")];
         let parts: [Part; 7] = [
             (COAST_SOUTH, &coast, false),
@@ -294,7 +300,7 @@ impl Sample {
             (COAST_AFTER, &coast, false),
             (CLIMB, &mountain, false),
             (STEEP, &mountain, false),
-            (DESCENT, &mountain, false),
+            (DESCENT, &village, false),
         ];
         // Curve through all control points of the loop, digitised with small errors.
         for (index, (part, tags, is_bridge)) in parts.into_iter().enumerate() {

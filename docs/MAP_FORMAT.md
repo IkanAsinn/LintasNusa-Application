@@ -1,6 +1,6 @@
 # Format Map
 
-Versi format: **1**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+Versi format: **2**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
 
 ## Isi folder hasil build
 
@@ -93,9 +93,22 @@ Jenis u8 (0 laut, 1 sungai, 2 danau), tinggi muka air i32, lalu 64 x u64: satu b
 
 ### `OBJS`: penempatan objek
 
-Jenis u16 (0 pilar jembatan, 1 patok jalan, 2 pohon sementara), titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari utara), ukuran 3 x u16 dalam cm (lebar, tinggi, dalam).
+Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari utara), ukuran 3 x u16.
+
+| Nomor | Jenis |
+|---|---|
+| 0, 1 | pilar jembatan, patok jalan |
+| 2 | tiang listrik |
+| 3, 4, 5 | rumah atap pelana, rumah atap limasan, warung |
+| 6 sampai 12 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
+
+Untuk nomor 0 dan 1 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen.
 
 Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah membacanya.
+
+### `WIRE`: bentangan kabel listrik
+
+Kaki tiang awal dan kaki tiang akhir, masing-masing 3 x i32, lalu arah kedua tiang 2 x u16. Bentangan disimpan di chunk tiang awal, dan tiang akhir boleh berada di chunk sebelah.
 
 ## Medan jauh (`far.lnf`)
 

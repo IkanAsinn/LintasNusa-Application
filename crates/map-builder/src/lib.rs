@@ -2,7 +2,7 @@
 //!
 //! Pipeline: `osm` + `dem` -> `network` (which ways form one road) ->
 //! `alignment` (smooth plan) -> `profile` (smooth heights) -> `road` ->
-//! `junction`, `terrain`, `lanes` -> `build` (chunks on disk).
+//! `junction`, `terrain`, `lanes`, `scenery` -> `build` (chunks on disk).
 
 pub mod alignment;
 pub mod build;
@@ -16,6 +16,7 @@ pub mod osm;
 pub mod profile;
 pub mod road;
 pub mod sample;
+pub mod scenery;
 pub mod terrain;
 
 /// Errors are for a person at a terminal, so plain text is enough.

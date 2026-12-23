@@ -3,14 +3,18 @@
 use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
 use crate::car::{Car, nearest_road_spot};
-use crate::controls::Inputs;
+use crate::controls::{Device, Inputs, help};
 use crate::convert::to_glam;
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
 use crate::graphics::Quality;
 use crate::route::Route;
+use crate::scenery::NearScenery;
 use crate::streamer::{Streamer, read_chunk, read_manifest};
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
 use glam::{DVec2, Vec3};
+use godot::classes::InputEvent;
+use godot::classes::Performance;
+use godot::classes::performance::Monitor;
 use godot::classes::{
     DirectionalLight3D, DisplayServer, Engine, FileAccess, INode3D, Material, MeshInstance3D, Os,
     ProjectSettings, ResourceLoader, WorldEnvironment,
@@ -33,6 +37,7 @@ struct Drive {
     camera: CameraRig,
     atmosphere: Atmosphere,
     quality: Quality,
+    scenery: NearScenery,
     inputs: Inputs,
     filter: ControlFilter,
     test: Option<DriveTest>,
@@ -113,6 +118,12 @@ impl INode3D for DriveWorld {
         }
     }
 
+    fn input(&mut self, event: Gd<InputEvent>) {
+        if let Some(d) = &mut self.drive {
+            d.inputs.notice(&event);
+        }
+    }
+
     fn physics_process(&mut self, dt: f64) {
         let Some(world) = self.base().get_world_3d() else {
             return;
@@ -128,6 +139,7 @@ impl INode3D for DriveWorld {
         if let Some(by) = shift {
             d.car.shift(by);
             d.streamer.move_to_origin(d.origin.origin());
+            d.scenery.move_to_origin(d.origin.origin());
             state = d.car.state();
             position = WorldPos::from_local(state.position, d.origin.origin());
         }
@@ -232,6 +244,7 @@ impl INode3D for DriveWorld {
         }
         let new_quality = d.inputs.pressed("graphics_quality").then(|| {
             d.quality = d.quality.next();
+            d.scenery.rebuild();
             d.quality
         });
         let t = if d.started {
@@ -248,6 +261,7 @@ impl INode3D for DriveWorld {
         d.car.draw(t, origin);
         let (position, orientation) = d.car.blended(t);
         d.camera.look = d.inputs.look();
+        d.camera.look_back = d.inputs.held("drive_look_back");
         let speed = d.car.vehicle.telemetry().speed;
         let streamer = &d.streamer;
         d.camera.update(
@@ -260,6 +274,8 @@ impl INode3D for DriveWorld {
         );
         let view = WorldPos::from_local(to_glam(d.camera.position()), origin);
         d.atmosphere.update(view, dt);
+        d.scenery
+            .update(&d.streamer, view, position, origin, d.quality);
         // The sea is one large sheet that follows the view in steps.
         let eye = d.camera.position();
         let step = |v: f32| (v / 64.0).round() * 64.0;
@@ -267,6 +283,14 @@ impl INode3D for DriveWorld {
             .set_position(Vector3::new(step(eye.x), 0.0, step(eye.z)));
 
         let started = d.started;
+        // Nobody sees the world until it is complete. From then on it is drawn
+        // behind the loading picture, so shaders are ready before the start.
+        let hidden = !started && d.streamer.progress(d.car.pose().position) < 1.0;
+        if let Some(mut viewport) = self.base().get_viewport()
+            && viewport.is_3d_disabled() != hidden
+        {
+            viewport.set_disable_3d(hidden);
+        }
         if let Some(quality) = new_quality {
             self.apply_quality(quality);
         }
@@ -346,6 +370,16 @@ impl DriveWorld {
     #[func]
     fn has_begun(&self) -> bool {
         self.drive.as_ref().is_some_and(|d| d.started)
+    }
+
+    /// Controls for whatever the driver used last: keyboard, Xbox or PlayStation.
+    #[func]
+    fn help_text(&self) -> GString {
+        let device = self
+            .drive
+            .as_ref()
+            .map_or(Device::Keyboard, |d| d.inputs.device());
+        GString::from(&help(device))
     }
 
     /// Values for the HUD. Empty before the drive starts.
@@ -472,6 +506,7 @@ impl DriveWorld {
         Ok(Drive {
             atmosphere,
             quality,
+            scenery: NearScenery::new(parent.clone(), streamer.models(), world.get_space()),
             streamer,
             origin,
             projection,
@@ -504,6 +539,8 @@ impl DriveWorld {
         }
         if shot.frames_left > 0 {
             shot.frames_left -= 1;
+            let ms = godot::classes::Time::singleton().get_ticks_msec();
+            godot_print!("frame at {ms} ms, {} left", shot.frames_left);
             return;
         }
         let path = shot.path.clone();
@@ -514,9 +551,12 @@ impl DriveWorld {
             .and_then(|v| v.get_texture())
             .and_then(|t| t.get_image());
         let saved = image.is_some_and(|i| i.save_png(&path) == godot::global::Error::OK);
+        let performance = Performance::singleton();
         godot_print!(
-            "screenshot {path}: {saved} on {}",
-            DisplayServer::singleton().get_name()
+            "screenshot {path}: {saved} on {}, {} draw calls, {} primitives",
+            DisplayServer::singleton().get_name(),
+            performance.get_monitor(Monitor::RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+            performance.get_monitor(Monitor::RENDER_TOTAL_PRIMITIVES_IN_FRAME),
         );
         self.base()
             .get_tree()

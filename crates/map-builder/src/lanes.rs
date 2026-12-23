@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const JUNCTION_SPEED_KMH: u8 = 25;
 /// Stations on each side of a change in lane count over which lanes shift.
 const TAPER: usize = 6;
+/// From the middle of a car to the edge of a road that is one lane wide.
+const EDGE_CLEARANCE: f64 = 1.25;
 
 /// One lane before it is cut into chunks.
 #[derive(Clone, Debug)]
@@ -58,7 +60,8 @@ fn lateral(k: usize, count: u8, oneway: i8, dir: i8, half_width: f64) -> f64 {
     let width = 2.0 * half_width / f64::from(count);
     let middle = (k as f64 + 0.5) * width;
     let left_of_direction = match (oneway, count) {
-        (0, 1) => 0.0,
+        // Too narrow for two lanes: keep as far left as the edge allows.
+        (0, 1) => (half_width - EDGE_CLEARANCE).clamp(0.0, half_width / 2.0),
         (0, _) => middle,
         _ => middle - half_width,
     };
@@ -321,7 +324,10 @@ mod tests {
         // One-way: lane 0 is the fast lane on the right.
         assert_eq!(lateral(0, 2, 1, 1, 3.5), 1.75);
         assert_eq!(lateral(1, 2, 1, 1, 3.5), -1.75);
-        // Single-track road: both directions share the middle.
-        assert_eq!(lateral(0, 1, 0, -1, 1.75), 0.0);
+        // Roads for one car at a time: left as far as the edge allows, and in
+        // the middle where there is no room at all.
+        assert_eq!(lateral(0, 1, 0, 1, 2.25), -1.0);
+        assert_eq!(lateral(0, 1, 0, -1, 1.5), 0.25);
+        assert_eq!(lateral(0, 1, 0, -1, 1.25), 0.0);
     }
 }

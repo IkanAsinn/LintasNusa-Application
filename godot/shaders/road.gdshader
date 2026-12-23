@@ -1,7 +1,8 @@
 // Asphalt with wear, repairs and painted lines; also concrete and the verge.
 // UV is metres right of the centre line and metres along the road. UV2.x is half
 // the road width; UV2.y is 1 where edge lines stop. The vertex colour holds the
-// weights of asphalt, concrete, gravel and painted lines.
+// weights of asphalt, concrete and gravel, and in alpha the lanes: count / 32,
+// plus a half on one-way roads, or 0 for a road without lines.
 shader_type spatial;
 
 #include "surface.gdshaderinc"
@@ -69,8 +70,11 @@ void fragment() {
 		albedo *= 0.85 + 0.35 * big.g;
 
 		// Polished wheel tracks with a dark oily strip between them.
-		float lane = UV2.x * 0.5;
-		float in_lane = across - lane;
+		int code = int(COLOR.a * 32.0 + 0.5);
+		int lanes = code % 16;
+		bool one_way = code >= 16;
+		float lane_width = lanes > 0 ? 2.0 * UV2.x / float(lanes) : (UV2.x < 2.4 ? 2.0 * UV2.x : UV2.x);
+		float in_lane = (fract((UV.x + UV2.x) / lane_width) - 0.5) * lane_width;
 		float tracks = smoothstep(0.42, 0.10, abs(abs(in_lane) - 0.78));
 		float oil = smoothstep(0.45, 0.0, abs(in_lane)) * (0.4 + 0.6 * along_noise.g);
 		albedo *= 1.0 + 0.10 * tracks - 0.16 * oil;
@@ -79,9 +83,9 @@ void fragment() {
 		// Rectangular repairs in fresher asphalt with a tar seam.
 		vec2 patch_cell = vec2(floor(UV.y / 23.0), sign(UV.x));
 		vec3 r = fract(sin(vec3(dot(patch_cell, vec2(12.99, 78.23)), dot(patch_cell, vec2(39.35, 11.14)), dot(patch_cell, vec2(73.16, 52.24)))) * 43758.5453);
-		if (r.x > 0.72 && COLOR.a > 0.5) {
-			vec2 half_size = vec2(0.5 + r.y * 0.9, 1.0 + r.z * 5.0);
-			vec2 center = vec2(patch_cell.y * lane, (patch_cell.x + 0.5) * 23.0);
+		if (r.x > 0.72 && UV2.y < 0.5) {
+			vec2 half_size = vec2(min(0.5 + r.y * 0.9, UV2.x * 0.4), 1.0 + r.z * 5.0);
+			vec2 center = vec2(patch_cell.y * UV2.x * 0.5, (patch_cell.x + 0.5) * 23.0);
 			vec2 inside = half_size - abs(UV - center) + (small.rg - 0.5) * 0.10;
 			float edge = min(inside.x, inside.y);
 			float is_patch = smoothstep(-0.02, 0.02, edge);
@@ -101,9 +105,22 @@ void fragment() {
 			band(along, dash_length * 0.5, dash_length, pixel.y),
 			dash_length / dash_period,
 			smoothstep(0.3, 0.9, pixel.y / dash_period));
-		float lines = band(UV.x, 0.0, line_width, pixel.x) * dash;
-		float side = band(across, UV2.x - edge_inset, line_width, pixel.x);
-		lines = max(lines, side * (1.0 - UV2.y)) * COLOR.a;
+		float lines = 0.0;
+		if (lanes > 0) {
+			// Lines between lanes. Four or more lanes in two directions are
+			// split by a solid double line.
+			float boundary = floor((UV.x + UV2.x) / lane_width + 0.5);
+			bool inside = boundary > 0.5 && boundary < float(lanes) - 0.5;
+			bool middle = !one_way && lanes >= 4 && lanes % 2 == 0 && abs(boundary * 2.0 - float(lanes)) < 0.5;
+			float x = UV.x + UV2.x - boundary * lane_width;
+			if (middle) {
+				lines = band(abs(x), 0.14, line_width, pixel.x);
+			} else if (inside) {
+				lines = band(x, 0.0, line_width, pixel.x) * dash;
+			}
+			float side = band(across, UV2.x - edge_inset, line_width, pixel.x);
+			lines = max(lines, side * (1.0 - UV2.y));
+		}
 		// Paint wears off the high stones first and in the wheel tracks.
 		float worn = smoothstep(0.55, 1.0, height * 0.45 + small.r * 0.45 + big.b * 0.35);
 		lines *= 1.0 - worn * 0.85;

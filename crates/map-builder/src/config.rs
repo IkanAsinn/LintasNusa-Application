@@ -93,7 +93,10 @@ pub struct Overrides {
 pub struct WayOverride {
     /// Steepest allowed grade, for climbs that really are extreme.
     pub max_grade: Option<f64>,
+    /// Pavement between the outer edges, without shoulders.
     pub width_m: Option<f64>,
+    pub lanes: Option<u8>,
+    pub shoulder_m: Option<f64>,
     pub max_shift_m: Option<f64>,
     #[serde(default)]
     pub note: String,

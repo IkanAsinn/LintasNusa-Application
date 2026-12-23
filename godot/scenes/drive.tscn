@@ -38,7 +38,7 @@ fog_density = 0.0001
 fog_aerial_perspective = 0.45
 adjustment_enabled = true
 adjustment_contrast = 1.06
-adjustment_saturation = 1.08
+adjustment_saturation = 0.98
 
 [sub_resource type="PlaneMesh" id="sea"]
 size = Vector2(40000, 40000)

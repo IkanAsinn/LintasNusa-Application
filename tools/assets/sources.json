@@ -106,5 +106,41 @@
  "modular_electricity_poles": {
   "site": "polyhaven",
   "kind": "model"
+ },
+ "palm_tree_bark": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "bark_brown_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "clay_roof_tiles_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "roof_tiles": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "worn_corrugated_iron": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "white_plaster_rough_01": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "worn_plaster_wall": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "wood_planks_dirt": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "bamboo_wall_02": {
+  "site": "polyhaven",
+  "kind": "texture"
  }
 }

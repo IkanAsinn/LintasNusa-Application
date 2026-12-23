@@ -4,17 +4,14 @@
 //! hands finished arrays to the engine, in small steps under a time budget.
 
 use crate::convert::{Surface, to_godot};
+use crate::scenery::*;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
-use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::physics_server_3d::{BodyMode, BodyState};
-use godot::classes::{
-    ArrayMesh, Material, MeshInstance3D, MultiMesh, MultiMeshInstance3D, PhysicsServer3D,
-    ResourceLoader,
-};
+use godot::classes::{Material, Mesh, MeshInstance3D, MultiMeshInstance3D, PhysicsServer3D};
 use godot::prelude::*;
 use map_format::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -33,6 +30,8 @@ const MAX_IN_FLIGHT: usize = 4;
 const COLLISION_TILES: usize = 4;
 /// Physics layer of everything the wheels can stand on.
 pub const GROUND_LAYER: u32 = 1;
+/// Trees, poles and houses: they stop the car's body but not its wheels.
+pub const OBSTACLE_LAYER: u32 = 4;
 
 /// Everything about a chunk that can be computed without the engine.
 struct Prepared {
@@ -40,11 +39,21 @@ struct Prepared {
     terrain: Surface,
     road: Surface,
     collision: Vec<Vec<Vector3>>,
-    objects: Vec<(ObjectKind, Vec<f32>)>,
+    /// Stretched boxes and house models by kind, plant pictures, wires.
+    objects: Vec<(Drawn, Vec<f32>)>,
+    wires: Wires,
+    covered: Covered,
+}
+
+#[derive(Clone, Copy)]
+enum Drawn {
+    Model(ObjectKind),
+    Pictures,
+    Wires,
 }
 
 impl Prepared {
-    fn new(chunk: Chunk) -> Self {
+    fn new(chunk: Chunk, views: &PlantViews) -> Self {
         let terrain = terrain_mesh(&chunk.terrain);
         let mut road = MeshData::default();
         for strip in &chunk.roads {
@@ -66,33 +75,31 @@ impl Prepared {
             .chain(road.collision_tiles(COLLISION_TILES))
             .map(flip)
             .collect();
-        let mut objects: BTreeMap<ObjectKind, Vec<f32>> = BTreeMap::new();
-        for o in &chunk.objects {
-            let turn = f32::from(o.yaw) / 65536.0 * std::f32::consts::TAU;
-            let (sin, cos) = turn.sin_cos();
-            let [w, h, d] = o.size_cm.map(|v| f32::from(v) / 100.0);
-            let p = o.position.to_local();
-            // Row-major 3 x 4 transform: yaw is clockwise from above.
-            objects.entry(o.kind).or_default().extend([
-                cos * w,
-                0.0,
-                -sin * d,
-                p.x,
-                0.0,
-                h,
-                0.0,
-                p.y,
-                sin * w,
-                0.0,
-                cos * d,
-                p.z,
-            ]);
+        let mut objects = Vec::new();
+        for kind in ObjectKind::ALL {
+            let buffer = if kind.is_plant() {
+                continue;
+            } else if kind.is_model() {
+                model_buffer(&chunk.objects, kind)
+            } else {
+                box_buffer(&chunk.objects, kind)
+            };
+            objects.push((Drawn::Model(kind), buffer));
         }
+        objects.push((Drawn::Pictures, picture_buffer(&chunk.objects, views)));
+        objects.retain(|(_, buffer)| !buffer.is_empty());
+        let wires = Wires::new(&chunk.power_spans);
+        if !wires.is_empty() {
+            objects.push((Drawn::Wires, Vec::new()));
+        }
+        let covered = Covered::new(&road, &chunk.objects);
         Self {
             terrain: Surface::from(&terrain),
             road: Surface::from(&road),
             collision,
-            objects: objects.into_iter().collect(),
+            objects,
+            wires,
+            covered,
             chunk,
         }
     }
@@ -137,7 +144,7 @@ struct Look {
     terrain: Option<Gd<Material>>,
     road: Option<Gd<Material>>,
     plain: Option<Gd<Material>>,
-    meshes: HashMap<ObjectKind, Gd<ArrayMesh>>,
+    models: Models,
 }
 
 pub struct Streamer {
@@ -181,6 +188,9 @@ impl Streamer {
         space: Rid,
         origin: DVec2,
     ) -> Result<Self, String> {
+        let mut models = Models::load()?;
+        models.meshes.extend(box_meshes());
+        let views = models.views;
         let (jobs, job_queue) = channel::<ChunkId>();
         let (results, done) = channel();
         let job_queue = Arc::new(Mutex::new(job_queue));
@@ -191,7 +201,7 @@ impl Streamer {
                     loop {
                         let job = queue.lock().expect("queue lock").recv();
                         let Ok(id) = job else { return };
-                        let prepared = read_chunk(&dir, id).map(Prepared::new);
+                        let prepared = read_chunk(&dir, id).map(|c| Prepared::new(c, &views));
                         if results.send((id, prepared)).is_err() {
                             return;
                         }
@@ -200,17 +210,11 @@ impl Streamer {
             })
             .collect();
 
-        let mut loader = ResourceLoader::singleton();
-        let mut material = |path: &str| {
-            loader
-                .load(path)
-                .and_then(|r| r.try_cast::<Material>().ok())
-        };
         let look = Look {
-            terrain: material("res://materials/terrain.tres"),
-            road: material("res://materials/road.tres"),
-            plain: material("res://materials/car.tres"),
-            meshes: object_meshes(),
+            terrain: load_material("res://materials/terrain.tres"),
+            road: load_material("res://materials/road.tres"),
+            plain: load_material("res://materials/car.tres"),
+            models,
         };
         let known = manifest
             .chunks
@@ -381,16 +385,34 @@ impl Streamer {
                 }
             }
             _ => {
-                let (kind, transforms) = &live.data.objects[step - 2];
-                let mut multi = MultiMesh::new_gd();
-                multi.set_transform_format(TransformFormat::TRANSFORM_3D);
-                multi.set_mesh(&self.look.meshes[kind]);
-                multi.set_instance_count((transforms.len() / 12) as i32);
-                multi.set_buffer(&PackedFloat32Array::from(transforms.as_slice()));
-                let mut node = MultiMeshInstance3D::new_alloc();
-                node.set_multimesh(&multi);
-                node.set_material_override(self.look.plain.as_ref());
-                live.root.add_child(&node);
+                let (what, buffer) = &live.data.objects[step - 2];
+                let models = &self.look.models;
+                match what {
+                    Drawn::Wires => {
+                        let mut node = MeshInstance3D::new_alloc();
+                        node.set_mesh(&live.data.wires.to_mesh());
+                        node.set_material_override(models.wire.as_ref());
+                        live.root.add_child(&node);
+                    }
+                    Drawn::Pictures => {
+                        let mut node = MultiMeshInstance3D::new_alloc();
+                        let quad = models.picture.clone().upcast();
+                        node.set_multimesh(&multimesh(&quad, buffer));
+                        node.set_material_override(models.picture_material.as_ref());
+                        // Pictures turn, so the engine cannot guess their size.
+                        let bounds = node.get_aabb().grow(14.0);
+                        node.set_custom_aabb(bounds);
+                        live.root.add_child(&node);
+                    }
+                    Drawn::Model(kind) => {
+                        let mut node = MultiMeshInstance3D::new_alloc();
+                        node.set_multimesh(&multimesh(&models.meshes[kind], buffer));
+                        if !kind.is_model() {
+                            node.set_material_override(self.look.plain.as_ref());
+                        }
+                        live.root.add_child(&node);
+                    }
+                }
                 &mut self.times.objects
             }
         };
@@ -480,6 +502,46 @@ impl Streamer {
         Some(live.data.chunk.terrain.height_at(local.x, local.y))
     }
 
+    /// Objects of loaded chunks within a distance.
+    pub fn objects_near(
+        &self,
+        p: DVec2,
+        radius: f64,
+    ) -> impl Iterator<Item = (ChunkId, &ObjectPlacement)> {
+        self.live
+            .iter()
+            .filter(move |(id, _)| id.distance_to(p) <= radius)
+            .flat_map(move |(id, live)| {
+                let local = p - id.origin();
+                let objects = live.data.chunk.objects.iter();
+                objects
+                    .filter(move |o| {
+                        let at =
+                            DVec2::new(f64::from(o.position.east), f64::from(o.position.north));
+                        (at * UNIT).distance_squared(local) < radius * radius
+                    })
+                    .map(move |o| (*id, o))
+            })
+    }
+
+    /// Grass for a square of ground, or nothing while its chunk is missing.
+    pub fn grass_buffer(&self, corner: DVec2, size: f64, density: f32) -> Option<Vec<f32>> {
+        let middle = corner + size / 2.0;
+        let id = ChunkId::containing(self.manifest.island, middle);
+        let data = &self.live.get(&id)?.data;
+        Some(grass_buffer(
+            &data.chunk,
+            &data.covered,
+            corner,
+            size,
+            density,
+        ))
+    }
+
+    pub fn models(&self) -> &Models {
+        &self.look.models
+    }
+
     /// Nearest road cross-section among loaded chunks.
     pub fn nearest_station(&self, p: DVec2) -> Option<(WorldPos, Station)> {
         self.live
@@ -529,8 +591,8 @@ fn chunk_position(id: ChunkId, origin: DVec2) -> Vector3 {
     to_godot(WorldPos::new(o.x, o.y, 0.0).to_local(origin))
 }
 
-/// Unit-sized stand-ins; the placement scales them. Real models come later.
-fn object_meshes() -> HashMap<ObjectKind, Gd<ArrayMesh>> {
+/// Unit boxes for things that are stretched to their size.
+fn box_meshes() -> HashMap<ObjectKind, Gd<Mesh>> {
     use crate::car_model::Shape;
     let mut pier = Shape::default();
     pier.block([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5], [0.55, 0.54, 0.51]);
@@ -538,16 +600,22 @@ fn object_meshes() -> HashMap<ObjectKind, Gd<ArrayMesh>> {
     post.block([-0.5, 0.0, -0.5], [0.5, 0.75, 0.5], [0.85, 0.85, 0.82]);
     post.block([-0.5, 0.75, -0.5], [0.5, 0.92, 0.5], [0.65, 0.10, 0.08]);
     post.block([-0.5, 0.92, -0.5], [0.5, 1.0, 0.5], [0.85, 0.85, 0.82]);
-    let mut tree = Shape::default();
-    tree.cone(0.05, 0.04, 0.0, 0.4, 5, [0.36, 0.28, 0.20]);
-    tree.cone(0.5, 0.36, 0.28, 0.62, 7, [0.24, 0.37, 0.17]);
-    tree.cone(0.40, 0.0, 0.58, 1.0, 7, [0.28, 0.41, 0.19]);
     [
         (ObjectKind::BridgePier, pier),
         (ObjectKind::GuidePost, post),
-        (ObjectKind::TreePlaceholder, tree),
     ]
     .into_iter()
-    .map(|(kind, shape)| (kind, Surface::from(&shape.mesh).to_mesh()))
+    .map(|(kind, shape)| (kind, Surface::from(&shape.mesh).to_mesh().upcast()))
     .collect()
+}
+
+fn box_buffer(objects: &[ObjectPlacement], kind: ObjectKind) -> Vec<f32> {
+    let mut out = Vec::new();
+    for o in objects.iter().filter(|o| o.kind == kind) {
+        let turn = f32::from(o.yaw) / 65536.0 * std::f32::consts::TAU;
+        let size = glam::Vec3::from_array(o.size_cm.map(|v| f32::from(v) / 100.0));
+        out.extend(instance_matrix(turn, size, o.position.to_local()));
+        out.extend([0.0; 4]);
+    }
+    out
 }

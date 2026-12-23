@@ -313,8 +313,8 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
     }
     assert!(compared > 40);
 
-    // The loop can be driven in both directions: two connectors lead back to
-    // themselves. The others start from or end at the dead-end road.
+    // The loop can be driven in both directions: the connectors through the
+    // junction and those where the road narrows lead back to themselves. The others start from or end at the dead-end road.
     let returns = |start: LaneRef| {
         let mut seen = HashSet::new();
         let mut open = vec![start];
@@ -337,7 +337,7 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
         .collect();
     loops.sort_unstable();
     loops.dedup();
-    assert_eq!(loops.len(), 2, "the sample loop must be closed both ways");
+    assert_eq!(loops.len(), 4, "the sample loop must be closed both ways");
 }
 
 #[test]

@@ -47,3 +47,23 @@ rain={
 "type": "float",
 "value": 0.0
 }
+eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+tree_distance={
+"type": "float",
+"value": 75.0
+}
+grass_distance={
+"type": "float",
+"value": 45.0
+}
+wind={
+"type": "float",
+"value": 0.35
+}
+night={
+"type": "float",
+"value": 0.0
+}
