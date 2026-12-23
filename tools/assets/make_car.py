@@ -1,8 +1,8 @@
 """Models "Raizan", a fictional mid-size SUV with a cabin.
 
 usage: python tools/assets/make_car.py [mask]   (needs bpy, numpy, scipy, scikit-image)
-Writes godot/assets/car/raizan.glb, or with `mask` mask.webp,
-plate.webp, dials.webp and beam.webp. The shape is our own
+Writes model.glb of godot/assets/cars/raizan, or with `mask` its mask.webp, and
+plate, dials and beam of godot/assets/car. The shape is our own
 and copies no real car. Axes are those of the game: x right, y up, z back, with
 the centre of mass at the origin and the ground at about y = -0.68.
 
@@ -21,7 +21,9 @@ from scipy.ndimage import distance_transform_edt
 
 from sdf import *
 
+# What all cars share, and what is only for this one.
 OUT = pathlib.Path(__file__).resolve().parents[2] / "godot/assets/car"
+CAR = OUT.parent / "cars/raizan"
 FRONT, REAR, HUB = -1.32, 1.43, -0.27
 ARCH = 0.455
 
@@ -227,14 +229,14 @@ def paint_mask():
     for view, row, column in ((side_view(), 0, 0), (front_view(), 768, 0), (rear_view(), 768, 427), (top_view(), 1536, 0)):
         a = view.pack()
         sheet[row : row + a.shape[0], column : column + a.shape[1]] = a
-    Image.fromarray(sheet, "RGBA").save(OUT / "mask.webp", lossless=True, exact=True)
+    Image.fromarray(sheet, "RGBA").save(CAR / "mask.webp", lossless=True, exact=True)
 
 
 def paint_plate():
     im = Image.new("RGB", (860, 270), (228, 228, 222))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((8, 8, 851, 261), 22, outline=(24, 24, 24), width=7)
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 118)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 104)
     # LN is no Indonesian registration area.
     d.text((430, 112), "LN 2026 NUS", font=font, fill=(18, 18, 18), anchor="mm")
     small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
@@ -242,14 +244,14 @@ def paint_plate():
     im.save(OUT / "plate.webp", lossless=True)
 
 
-def paint_dials():
+def paint_dials(name="dials", top_speed=180, top_rpm=5):
     """Speed on the left, engine speed on the right. White on black; the shader
     adds needles and light."""
     big = Image.new("L", (4096, 1404))
     d = ImageDraw.Draw(big)
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 104)
     small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 74)
-    for cx, top, step, per, unit in ((1050, 180, 20, 2, "km/j"), (3046, 5, 1, 2, "x1000 rpm")):
+    for cx, top, step, per, unit in ((1050, top_speed, 40 if top_speed > 260 else 20, 2, "km/j"), (3046, top_rpm, 2 if top_rpm > 12 else 1, 2, "x1000 rpm")):
         d.ellipse((cx - 640, 62, cx + 640, 1342), outline=120, width=9)
         count = top // step * per
         for i in range(count + 1):
@@ -261,7 +263,7 @@ def paint_dials():
             if long:
                 d.text((cx + c * 420, 702 + s * 420), str(i // per * step), font=font, fill=255, anchor="mm")
         d.text((cx, 1010), unit, font=small, fill=190, anchor="mm")
-    big.resize((1024, 351), Image.LANCZOS).save(OUT / "dials.webp", lossless=True)
+    big.resize((1024, 351), Image.LANCZOS).save(OUT / f"{name}.webp", lossless=True)
 
 
 def paint_beam():
@@ -582,7 +584,12 @@ def cabin():
     dials.raw(p, [(0, 1, 2), (0, 2, 3)], np.tile((0, 0.24, 0.97), (4, 1)), uv=[(0, 0), (1, 0), (1, 1), (0, 1)])
     dials.make()
 
-    wheel = Part("SteeringWheel")
+    steering_wheel()
+    wiper()
+
+
+def steering_wheel(part=Part):
+    wheel = part("SteeringWheel")
     ring = torus((0, 0, 0), 2, 0.182, 0.0155)
     spokes = union(box((0, -0.004, 0.0), (0.175, 0.016, 0.009), 0.007), box((0, -0.09, 0.0), (0.020, 0.085, 0.009), 0.007), r=0.02)
     pad = box((0, -0.010, 0.012), (0.075, 0.058, 0.026), 0.022)
@@ -592,11 +599,14 @@ def cabin():
     wheel.add(pad, *size, 0.006, 900, DARK, 0.7)
     wheel.make()
 
-    wiper = Part("Wiper")
-    arm = union(capsule((0, 0, 0), (0, 0.30, 0.004), 0.007, 0.005), cylinder((0, 0, 0), 2, 0.016, 0.012))
-    blade = box((0, 0.30, -0.004), (0.006, 0.255, 0.008), 0.004)
-    wiper.add(union(arm, blade), (-0.03, -0.03, -0.03), (0.03, 0.58, 0.03), 0.005, 700, BLACK, 0.6)
-    wiper.make()
+
+def wiper(length=0.55, new=Part):
+    k = length / 0.55
+    part = new("Wiper")
+    arm = union(capsule((0, 0, 0), (0, 0.30 * k, 0.004), 0.007, 0.005), cylinder((0, 0, 0), 2, 0.016, 0.012))
+    blade = box((0, 0.30 * k, -0.004), (0.006, 0.255 * k, 0.008), 0.004)
+    part.add(union(arm, blade), (-0.03, -0.03, -0.03), (0.03, 0.58 * k, 0.03), 0.005, 700, BLACK, 0.6)
+    part.make()
 
 
 def main():
@@ -606,6 +616,9 @@ def main():
         paint_mask()
         paint_plate()
         paint_dials()
+        paint_dials("dials_petrol", 240, 8)
+        paint_dials("dials_moped", 140, 10)
+        paint_dials("dials_sport", 320, 18)
         paint_beam()
         return
     outer = Part("Body")
@@ -619,7 +632,7 @@ def main():
     lamps()
     cabin()
     bpy.ops.export_scene.gltf(
-        filepath=str(OUT / "raizan.glb"), export_yup=True, export_normals=True,
+        filepath=str(CAR / "model.glb"), export_yup=True, export_normals=True,
         export_vertex_color="ACTIVE", export_materials="NONE", export_animations=False,
     )
 

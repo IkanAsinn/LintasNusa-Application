@@ -101,15 +101,28 @@ def gradient(f, p, step=0.002):
     return g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
 
 
+def near_surface(f, axes, shape, cell, step=5):
+    """Values of f on a grid. Blocks far from the surface get one value."""
+    middles = [a[::step] + (step - 1) / 2 * cell for a in axes]
+    blocks = np.stack(np.meshgrid(*middles, indexing="ij"), -1).reshape(-1, 3)
+    coarse = np.concatenate([f(part) for part in np.array_split(blocks, len(blocks) // 200000 + 1)])
+    # Shapes may be up to twice as steep as a true distance.
+    near = np.abs(coarse) < 2.0 * np.sqrt(3) * step / 2 * cell
+    grid = [len(m) for m in middles]
+    spread = lambda a: a.reshape(grid).repeat(step, 0).repeat(step, 1).repeat(step, 2)[: shape[0], : shape[1], : shape[2]]
+    values = spread(coarse.astype(np.float32)).copy()
+    at = np.argwhere(spread(near))
+    for part in np.array_split(at, len(at) // 200000 + 1):
+        points = np.stack([axes[i][part[:, i]] for i in range(3)], 1)
+        values[tuple(part.T)] = f(points)
+    return values
+
+
 def mesh(f, low, high, cell, triangles=None, inwards=False):
     """Points, triangles and normals of the surface f = 0."""
     axes = [np.arange(a, b + cell, cell) for a, b in zip(low, high)]
     shape = [len(a) for a in axes]
-    values = np.empty(shape, np.float32)
-    ys, zs = np.meshgrid(axes[1], axes[2], indexing="ij")
-    for i, x in enumerate(axes[0]):
-        plane = np.stack([np.full(ys.size, x), ys.ravel(), zs.ravel()], 1)
-        values[i] = f(plane).reshape(shape[1:])
+    values = near_surface(f, axes, shape, cell)
     points, faces, _, _ = marching_cubes(values, 0.0, spacing=(cell,) * 3)
     points = points + np.array(low, float)
     if triangles and len(faces) > triangles:
