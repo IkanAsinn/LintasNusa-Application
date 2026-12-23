@@ -13,6 +13,7 @@ const PLAIN := Color(0.88, 0.90, 0.92)
 @onready var rpm: ProgressBar = $Drive/Rows/Rpm
 @onready var map: Control = $Map
 @onready var map_lines: Control = $Map/Lines
+@onready var fuel: ProgressBar = $Fuel
 @onready var info: Label = $Info/Text
 @onready var help: Control = $Help
 @onready var help_text: Label = $Help/Text
@@ -63,11 +64,14 @@ func _process(delta: float) -> void:
 	if v.shooting:
 		offset.x = 100000.0
 	$Info.visible = not film and not garage
-	$Help.modulate.a = 0.0 if film or v.mode == "garage" else 1.0
+	$Help.modulate.a = 0.0 if film or v.mode == "garage" or v.map_big else 1.0
 	map.visible = not film and not garage
 	if map.visible:
 		_lay_out_map(v.map_big)
 		map_lines.show_map(world, v)
+	fuel.visible = map.visible and not v.map_big
+	fuel.value = v.fuel_l / v.tank_l
+	fuel.modulate = Color(0.45, 0.78, 0.42) if fuel.value > 0.15 else Color(0.95, 0.30, 0.20)
 	dot.visible = v.mode == "foot" and v.menu_title == ""
 	car.text = v.car
 	car.visible = help.visible
@@ -131,10 +135,15 @@ func _show_menu(v: Dictionary) -> void:
 	menu.position = (get_viewport().get_visible_rect().size * Vector2(middle, 0.5)) - menu.size / 2.0
 
 
+## The small map lies in the bottom left corner with the fuel below it.
 func _lay_out_map(big: bool) -> void:
 	var screen := get_viewport().get_visible_rect().size
-	var side := minf(screen.x, screen.y) * (0.8 if big else 0.28)
-	map.size = Vector2(side, side)
-	map.self_modulate.a = 1.15 if big else 1.0
-	help.visible = help.visible and not big
-	map.position = (screen - map.size) / 2.0 if big else Vector2(screen.x - side - 30.0, 30.0)
+	if big:
+		map.size = Vector2.ONE * minf(screen.x, screen.y) * 0.8
+		map.position = (screen - map.size) / 2.0
+	else:
+		map.size = Vector2(0.36, 0.24) * screen.y
+		map.position = Vector2(30.0, screen.y - map.size.y - 48.0)
+	map.self_modulate.a = 1.2 if big else 1.0
+	fuel.position = map.position + Vector2(0.0, map.size.y + 6.0)
+	fuel.size = Vector2(map.size.x, 8.0)

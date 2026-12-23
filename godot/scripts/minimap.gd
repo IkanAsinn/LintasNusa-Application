@@ -45,7 +45,7 @@ func show_map(world: DriveWorld, v: Dictionary) -> void:
 
 
 func _draw() -> void:
-	var middle := size * (Vector2(0.5, 0.5) if _big else Vector2(0.5, 0.66))
+	var middle := size * (Vector2(0.5, 0.5) if _big else Vector2(0.5, 0.68))
 	# North stays up on the big map; the small one turns with the player.
 	var turn := 0.0 if _big else -_yaw
 	var to_view := Transform2D(turn, Vector2(_scale, _scale), 0.0, middle) * Transform2D(0.0, -_at)
@@ -77,7 +77,9 @@ func _draw() -> void:
 	_arrow(middle, _yaw + turn, 13.0, ME)
 	# Where north is.
 	var north := Vector2.UP.rotated(turn)
-	var edge := size / 2.0 + north * (minf(size.x, size.y) / 2.0 - 18.0)
+	var half := size / 2.0 - Vector2(18.0, 18.0)
+	var reach := minf(half.x / maxf(absf(north.x), 0.001), half.y / maxf(absf(north.y), 0.001))
+	var edge := size / 2.0 + north * reach
 	draw_circle(edge, 12.0, Color(0.04, 0.06, 0.08, 0.85))
 	draw_string(font, edge + Vector2(-5.0, 5.5), "U", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.45, 0.38))
 	_draw_scale(font)

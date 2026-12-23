@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/minimap.gd" id="2"]
@@ -15,16 +15,18 @@ content_margin_right = 18.0
 content_margin_bottom = 10.0
 
 [sub_resource type="StyleBoxFlat" id="paper"]
-bg_color = Color(0.17, 0.26, 0.22, 0.82)
+bg_color = Color(0.13, 0.19, 0.18, 0.78)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(1, 1, 1, 0.35)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+border_color = Color(0, 0, 0, 0.75)
+
+[sub_resource type="StyleBoxFlat" id="bar"]
+bg_color = Color(0.05, 0.07, 0.07, 0.8)
+
+[sub_resource type="StyleBoxFlat" id="fuel"]
+bg_color = Color(1, 1, 1, 1)
 
 [sub_resource type="LabelSettings" id="caption"]
 font_size = 26
@@ -100,6 +102,15 @@ anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2")
 
+[node name="Fuel" type="ProgressBar" parent="."]
+custom_minimum_size = Vector2(0, 8)
+mouse_filter = 2
+theme_override_styles/background = SubResource("bar")
+theme_override_styles/fill = SubResource("fuel")
+max_value = 1.0
+step = 0.001
+show_percentage = false
+
 [node name="Info" type="PanelContainer" parent="."]
 offset_left = 30.0
 offset_top = 30.0
@@ -112,14 +123,14 @@ theme_override_styles/panel = SubResource("panel")
 theme_override_font_sizes/font_size = 18
 
 [node name="Help" type="PanelContainer" parent="."]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 30.0
-offset_top = -60.0
-offset_right = 60.0
-offset_bottom = -30.0
-grow_vertical = 0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -60.0
+offset_top = 30.0
+offset_right = -30.0
+offset_bottom = 60.0
+grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("panel")
 

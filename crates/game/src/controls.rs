@@ -313,7 +313,7 @@ pub fn help(device: Device, on_foot: bool) -> String {
     let own = if on_foot { HELP_FOOT } else { HELP_CAR };
     help_lines(device, own.iter().chain(HELP_WORLD))
         + if !on_foot {
-            "Otomatis: berhenti dulu, lalu gigi turun untuk mundur dan gigi naik untuk maju."
+            "Otomatis: berhenti dulu, lalu gigi turun\nuntuk mundur dan gigi naik untuk maju."
         } else if device == Device::Keyboard {
             "Esc melepas mouse, klik untuk memakainya lagi."
         } else {

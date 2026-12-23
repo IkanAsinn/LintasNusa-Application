@@ -73,7 +73,7 @@ SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil han
 
 **Garasi.** Sebelum jalan, game bertanya apakah mobil mau dikustom dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
 
-**Peta.** Peta kecil di pojok kanan atas berputar mengikuti arahmu, huruf U menunjuk utara. Peta besar menampilkan jalan, namanya, SPBU, musholla, dan toilet.
+**Peta.** Peta kecil berbentuk petak di pojok kiri bawah berputar mengikuti arahmu, huruf U menunjuk utara, dan garis di bawahnya menunjukkan sisa bahan bakar. Peta besar menampilkan jalan, namanya, SPBU, musholla, dan toilet.
 
 **Mode foto.** Waktu berhenti dan kamera bisa terbang sampai 45 m dari pemain. Ada zoom, enam filter warna, dan latar buram. Foto disimpan ke folder "Lintas Nusa" di Pictures. Tempatnya ditulis di layar setelah foto diambil.
 
