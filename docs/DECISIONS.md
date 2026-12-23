@@ -132,7 +132,9 @@ Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel d
 
 ## D29. Layar loading dari game sendiri
 
-Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Gambar pertama dipilih acak.
+Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Urutan gambarnya diacak setiap kali.
+
+Adegannya memakai kendaraan yang berbeda-beda, dan nama kendaraan beserta padanan "real life" tampil di layar supaya pemain mengenal isi garasi. Gambar dimuat bergantian di thread lain: hanya yang tampil, yang baru lewat, dan yang berikutnya yang ada di memori.
 
 ## D30. Tetap di Godot
 

@@ -55,7 +55,7 @@ void fragment() {
 		if (above < 0.012 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
 			discard;
 		}
-		thin = smoothstep(0.13, 0.015, above);
+		thin = smoothstep(0.075, 0.010, above);
 	}
 	vec4 along_noise = texture(surface_noise, vec2(UV.x / 24.0, UV.y / 256.0));
 
@@ -65,6 +65,7 @@ void fragment() {
 	float occlusion;
 	float height;
 	float pool = 0.0;
+	float shine = 0.5;
 	float is_asphalt = COLOR.r;
 	float across = abs(UV.x);
 
@@ -143,6 +144,11 @@ void fragment() {
 		vec3 soil = vec3(0.20, 0.145, 0.095);
 		albedo = mix(albedo, soil, dust * 0.5);
 		roughness = mix(roughness, 0.95, dust * 0.6);
+		// The very edge crumbles and lies under loose earth.
+		float crumbs = texture(surface_noise, metres / 8.0).g * 0.6 + texture(surface_noise, metres / 2.0).r * 0.4;
+		float spill = smoothstep(UV2.x - 0.06, UV2.x + 0.03, across + (crumbs - 0.5) * 0.45);
+		albedo = mix(albedo, soil * (0.35 + 0.8 * height), spill * 0.85);
+		roughness = mix(roughness, 0.95, spill);
 
 		// Water collects in the wheel tracks and hollows.
 		float hollow = big.b * 0.35 + small.r * 0.35 + tracks * 0.22 + (1.0 - height) * 0.18;
@@ -187,11 +193,17 @@ void fragment() {
 		// Weeds.
 		vec3 weed = vec3(0.10, 0.14, 0.035);
 		albedo = mix(albedo, weed * (0.6 + soil.height), smoothstep(0.52, 0.72, small.g) * (1.0 - near) * (1.0 - thin) * 0.85);
-		// Soil from beside the road lies over the end of the shoulder.
-		albedo = mix(albedo, soil.albedo * (0.55 + 0.35 * big.g), thin * 0.75);
+		// Where it ends it is the very soil the terrain draws there, so no
+		// edge shows.
+		vec4 far_big = texture(surface_noise, metres / 256.0);
+		vec3 ground = soil.albedo * ground_tint(far_big, texture(surface_noise, metres / 32.0)) * (0.82 + 0.36 * far_big.g);
+		ground = mix(vec3(dot(ground, vec3(0.3, 0.6, 0.1))), ground, 0.72);
+		albedo = mix(albedo, ground, thin);
+		t *= 1.0 - thin;
 		slope = mix(soil.slope, stones.slope, t);
-		roughness = mix(soil.roughness, stones.roughness, t);
+		roughness = mix(mix(soil.roughness, stones.roughness, t), max(soil.roughness, 0.92), thin);
 		occlusion = mix(soil.occlusion, stones.occlusion, t);
+		shine = mix(0.35, mix(0.08, 0.5, wetness), thin);
 		height = soil.height;
 	}
 
@@ -204,5 +216,5 @@ void fragment() {
 	ROUGHNESS = clamp(roughness, 0.04, 1.0);
 	AO = occlusion;
 	AO_LIGHT_AFFECT = 0.4;
-	SPECULAR = 0.5;
+	SPECULAR = shine;
 }
