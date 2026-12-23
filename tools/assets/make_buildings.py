@@ -15,6 +15,8 @@ import pathlib
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "godot/assets/buildings"
@@ -28,6 +30,35 @@ WALL, GLASS, LAMP, TILE = 1, 2, 1.5, 0.5
 SHEET, ACCENT, SHUTTER, PAVING, CLOTH, LEAF, BULB = (n / 8 for n in (1, 3, 5, 7, 9, 10, 14))
 STONE, STEEL, DARK = (0.72, 0.70, 0.66), (0.42, 0.43, 0.44), (0.07, 0.07, 0.08)
 BROWN, TEAK = (0.52, 0.36, 0.25), (0.80, 0.58, 0.40)
+
+
+def sky_seen(parts, rays=96, reach=12.0, bounce=0.5):
+    """Bakes how much sky light reaches each corner into the alpha of the vertex
+    colour, so shade deepens under roofs and in rooms. What a ray hits gives
+    `bounce` of the light of the open sky."""
+    points = [p for m in parts for p in m.points]
+    faces, base = [], 0
+    for m in parts:
+        faces += [tuple(i + base for i in f) for f in m.faces]
+        base += len(m.points)
+    tree = BVHTree.FromPolygons(points, faces, epsilon=0.0)
+    # The same cosine-weighted directions for every corner: no noise.
+    k = np.arange(rays) + 0.5
+    r, turn = np.sqrt(k / rays), k * math.pi * (3 - math.sqrt(5))
+    fan = np.stack([r * np.cos(turn), r * np.sin(turn), np.sqrt(1 - r * r)], 1)
+    for m in parts:
+        for f in m.faces:
+            c = np.array([m.points[i] for i in f])
+            n = np.cross(c[1] - c[0], c[2] - c[0])
+            n /= np.linalg.norm(n)
+            side = np.cross(n, (0.3, 0.9, 0.2))
+            side /= np.linalg.norm(side)
+            ways = fan @ np.stack([side, np.cross(n, side), n])
+            for i, corner in zip(f, c):
+                # A little inside the face, not in the seam with the next one.
+                start = Vector(corner + (c.mean(0) - corner) * 0.12 + n * 0.012)
+                open_ways = sum(tree.ray_cast(start, Vector(w), reach)[0] is None for w in ways)
+                m.colors[i] = (*m.colors[i][:3], bounce + (1 - bounce) * open_ways / rays)
 
 
 class Model:
@@ -1333,6 +1364,7 @@ if __name__ == "__main__":
     materials = [bpy.data.materials.new(name) for name in ("building", "print")]
     for name, model in MODELS.items():
         built = model()
+        sky_seen([m for m in (built, getattr(built, "detail", None)) if m])
         for suffix, part in (("", built), ("_detail", getattr(built, "detail", None))):
             if part and part.faces:
                 o = part.make(name + suffix, *materials)

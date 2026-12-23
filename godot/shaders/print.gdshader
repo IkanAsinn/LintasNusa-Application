@@ -32,5 +32,6 @@ void fragment() {
 	BACKLIGHT = albedo * 0.25;
 	ROUGHNESS = 0.6;
 	SPECULAR = 0.3;
+	AO = COLOR.a;
 	EMISSION = albedo * night * 0.10;
 }

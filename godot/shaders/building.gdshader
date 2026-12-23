@@ -92,10 +92,12 @@ void fragment() {
 		float top = smoothstep(1.4, 3.4, place.y);
 		float streak = smoothstep(0.55, 0.95, run * 0.75 + grime * 0.35) * (0.30 + 0.70 * top) * mix(0.55, 0.15, age);
 		albedo *= mix(vec3(1.0), vec3(0.50, 0.49, 0.44), streak);
-		// Paint that came off, down to the cement.
+		// Pumps, kerbs and posts get wiped now and then; walls do not. Paint
+		// comes off walls only, down to the cement.
+		low *= kind == 8 ? 1.0 : 0.5;
 		float flake = texture(surface_noise, dirt * 3.1 + random * 3.0).g * 0.6 + grime * 0.4;
 		float bare = smoothstep(0.80, 0.83, flake + 0.10 * low - 0.10 * age);
-		albedo = mix(albedo, vec3(0.30, 0.285, 0.26) * color.g / 0.62, bare * (layer == 3.0 ? 0.8 : 0.0));
+		albedo = mix(albedo, vec3(0.30, 0.285, 0.26) * color.g / 0.62, bare * (layer == 3.0 && kind == 8 ? 0.8 : 0.0));
 		albedo = mix(albedo, vec3(0.115, 0.078, 0.048), low * 0.55);
 		float damp = smoothstep(0.55, 0.0, place.y - 0.3 - (run - 0.5) * 1.2);
 		albedo = mix(albedo, vec3(0.050, 0.062, 0.028), damp * smoothstep(0.35, 0.75, run) * 0.55 * (1.0 - 0.6 * age));
@@ -189,7 +191,10 @@ void fragment() {
 		apply_water(albedo, roughness, slope, 0.6, 0.0);
 	}
 	NORMAL = normalize(NORMAL + vec3(slope * 0.7, 0.0));
-	AO = detail.a;
+	// Sky light that reaches this place, baked by make_buildings.py.
+	// What is missing came off sunlit ground and walls, which is warmer.
+	AO = detail.a * COLOR.a;
+	albedo *= mix(vec3(1.14, 1.0, 0.82), vec3(1.0), COLOR.a);
 	if (kind == 12) {
 		albedo = vec3(0.8);
 		EMISSION = COLOR.rgb * mix(0.35, 3.2, night);
