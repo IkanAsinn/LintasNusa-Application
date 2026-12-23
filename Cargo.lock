@@ -435,6 +435,11 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "vehicle-core"
 version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "serde",
+ "toml",
+]
 
 [[package]]
 name = "venial"

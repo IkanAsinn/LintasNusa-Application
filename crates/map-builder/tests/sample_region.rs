@@ -35,8 +35,10 @@ fn chunks() -> &'static BTreeMap<ChunkId, Chunk> {
     &region().1
 }
 
-/// Exact key of a vertex in island-wide millimetre-like units.
-fn world_key(id: ChunkId, p: Vec3) -> (i64, i64, i64) {
+type Key = (i64, i64, i64);
+
+/// Exact key of a vertex in island-wide storage units, split in four.
+fn world_key(id: ChunkId, p: Vec3) -> Key {
     let o = id.origin();
     let units = |v: f64| {
         let scaled = v * 4096.0;
@@ -93,7 +95,6 @@ fn terrain_edges_of_neighbouring_chunks_are_identical() {
 fn drawn_terrain_has_no_open_edge_between_chunks() {
     // Every edge of every triangle in the region needs a partner running the
     // other way, except on the outer border of the region.
-    type Key = (i64, i64, i64);
     let mut open: HashSet<(Key, Key)> = HashSet::new();
     for (id, chunk) in chunks() {
         for t in terrain_mesh(&chunk.terrain).triangles() {
@@ -128,7 +129,7 @@ fn road_pieces_join_exactly_across_chunks() {
     // Every drawn interval is stored once, and the cross-section shared by two
     // pieces has identical vertices in both chunks.
     let mut intervals: BTreeSet<(u32, u32)> = BTreeSet::new();
-    let mut sections: HashMap<(u32, u32), Vec<(i64, i64, i64)>> = HashMap::new();
+    let mut sections: HashMap<(u32, u32), Vec<Key>> = HashMap::new();
     let mut shared = 0;
     for (id, chunk) in chunks() {
         for strip in &chunk.roads {
