@@ -6,7 +6,10 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 |---|---|---|---|---|
 | Gambar layar loading, dua lapisan per adegan | `godot/assets/loading/` | Diambil dari game ini sendiri dengan `--layers`, dipotong dengan `tools/assets/loading_layers.py` | Proyek Lintas Nusa | CC0 |
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
-| Mobil "Raizan", topeng cat, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
+| Mobil "Raizan" | `godot/assets/cars/raizan/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
+| Mobil Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, Hakobi, dan bus Tenryu Liner | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_cars.py`, `carkit.py`, dan `cars/` | Proyek Lintas Nusa | CC0 |
+| Motor Suzume 125, Raiko 250RR, Ryujin 1000RR, dan pengendaranya | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_bikes.py`, `bikekit.py`, dan `bikes/` | Proyek Lintas Nusa | CC0 |
+| Instrumen, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Sayap, knalpot, isi atap, bemper, dan hiasan garasi | `godot/assets/car/parts.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_parts.py` | Proyek Lintas Nusa | CC0 |
 | Rumah, ruko, bengkel, kios, warung, pos ronda, pagar, bangku, lampu jalan, tiang listrik, papan nama dan spanduk fiktif | `godot/assets/buildings/buildings.glb`, `prints.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
 | SPBU, toilet, musholla, dan papan nama fiktif | `godot/assets/buildings/places.glb`, `signs.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_places.py` | Proyek Lintas Nusa | CC0 |
@@ -46,4 +49,4 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
 - Semua suara (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran) disintesis langsung oleh `crates/game/src/synth.rs`. Tidak ada rekaman.
 - Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Tulisannya digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
-- "SPBU Lintas Nusa" dan "Toko Singgah" adalah nama fiktif. Bentuk mobil Raizan tidak meniru mobil tertentu.
+- "SPBU Lintas Nusa" dan "Toko Singgah" adalah nama fiktif. Bentuk semua kendaraan tidak meniru kendaraan tertentu. Nama model asli hanya muncul sebagai teks pembanding "real life".

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://chacrwx6nxlt2"
-path="res://.godot/imported/raizan.glb-1382a5be74041152316c5dd413876f72.scn"
+uid="uid://cy5d21b6duykq"
+path="res://.godot/imported/model.glb-9aaeb899dde131962313915a5d73bae9.scn"
 
 [deps]
 
-source_file="res://assets/car/raizan.glb"
-dest_files=["res://.godot/imported/raizan.glb-1382a5be74041152316c5dd413876f72.scn"]
+source_file="res://assets/cars/tenryu_liner/model.glb"
+dest_files=["res://.godot/imported/model.glb-9aaeb899dde131962313915a5d73bae9.scn"]
 
 [params]
 

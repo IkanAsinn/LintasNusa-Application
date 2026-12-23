@@ -1,0 +1,90 @@
+# "Hakobi": fictional high-roof diesel minibus with the driver above the front axle.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, overhangs, track, kerb
+# weight, tyres (195 R15C), power, torque, tank and gear ratios.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Hakobi"
+real_life = ["HiAce Commuter"]
+
+[size]
+length_m = 5.38
+width_m = 1.88
+height_m = 2.285
+
+[body]
+mass_kg = 2175.0
+inertia = { roll = 1350.0, yaw = 4710.0, pitch = 4580.0 }
+drag_area_m2 = 1.4
+box_size_m = [1.86, 1.73, 5.20]
+box_center_m = [0.0, 0.40, 0.01]
+
+[geometry]
+front_axle_m = 1.49
+rear_axle_m = 1.62
+track_m = 1.652
+wheel_radius_m = 0.335
+wheel_width_m = 0.195
+hub_top_m = -0.42
+max_steer_deg = 37.0
+
+[suspension]
+travel_m = 0.21
+front = { spring = 50500.0, bump = 3100.0, rebound = 4600.0, anti_roll = 20000.0 }
+rear = { spring = 49500.0, bump = 2950.0, rebound = 4350.0, anti_roll = 9000.0 }
+
+[tires]
+grip = 0.85
+load_sensitivity = 0.09
+cornering_stiffness = 14.0
+longitudinal_stiffness = 17.0
+relaxation_m = 0.42
+wheel_inertia = 1.7
+rolling_resistance = 0.013
+
+[engine]
+cylinders = 4
+litres = 3.0
+turbo = true
+torque_curve = [
+  [700.0, 150.0], [1200.0, 300.0], [2400.0, 300.0], [3000.0, 291.0],
+  [3400.0, 281.0], [3900.0, 220.0], [4300.0, 140.0],
+]
+idle_rpm = 750.0
+max_rpm = 4200.0
+inertia = 0.3
+drag_nm = 26.0
+drag_per_krpm_nm = 19.0
+
+[fuel]
+name = "diesel"
+tank_l = 70.0
+start_l = 40.0
+density_kg_per_l = 0.84
+grams_per_kwh = 187.0
+
+[gearbox]
+# The final drive is the one given for the automatic version. The "converter" acts
+# as a clutch: it does not multiply torque.
+forward = [4.313, 2.33, 1.436, 1.0, 0.838]
+reverse = 4.22
+final_drive = 3.727
+efficiency = 0.9
+front_share = 0.0
+shift_time_s = 0.45
+clutch_rpm = 950.0
+converter_torque_nm = 390.0
+converter_rpm = 1900.0
+converter_multiplication = 1.0
+upshift_rpm = [1900.0, 3600.0]
+downshift_rpm = [1150.0, 1950.0]
+
+[brakes]
+total_torque_nm = 8750.0
+front_share = 0.62
+handbrake_torque_nm = 3200.0
+
+[assists]
+abs = true
+traction_control = false

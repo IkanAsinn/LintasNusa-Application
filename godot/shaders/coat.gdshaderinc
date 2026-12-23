@@ -4,6 +4,9 @@ uniform vec3 paint : source_color = vec3(0.52, 0.055, 0.045);
 uniform vec3 accent : source_color = vec3(0.03, 0.03, 0.035);
 uniform int finish = 0;
 uniform int pattern = 0;
+// Patterns are drawn for the size of the Raizan; this brings the car to it.
+uniform vec3 pattern_scale = vec3(1.0);
+uniform vec3 pattern_move = vec3(0.0);
 
 vec3 hue(float h) {
 	vec3 c = clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
@@ -91,7 +94,7 @@ vec3 painted(vec3 p, vec3 n, sampler2D noise) {
 // Colour, metal, roughness and lacquer. `facing_us` is 1 where the surface
 // looks at the camera and 0 at its outline.
 void coat(vec3 p, vec3 n, float facing_us, sampler2D noise, out vec3 color, out float metal, out float rough, out float lacquer) {
-	color = painted(p, n, noise);
+	color = painted(p * pattern_scale + pattern_move, n, noise);
 	float edge = 1.0 - facing_us;
 	metal = 0.45;
 	rough = 0.34;

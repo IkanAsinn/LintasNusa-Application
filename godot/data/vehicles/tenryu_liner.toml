@@ -1,0 +1,92 @@
+# "Tenryu Liner": fictional twelve-metre coach with the engine behind the rear axle.
+#
+# From sources in docs/VEHICLES.md: length, width, height, wheelbase, tyres
+# (11.00 R22.5), power, torque, tanks, first and last gear, final drive and
+# turning radius. The chassis alone weighs 5950 kg and the limit is 16000 kg.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Tenryu Liner"
+real_life = ["Mercedes-Benz OH 1626"]
+
+[size]
+length_m = 12.0
+width_m = 2.5
+height_m = 3.71
+
+[body]
+# Estimate: chassis, coachwork and a few passengers.
+mass_kg = 12500.0
+inertia = { roll = 17500.0, yaw = 125000.0, pitch = 121500.0 }
+drag_area_m2 = 4.8
+box_size_m = [2.50, 2.99, 11.70]
+box_center_m = [0.0, 0.75, -0.26]
+
+[geometry]
+front_axle_m = 3.81
+rear_axle_m = 2.14
+track_m = 2.0
+wheel_radius_m = 0.505
+wheel_width_m = 0.29
+hub_top_m = -0.60
+max_steer_deg = 40.2
+
+[suspension]
+travel_m = 0.28
+front = { spring = 161500.0, bump = 12200.0, rebound = 17550.0, anti_roll = 110000.0 }
+rear = { spring = 288000.0, bump = 21750.0, rebound = 31250.0, anti_roll = 190000.0 }
+
+[tires]
+grip = 0.78
+load_sensitivity = 0.04
+cornering_stiffness = 11.0
+longitudinal_stiffness = 14.0
+relaxation_m = 0.55
+wheel_inertia = 28.0
+rolling_resistance = 0.008
+
+[engine]
+cylinders = 6
+litres = 6.4
+turbo = true
+torque_curve = [
+  [600.0, 500.0], [900.0, 740.0], [1200.0, 900.0], [1600.0, 900.0],
+  [1900.0, 870.0], [2200.0, 829.0], [2500.0, 500.0],
+]
+idle_rpm = 600.0
+max_rpm = 2400.0
+inertia = 1.9
+drag_nm = 60.0
+drag_per_krpm_nm = 35.0
+
+[fuel]
+name = "diesel"
+tank_l = 400.0
+start_l = 220.0
+density_kg_per_l = 0.84
+grams_per_kwh = 195.0
+
+[gearbox]
+# The middle gears are estimates. The "converter" acts as a clutch: it does not
+# multiply torque.
+forward = [6.7, 3.81, 2.29, 1.48, 1.0, 0.73]
+reverse = 6.3
+final_drive = 5.22
+efficiency = 0.9
+front_share = 0.0
+shift_time_s = 0.7
+clutch_rpm = 700.0
+converter_torque_nm = 1150.0
+converter_rpm = 1200.0
+converter_multiplication = 1.0
+upshift_rpm = [1250.0, 2150.0]
+downshift_rpm = [800.0, 1250.0]
+
+[brakes]
+total_torque_nm = 48000.0
+front_share = 0.4
+handbrake_torque_nm = 22700.0
+
+[assists]
+abs = true
+traction_control = false

@@ -4,6 +4,7 @@
 use godot::prelude::*;
 
 mod atmosphere;
+mod bike_model;
 mod build_info;
 mod camera;
 mod car;
@@ -18,16 +19,19 @@ mod garage;
 mod graphics;
 mod interlude;
 mod lang;
+mod machine;
 mod minimap;
 mod outing;
 mod photo;
 mod route;
 mod scenery;
 mod shape;
+mod showroom;
 mod sound;
 mod stops;
 mod streamer;
 mod synth;
+mod vehicles;
 mod walker;
 
 struct LintasNusaExtension;

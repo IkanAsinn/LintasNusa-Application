@@ -1,23 +1,44 @@
-//! Changing the looks of the car: the list of choices, the turning camera and
+//! Choosing a vehicle and changing its looks: the list of choices, the turning camera and
 //! the file that remembers them.
 
 use crate::custom::{Look, PRESETS, SLOTS, Slot};
 use crate::drive_world::Drive;
 use crate::interlude::Shot;
 use crate::lang::tr;
+use crate::machine::Params;
+use crate::vehicles::{self, VEHICLES};
 use geo::WorldPos;
 use godot::classes::FileAccess;
 use godot::classes::file_access::ModeFlags;
 use godot::prelude::*;
 use std::f32::consts::TAU;
 
-const FILE: &str = "user://raizan.txt";
 /// Rows before the first slot.
-const PRESET: usize = 0;
-const FIRST_SLOT: usize = 1;
+const VEHICLE: usize = 0;
+const PRESET: usize = 1;
+const FIRST_SLOT: usize = 2;
 const RANDOM: usize = FIRST_SLOT + SLOTS.len();
 const DONE: usize = RANDOM + 1;
 const ROWS: usize = DONE + 1;
+
+/// Whether a row can change anything on this vehicle.
+fn fits(row: usize, bike: bool) -> bool {
+    let slot = row.checked_sub(FIRST_SLOT).and_then(|i| SLOTS.get(i));
+    !bike
+        || slot.is_none_or(|(slot, ..)| {
+            matches!(
+                slot,
+                Slot::Paint
+                    | Slot::Accent
+                    | Slot::Finish
+                    | Slot::Pattern
+                    | Slot::Rims
+                    | Slot::Pipes
+                    | Slot::Glow
+                    | Slot::Horn
+            )
+        })
+}
 
 pub struct Garage {
     row: usize,
@@ -39,7 +60,7 @@ fn preset_of(look: &Look) -> Option<usize> {
 impl Garage {
     pub fn new(look: &Look) -> Self {
         Self {
-            row: PRESET,
+            row: VEHICLE,
             preset: preset_of(look).unwrap_or(0),
             dice: 1,
             turn: 0.6,
@@ -53,9 +74,10 @@ impl Garage {
     }
 
     /// Camera on a circle around the car, which stands beside the list.
-    pub fn shot(&self, car: WorldPos, heading: f32) -> Shot {
+    pub fn shot(&self, car: WorldPos, heading: f32, size: [f32; 3]) -> Shot {
         let away = heading + self.turn;
-        let distance = 6.4;
+        let distance =
+            (4.1 + size[2] / 2.0).min(1.7 + size[2] * 1.1) + (size[1] - 1.9).max(0.0) * 1.2;
         let eye = WorldPos::new(
             car.east + f64::from(away.sin() * distance),
             car.north + f64::from(away.cos() * distance),
@@ -70,12 +92,16 @@ impl Garage {
     }
 
     /// Lines for the HUD and the chosen one.
-    pub fn rows(&self, look: &Look) -> (Vec<String>, usize) {
+    pub fn rows(&self, params: &Params, look: &Look) -> (Vec<String>, usize) {
         let pair = |title, value| format!("{}:  ‹ {} ›", tr(title), tr(value));
-        let mut rows = vec![pair(
-            "Paket jadi",
-            preset_of(look).map_or("Racikan sendiri", |i| PRESETS[i].0),
-        )];
+        let car = format!("{}:  ‹ {} ›", tr("Kendaraan"), params.title());
+        let mut rows = vec![
+            car,
+            pair(
+                "Paket jadi",
+                preset_of(look).map_or("Racikan sendiri", |i| PRESETS[i].0),
+            ),
+        ];
         rows.extend(
             SLOTS
                 .iter()
@@ -83,11 +109,17 @@ impl Garage {
         );
         rows.push(tr("Acak semuanya").into());
         rows.push(tr("Selesai, siap jalan").into());
-        (rows, self.row)
+        let shown = |row: &usize| fits(*row, params.is_bike());
+        let selected = (0..self.row).filter(shown).count();
+        let rows = rows.into_iter().enumerate();
+        (
+            rows.filter(|(i, _)| shown(i)).map(|(_, r)| r).collect(),
+            selected,
+        )
     }
 
     /// Colour beside each line; transparent where the choice is no colour.
-    pub fn swatches(&self, look: &Look) -> PackedColorArray {
+    pub fn swatches(&self, look: &Look, bike: bool) -> PackedColorArray {
         let none = Color::from_rgba(0.0, 0.0, 0.0, 0.0);
         let mut colors = vec![none; ROWS];
         for (i, (slot, ..)) in SLOTS.iter().enumerate() {
@@ -96,22 +128,31 @@ impl Garage {
                 colors[FIRST_SLOT + i] = Color::from_rgb(r, g, b).linear_to_srgb();
             }
         }
-        colors.into_iter().collect()
+        let colors = colors.into_iter().enumerate();
+        colors
+            .filter(|(i, _)| fits(*i, bike))
+            .map(|(_, c)| c)
+            .collect()
     }
 }
 
-/// The look chosen last time.
-pub fn saved_look() -> Option<Look> {
-    if !FileAccess::file_exists(FILE) {
+fn look_file(id: &str) -> String {
+    format!("user://{id}.txt")
+}
+
+/// The look this vehicle got last time.
+pub fn saved_look(id: &str) -> Option<Look> {
+    let path = look_file(id);
+    if !FileAccess::file_exists(&path) {
         return None;
     }
     Some(Look::from_text(
-        &FileAccess::get_file_as_string(FILE).to_string(),
+        &FileAccess::get_file_as_string(&path).to_string(),
     ))
 }
 
-fn save(look: Look) {
-    if let Some(mut file) = FileAccess::open(FILE, ModeFlags::WRITE) {
+fn save_look(id: &str, look: Look) {
+    if let Some(mut file) = FileAccess::open(&look_file(id), ModeFlags::WRITE) {
         file.store_string(&look.to_text());
     }
 }
@@ -126,17 +167,26 @@ impl Drive {
         g.turn = (g.turn - right + 0.10 * dt).rem_euclid(TAU);
         g.height = (g.height + up).clamp(0.0, 3.2);
 
-        let mut look = self.car.look;
         let pressed = |action: &str| self.inputs.pressed(action);
-        if pressed("menu_up") {
-            g.row = (g.row + ROWS - 1) % ROWS;
-        }
-        if pressed("menu_down") {
-            g.row = (g.row + 1) % ROWS;
+        for (action, step) in [("menu_up", ROWS - 1), ("menu_down", 1)] {
+            if pressed(action) {
+                g.row = (g.row + step) % ROWS;
+                while !fits(g.row, self.car.is_bike()) {
+                    g.row = (g.row + step) % ROWS;
+                }
+            }
         }
         let by = isize::from(pressed("menu_right")) - isize::from(pressed("menu_left"));
         let ok = pressed("menu_ok");
         let mut leave = pressed("menu_back");
+        if g.row == VEHICLE && (by != 0 || ok) {
+            let at = VEHICLES.iter().position(|id| *id == self.car.id);
+            let next = at.unwrap_or(0) as isize + if ok { 1 } else { by };
+            save_look(self.car.id, self.car.look);
+            self.change_car(VEHICLES[next.rem_euclid(VEHICLES.len() as isize) as usize]);
+            g.preset = preset_of(&self.car.look).unwrap_or(0);
+        }
+        let mut look = self.car.look;
         match g.row {
             PRESET if by != 0 => {
                 let count = PRESETS.len() as isize;
@@ -164,7 +214,8 @@ impl Drive {
             self.car.set_look(look);
         }
         if leave {
-            save(look);
+            save_look(self.car.id, look);
+            vehicles::save_choice(self.car.id);
             self.inputs.walk(false);
             self.camera.snap(self.car.pose().orientation);
         } else {

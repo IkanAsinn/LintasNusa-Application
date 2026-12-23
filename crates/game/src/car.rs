@@ -1,9 +1,13 @@
 //! The player's car: a Jolt rigid body driven by `vehicle-core`.
 
+use crate::bike_model::{self, BikeModel};
 use crate::car_model::{CarModel, Lights};
 use crate::convert::*;
 use crate::custom::Look;
+use crate::machine::{Machine, Params};
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
+use crate::synth::Motor;
+use crate::vehicles::{self, BikeFit, Fit, Shape};
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::physics_server_3d::{BodyMode, BodyParameter, BodyState};
@@ -35,12 +39,88 @@ pub struct Senses {
     pub throttle: f32,
 }
 
+/// The model of either kind.
+pub enum Model {
+    Car(Box<CarModel>),
+    Bike(Box<BikeModel>),
+}
+
+impl Model {
+    pub fn load(id: &str, params: &Params) -> Result<(Self, Shape), String> {
+        let max_rpm = params.engine().max_rpm;
+        if params.is_bike() {
+            let fit: BikeFit = vehicles::fit(id)?;
+            let eyes = bike_model::eyes(&fit);
+            let [width, _, length] = fit.size;
+            let shape = Shape {
+                // With the rider.
+                size: [width, eyes.y - fit.ground + 0.17, length],
+                ground: fit.ground,
+                eyes,
+            };
+            Ok((
+                Self::Bike(Box::new(BikeModel::new(id, &fit, max_rpm))),
+                shape,
+            ))
+        } else {
+            let fit: Fit = vehicles::fit(id)?;
+            let shape = Shape {
+                size: fit.size,
+                ground: fit.ground,
+                eyes: fit.eyes,
+            };
+            Ok((Self::Car(Box::new(CarModel::new(id, &fit, max_rpm))), shape))
+        }
+    }
+
+    pub fn root(&mut self) -> &mut Gd<Node3D> {
+        match self {
+            Self::Car(m) => &mut m.root,
+            Self::Bike(m) => &mut m.root,
+        }
+    }
+
+    pub fn set_look(&mut self, look: &Look) {
+        match self {
+            Self::Car(m) => m.set_look(look),
+            Self::Bike(m) => m.set_look(look),
+        }
+    }
+
+    pub fn set_lights(&mut self, lights: Lights, daylight: bool) {
+        match self {
+            Self::Car(m) => m.set_lights(lights, daylight),
+            Self::Bike(m) => m.set_lights(lights, daylight),
+        }
+    }
+
+    /// Lamps and toys that move by themselves.
+    pub fn animate(&mut self, dt: f32, head: bool, night: f32) {
+        match self {
+            Self::Car(m) => m.animate(dt, head, night),
+            Self::Bike(m) => m.animate(dt, night),
+        }
+    }
+
+    pub fn pose_wheel(&mut self, params: &Params, i: usize, hub: Vec3, steer: f32, angle: f32) {
+        match (self, params) {
+            (Self::Car(m), _) => m.pose_wheel(i, hub, steer, angle),
+            (Self::Bike(m), Params::Bike(p)) => {
+                m.pose_wheel(i, hub, steer, angle, p.geometry.rake_deg.to_radians());
+            }
+            _ => {}
+        }
+    }
+}
+
 pub struct Car {
-    pub vehicle: Vehicle,
+    pub id: &'static str,
+    pub shape: Shape,
+    pub vehicle: Machine,
     body: Rid,
-    shape: Rid,
+    hull: Rid,
     ray: Gd<PhysicsRayQueryParameters3D>,
-    model: CarModel,
+    model: Model,
     brake: f32,
     compression: [f32; WHEELS],
     senses: Senses,
@@ -52,32 +132,42 @@ pub struct Car {
     /// Motion to go on with after a photo.
     frozen: Option<ChassisState>,
     /// As it leaves the factory.
-    stock: VehicleParams,
+    pub params: Params,
     pub look: Look,
 }
 
 impl Car {
-    pub fn new(params: VehicleParams, parent: &mut Gd<Node3D>) -> Self {
-        let model = CarModel::new();
-        parent.add_child(&model.root);
+    /// One of [`vehicles::VEHICLES`].
+    /// `full` is the share of the tank to start with.
+    pub fn new(
+        id: &'static str,
+        full: Option<f32>,
+        parent: &mut Gd<Node3D>,
+    ) -> Result<Self, String> {
+        let mut params = vehicles::params(id)?;
+        if let Some(share) = full {
+            params.fill(share);
+        }
+        let (mut model, shape) = Model::load(id, &params)?;
+        parent.add_child(&*model.root());
 
         let mut server = PhysicsServer3D::singleton();
-        let shape = server.box_shape_create();
-        let [w, h, l] = params.body.box_size_m;
-        server.shape_set_data(shape, &(Vector3::new(w, h, l) / 2.0).to_variant());
+        let hull = server.box_shape_create();
+        let [w, h, l] = params.body().box_size_m;
+        server.shape_set_data(hull, &(Vector3::new(w, h, l) / 2.0).to_variant());
         let body = server.body_create();
         server.body_set_mode(body, BodyMode::RIGID);
-        let [x, y, z] = params.body.box_center_m;
+        let [x, y, z] = params.body().box_center_m;
         let offset = Transform3D::new(Basis::IDENTITY, Vector3::new(x, y, z));
         server
-            .body_add_shape_ex(body, shape)
+            .body_add_shape_ex(body, hull)
             .transform(offset)
             .done();
         server.body_set_collision_layer(body, CAR_LAYER);
         server.body_set_collision_mask(body, GROUND_LAYER | OBSTACLE_LAYER);
-        let inertia = to_godot(params.body.inertia.diagonal());
+        let inertia = to_godot(params.body().inertia.diagonal());
         for (param, value) in [
-            (BodyParameter::MASS, params.body.mass_kg.to_variant()),
+            (BodyParameter::MASS, params.body().mass_kg.to_variant()),
             (BodyParameter::INERTIA, inertia.to_variant()),
             (BodyParameter::CENTER_OF_MASS, Vector3::ZERO.to_variant()),
             (BodyParameter::FRICTION, 0.3.to_variant()),
@@ -98,13 +188,15 @@ impl Car {
             angle: [0.0; WHEELS],
             steering_wheel: 0.0,
         };
-        Self {
-            frozen: None,
-            stock: params.clone(),
-            look: Look::stock(),
-            vehicle: Vehicle::new(params),
-            body,
+        Ok(Self {
+            id,
             shape,
+            frozen: None,
+            look: Look::stock(),
+            vehicle: Machine::new(&params),
+            params,
+            body,
+            hull,
             ray,
             model,
             brake: 0.0,
@@ -114,18 +206,19 @@ impl Car {
             now: pose,
             grounded_wheels: 0,
             left: None,
-        }
+        })
     }
 
     pub fn set_look(&mut self, look: Look) {
         self.look = look;
-        self.vehicle.refit(look.tuned(&self.stock));
+        self.vehicle.refit(&self.params, &look);
         self.model.set_look(&look);
     }
 
     /// Lamps and toys that move by themselves.
     pub fn animate(&mut self, dt: f32, head: bool, night: f32) {
-        self.model.animate(dt, head && self.vehicle.ignition, night);
+        self.model
+            .animate(dt, head && self.vehicle.ignition(), night);
     }
 
     /// Adds the car to the simulation. Until then it only exists as a model.
@@ -190,14 +283,31 @@ impl Car {
         PhysicsServer3D::singleton().body_set_mode(self.body, mode);
         self.left = out.then_some(state);
         self.write(&state);
-        self.vehicle.ignition = !out;
+        self.vehicle.switch(!out);
+        if let Model::Bike(m) = &mut self.model {
+            m.leave(out);
+        }
         self.brake = 0.0;
         self.before = self.now;
     }
 
     /// Holds the car in the middle of its motion, and lets it go on.
     pub fn become_shape(&self) {
-        self.model.become_shape();
+        match &self.model {
+            Model::Car(m) => m.become_shape(),
+            Model::Bike(m) => m.become_shape(),
+        }
+    }
+
+    /// The camera sits where the driver's head is.
+    pub fn first_person(&mut self, on: bool) {
+        if let Model::Bike(m) = &mut self.model {
+            m.first_person(on);
+        }
+    }
+
+    pub fn is_bike(&self) -> bool {
+        self.params.is_bike()
     }
 
     pub fn freeze(&mut self, still: bool) {
@@ -213,6 +323,19 @@ impl Car {
             PhysicsServer3D::singleton().body_set_mode(self.body, BodyMode::RIGID);
             self.write(&state);
         }
+    }
+
+    /// Where people stand to get in or out: right, left and behind.
+    pub fn doors(&self) -> [Vec3; 3] {
+        let [width, _, length] = self.params.body().box_size_m;
+        let aside = width / 2.0 + 0.53;
+        let along = self.shape.eyes.z - 0.11;
+        let behind = self.params.body().box_center_m[2] + length / 2.0 + 0.75;
+        [
+            Vec3::new(aside, 0.0, along),
+            Vec3::new(-aside, 0.0, along),
+            Vec3::new(0.0, 0.0, behind),
+        ]
     }
 
     /// Point beside the car in world coordinates; right, up, back.
@@ -273,24 +396,24 @@ impl Car {
     ) {
         let state = self.state();
         let mut space = world.get_direct_space_state().expect("world has a space");
-        let rays = self.vehicle.wheel_rays(&state);
-        let contacts: [Option<WheelContact>; WHEELS] = std::array::from_fn(|i| {
-            let ray = &rays[i];
-            self.ray.set_from(to_godot(ray.from));
-            self.ray
-                .set_to(to_godot(ray.from + ray.direction * ray.length));
-            let hit = space.intersect_ray(&self.ray);
+        let mut grounded = 0;
+        let probe = &mut self.ray;
+        let touch = |ray: &WheelRay| {
+            probe.set_from(to_godot(ray.from));
+            probe.set_to(to_godot(ray.from + ray.direction * ray.length));
+            let hit = space.intersect_ray(&*probe);
             let point: Vector3 = hit.get("position")?.try_to().ok()?;
             let normal: Vector3 = hit.get("normal")?.try_to().ok()?;
+            grounded += 1;
             Some(WheelContact {
                 point: to_glam(point),
                 normal: to_glam(normal),
                 distance: (to_glam(point) - ray.from).dot(ray.direction),
                 grip,
             })
-        });
-        self.grounded_wheels = contacts.iter().flatten().count();
-        let out = self.vehicle.step(dt, &state, &contacts, controls);
+        };
+        let out = self.vehicle.step(dt, &state, controls, touch);
+        self.grounded_wheels = grounded;
         let mut server = PhysicsServer3D::singleton();
         server.body_apply_central_force(self.body, to_godot(out.force));
         server.body_apply_torque(self.body, to_godot(out.torque));
@@ -302,12 +425,16 @@ impl Car {
 
     fn record(&mut self, state: &ChassisState, origin: DVec2, steering_wheel: f32) {
         let wheels = self.vehicle.wheels();
+        let of = |i: usize| wheels.get(i).copied().unwrap_or_default();
         self.now = Pose {
             position: WorldPos::from_local(state.position, origin),
             orientation: state.orientation,
-            hubs: std::array::from_fn(|i| self.vehicle.hub(i)),
-            steer: wheels.map(|w| w.steer),
-            angle: wheels.map(|w| w.angle),
+            hubs: std::array::from_fn(|i| match wheels.get(i) {
+                Some(_) => self.vehicle.hub(i),
+                None => Vec3::ZERO,
+            }),
+            steer: std::array::from_fn(|i| of(i).steer),
+            angle: std::array::from_fn(|i| of(i).angle),
             steering_wheel,
         };
     }
@@ -332,25 +459,30 @@ impl Car {
 
     pub fn draw(&mut self, t: f32, origin: DVec2) {
         let (position, orientation) = self.blended(t);
-        self.model.root.set_transform(Transform3D::new(
+        self.model.root().set_transform(Transform3D::new(
             Basis::from_quaternion(quat_to_godot(orientation)),
             to_godot(position.to_local(origin)),
         ));
         let (a, b) = (&self.before, &self.now);
-        for i in 0..WHEELS {
+        for i in 0..self.vehicle.wheels().len() {
             // The angle wraps around once per turn.
             let turn = (b.angle[i] - a.angle[i] + std::f32::consts::PI)
                 .rem_euclid(std::f32::consts::TAU)
                 - std::f32::consts::PI;
             self.model.pose_wheel(
+                &self.params,
                 i,
                 a.hubs[i].lerp(b.hubs[i], t),
                 a.steer[i] + (b.steer[i] - a.steer[i]) * t,
                 a.angle[i] + turn * t,
             );
         }
-        self.model
-            .pose_steering_wheel(a.steering_wheel + (b.steering_wheel - a.steering_wheel) * t);
+        match &mut self.model {
+            Model::Car(m) => {
+                m.pose_steering_wheel(a.steering_wheel + (b.steering_wheel - a.steering_wheel) * t);
+            }
+            Model::Bike(m) => m.pose_rider(self.vehicle.foot_down(), self.vehicle.lean()),
+        }
     }
 
     /// What the driver hears and feels of this step.
@@ -362,13 +494,25 @@ impl Car {
             if w.grounded && w.load > 500.0 {
                 used = used.max(w.force[0].hypot(w.force[1]) / (w.load * grip));
             }
-            shaking += (w.compression - *before).abs() / dt / WHEELS as f32;
+            shaking += (w.compression - *before).abs() / dt / wheels.len() as f32;
             *before = w.compression;
         }
         let ease = |a: &mut f32, b: f32, seconds: f32| *a += (b - *a) * (dt / seconds).min(1.0);
         ease(&mut self.senses.sliding, used, 0.08);
         ease(&mut self.senses.shaking, shaking, 0.05);
         self.senses.throttle = throttle;
+    }
+
+    /// The engine as the ear knows it.
+    pub fn motor(&self) -> Motor {
+        let engine = self.params.engine();
+        Motor {
+            cylinders: engine.cylinders,
+            diesel: self.params.fuel().name == FuelKind::Diesel,
+            turbo: engine.turbo,
+            litres: engine.litres,
+            max_rpm: engine.max_rpm,
+        }
     }
 
     pub fn senses(&self) -> Senses {
@@ -378,25 +522,34 @@ impl Car {
     /// Instruments, lamps and wipers.
     pub fn show(&mut self, head: bool, daylight: bool, raining: bool, dt: f32) {
         let t = self.vehicle.telemetry();
-        let raining = raining && self.vehicle.ignition;
-        let head = head && self.vehicle.ignition;
+        let raining = raining && self.vehicle.ignition();
+        let head = head && self.vehicle.ignition();
         let lights = Lights {
             head,
             brake: self.brake > 0.02,
-            reverse: t.gear == Gear::Reverse && self.vehicle.ignition,
+            reverse: t.gear == Gear::Reverse && self.vehicle.ignition(),
         };
         self.model.set_lights(lights, daylight);
-        self.model.set_dials(t.speed.abs() * 3.6, t.rpm, head);
-        self.model.wipe(raining, dt);
+        let speed = t.speed.abs() * 3.6;
+        match &mut self.model {
+            Model::Car(m) => {
+                m.set_dials(speed, t.rpm, head);
+                m.wipe(raining, dt);
+            }
+            Model::Bike(m) => m.set_dials(speed, t.rpm, head),
+        }
     }
 
     pub fn node(&mut self) -> &mut Gd<Node3D> {
-        &mut self.model.root
+        self.model.root()
     }
 
     /// 0 to 1 over one pass of the wipers.
     pub fn wiper(&self) -> f32 {
-        self.model.wiper()
+        match &self.model {
+            Model::Car(m) => m.wiper(),
+            Model::Bike(_) => 0.0,
+        }
     }
 
     pub fn forward(&self) -> Vec3 {
@@ -407,8 +560,13 @@ impl Car {
 impl Drop for Car {
     fn drop(&mut self) {
         let mut server = PhysicsServer3D::singleton();
+        let root = self.model.root();
+        // At the end of the game the scene is gone already.
+        if root.is_instance_valid() {
+            root.queue_free();
+        }
         server.free_rid(self.body);
-        server.free_rid(self.shape);
+        server.free_rid(self.hull);
     }
 }
 

@@ -8,7 +8,15 @@ render_mode blend_premul_alpha, cull_disabled, depth_draw_never, shadows_disable
 instance uniform float wiper_angle = 0.0;
 instance uniform float wiper_back = 0.0;
 
-const float PIVOTS[2] = float[](0.58, 0.02);
+// Lamps are all glass before x and behind y, below the heights z and w.
+uniform vec4 lamps = vec4(-1.9, 1.95, 0.42, 0.42);
+// Windows behind this are dark.
+uniform float tint_from = 0.41;
+// Foot of the windscreen, its rise per metre of glass, and the wipers.
+uniform float screen_foot = 0.405;
+uniform float screen_rise = 0.625;
+uniform vec2 pivots = vec2(0.58, 0.02);
+uniform float blade = 0.55;
 const float SWEEP = 1.62;
 
 void vertex() {
@@ -34,8 +42,8 @@ void fragment() {
 	if (metres(m.r) >= 0.0 || metres(m.a) < 0.0) {
 		discard;
 	}
-	bool lamp = (place.z < -1.9 || place.z > 1.95) && place.y < 0.42;
-	bool front = place.z < 0.41;
+	bool lamp = (place.z < lamps.x && place.y < lamps.z) || (place.z > lamps.y && place.y < lamps.w);
+	bool front = place.z < tint_from;
 	float facing_eye = abs(dot(normalize(VIEW), NORMAL));
 	float opacity = lamp ? 0.04 : (front ? 0.16 : 0.58);
 	vec3 tint = lamp && place.z > 0.0 ? vec3(0.16, 0.004, 0.004) : vec3(0.004, 0.006, 0.006);
@@ -50,15 +58,15 @@ void fragment() {
 	vec3 tilt = vec3(0.0);
 	float wet = 0.0;
 	if (rain > 0.02 && !lamp) {
-		vec2 flat_place = abs(normalize(facing).x) > 0.62 ? place.zy : vec2(place.x, (place.y - 0.405) / 0.625);
+		vec2 flat_place = abs(normalize(facing).x) > 0.62 ? place.zy : vec2(place.x, (place.y - screen_foot) / screen_rise);
 		float amount = rain;
 		// The wipers clear their sector; drops come back until the next pass.
 		if (abs(normalize(facing).x) <= 0.62 && place.z < 0.0) {
 			for (int i = 0; i < 2; i++) {
-				vec2 from = vec2(PIVOTS[i] - flat_place.x, flat_place.y - 0.02);
+				vec2 from = vec2(pivots[i] - flat_place.x, flat_place.y - 0.02);
 				float reach = length(from);
 				float angle = atan(from.y, from.x);
-				if (reach > 0.04 && reach < 0.56 && angle > 0.0 && angle < SWEEP) {
+				if (reach > 0.04 && reach < blade + 0.01 && angle > 0.0 && angle < SWEEP) {
 					float behind = wiper_back > 0.5 ? angle - wiper_angle : wiper_angle - angle;
 					amount *= behind > 0.0 ? clamp(behind * 0.35, 0.05, 0.7) : 0.75;
 				}

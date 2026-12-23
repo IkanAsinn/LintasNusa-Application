@@ -134,6 +134,10 @@ Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel d
 
 Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Gambar pertama dipilih acak.
 
+## D30. Tetap di Godot
+
+Unreal Engine punya cahaya pantul dan geometri rapat yang lebih matang, tetapi pindah sekarang berarti menulis ulang streaming, posisi `f64`, fisika, dan semua UI sebelum ada satu ruas jalan asli. Yang paling membatasi kesan nyata saat ini adalah data tanah dan jalan asli serta detail model, bukan mesinnya. `geo`, `map-format`, `map-builder`, dan `vehicle-core` tidak bergantung pada Godot, jadi pilihan ini masih bisa dibalik. Dinilai lagi setelah ruas Bakauheni-Kalianda asli bisa dikendarai dan fps di RTX 2060 sudah diukur.
+
 ## D31. Cahaya tidak langsung dan kampung di tepi jalan
 
 **SDFGI dicoba dan tidak dipakai.** Dinding dan atap bangunan tipis, sedangkan sel SDFGI 0,2 sampai 0,5 m. Di enam pengaturan yang dicoba (oklusi hidup dan mati, dua ukuran sel, energi sampai 1,8), isi bengkel dan musholla menjadi hampir hitam, dan game tidak punya adaptasi mata untuk mengimbanginya. Kodenya tersisa hanya untuk percobaan lewat `--bounce=on`. High dan Ultra tetap memakai SSIL seperti sebelumnya.
@@ -143,3 +147,25 @@ Gantinya, `make_buildings.py` dan `make_places.py` menghitung berapa banyak caha
 **Memeriksa gambar tanpa GPU.** Di Vulkan perangkat lunak (lavapipe), SSAO, SSIL, dan SDFGI hilang tanpa pesan kesalahan selama MSAA menyala. Gambar untuk menilai ketiganya harus diambil dengan `--msaa=off`. Apakah GPU sungguhan juga begitu belum diperiksa.
 
 **Kampung.** Ada 12 jenis objek baru, jadi versi format naik ke 4 dan map lama harus dibangun ulang. Tiap bangunan terdiri dari badan yang terlihat dari jauh dan barang kecil (teralis, pot, kursi, jemuran) yang hanya digambar di dekat kamera. Pagar, bangku, spanduk, dan lampu jalan juga hanya digambar di sekitar kamera. Semua nama di papan dan spanduk karangan.
+
+## D32. Motor yang benar-benar miring
+
+`Bike` di `vehicle-core` memakai benda tegar yang sungguh miring, bukan mobil sempit yang gambarnya saja dimiringkan. Input setir dianggap sebagai lengkungan jalur yang diinginkan. Pengendara buatan memiringkan motor ke sudut yang seimbang untuk lengkungan dan kecepatan itu, lalu roda depan mengikuti dari sudut miringnya. Ban yang miring ikut mendorong ke samping (camber). Akibatnya, di tikungan tetap ban menahan motor hampir sendirian, dan tes menjaganya.
+
+Kemiringan dibatasi oleh `rider.max_lean_deg` dan oleh grip jalan, jadi di jalan basah motor melebar, bukan jatuh. Torsi penyeimbang tetap ada saat ban tergelincir. Itu sengaja tidak realistis: game ini santai, dan jatuh dari motor bukan bagian darinya. Pengendara juga menahan gas, rem, dan setir supaya roda tidak lama terangkat dan motor tidak berputar.
+
+Alternatifnya, countersteer murni tanpa bantuan, ditolak karena sulit dikendalikan dengan keyboard dan peka pada 60 langkah per detik.
+
+Motor memakai ulang ban, mesin, girboks, dan filter input milik mobil. Girboks mendapat `clutch_rpm`, yaitu kopling yang terbuka saat langsam; nilai 0 tetap konverter seperti sebelumnya. Lintasan Raizan di bangku uji sama persis sampai bit terakhir sebelum dan sesudah perubahan ini. Gigi mundur pada motor berarti pengendara mendorongnya mundur dengan kaki.
+
+Setelah diuji di `testkit`, ketiga motor juga menempuh rute uji 12,4 km di Jolt (`--drive-test --vehicle=ID`). Sopir otomatisnya membidik dari tempat motor akan berada 0,55 detik kemudian, dan melaju 80 persen dari kecepatan mobil.
+
+## D33. Banyak kendaraan dari satu cetakan
+
+Setiap kendaraan punya tiga hal dengan nama yang sama: parameter di `godot/data/vehicles/ID.toml`, model di `godot/assets/cars/ID/model.glb`, dan `fit.toml` berisi letak mata, setir, lampu, dan bagian lain. Model dibuat skrip: `carkit.py` untuk mobil dan bus, `bikekit.py` untuk motor. Satu file pendek per kendaraan berisi garis samping, garis depan, jendela, dan lampunya. Ukuran dan jarak roda dibaca dari file data yang sama dengan fisika, dan tes menolak model yang tidak pas lagi. Raizan tetap memakai skrip lamanya.
+
+Bentuknya sengaja tidak meniru satu mobil tertentu. Contohnya, jip tidak memakai tujuh celah tegak di grilnya, karena itu ciri merek asli.
+
+Pilihan kendaraan ada di baris pertama garasi, disimpan di `user://vehicle.txt`. Kustomisasi berlaku untuk semua kendaraan. Baris yang tidak berarti untuk motor disembunyikan.
+
+Pengendara motor adalah satu model yang dipotong per anggota badan. Lengan dan kaki dihitung setiap frame (dua tulang, tanpa animasi tersimpan): tangan ikut setang, satu kaki turun saat berhenti. Alternatifnya, model manusia jadi dari luar, ditolak untuk sekarang karena lisensi dan gaya harus dicek satu per satu.

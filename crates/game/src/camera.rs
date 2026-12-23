@@ -2,10 +2,10 @@
 //! move of the floating origin does not reach them.
 
 use crate::car_model::CAR_ALONE;
-use crate::car_model::DRIVER_EYES;
 use crate::convert::*;
 use crate::interlude::Shot;
 use crate::photo::Photo;
+use crate::vehicles::Shape;
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::environment::BgMode;
@@ -30,6 +30,14 @@ pub struct CameraRig {
     heading: Vec3,
     pitch: f32,
     distance: f32,
+    /// Where the driver looks from, and how far back a whole car fits the view.
+    eyes: Vec3,
+    reach: f32,
+    height: f32,
+    /// Share of the roll that the driver's view leaves out.
+    level: f32,
+    /// How far that view points down, in radians.
+    down: f32,
     /// Right and up, from -1 to 1.
     pub look: [f32; 2],
     pub look_back: bool,
@@ -48,9 +56,25 @@ impl CameraRig {
             heading: Vec3::NEG_Z,
             pitch: 0.0,
             distance: 6.6,
+            eyes: Vec3::ZERO,
+            reach: 6.4,
+            height: 2.0,
+            level: 0.0,
+            down: 0.05,
             look: [0.0; 2],
             look_back: false,
         }
+    }
+
+    /// Takes the measure of another vehicle.
+    pub fn fit(&mut self, car: &Shape, bike: bool) {
+        let [_, height, length] = car.size;
+        self.eyes = car.eyes;
+        self.reach = (4.1 + length / 2.0).min(1.7 + length * 1.3) + (height - 1.9).max(0.0) * 1.2;
+        // A rider keeps the head closer to upright than the bike.
+        (self.level, self.down) = if bike { (0.6, 0.26) } else { (0.0, 0.05) };
+        self.height = 2.0 + (height - 1.9).max(0.0) * 1.1;
+        self.distance = self.reach;
     }
 
     /// Everything but the bare shape of the car.
@@ -100,7 +124,7 @@ impl CameraRig {
         let follow = |rate: f32| 1.0 - (-rate * dt).exp();
         self.heading = self.heading.lerp(flat, follow(4.5)).normalize_or(flat);
         self.pitch += (forward.y.asin() - self.pitch) * follow(3.0);
-        let wanted = 6.4 + (speed.abs() * 0.045).min(1.6);
+        let wanted = self.reach + (speed.abs() * 0.045).min(1.6);
         self.distance += (wanted - self.distance) * follow(2.0);
         let at = car.to_local(origin);
 
@@ -111,10 +135,12 @@ impl CameraRig {
                 } else {
                     self.look[0] * 1.5
                 };
-                let turn = Quat::from_rotation_y(-side)
-                    * Quat::from_rotation_x(self.look[1] * 0.45 - 0.05);
+                let roll = (orientation * Vec3::X).y.clamp(-1.0, 1.0).asin();
+                let turn = Quat::from_rotation_z(-roll * self.level)
+                    * Quat::from_rotation_y(-side)
+                    * Quat::from_rotation_x(self.look[1] * 0.45 - self.down);
                 (
-                    at + orientation * DRIVER_EYES,
+                    at + orientation * self.eyes,
                     Mat3::from_quat(orientation * turn),
                     68.0,
                 )
@@ -140,7 +166,7 @@ impl CameraRig {
                 };
                 let turned = Quat::from_rotation_y(-side) * self.heading;
                 let slope = Vec3::Y * (self.pitch.tan() * 0.8 + self.look[1] * 0.35);
-                let mut p = at - (turned + slope) * self.distance + Vec3::Y * 2.0;
+                let mut p = at - (turned + slope) * self.distance + Vec3::Y * self.height;
                 let world = WorldPos::from_local(p, origin);
                 if let Some(h) = ground(world.plane()) {
                     p.y = p.y.max(h as f32 + 0.8);

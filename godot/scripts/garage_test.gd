@@ -4,6 +4,7 @@ extends Node
 ## Without --headless the photo is really taken, and removed again.
 
 const FILE := "user://raizan.txt"
+const VEHICLE := "user://vehicle.txt"
 const LANGUAGE := "user://language.txt"
 
 @onready var world: DriveWorld = $Drive/World
@@ -15,6 +16,7 @@ func _ready() -> void:
 	world.use_language("id")
 	# The player's own car comes back at the end.
 	var own := FileAccess.get_file_as_string(FILE) if FileAccess.file_exists(FILE) else ""
+	var chosen := FileAccess.get_file_as_string(VEHICLE) if FileAccess.file_exists(VEHICLE) else ""
 	var spoken := FileAccess.get_file_as_string(LANGUAGE) if FileAccess.file_exists(LANGUAGE) else ""
 	while not world.has_begun():
 		await get_tree().process_frame
@@ -38,19 +40,37 @@ func _ready() -> void:
 	await _seconds(1.0)
 	_check("the camera goes around the car", absf(angle_difference(turned, _camera().rotation.y)) > 0.05)
 
+	# The first row is the vehicle. The list goes around, motorcycles last.
+	var first: String = v.menu_items[0]
+	_check("the first row names the vehicle", first.contains("Raizan"), first)
+	await _tap(KEY_LEFT)
+	await _seconds(0.5)
+	v = world.hud()
+	_check("Left brings a motorcycle", v.menu_items[0].contains("Ryujin"), v.menu_items[0])
+	_check("with only what fits on it", v.menu_items.size() < 14 and v.menu_swatches.size() == v.menu_items.size(), v.menu_items)
+	for i in 3:
+		await _tap(KEY_UP)
+	_check("and Up skips the rest", world.hud().menu_selected == v.menu_items.size() - 3, world.hud().menu_selected)
+	for i in 3:
+		await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT)
+	await _seconds(0.5)
+	_check("Right brings the car back", world.hud().menu_items[0] == first, world.hud().menu_items[0])
+	await _tap(KEY_DOWN)
+
 	# Ready-made looks: the seventh is as low as it goes.
 	for i in 6:
 		await _press(JOY_BUTTON_DPAD_RIGHT)
 	await _seconds(1.5)
 	v = world.hud()
-	_check("D-pad right changes the look", v.menu_items[0].contains("Geng langit"), v.menu_items[0])
+	_check("D-pad right changes the look", v.menu_items[1].contains("Geng langit"), v.menu_items[1])
 	var lower: float = height - v.altitude
 	_check("the car really sits lower", lower > 0.075 and lower < 0.105, lower)
 	await _tap(KEY_DOWN)
-	var color: String = world.hud().menu_items[1]
+	var color: String = world.hud().menu_items[2]
 	await _tap(KEY_LEFT)
-	_check("Left changes the paint", world.hud().menu_items[1] != color, color)
-	color = world.hud().menu_items[1]
+	_check("Left changes the paint", world.hud().menu_items[2] != color, color)
+	color = world.hud().menu_items[2]
 	await _tap(KEY_ESCAPE)
 	await _seconds(0.5)
 	_check("Esc leaves the garage", world.hud().mode == "car")
@@ -112,6 +132,7 @@ func _ready() -> void:
 	_check("N opens the big map", world.hud().map_big)
 
 	_put_back(FILE, own)
+	_put_back(VEHICLE, chosen)
 	_put_back(LANGUAGE, spoken)
 	print("garage test: %s" % ("passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures else 0)

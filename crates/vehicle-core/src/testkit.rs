@@ -18,10 +18,54 @@ pub fn raizan() -> VehicleParams {
     VehicleParams::from_toml(include_str!("../../../godot/data/vehicles/raizan.toml")).unwrap()
 }
 
+/// What a wheel ray hits on ground of this height.
+pub fn cast(ground: &dyn Fn(f32, f32) -> f32, ray: &WheelRay, grip: f32) -> Option<WheelContact> {
+    let above = |t: f32| {
+        let p = ray.from + ray.direction * t;
+        p.y - ground(p.x, p.z)
+    };
+    let (mut low, mut high) = (0.0, ray.length);
+    if above(high) > 0.0 {
+        return None;
+    }
+    for _ in 0..24 {
+        let middle = (low + high) / 2.0;
+        if above(middle) > 0.0 {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    let point = ray.from + ray.direction * high;
+    let g = |dx: f32, dz: f32| ground(point.x + dx, point.z + dz);
+    let normal = Vec3::new(g(-0.1, 0.0) - g(0.1, 0.0), 0.2, g(0.0, -0.1) - g(0.0, 0.1));
+    Some(WheelContact {
+        point,
+        normal: normal.normalize(),
+        distance: high,
+        grip,
+    })
+}
+
+pub fn integrate(b: &mut ChassisState, out: StepOutput, mass: f32, inertia: Vec3, dt: f32) {
+    b.velocity += (out.force / mass - Vec3::Y * GRAVITY) * dt;
+    let r = Mat3::from_quat(b.orientation);
+    let local = r.transpose() * out.torque;
+    b.angular_velocity += r * (local / inertia) * dt;
+    b.position += b.velocity * dt;
+    let turn = Quat::from_scaled_axis(b.angular_velocity * dt);
+    b.orientation = (turn * b.orientation).normalize();
+    assert!(b.position.is_finite() && b.velocity.is_finite(), "blew up");
+}
+
 impl Rig {
-    /// Car at rest at the origin, facing -Z, lined up with the ground.
     pub fn new(ground: impl Fn(f32, f32) -> f32 + 'static) -> Self {
-        let car = Vehicle::new(raizan());
+        Self::of(raizan(), ground)
+    }
+
+    /// Car at rest at the origin, facing -Z, lined up with the ground.
+    pub fn of(params: VehicleParams, ground: impl Fn(f32, f32) -> f32 + 'static) -> Self {
+        let car = Vehicle::new(params);
         let grade = (ground(0.0, -1.0) - ground(0.0, 1.0)) / 2.0;
         let orientation = Quat::from_rotation_x(grade.atan());
         let position = Vec3::Y * ground(0.0, 0.0) + orientation * Vec3::Y * car.ride_height();
@@ -48,53 +92,23 @@ impl Rig {
         self
     }
 
-    fn cast(&self, ray: &WheelRay) -> Option<WheelContact> {
-        let above = |t: f32| {
-            let p = ray.from + ray.direction * t;
-            p.y - (self.ground)(p.x, p.z)
-        };
-        let (mut low, mut high) = (0.0, ray.length);
-        if above(high) > 0.0 {
-            return None;
-        }
-        for _ in 0..24 {
-            let middle = (low + high) / 2.0;
-            if above(middle) > 0.0 {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
-        let point = ray.from + ray.direction * high;
-        let g = |dx: f32, dz: f32| (self.ground)(point.x + dx, point.z + dz);
-        let normal = Vec3::new(g(-0.1, 0.0) - g(0.1, 0.0), 0.2, g(0.0, -0.1) - g(0.0, 0.1));
-        Some(WheelContact {
-            point,
-            normal: normal.normalize(),
-            distance: high,
-            grip: 1.0,
-        })
-    }
-
     pub fn step(&mut self, controls: &Controls) {
         self.step_by(controls, DT);
     }
 
     pub fn step_by(&mut self, controls: &Controls, dt: f32) {
         let rays = self.car.wheel_rays(&self.body);
-        let contacts = std::array::from_fn(|i| self.cast(&rays[i]));
+        let contacts = std::array::from_fn(|i| cast(&self.ground, &rays[i], 1.0));
         let out = self.car.step(dt, &self.body, &contacts, controls);
         let p = self.car.params();
-        let b = &mut self.body;
-        b.velocity += (out.force / p.body.mass_kg - Vec3::Y * GRAVITY) * dt;
-        let r = Mat3::from_quat(b.orientation);
-        let local = r.transpose() * out.torque;
-        b.angular_velocity += r * (local / p.body.inertia.diagonal()) * dt;
-        b.position += b.velocity * dt;
-        let turn = Quat::from_scaled_axis(b.angular_velocity * dt);
-        b.orientation = (turn * b.orientation).normalize();
+        integrate(
+            &mut self.body,
+            out,
+            p.body.mass_kg,
+            p.body.inertia.diagonal(),
+            dt,
+        );
         self.time += dt;
-        assert!(b.position.is_finite() && b.velocity.is_finite(), "blew up");
     }
 
     pub fn run(&mut self, seconds: f32, controls: Controls) {

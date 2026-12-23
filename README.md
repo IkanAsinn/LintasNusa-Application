@@ -52,7 +52,7 @@ Di mobil:
 | L | B | ○ | Lampu |
 | H | Tekan stik kiri | L3 | Klakson |
 | R | View | Create/Share | Kembali ke jalan terdekat |
-| **F** | **D-pad atas** | **D-pad atas** | **Menu mobil: keluar, tidur sampai pagi, istirahat dua jam, kustom mobil, mode foto, peta besar** |
+| **F** | **D-pad atas** | **D-pad atas** | **Menu kendaraan: keluar, tidur sampai pagi dan istirahat dua jam (tidak di motor), ganti dan kustom kendaraan, mode foto, peta besar** |
 | N | lewat menu mobil | lewat menu mobil | Peta besar |
 | P | lewat menu mobil | lewat menu mobil | Mode foto |
 
@@ -71,9 +71,9 @@ Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan sa
 
 **Bahasa.** Indonesia dan Inggris. Gantinya di menu awal atau menu mobil, dan pilihannya tersimpan.
 
-SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan memakai solar.
+SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan, Emperion, Hakobi, dan bus Tenryu Liner memakai solar, sisanya bensin.
 
-**Garasi.** Sebelum jalan, game bertanya apakah mobil mau dikustom dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
+**Garasi.** Baris pertama mengganti kendaraan: Raizan, Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, minibus Hakobi, bus Tenryu Liner, dan motor Suzume 125, Raiko 250RR, Ryujin 1000RR. Sebelum jalan, game bertanya apakah mau memilih dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
 
 **Peta.** Peta kecil berbentuk petak di pojok kiri bawah berputar mengikuti arahmu, huruf U menunjuk utara, dan garis di bawahnya menunjukkan sisa bahan bakar. Peta besar menampilkan jalan, namanya, SPBU, musholla, dan toilet.
 

@@ -119,8 +119,9 @@ func _process(delta: float) -> void:
 	car.visible = help.visible
 	speed.text = "%d" % roundi(v.speed_kmh)
 	gear.text = v.gear
+	rpm.max_value = v.max_rpm
 	rpm.value = v.rpm
-	rpm.self_modulate = Kit.TEAL.lerp(Kit.RED, smoothstep(2200.0, 4000.0, v.rpm))
+	rpm.self_modulate = Kit.TEAL.lerp(Kit.RED, smoothstep(0.55, 0.95, v.rpm / v.max_rpm))
 	if not film:
 		_show_facts(v)
 	message.say("" if film else v.message)

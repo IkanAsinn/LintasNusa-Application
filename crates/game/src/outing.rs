@@ -1,9 +1,11 @@
 //! Everything besides driving: getting out, walking, stops, meals, sleep.
 
 use crate::camera::View;
+use crate::car::Car;
 use crate::controls::menu_hints;
+use crate::custom::Look;
 use crate::drive_world::Drive;
-use crate::garage::Garage;
+use crate::garage::{Garage, saved_look};
 use crate::interlude::{Interlude, Shot, Sleep};
 use crate::lang::{self, fill, is_english, tr};
 use crate::photo::Photo;
@@ -18,8 +20,6 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use vehicle_core::{ControlFilter, FuelKind};
 
 /// The driver's door, on the right, and where one stands after getting out.
-const DOOR: Vec3 = Vec3::new(1.45, 0.0, 0.05);
-const OTHER_DOOR: Vec3 = Vec3::new(-1.45, 0.0, 0.05);
 const DOOR_REACH: f64 = 1.5;
 /// The hose of a pump reaches a car this near.
 const HOSE: f64 = 5.5;
@@ -155,8 +155,7 @@ impl Drive {
 
     /// "Raizan (real life: Pajero Sport, Fortuner)"
     pub fn car_title(&self) -> String {
-        let p = self.car.vehicle.params();
-        format!("{} (real life: {})", p.name, p.real_life.join(", "))
+        self.car.params.title()
     }
 
     pub fn open_car_menu(&mut self) {
@@ -165,18 +164,27 @@ impl Drive {
             return;
         }
         let morning = fill("Tidur sampai pagi, bangun {}", &[&clock(WAKE_AT)]);
-        let mut items = vec![
-            (tr("Keluar dari mobil").to_owned(), Choice::GetOut),
-            (morning, Choice::SleepTillMorning),
-            (tr("Istirahat dua jam").to_owned(), Choice::Nap),
-            (tr("Kustom mobil").to_owned(), Choice::Garage),
+        let bike = self.car.is_bike();
+        let out = if bike {
+            tr("Turun dari motor")
+        } else {
+            tr("Keluar dari mobil")
+        };
+        let mut items = vec![(out.to_owned(), Choice::GetOut)];
+        if !bike {
+            // Nobody sleeps on a motorcycle.
+            items.push((morning, Choice::SleepTillMorning));
+            items.push((tr("Istirahat dua jam").to_owned(), Choice::Nap));
+        }
+        items.extend([
+            (tr("Ganti dan kustom kendaraan").to_owned(), Choice::Garage),
             (tr("Mode foto").to_owned(), Choice::Photo),
             (tr("Peta besar").to_owned(), Choice::Map),
             (
                 OTHER_LANGUAGE[usize::from(is_english())].to_owned(),
                 Choice::Language,
             ),
-        ];
+        ]);
         if self.car.vehicle.telemetry().fuel_l < 0.5 {
             items.push((
                 tr("Telepon bantuan: minta diantar 10 liter").to_owned(),
@@ -192,7 +200,7 @@ impl Drive {
             title: self.car_title(),
             items: vec![
                 (tr("Langsung jalan").into(), Choice::Nothing),
-                (tr("Kustom mobil dulu").into(), Choice::Garage),
+                (tr("Pilih kendaraan dulu").into(), Choice::Garage),
                 (
                     OTHER_LANGUAGE[usize::from(is_english())].into(),
                     Choice::StartLanguage,
@@ -261,8 +269,9 @@ impl Drive {
     fn get_out(&mut self) {
         let origin = self.origin.origin();
         let q = self.car.pose().orientation;
-        let doors = [DOOR, OTHER_DOOR, Vec3::new(0.0, 0.0, 3.1)];
-        let spot = doors
+        let spot = self
+            .car
+            .doors()
             .map(|door| self.car.beside(door))
             .into_iter()
             .find(|p| self.is_free(*p));
@@ -283,6 +292,33 @@ impl Drive {
         self.outing.offer = None;
         self.scenery.refresh();
         self.inputs.walk(true);
+    }
+
+    /// Another vehicle on the same spot. Its tank is as full as the old one's.
+    pub fn change_car(&mut self, id: &'static str) {
+        if id == self.car.id {
+            return;
+        }
+        let old = &self.car;
+        let share = old.vehicle.telemetry().fuel_l / old.params.fuel().tank_l;
+        let mut car = match Car::new(id, Some(share), &mut self.parent) {
+            Ok(car) => car,
+            Err(e) => {
+                godot_error!("{e}");
+                return;
+            }
+        };
+        car.set_look(saved_look(id).unwrap_or_else(Look::stock));
+        let q = old.pose().orientation;
+        let road = old.beside(Vec3::NEG_Y * old.vehicle.ride_height());
+        car.place(road, q * Vec3::NEG_Z, q * Vec3::Y, self.origin.origin());
+        if let Some(world) = self.parent.get_world_3d() {
+            car.enter(&world);
+        }
+        self.effects.follow(&mut car);
+        self.car = car;
+        self.camera.fit(&self.car.shape, self.car.is_bike());
+        self.camera.snap(q);
     }
 
     fn is_free(&mut self, p: WorldPos) -> bool {
@@ -319,7 +355,7 @@ impl Drive {
 
     /// Beside the car again, for whoever got lost or stuck.
     fn return_to_car(&mut self) {
-        let mut at = self.car.beside(DOOR);
+        let mut at = self.car.beside(self.car.doors()[0]);
         at.up = self.streamer.ground_height(at.plane()).unwrap_or(at.up) + 0.05;
         let origin = self.origin.origin();
         if let Some(w) = &mut self.outing.walker {
@@ -411,7 +447,7 @@ impl Drive {
             }
         };
         let car = self.car.pose().position.plane();
-        for door in [DOOR, OTHER_DOOR] {
+        for door in self.car.doors().into_iter().take(2) {
             let p = self.car.beside(door).plane();
             consider(p.distance(here.plane()), DOOR_REACH, car, Offer::GetIn);
         }
@@ -439,19 +475,19 @@ impl Drive {
             Spot::Pump(kind) => {
                 let car = self.car.pose().position.plane();
                 let t = self.car.vehicle.telemetry();
-                let room = self.car.vehicle.params().fuel.tank_l - t.fuel_l;
-                let wanted = pump_for(self.car.vehicle.params().fuel.name);
+                let room = self.car.params.fuel().tank_l - t.fuel_l;
+                let wanted = pump_for(self.car.params.fuel().name);
                 if self.outing.filling.take().is_some() {
                     self.outing.say(tr("Pengisian dihentikan."));
                 } else if kind != wanted {
                     let right = pump_name(wanted);
                     self.outing.say(fill(
-                        "Mobil ini memakai {}. Pakai pompa {}.",
+                        "Kendaraan ini memakai {}. Pakai pompa {}.",
                         &[&right, &right],
                     ));
                 } else if car.distance(at.plane()) > HOSE {
                     self.outing
-                        .say(tr("Selang tidak sampai. Dekatkan mobil ke pompa."));
+                        .say(tr("Selang tidak sampai. Dekatkan kendaraan ke pompa."));
                 } else if room < 0.5 {
                     self.outing.say(tr("Tangki sudah penuh."));
                 } else {
@@ -633,7 +669,7 @@ impl Drive {
 
     fn start_filling(&mut self, litres: f32) {
         let t = self.car.vehicle.telemetry();
-        let room = self.car.vehicle.params().fuel.tank_l - t.fuel_l;
+        let room = self.car.params.fuel().tank_l - t.fuel_l;
         self.outing.filling = Some(litres.min(room));
         self.outing.filled = 0.0;
     }
@@ -647,7 +683,7 @@ impl Drive {
         let left = left - added;
         self.outing.filling = (left > 0.001 && added > 0.0).then_some(left);
         let filled = self.outing.filled;
-        let name = fuel_name(self.car.vehicle.params().fuel.name);
+        let name = fuel_name(self.car.params.fuel().name);
         let litres = format!("{filled:.1}");
         let text = if self.outing.filling.is_some() {
             fill("Mengisi {}: {} liter", &[&name, &litres])
@@ -667,7 +703,11 @@ impl Drive {
         }
         if let Some(g) = &self.outing.garage {
             let f = self.car.forward();
-            return Some(g.shot(self.car.pose().position, f.x.atan2(-f.z)));
+            return Some(g.shot(
+                self.car.pose().position,
+                f.x.atan2(-f.z),
+                self.car.shape.size,
+            ));
         }
         let w = self.outing.walker.as_ref()?;
         Some(Shot {
@@ -716,6 +756,7 @@ impl Drive {
             return String::new();
         }
         let action = match self.outing.offer {
+            Some(Offer::GetIn) if self.car.is_bike() => tr("Naik motor"),
             Some(Offer::GetIn) => tr("Masuk mobil"),
             Some(Offer::At(spot, ..)) => match spot {
                 Spot::Pump(_) if self.outing.filling.is_some() => tr("Hentikan pengisian"),
@@ -780,16 +821,15 @@ impl Drive {
         };
         let (title, items, selected) = match &o.garage {
             Some(g) => {
-                let (rows, selected) = g.rows(&self.car.look);
+                let (rows, selected) = g.rows(&self.car.params, &self.car.look);
                 let rows = rows.iter().map(GString::from).collect();
-                (tr("Garasi Raizan"), rows, selected as i64)
+                (tr("Garasi"), rows, selected as i64)
             }
             None => (title, items, selected),
         };
-        let swatches = o
-            .garage
-            .as_ref()
-            .map_or_else(PackedColorArray::new, |g| g.swatches(&self.car.look));
+        let swatches = o.garage.as_ref().map_or_else(PackedColorArray::new, |g| {
+            g.swatches(&self.car.look, self.car.is_bike())
+        });
         set("menu_swatches", swatches.to_variant());
         let hints = menu_hints(self.inputs.device(), o.garage.is_some());
         set("menu_hints", text(&hints));
