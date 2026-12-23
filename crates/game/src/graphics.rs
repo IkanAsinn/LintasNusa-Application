@@ -85,10 +85,7 @@ impl Quality {
             Self::High | Self::Ultra => AnisotropicFiltering::ANISOTROPY_16X,
         });
         environment.set_ssao_enabled(!low);
-        // Bounced light: sky and sun reach under roofs and trees only as far as
-        // they really could. Ultra adds the small-scale bounce of the picture.
-        self.bounce_light(high, environment);
-        environment.set_ssil_enabled(self == Self::Ultra);
+        environment.set_ssil_enabled(high);
         environment.set_ssr_enabled(high);
         let mut server = RenderingServer::singleton();
         server.directional_shadow_atlas_set_size([2048, 4096, 4096, 8192][self as usize], true);
@@ -100,7 +97,8 @@ impl Quality {
         });
     }
 
-    /// The finest cells are half a metre and reach 32 m; four levels reach 256 m.
+    /// SDFGI, for trials with --bounce=on only. No level uses it: thin walls and
+    /// roofs come out nearly black, see D31 in docs/DECISIONS.md.
     pub fn bounce_light(self, on: bool, environment: &mut Gd<Environment>) {
         environment.set_sdfgi_enabled(on);
         environment.set_sdfgi_cascades(4);

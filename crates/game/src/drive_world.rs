@@ -24,6 +24,7 @@ use glam::{DVec2, Vec3};
 use godot::classes::InputEvent;
 use godot::classes::Performance;
 use godot::classes::performance::Monitor;
+use godot::classes::viewport::Msaa;
 use godot::classes::{
     DirectionalLight3D, DisplayServer, Engine, FileAccess, INode3D, MeshInstance3D, Os,
     ProjectSettings, WorldEnvironment,
@@ -904,6 +905,11 @@ impl DriveWorld {
             // --bounce=on or off, whatever the quality, for comparisons.
             if let Some(bounce) = argument("bounce") {
                 quality.bounce_light(bounce == "on", &mut environment);
+            }
+            // Software Vulkan (lavapipe) loses SSAO, SSIL and SDFGI under MSAA;
+            // pictures of those need --msaa=off there.
+            if argument("msaa").as_deref() == Some("off") {
+                viewport.set_msaa_3d(Msaa::DISABLED);
             }
         }
     }

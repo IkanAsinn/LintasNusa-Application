@@ -17,7 +17,7 @@ use godot::classes::physics_server_3d::{BodyMode, BodyState};
 use godot::classes::{
     ArrayMesh, Light3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node,
     OmniLight3D, PackedScene, PhysicsServer3D, RenderingServer, ResourceLoader, Shape3D,
-    SphereMesh, SpotLight3D, StandardMaterial3D,
+    SpotLight3D,
 };
 use godot::prelude::*;
 use map_format::*;
@@ -109,8 +109,6 @@ struct PlantView {
     /// Size of the picture and its lower edge, as make_plants.py frames them.
     size: f32,
     low: f32,
-    /// Where most of the leaves are: width and height of the crown, its middle.
-    crown: [f32; 3],
 }
 
 /// Needed on worker threads, so it is measured once at the start.
@@ -124,8 +122,6 @@ pub struct Models {
     pub views: PlantViews,
     pub picture: Gd<ArrayMesh>,
     pub picture_material: Option<Gd<Material>>,
-    /// Stands in for a crown when bounced light is worked out.
-    pub canopy: Gd<Mesh>,
     pub wire: Option<Gd<Material>>,
 }
 
@@ -201,7 +197,6 @@ impl Models {
             views,
             picture: picture_quad(),
             picture_material: load_material("res://materials/plant_view.tres"),
-            canopy: canopy(),
             wire: load_material("res://materials/wire.tres"),
         })
     }
@@ -220,7 +215,6 @@ fn find_mesh(scene: &Gd<Node>, name: &str) -> Option<Gd<Mesh>> {
 /// Same frame as in make_plants.py: a square around the plant when it turns.
 fn frame(mesh: &Gd<Mesh>) -> PlantView {
     let (mut half, mut low, mut high) = (0.0f32, 0.0f32, 0.0f32);
-    let mut crown = [0.0; 3];
     for i in 0..mesh.get_surface_count() {
         let arrays = mesh.surface_get_arrays(i);
         let points = arrays
@@ -231,34 +225,11 @@ fn frame(mesh: &Gd<Mesh>) -> PlantView {
             low = low.min(p.y);
             high = high.max(p.y);
         }
-        let is_leaf = mesh
-            .surface_get_material(i)
-            .is_some_and(|m| m.get_path().to_string().ends_with("leaf.tres"));
-        if is_leaf && !points.is_empty() {
-            let mean = |f: &dyn Fn(&Vector3) -> f32| {
-                points.as_slice().iter().map(f).sum::<f32>() / points.len() as f32
-            };
-            let middle = mean(&|p| p.y);
-            let around = mean(&|p| p.x * p.x + p.z * p.z).sqrt();
-            let upright = mean(&|p| (p.y - middle).powi(2)).sqrt();
-            crown = [2.0 * around, 3.0 * upright, middle];
-        }
     }
     PlantView {
         size: (2.0 * half).max(high - low) * 1.01,
         low,
-        crown,
     }
-}
-
-fn canopy() -> Gd<Mesh> {
-    let mut ball = SphereMesh::new_gd();
-    ball.set_radial_segments(8);
-    ball.set_rings(3);
-    let mut leaves = StandardMaterial3D::new_gd();
-    leaves.set_albedo(Color::from_rgb(0.24, 0.32, 0.14));
-    ball.set_material(&leaves);
-    ball.upcast()
 }
 
 fn mesh_from(
@@ -433,26 +404,6 @@ pub fn picture_buffer(objects: &[ObjectPlacement], views: &PlantViews) -> Vec<f3
         let row = plant_row(o.kind);
         let PlantView { size, low, .. } = views.0[row];
         out.extend([row as f32, object_random(o), size, low]);
-    }
-    out
-}
-
-/// Instances of [`Models::canopy`], one per tree.
-pub fn canopy_buffer(objects: &[ObjectPlacement], views: &PlantViews) -> Vec<f32> {
-    let mut out = Vec::new();
-    let is_tree = |k| {
-        matches!(
-            k,
-            ObjectKind::TreeRound | ObjectKind::TreeWide | ObjectKind::TreeTall
-        )
-    };
-    for o in objects.iter().filter(|o| is_tree(o.kind)) {
-        let scale = f32::from(o.size_cm[1]) / 100.0;
-        let [wide, tall, middle] = views.0[plant_row(o.kind)].crown;
-        let p = o.position.to_local() + Vec3::Y * middle * scale;
-        let size = Vec3::new(wide, tall, wide) * scale;
-        out.extend(instance_matrix(yaw_angle(o.yaw), size, p));
-        out.extend([0.0; 4]);
     }
     out
 }
