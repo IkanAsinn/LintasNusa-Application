@@ -1,0 +1,134 @@
+//! One vehicle on a floor under an open sky, to check models without the map.
+//! `res://scenes/showroom.tscn -- --vehicle=ID --out=/abs/prefix`
+
+use crate::camera::View;
+use crate::car::Model;
+use crate::car_model::Lights;
+use crate::custom::Look;
+use crate::drive_world::argument;
+use crate::vehicles::{self, VEHICLES};
+use glam::Vec3;
+use godot::classes::{Camera3D, INode3D, MeshInstance3D};
+use godot::prelude::*;
+
+/// Frames before the first picture, and between two.
+const SETTLE: u32 = 6;
+
+/// Degrees clockwise from behind, height of the eye, and distance as a share
+/// of the length of the car.
+const VIEWS: [View; 6] = [
+    View::Around(215.0, 1.0, 1.35),
+    View::Around(270.0, 0.5, 1.45),
+    View::Around(180.0, 0.6, 1.25),
+    View::Around(35.0, 1.1, 1.35),
+    View::Around(0.0, 0.6, 1.25),
+    View::Cabin,
+];
+
+#[derive(GodotClass)]
+#[class(init, base = Node3D)]
+struct Showroom {
+    base: Base<Node3D>,
+    model: Option<(Model, vehicles::Shape)>,
+    middle: f32,
+    camera: Option<Gd<Camera3D>>,
+    frame: u32,
+}
+
+#[godot_api]
+impl INode3D for Showroom {
+    fn ready(&mut self) {
+        let wanted = argument("vehicle").unwrap_or_default();
+        let id = vehicles::known(&wanted).unwrap_or(VEHICLES[0]);
+        let loaded = vehicles::params(id).and_then(|p| Ok((Model::load(id, &p)?, p)));
+        let ((mut model, fit), params) = match loaded {
+            Ok(found) => found,
+            Err(e) => {
+                godot_error!("{e}");
+                self.base().get_tree().quit();
+                return;
+            }
+        };
+        let look = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
+        model.set_look(&look.unwrap_or_else(Look::stock));
+        let on = argument("lights").is_some();
+        let lights = Lights {
+            head: on,
+            brake: on,
+            reverse: false,
+        };
+        model.set_lights(lights, true);
+        model.animate(0.0, on, 0.0);
+        let wheels = params.wheels();
+        self.middle = (wheels[0][1] + wheels[wheels.len() - 1][1]) / 2.0;
+        for (i, [x, z, radius]) in wheels.iter().copied().enumerate() {
+            let steer = if z < 0.0 { number("steer") } else { 0.0 };
+            model.pose_wheel(&params, i, Vec3::new(x, fit.ground + radius, z), steer, 0.3);
+        }
+        if let Model::Bike(bike) = &mut model {
+            bike.pose_rider(number("foot"), 0.0);
+        }
+        self.base_mut().add_child(&*model.root());
+        let mut floor: Gd<MeshInstance3D> = self.base().get_node_as("Floor");
+        floor.set_position(Vector3::new(0.0, fit.ground, 0.0));
+        let mut camera = Camera3D::new_alloc();
+        camera.set_near(0.06);
+        self.base_mut().add_child(&camera);
+        camera.make_current();
+        self.camera = Some(camera);
+        self.model = Some((model, fit));
+    }
+
+    fn process(&mut self, _dt: f64) {
+        let Some((model, fit)) = &mut self.model else {
+            return;
+        };
+        let shot = (self.frame / SETTLE) as usize;
+        let Some(view) = VIEWS.get(shot) else {
+            self.base().get_tree().quit();
+            return;
+        };
+        if let Model::Bike(bike) = model {
+            bike.first_person(!matches!(view, View::Around(..)));
+        }
+        let middle = Vec3::new(0.0, fit.ground + fit.size[1] * 0.45, self.middle);
+        let (eye, target, fov) = match *view {
+            View::Around(degrees, height, share) => {
+                let a = degrees.to_radians();
+                let away = share * fit.size[2].max(fit.size[1] * 1.9);
+                let side = Vec3::new(-a.sin(), 0.0, a.cos()) * away;
+                (
+                    middle + side + Vec3::Y * height * fit.size[1] * 0.5,
+                    middle,
+                    42.0,
+                )
+            }
+            _ if fit.eyes.x < 0.1 => (fit.eyes, fit.eyes + Vec3::new(0.0, -0.40, -1.0), 82.0),
+            _ => (fit.eyes, fit.eyes + Vec3::new(-0.25, -0.16, -1.0), 82.0),
+        };
+        if let Some(camera) = &mut self.camera {
+            camera.set_fov(fov);
+            camera.look_at_from_position(to_v(eye), to_v(target));
+        }
+        if self.frame % SETTLE == SETTLE - 1 {
+            let path = format!("{}{shot}.png", argument("out").unwrap_or_default());
+            let image = self
+                .base()
+                .get_viewport()
+                .and_then(|v| v.get_texture())
+                .and_then(|t| t.get_image());
+            if let Some(image) = image {
+                let _ = image.save_png(&path);
+            }
+        }
+        self.frame += 1;
+    }
+}
+
+fn number(name: &str) -> f32 {
+    argument(name).and_then(|v| v.parse().ok()).unwrap_or(0.0)
+}
+
+fn to_v(p: Vec3) -> Vector3 {
+    crate::convert::to_godot(p)
+}

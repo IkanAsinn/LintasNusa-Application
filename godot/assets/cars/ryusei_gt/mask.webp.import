@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bw4pu3wr0fq8m"
-path="res://.godot/imported/mask.webp-fce774bd63942505bbad13fed9ee1893.ctex"
+uid="uid://c0m1o212h0thq"
+path="res://.godot/imported/mask.webp-f655bbf76872b92c673b3ca38d761852.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/car/mask.webp"
-dest_files=["res://.godot/imported/mask.webp-fce774bd63942505bbad13fed9ee1893.ctex"]
+source_file="res://assets/cars/ryusei_gt/mask.webp"
+dest_files=["res://.godot/imported/mask.webp-f655bbf76872b92c673b3ca38d761852.ctex"]
 
 [params]
 

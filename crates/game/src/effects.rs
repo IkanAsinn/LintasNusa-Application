@@ -1,5 +1,6 @@
 //! Falling rain around the camera, and what the tyres throw up.
 
+use crate::car::Car;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::{
     Curve, CurveTexture, GpuParticles3D, Gradient, GradientTexture1D, Material, MultiMesh,
@@ -10,11 +11,6 @@ use godot::prelude::*;
 
 const DROPS: i32 = 9000;
 /// Behind the rear wheels, relative to the car.
-const WHEELS: [Vector3; 2] = [
-    Vector3::new(-0.79, -0.60, 1.62),
-    Vector3::new(0.79, -0.60, 1.62),
-];
-
 pub struct Effects {
     rain: Gd<MultiMeshInstance3D>,
     dust: Vec<Gd<GpuParticles3D>>,
@@ -26,7 +22,7 @@ fn load_material(path: &str) -> Option<Gd<Material>> {
 }
 
 impl Effects {
-    pub fn new(parent: &mut Gd<Node3D>, car: &mut Gd<Node3D>) -> Self {
+    pub fn new(parent: &mut Gd<Node3D>, car: &mut Car) -> Self {
         let mut drop = QuadMesh::new_gd();
         drop.set_size(Vector2::new(1.0, 1.0));
         let mut multi = MultiMesh::new_gd();
@@ -56,11 +52,9 @@ impl Effects {
         rain.set_visible(false);
         parent.add_child(&rain);
 
-        let dust = WHEELS
-            .iter()
-            .map(|&at| {
+        let dust = (0..2)
+            .map(|_| {
                 let mut p = GpuParticles3D::new_alloc();
-                p.set_position(at);
                 p.set_amount(70);
                 p.set_lifetime(1.1);
                 p.set_process_material(&puff());
@@ -74,14 +68,29 @@ impl Effects {
                     Vector3::new(40.0, 12.0, 40.0),
                 ));
                 p.set_emitting(false);
-                car.add_child(&p);
                 p
             })
             .collect();
-        Self {
+        let mut effects = Self {
             rain,
             dust,
             fall: 0.0,
+        };
+        effects.follow(car);
+        effects
+    }
+
+    /// Dust and spray come from the rear wheels of this car.
+    pub fn follow(&mut self, car: &mut Car) {
+        let wheels = car.params.wheels();
+        let rear: Vec<_> = wheels.iter().filter(|w| w[1] > 0.0).collect();
+        let low = car.shape.ground + 0.10;
+        for (p, [x, back, _]) in self.dust.iter_mut().zip(rear.into_iter().cycle()) {
+            if let Some(mut before) = p.get_parent() {
+                before.remove_child(&*p);
+            }
+            p.set_position(Vector3::new(*x, low, back + 0.2));
+            car.node().add_child(&*p);
         }
     }
 

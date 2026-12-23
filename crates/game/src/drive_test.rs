@@ -13,6 +13,8 @@ use vehicle_core::{DriverInput, Steering, Telemetry, WheelState};
 /// Seconds the car is held on the steepest climb of its section.
 const HOLD_SECONDS: f64 = 12.0;
 const SETTLE_SECONDS: f64 = 4.0;
+/// Seconds a motorcycle needs to lean into a curve.
+const LEAN_TIME: f64 = 0.55;
 const WINDOW: usize = 24;
 
 pub struct Options {
@@ -35,6 +37,8 @@ enum Phase {
 /// What the test sees of the car after each physics step.
 pub struct Observation<'a> {
     pub position: WorldPos,
+    /// Height of the position over flat ground at rest.
+    pub ride_height: f32,
     pub velocity: glam::Vec3,
     pub up: f32,
     pub telemetry: Telemetry,
@@ -64,6 +68,11 @@ pub struct DriveTest {
     missing_ground: u32,
     airborne_steps: u64,
     lowest_up: f32,
+    /// Two wheels in line, which lean in turns.
+    bike: bool,
+    /// Its heading in the last step and how fast that turns.
+    ahead: Option<glam::DVec2>,
+    turning: f64,
     max_speed: f32,
     gear_changes: u32,
     last_gear: Option<vehicle_core::Gear>,
@@ -107,6 +116,9 @@ impl DriveTest {
             missing_ground: 0,
             airborne_steps: 0,
             lowest_up: 1.0,
+            bike: false,
+            ahead: None,
+            turning: 0.0,
             max_speed: 0.0,
             gear_changes: 0,
             last_gear: None,
@@ -144,18 +156,35 @@ impl DriveTest {
             self.max_error_at = s;
         }
 
+        let heading = |f: glam::Vec3| glam::DVec2::new(f64::from(f.x), -f64::from(f.z)).normalize();
+        let mut ahead = heading(forward);
+        let mut place = p.plane();
+        // A motorcycle leans before it turns, so aim from where it will be.
+        if self.bike {
+            let turned = self.ahead.map_or(0.0, |a| a.angle_to(ahead)) * 60.0;
+            self.ahead = Some(ahead);
+            self.turning += (turned - self.turning) * 0.2;
+            // When nearly standing still, the handlebar steers by itself.
+            let time = LEAN_TIME * ((v - 2.0) / 4.0).clamp(0.0, 1.0);
+            let half = glam::DVec2::from_angle(self.turning * time / 2.0);
+            place += half.rotate(ahead) * v * time;
+            ahead = half.rotate(half.rotate(ahead));
+        }
         // Steer along the circle through a point ahead.
         let reach = 5.0 + 0.55 * v.abs();
-        let past_end = (s + reach - self.route.length()).max(0.0);
-        let target = self.route.at(s + reach).plane()
+        let (at, _) = self.route.project(place, s);
+        let past_end = (at + reach - self.route.length()).max(0.0);
+        let target = self.route.at(at + reach).plane()
             + self.route.direction_at(self.route.length() - 3.0) * past_end
-            - p.plane();
-        let ahead = glam::DVec2::new(f64::from(forward.x), -f64::from(forward.z)).normalize();
+            - place;
         let sideways = -ahead.perp_dot(target);
         let curvature = 2.0 * sideways / target.length_squared().max(1.0);
         let angle = (f64::from(wheelbase) * curvature).atan() * (1.0 + 0.004 * v * v / 10.0);
 
         let mut wanted = self.route.speed_at(s).min(self.route.speed_at(s + 0.4 * v));
+        if self.bike {
+            wanted *= 0.8;
+        }
         let mut hold = 0.0;
         if let Some(at) = self.hold_at {
             let left = at - s;
@@ -193,13 +222,14 @@ impl DriveTest {
     pub fn observe(&mut self, o: &Observation, dt: f64) -> bool {
         self.time += dt;
         self.steps += 1;
+        self.bike = o.wheels.len() == 2;
         // Against the lane itself, which also counts on the bridge.
         let clearance = o.position.up - self.route.at(self.s).up;
         self.lowest_clearance = self.lowest_clearance.min(clearance);
-        self.fell_through += u32::from(clearance < 0.3);
+        self.fell_through += u32::from(clearance < f64::from(o.ride_height) - 0.38);
         self.missing_ground += u32::from(!o.solid);
         let on_ground = o.wheels.iter().filter(|w| w.grounded).count();
-        self.airborne_steps += u64::from(self.time > 0.5 && on_ground < 4);
+        self.airborne_steps += u64::from(self.time > 0.5 && on_ground < o.wheels.len());
         if o.wheels.iter().any(|w| w.compression > 0.235) {
             self.bottomed += 1;
         }
@@ -212,7 +242,7 @@ impl DriveTest {
 
         let sample = Sample {
             velocity: o.velocity,
-            compression: std::array::from_fn(|i| o.wheels[i].compression),
+            compression: std::array::from_fn(|i| o.wheels.get(i).map_or(0.0, |w| w.compression)),
         };
         if let Some(last) = self.last {
             let travel = (0..4)
@@ -296,7 +326,7 @@ impl DriveTest {
             && errors.is_empty()
             && self.fell_through == 0
             && self.missing_ground == 0
-            && self.lowest_up > 0.8
+            && self.lowest_up > if self.bike { 0.6 } else { 0.8 }
             && self.max_error < 1.5;
         self.frames.sort_by(f32::total_cmp);
         let monitor = |m: Monitor| Performance::singleton().get_monitor(m);
@@ -316,6 +346,7 @@ impl DriveTest {
             "max_speed_kmh": self.max_speed * 3.6,
             "max_lane_error_m": self.max_error,
             "max_lane_error_at_m": self.max_error_at.round(),
+            "largest_lean_deg": self.lowest_up.min(1.0).acos().to_degrees(),
             "fell_through_steps": self.fell_through,
             "steps_without_ground_loaded": self.missing_ground,
             "lowest_body_clearance_m": self.lowest_clearance,

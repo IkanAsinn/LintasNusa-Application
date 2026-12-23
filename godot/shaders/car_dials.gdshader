@@ -3,6 +3,9 @@ shader_type spatial;
 render_mode diffuse_lambert;
 
 uniform sampler2D face : filter_linear_mipmap_anisotropic, repeat_disable;
+// Last figures on the two faces.
+uniform float top_speed = 180.0;
+uniform float top_rpm = 5000.0;
 instance uniform float speed = 0.0;
 instance uniform float rpm = 0.0;
 instance uniform float lit = 0.0;
@@ -21,7 +24,7 @@ float needle(vec2 p, float share) {
 void fragment() {
 	float print = texture(face, UV).r;
 	vec2 p = vec2(UV.x, 1.0 - UV.y) * SIZE;
-	float hand = max(needle(p - vec2(1050.0, 702.0), speed / 180.0), needle(p - vec2(3046.0, 702.0), rpm / 5000.0));
+	float hand = max(needle(p - vec2(1050.0, 702.0), speed / top_speed), needle(p - vec2(3046.0, 702.0), rpm / top_rpm));
 	float hub = max(smoothstep(78.0, 70.0, length(p - vec2(1050.0, 702.0))), smoothstep(78.0, 70.0, length(p - vec2(3046.0, 702.0))));
 	vec3 color = mix(vec3(0.010), vec3(0.75), print);
 	color = mix(color, vec3(0.80, 0.10, 0.03), hand);

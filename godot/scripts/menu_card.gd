@@ -139,6 +139,11 @@ func _draw_list() -> void:
 			_list.draw_line(Vector2(34.0, line), Vector2(wide - 34.0, line), Color(1, 1, 1, 0.05), 1.0)
 		var parts := _items[i].split(":  ‹ ", true, 1)
 		var face: Font = _bold if on or parts.size() == 1 else font
+		# A long name needs the place of its label.
+		if parts.size() == 2:
+			var room := _bold.get_string_size(parts[1] + "      ", HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x
+			if font.get_string_size(parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x + room > wide - 100.0:
+				parts[0] = ""
 		_list.draw_string(face, Vector2(38.0, base), parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, ink if on or parts.size() == 1 else Kit.SOFT)
 		if parts.size() == 1:
 			if on:

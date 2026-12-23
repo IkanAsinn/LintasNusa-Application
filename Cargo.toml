@@ -14,7 +14,7 @@ map-format = { path = "crates/map-format" }
 vehicle-core = { path = "crates/vehicle-core" }
 # Exact pin: the binding and the engine version are chosen together (docs/DECISIONS.md).
 godot = { version = "=0.5.6", features = ["api-4-7"] }
-glam = "0.34"
+glam = { version = "0.34", features = ["serde"] }
 libm = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

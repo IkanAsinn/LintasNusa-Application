@@ -21,7 +21,7 @@ mod vehicle;
 
 pub use bike::{BIKE_WHEELS, Bike};
 pub use input::{ControlFilter, DriverInput, Steering};
-pub use params::{Axle, BikeParams, Kind as FuelKind, Size, VehicleParams};
+pub use params::{Axle, BikeParams, Body, Engine, Fuel, Kind as FuelKind, Size, VehicleParams};
 pub use powertrain::{Gear, ShiftMode};
 pub use vehicle::{
     ChassisState, Controls, StepOutput, Telemetry, Vehicle, WheelContact, WheelRay, WheelState,

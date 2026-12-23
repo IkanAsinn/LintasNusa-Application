@@ -1,4 +1,4 @@
-//! All sounds of the drive, computed instead of recorded: diesel engine, tyres,
+//! All sounds of the drive, computed instead of recorded: engine, tyres,
 //! wind, rain, wipers, horn, and the birds and crickets outside. No Godot here,
 //! so the sound can be tested by itself.
 
@@ -6,9 +6,33 @@ use std::f32::consts::{PI, TAU};
 
 pub const RATE: f32 = 44_100.0;
 
+/// What an engine is like, for the ear.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motor {
+    pub cylinders: u8,
+    pub diesel: bool,
+    pub turbo: bool,
+    /// Swept volume in litres.
+    pub litres: f32,
+    pub max_rpm: f32,
+}
+
+impl Default for Motor {
+    fn default() -> Self {
+        Self {
+            cylinders: 4,
+            diesel: true,
+            turbo: true,
+            litres: 2.4,
+            max_rpm: 4300.0,
+        }
+    }
+}
+
 /// What can be heard right now. Shares run from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scene {
+    pub motor: Motor,
     pub rpm: f32,
     /// How hard the engine pulls.
     pub load: f32,
@@ -100,10 +124,11 @@ impl Noise {
     }
 }
 
-/// Four-cylinder diesel: every firing rings the block, the exhaust and the
-/// injectors, and no two cylinders sound quite the same.
+/// Every firing rings the block, the exhaust and the injectors, and no two
+/// cylinders sound quite the same.
 struct Engine {
-    /// In firings; one cycle has four.
+    motor: Motor,
+    /// In firings; one cycle has one per cylinder.
     phase: f32,
     hit: f32,
     hiss: f32,
@@ -115,15 +140,19 @@ struct Engine {
 }
 
 impl Engine {
-    const CYLINDERS: [f32; 4] = [1.0, 0.86, 0.95, 0.80];
+    const CYLINDERS: [f32; 8] = [1.0, 0.86, 0.95, 0.80, 0.97, 0.84, 0.92, 0.88];
 
-    fn new() -> Self {
+    fn new(motor: Motor) -> Self {
+        // Small cylinders and short pipes ring higher.
+        let one = motor.litres / f32::from(motor.cylinders.max(1));
+        let pitch = (0.6 / one).powf(0.30) * if motor.diesel { 1.0 } else { 1.12 };
         Self {
+            motor,
             phase: 0.0,
             hit: 0.0,
             hiss: 0.0,
             exhaust: [(78.0, 2.2), (165.0, 2.8), (340.0, 2.4)]
-                .map(|(f, q)| Filter::new(Kind::Band, f, q)),
+                .map(|(f, q)| Filter::new(Kind::Band, f * pitch, q)),
             clatter: [(1250.0, 3.5), (2700.0, 4.0)].map(|(f, q)| Filter::new(Kind::Band, f, q)),
             muffle: Filter::new(Kind::Low, 1200.0, 0.7),
             spool: 0.0,
@@ -135,13 +164,22 @@ impl Engine {
         if s.rpm < 100.0 {
             return 0.0;
         }
-        let firing = s.rpm / 60.0 * 2.0;
-        let before = self.phase;
-        self.phase = (self.phase + firing / RATE) % 4.0;
-        if self.phase.floor() != before.floor() {
-            let strength = Self::CYLINDERS[self.phase as usize] * (0.94 + 0.12 * noise.share());
+        if s.motor != self.motor {
+            *self = Self::new(s.motor);
+        }
+        let motor = self.motor;
+        let count = f32::from(motor.cylinders.max(1));
+        let firing = s.rpm / 60.0 * count / 2.0;
+        let share = (s.rpm / motor.max_rpm).min(1.1);
+        let next = self.phase + firing / RATE;
+        let fires = next.floor() != self.phase.floor();
+        self.phase = next % count;
+        if fires {
+            let own = Self::CYLINDERS[self.phase as usize % 8];
+            let own = if motor.diesel { own } else { own * 0.3 + 0.7 };
+            let strength = own * (0.94 + 0.12 * noise.share());
             self.hit = strength * (0.55 + 0.75 * s.load);
-            self.hiss = strength * (0.35 + 0.35 * s.load);
+            self.hiss = strength * (0.35 + 0.35 * s.load) * if motor.diesel { 1.0 } else { 0.22 };
         }
         // Pressure falls over a share of the cycle, so the tone follows the rpm.
         self.hit *= 1.0 - (firing * 3.2 / RATE).min(0.5);
@@ -153,17 +191,24 @@ impl Engine {
         let [a, b] = &mut self.clatter;
         let clatter = a.run(tick) * 1.1 + b.run(tick) * 0.7;
         // Shaking of the whole engine at once and twice per turn.
-        let turn = self.phase / 2.0 * TAU;
-        let shake = (turn * 2.0).sin() * 0.20 + turn.sin() * 0.06;
+        let turn = self.phase / count * 2.0 * TAU;
+        let rough = (4.0 / count).min(2.0) * if motor.diesel { 1.0 } else { 0.5 };
+        let shake = ((turn * 2.0).sin() * 0.20 + turn.sin() * 0.06) * rough;
 
-        let boost = s.load * ((s.rpm - 1100.0) / 1800.0).clamp(0.0, 1.0);
+        let boost = s.load * ((share - 0.26) / 0.42).clamp(0.0, 1.0);
+        let boost = if motor.turbo { boost } else { 0.0 };
         self.spool += (boost - self.spool) * (1.2 / RATE);
         self.whistle = (self.whistle + (2600.0 + 5200.0 * self.spool) / RATE).fract();
         let whistle = (self.whistle * TAU).sin() * self.spool * self.spool * 0.020;
 
-        self.muffle
-            .tune(Kind::Low, 2600.0 - 1900.0 * s.inside + 500.0 * s.load, 0.7);
-        let loud = 0.42 + 0.34 * s.load + 0.10 * (s.rpm / 4000.0);
+        // A petrol engine opens up as it turns faster.
+        let bright = 2600.0 + if motor.diesel { 0.0 } else { 2400.0 * share };
+        self.muffle.tune(
+            Kind::Low,
+            bright - bright * 0.73 * s.inside + 500.0 * s.load,
+            0.7,
+        );
+        let loud = 0.42 + 0.34 * s.load + 0.11 * share;
         let open = 1.0 + 0.55 * s.loud * (0.4 + 0.6 * s.load);
         let bark = body * (1.0 + 0.9 * s.loud);
         (self.muffle.run(bark + clatter + shake) + whistle) * loud * open * (1.0 - 0.45 * s.inside)
@@ -277,7 +322,7 @@ impl Synth {
         };
         Self {
             noise: Noise(0x9E37_79B9),
-            engine: Engine::new(),
+            engine: Engine::new(Motor::default()),
             sides: [Side::new(0x1234_5678), Side::new(0x0BAD_CAFE)],
             squeal: Filter::new(Kind::Band, 950.0, 6.0),
             squeal_phase: 0.0,
@@ -342,6 +387,7 @@ impl Synth {
             let tone = 1500.0 - 950.0 * to.soft + 300.0 * self.noise.next();
             self.foot.tune(Kind::Band, tone, 0.8);
         }
+        now.motor = to.motor;
         now.horn = to.horn;
         now.horn_kind = to.horn_kind;
         now.loud = to.loud;
@@ -598,16 +644,38 @@ mod tests {
 
     #[test]
     fn engine_note_follows_the_rpm() {
-        for rpm in [750.0, 2000.0, 3600.0] {
+        let six = Motor {
+            cylinders: 6,
+            diesel: false,
+            turbo: true,
+            litres: 3.0,
+            max_rpm: 6800.0,
+        };
+        let single = Motor {
+            cylinders: 1,
+            diesel: false,
+            turbo: false,
+            litres: 0.125,
+            max_rpm: 9000.0,
+        };
+        let diesel = Motor::default();
+        for (motor, rpm) in [
+            (diesel, 750.0),
+            (diesel, 2000.0),
+            (diesel, 3600.0),
+            (six, 5200.0),
+            (single, 6000.0),
+        ] {
             let sound = render(
                 Scene {
+                    motor,
                     rpm,
                     load: 0.6,
                     ..Scene::default()
                 },
                 2.0,
             );
-            let firing = rpm / 30.0;
+            let firing = rpm / 120.0 * f32::from(motor.cylinders);
             let note = tone(&sound, firing);
             for off in [0.88, 1.13] {
                 let beside = tone(&sound, firing * off);
@@ -619,6 +687,7 @@ mod tests {
     #[test]
     fn every_scene_is_clean_and_never_clips() {
         let full = Scene {
+            motor: Motor::default(),
             rpm: 4300.0,
             load: 1.0,
             speed: 45.0,

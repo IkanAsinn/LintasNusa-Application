@@ -20,7 +20,7 @@ void fragment() {
 	ROUGHNESS = UV2.x;
 	METALLIC = UV2.y;
 	SPECULAR = 0.4;
-	if (UV2.x < 0.02) {
+	if (UV2.x < 0.01) {
 		float metal, rough, lacquer;
 		vec3 color;
 		coat(place, normalize(facing), abs(dot(normalize(VIEW), NORMAL)), surface_noise, color, metal, rough, lacquer);

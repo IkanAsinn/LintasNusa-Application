@@ -19,14 +19,15 @@ use crate::scenery::NearScenery;
 use crate::sound::Sound;
 use crate::streamer::{Streamer, read_atlas, read_chunk, read_manifest};
 use crate::synth::Scene;
+use crate::vehicles::{self, VEHICLES};
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
 use glam::{DVec2, Vec3};
 use godot::classes::InputEvent;
 use godot::classes::Performance;
 use godot::classes::performance::Monitor;
 use godot::classes::{
-    DirectionalLight3D, DisplayServer, Engine, FileAccess, INode3D, MeshInstance3D, Os,
-    ProjectSettings, WorldEnvironment,
+    DirectionalLight3D, DisplayServer, Engine, INode3D, MeshInstance3D, Os, ProjectSettings,
+    WorldEnvironment,
 };
 use godot::prelude::*;
 use std::path::PathBuf;
@@ -126,7 +127,7 @@ impl Switch {
     }
 }
 
-fn argument(name: &str) -> Option<String> {
+pub fn argument(name: &str) -> Option<String> {
     let args = Os::singleton().get_cmdline_user_args();
     let prefix = format!("--{name}");
     args.as_slice().iter().map(|a| a.to_string()).find_map(|a| {
@@ -268,7 +269,7 @@ impl INode3D for DriveWorld {
             }
         }
 
-        let wheelbase = d.car.vehicle.params().geometry.wheelbase();
+        let wheelbase = d.car.params.wheelbase();
         let max_steer = d.car.vehicle.max_steer();
         let speed = d.car.vehicle.telemetry().speed;
         let input = match &mut d.test {
@@ -305,6 +306,7 @@ impl INode3D for DriveWorld {
         let Some(test) = &mut d.test else { return };
         let over = test.observe(
             &Observation {
+                ride_height: d.car.vehicle.ride_height(),
                 position,
                 velocity: state.velocity,
                 up: (state.orientation * Vec3::Y).y,
@@ -401,7 +403,10 @@ impl INode3D for DriveWorld {
         d.atmosphere.update(view, dt);
         let senses = d.car.senses();
         let inside = d.is_inside();
-        let engine_on = d.car.vehicle.ignition;
+        d.car.first_person(inside);
+        // Nothing shields a rider from the wind and the engine.
+        let sheltered = inside && !d.car.is_bike();
+        let engine_on = d.car.vehicle.ignition();
         let motion = if d.started && dt > 0.0 {
             let moved = view.to_local(d.last_view.plane());
             let up = (view.up - d.last_view.up) as f32;
@@ -438,6 +443,7 @@ impl INode3D for DriveWorld {
                 (w.steps, f32::from(u8::from(!hard)))
             });
             d.sound.update(&Scene {
+                motor: d.car.motor(),
                 steps,
                 soft,
                 water: d.outing.has_water(),
@@ -453,7 +459,7 @@ impl INode3D for DriveWorld {
                 wet: d.atmosphere.wetness,
                 rain: d.atmosphere.rain(),
                 night: d.atmosphere.night(),
-                inside: f32::from(u8::from(inside)),
+                inside: f32::from(u8::from(sheltered)),
                 horn: (d.outing.is_driving() && d.inputs.held("drive_horn"))
                     || d.outing.garage.as_ref().is_some_and(|g| g.honk > 0.0),
                 horn_kind: d.car.look.get(Slot::Horn) as u8,
@@ -710,11 +716,12 @@ impl DriveWorld {
         };
         let mut out = vdict! {
             "car" => &GString::from(&d.car_title()),
-            "fuel" => fuel_name(d.car.vehicle.params().fuel.name),
+            "fuel" => fuel_name(d.car.params.fuel().name),
             "fuel_l" => t.fuel_l,
-            "tank_l" => d.car.vehicle.params().fuel.tank_l,
+            "tank_l" => d.car.params.fuel().tank_l,
             "speed_kmh" => t.speed.abs() * 3.6,
             "rpm" => t.rpm,
+            "max_rpm" => d.car.params.engine().max_rpm,
             "gear" => &GString::from(&gear),
             "latitude" => at.lat,
             "longitude" => at.lon,
@@ -743,9 +750,13 @@ impl DriveWorld {
         };
         let manifest = read_manifest(&folder).map_err(rebuild)?;
         let atlas = read_atlas(&folder).map_err(rebuild)?;
-        let params_path = "res://data/vehicles/raizan.toml";
-        let text = FileAccess::get_file_as_string(params_path).to_string();
-        let params = VehicleParams::from_toml(&text).map_err(|e| format!("{params_path}: {e}"))?;
+        // --vehicle=ID, as the files in data/vehicles are named.
+        let vehicle = match argument("vehicle") {
+            Some(id) => vehicles::known(&id).ok_or(format!("no vehicle {id}"))?,
+            None => vehicles::saved_choice()
+                .filter(|_| !self.is_unattended())
+                .unwrap_or(VEHICLES[0]),
+        };
 
         let test = match argument("drive-test") {
             Some(_) => {
@@ -803,15 +814,16 @@ impl DriveWorld {
             world.get_space(),
             origin.origin(),
         )?;
-        let mut car = Car::new(params, &mut parent);
+        let mut car = Car::new(vehicle, None, &mut parent)?;
         // --look=PRESET, as in the garage, with _ for spaces.
         let preset = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
-        let own = saved_look().filter(|_| !self.is_unattended());
+        let own = saved_look(vehicle).filter(|_| !self.is_unattended());
         car.set_look(preset.or(own).unwrap_or_else(Look::stock));
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
         car.place(start, forward, Vec3::Y, origin.origin());
-        let effects = Effects::new(&mut parent, car.node());
+        let effects = Effects::new(&mut parent, &mut car);
         let mut camera = CameraRig::new(&mut parent);
+        camera.fit(&car.shape, car.is_bike());
         camera.snap(car.pose().orientation);
         camera.view = match argument("camera").as_deref() {
             Some("cabin") => View::Cabin,
