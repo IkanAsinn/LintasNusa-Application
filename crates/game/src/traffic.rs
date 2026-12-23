@@ -33,6 +33,8 @@ const BEAMS: usize = 5;
 const BEAM_M: f64 = 140.0;
 /// After a collision they stand this long before they try to drive on.
 const REST_S: f64 = 6.0;
+/// And if it stands badly, it turns for so long at most.
+const TURN_S: f64 = 9.0;
 const CHOICE: &str = "user://traffic.txt";
 
 /// How busy the roads are, in the order of `counts` in `traffic.toml`.
@@ -87,6 +89,8 @@ struct Adrift {
     driver: Box<Vehicle>,
     /// Seconds since it was touched and came to rest.
     rest: f64,
+    /// Seconds left to turn into the lane, for those that stand badly.
+    turns: f64,
 }
 
 struct Other {
@@ -484,7 +488,11 @@ impl Others {
             };
             self.hits += 1;
             let o = self.others.get_mut(&id).expect("it was listed");
-            o.adrift = Some(Adrift { driver, rest: 0.0 });
+            o.adrift = Some(Adrift {
+                driver,
+                rest: 0.0,
+                turns: 0.0,
+            });
             let is_bike = self.designs[o.kind].is_bike;
             o.solid.as_ref().expect("it was hit").let_go(is_bike);
         }
@@ -498,6 +506,7 @@ impl Others {
                 continue;
             };
             let (at, orientation) = solid.place();
+            solid.stay_upright(orientation, dt as f32);
             o.before = o.now;
             o.now.position = world(at, origin);
             o.now.orientation = orientation;
@@ -515,6 +524,14 @@ impl Others {
             let behind = away.truncate().dot(player.eye.direction) < 0.0;
             if away.length() > SOLID_M * 4.0 || away.length() > 60.0 && behind {
                 over.push((*id, false));
+            } else if a.turns > 0.0 {
+                a.turns -= dt;
+                if let Some((way, right)) = Traffic::way_of(&a.driver, o.now.position) {
+                    // Aims a little towards the lane.
+                    let aim = way + way.perp() * (right * 0.12).clamp(-0.6, 0.6);
+                    solid.turn_towards(orientation, aim);
+                }
+                over.push((*id, true));
             } else if a.rest > REST_S && (orientation * Vec3::Y).y > 0.94 {
                 over.push((*id, true));
             }
@@ -533,8 +550,18 @@ impl Others {
             let axles = design.axles.map(end);
             match self.core.put_back(a.driver, axles[0], axles[1]) {
                 Ok(()) => o.solid = None,
-                // Stands badly: waits until the player has left.
-                Err(driver) => o.adrift = Some(Adrift { driver, rest: 0.0 }),
+                Err(driver) => {
+                    // Without success it waits and tries again.
+                    let turns = match a.turns {
+                        0.0 => TURN_S,
+                        left => left.max(0.0),
+                    };
+                    o.adrift = Some(Adrift {
+                        driver,
+                        rest: 0.0,
+                        turns,
+                    });
+                }
             }
         }
     }
@@ -832,6 +859,44 @@ impl Solid {
                 server.body_set_axis_lock(self.body, axis, true);
             }
         }
+    }
+
+    /// Nothing rolls over in this game. No road is as steep as the lean from
+    /// which this helps.
+    fn stay_upright(&self, orientation: Quat, dt: f32) {
+        const FROM_RAD: f32 = 0.30;
+        const PUSH: f32 = 22.0;
+        let up = orientation * Vec3::Y;
+        let lean = up.angle_between(Vec3::Y);
+        if lean < FROM_RAD {
+            return;
+        }
+        let mut server = PhysicsServer3D::singleton();
+        let state = BodyState::ANGULAR_VELOCITY;
+        let turning: Vector3 = server.body_get_state(self.body, state).to();
+        // Upside down there is no shorter way, so any will do.
+        let back = up.cross(Vec3::Y).try_normalize();
+        let back = back.unwrap_or(orientation * Vec3::Z);
+        let push = PUSH * ((lean - FROM_RAD) / 0.5).min(1.0);
+        let turning = to_glam(turning) * (1.0 - 2.0 * dt) + back * push * dt;
+        server.body_set_state(self.body, state, &to_godot(turning).to_variant());
+    }
+
+    /// Creeps round to a direction, for a driver who sorts out the mess.
+    fn turn_towards(&self, orientation: Quat, aim: DVec2) {
+        let forward = orientation * Vec3::NEG_Z;
+        let heading = DVec2::new(forward.x.into(), (-forward.z).into());
+        let off = heading.angle_to(aim) as f32;
+        let mut server = PhysicsServer3D::singleton();
+        let state = BodyState::LINEAR_VELOCITY;
+        let falling: Vector3 = server.body_get_state(self.body, state).to();
+        let creep = forward * 1.1;
+        let velocity = Vector3::new(creep.x, falling.y, creep.z);
+        server.body_set_state(self.body, state, &velocity.to_variant());
+        let state = BodyState::ANGULAR_VELOCITY;
+        let mut turning: Vector3 = server.body_get_state(self.body, state).to();
+        turning.y = (off * 2.0).clamp(-0.45, 0.45);
+        server.body_set_state(self.body, state, &turning.to_variant());
     }
 
     fn place(&self) -> (Vec3, Quat) {

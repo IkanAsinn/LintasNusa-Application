@@ -170,6 +170,15 @@ impl Traffic {
         Some(Box::new(self.vehicles.remove(i)))
     }
 
+    /// The direction in which a vehicle that was taken off would drive on, and
+    /// how far to the right of its way it stands.
+    pub fn way_of(v: &Vehicle, front_axle: DVec3) -> Option<(DVec2, f64)> {
+        let on = v
+            .path
+            .project(front_axle, v.s - BEHIND, v.s + SIGHT, 15.0)?;
+        Some((on.direction, on.right))
+    }
+
     /// Drives on from where the vehicle stands now, if that is close enough to
     /// its way and roughly in line with it.
     pub fn put_back(
@@ -180,11 +189,11 @@ impl Traffic {
     ) -> Result<(), Box<Vehicle>> {
         let kind = &self.config.kinds[v.kind];
         let (from, to) = (v.s - BEHIND, v.s + SIGHT);
-        let Some(on) = v.path.project(front_axle, from, to, 2.5) else {
+        let Some(on) = v.path.project(front_axle, from, to, 3.5) else {
             return Err(v);
         };
         let forward = (front_axle - rear_axle).truncate().normalize_or_zero();
-        if forward.dot(on.direction) < 0.9 {
+        if forward.dot(on.direction) < 0.6 {
             return Err(v);
         }
         v.s = on.s + kind.front_overhang_m;
