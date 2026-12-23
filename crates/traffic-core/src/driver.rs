@@ -69,7 +69,7 @@ impl Approach {
         let quick = self.through.max(self.speed);
         let early = time_for(far, self.speed, self.acceleration, quick);
         // Slows down before the junction, or never gets faster than through it.
-        let slow = self.through.min(9.0).max(2.0);
+        let slow = self.through.clamp(2.0, 9.0);
         let brakes = (self.speed * self.speed - slow * slow).max(0.0) / 3.0;
         let braked = brakes.min(self.entry.max(0.0));
         let late = if self.speed > slow {

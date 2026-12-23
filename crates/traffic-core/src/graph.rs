@@ -38,6 +38,9 @@ pub struct Crossing {
     pub other: [f64; 2],
 }
 
+/// By the two ways through a junction, in both orders.
+type Crossings = BTreeMap<[(u32, bool); 2], Option<Crossing>>;
+
 #[derive(Default)]
 pub struct Graph {
     chunks: BTreeMap<(i32, i32), Vec<LaneRef>>,
@@ -45,7 +48,7 @@ pub struct Graph {
     lanes: BTreeMap<LaneRef, Lane>,
     before: BTreeMap<LaneRef, Vec<LaneRef>>,
     pub signals: BTreeMap<u32, SignalPlan>,
-    crossings: RefCell<BTreeMap<[(u32, bool); 2], Option<Crossing>>>,
+    crossings: RefCell<Crossings>,
 }
 
 fn dvec3(p: WorldPos) -> DVec3 {

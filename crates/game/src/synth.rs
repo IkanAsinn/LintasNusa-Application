@@ -627,9 +627,9 @@ impl Synth {
                 + wiper * side.rain.noise.next()
                 + (birds[ear] + crickets[ear]) * outside * (1.0 - s.rain);
             // An engine pushes more than it pulls; the ear wants the middle at rest.
-            let v = (out[ear] * 0.8).tanh() * 0.90;
-            side.rest += (v - side.rest) * (TAU * 12.0 / RATE);
-            out[ear] = v - side.rest;
+            let v = (out[ear] * 0.8 - side.rest).tanh() * 0.90;
+            side.rest += v * (TAU * 12.0 / RATE);
+            out[ear] = v;
         }
         out
     }
@@ -816,6 +816,35 @@ mod tests {
         }
     }
 
+    fn passing(id: u32, pan: f32) -> Passing {
+        Passing {
+            id,
+            motor: Motor::default(),
+            rpm: 2600.0,
+            load: 0.7,
+            speed: 20.0,
+            gain: 1.0,
+            pan,
+            approach: 0.0,
+            horn: id == 2,
+            heavy: id == 3,
+        }
+    }
+
+    #[test]
+    fn others_are_heard_from_their_side() {
+        let side = |sound: &[[f32; 2]], i: usize| {
+            let squares: f32 = sound.iter().map(|s| s[i] * s[i]).sum();
+            (squares / sound.len() as f32).sqrt()
+        };
+        let mut scene = Scene::default();
+        let quiet = render(scene, 1.5);
+        scene.others[0] = passing(1, 0.8);
+        let sound = render(scene, 1.5);
+        assert!(side(&sound, 1) > 1.4 * side(&sound, 0));
+        assert!(loudness(&sound) > 1.2 * loudness(&quiet));
+    }
+
     #[test]
     fn every_scene_is_clean_and_never_clips() {
         let full = Scene {
@@ -837,6 +866,7 @@ mod tests {
             water: 1.0,
             steps: 1,
             soft: 0.5,
+            others: [1, 2, 3].map(|id| passing(id, 0.0)),
         };
         for scene in [Scene::default(), full] {
             let sound = render(scene, 1.0);

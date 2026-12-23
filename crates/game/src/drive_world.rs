@@ -112,7 +112,7 @@ pub struct DriveWorld {
 
 /// Without a screen, as in most tests.
 fn is_headless() -> bool {
-    DisplayServer::singleton().get_name().to_string() == "headless"
+    DisplayServer::singleton().get_name() == "headless"
 }
 
 /// Headlamps.

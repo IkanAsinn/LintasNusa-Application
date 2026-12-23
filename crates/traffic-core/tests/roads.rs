@@ -246,7 +246,7 @@ fn a_vehicle_that_was_pushed_drives_on() {
     let middle = (front + rear) / 2.0;
     let across = DVec3::X * front.distance(rear) / 2.0;
     let v = t.put_back(v, middle + across, middle - across);
-    let v = v.err().expect("it stands across the road");
+    let v = v.expect_err("it stands across the road");
     let aside = DVec3::X * 0.8;
     assert!(t.put_back(v, front + aside, rear + aside).is_ok());
     for _ in 0..MINUTE / 6 {

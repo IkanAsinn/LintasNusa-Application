@@ -165,19 +165,19 @@ impl Traffic {
 
     /// Takes a vehicle off the road, for when it was hit and only physics moves
     /// it. Until it is back it has to be one of the actors.
-    pub fn take(&mut self, id: u32) -> Option<Vehicle> {
+    pub fn take(&mut self, id: u32) -> Option<Box<Vehicle>> {
         let i = self.vehicles.iter().position(|v| v.id == id)?;
-        Some(self.vehicles.remove(i))
+        Some(Box::new(self.vehicles.remove(i)))
     }
 
     /// Drives on from where the vehicle stands now, if that is close enough to
     /// its way and roughly in line with it.
     pub fn put_back(
         &mut self,
-        mut v: Vehicle,
+        mut v: Box<Vehicle>,
         front_axle: DVec3,
         rear_axle: DVec3,
-    ) -> Result<(), Vehicle> {
+    ) -> Result<(), Box<Vehicle>> {
         let kind = &self.config.kinds[v.kind];
         let (from, to) = (v.s - BEHIND, v.s + SIGHT);
         let Some(on) = v.path.project(front_axle, from, to, 2.5) else {
@@ -196,7 +196,7 @@ impl Traffic {
             offset: v.offset,
             ..Decision::default()
         };
-        self.vehicles.push(v);
+        self.vehicles.push(*v);
         Ok(())
     }
 
