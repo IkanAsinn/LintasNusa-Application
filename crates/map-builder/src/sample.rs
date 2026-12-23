@@ -8,6 +8,7 @@ use crate::terrain::{hash01, value_noise};
 use crate::{Result, in_file};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, Mercator};
 use glam::{DVec2, DVec3};
+use map_format::RegionText;
 use std::path::Path;
 
 const ISLAND: Island = Island::Java;
@@ -155,6 +156,16 @@ pub fn write_sample(dir: &Path) -> Result<()> {
             "Di turunan panjang, gigi rendah membantu menahan laju tanpa terus menginjak rem."
                 .into(),
         ],
+        english: Some(RegionText {
+            attribution: "Made-up data for development. Not a real place.".into(),
+            facts: vec![
+                "This island does not exist. Its shape was made to test the game.".into(),
+                "In Indonesia, traffic keeps to the left and the steering wheel is on the right."
+                    .into(),
+                "One kilometre in the game is one kilometre on the map.".into(),
+                "On long descents a low gear holds the car back without constant braking.".into(),
+            ],
+        }),
         bounds: Bounds {
             south: low.lat,
             west: low.lon,

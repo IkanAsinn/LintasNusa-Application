@@ -20,7 +20,7 @@ pub use mesh::{
     MeshData, SHOULDER_DROP, bridge_sides_mesh, far_tile_mesh, junction_mesh, road_mesh,
     terrain_mesh,
 };
-pub use region::{MANIFEST_FILE, RegionManifest, Spawn, chunk_file_name};
+pub use region::{MANIFEST_FILE, RegionManifest, RegionText, Spawn, chunk_file_name};
 pub use terrain::{
     BASE_CELLS, BASE_SPACING, BASE_VERTS, FINE_PER_CELL, FINE_SPACING, FINE_VERTS, RefinedMask,
     TerrainPatch, TerrainTile, pack_normal, unpack_normal,

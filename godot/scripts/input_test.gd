@@ -8,6 +8,7 @@ var _failures := 0
 
 
 func _ready() -> void:
+	world.use_language("id")
 	while not world.has_begun():
 		await get_tree().process_frame
 	await _seconds(1.0)

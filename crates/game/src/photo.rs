@@ -3,6 +3,7 @@
 use crate::controls::Inputs;
 use crate::drive_world::Drive;
 use crate::interlude::Shot;
+use crate::lang::{fill, tr};
 use geo::WorldPos;
 use glam::{Quat, Vec3};
 use godot::classes::image::Format;
@@ -15,7 +16,7 @@ const LEASH: f32 = 45.0;
 const ABOVE_GROUND: f64 = 0.25;
 const FILTERS: [(&str, [f32; 3]); 6] = [
     ("Asli", [1.0, 1.0, 1.0]),
-    ("Cerah", [1.06, 1.08, 1.25]),
+    ("Cerah ceria", [1.06, 1.08, 1.25]),
     ("Pudar", [1.08, 0.86, 0.72]),
     ("Dramatis", [0.94, 1.28, 0.85]),
     ("Hitam putih", [1.0, 1.15, 0.0]),
@@ -58,10 +59,10 @@ impl Photo {
 
     pub fn caption(&self) -> String {
         let millimetres = 12.0 / (self.shot.fov.to_radians() / 2.0).tan();
-        let blur = if self.blur { "buram" } else { "tajam" };
-        format!(
-            "{}  |  lensa {millimetres:.0} mm  |  latar {blur}",
-            FILTERS[self.filter].0
+        let blur = if self.blur { tr("buram") } else { tr("tajam") };
+        fill(
+            "{}  |  lensa {} mm  |  latar {}",
+            &[&tr(FILTERS[self.filter].0), &millimetres.round(), &blur],
         )
     }
 
@@ -128,7 +129,7 @@ fn save(viewport: &Gd<Viewport>) -> Result<String, String> {
         .get_texture()
         .and_then(|t| t.get_image())
         .filter(|i| !i.is_empty())
-        .ok_or("tidak ada gambar")?;
+        .ok_or(tr("tidak ada gambar"))?;
     image.convert(Format::RGB8);
     let pictures = Os::singleton()
         .get_system_dir(SystemDir::PICTURES)
@@ -152,7 +153,7 @@ fn save(viewport: &Gd<Viewport>) -> Result<String, String> {
             return Ok(path);
         }
     }
-    Err("folder tidak bisa ditulis".into())
+    Err(tr("folder tidak bisa ditulis").into())
 }
 
 impl Drive {
@@ -186,9 +187,9 @@ impl Drive {
             Some(0) => {
                 p.countdown = None;
                 p.saved = match viewport.as_ref().map(save) {
-                    Some(Ok(path)) => format!("Foto disimpan: {path}"),
-                    Some(Err(why)) => format!("Foto tidak tersimpan, {why}."),
-                    None => "Foto tidak tersimpan.".into(),
+                    Some(Ok(path)) => fill("Foto disimpan: {}", &[&path]),
+                    Some(Err(why)) => fill("Foto tidak tersimpan, {}.", &[&why]),
+                    None => tr("Foto tidak tersimpan.").into(),
                 };
                 self.outing.say(p.saved.clone());
             }

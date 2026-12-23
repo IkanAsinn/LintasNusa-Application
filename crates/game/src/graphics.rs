@@ -1,6 +1,7 @@
 //! Quality presets. High is meant for an RTX 2060 at 1080p, but no preset has
 //! been timed on a real graphics card yet.
 
+use crate::lang::tr;
 use godot::classes::rendering_server::ShadowQuality;
 use godot::classes::viewport::{AnisotropicFiltering, Msaa, ScreenSpaceAa};
 use godot::classes::{Environment, RenderingServer, Viewport};
@@ -27,10 +28,10 @@ impl Quality {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Low => "Rendah",
-            Self::Medium => "Sedang",
-            Self::High => "Tinggi",
-            Self::Ultra => "Ultra",
+            Self::Low => tr("Rendah"),
+            Self::Medium => tr("Sedang"),
+            Self::High => tr("Tinggi"),
+            Self::Ultra => tr("Ultra"),
         }
     }
 

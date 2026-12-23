@@ -17,6 +17,7 @@ mod effects;
 mod garage;
 mod graphics;
 mod interlude;
+mod lang;
 mod minimap;
 mod outing;
 mod photo;

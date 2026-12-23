@@ -1,0 +1,467 @@
+//! The two languages of the game. The Indonesian text in the code is the key;
+//! the table below has the English for it.
+
+use godot::classes::FileAccess;
+use godot::classes::file_access::ModeFlags;
+use std::fmt::Display;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+const FILE: &str = "user://language.txt";
+
+pub fn is_english() -> bool {
+    ENGLISH.load(Ordering::Relaxed)
+}
+
+/// "id" or "en"; anything else changes nothing.
+pub fn use_language(code: &str) {
+    match code.trim() {
+        "en" => ENGLISH.store(true, Ordering::Relaxed),
+        "id" => ENGLISH.store(false, Ordering::Relaxed),
+        _ => {}
+    }
+}
+
+/// The language chosen last time.
+pub fn load() {
+    if FileAccess::file_exists(FILE) {
+        use_language(&FileAccess::get_file_as_string(FILE).to_string());
+    }
+}
+
+/// Switches to the other language and remembers it.
+pub fn switch() {
+    let code = if is_english() { "id" } else { "en" };
+    use_language(code);
+    if let Some(mut file) = FileAccess::open(FILE, ModeFlags::WRITE) {
+        file.store_string(code);
+    }
+}
+
+fn english(id: &str) -> Option<&'static str> {
+    WORDS.iter().find(|w| w.0 == id).map(|w| w.1)
+}
+
+/// The text in the chosen language.
+pub fn tr(id: &'static str) -> &'static str {
+    if is_english() {
+        english(id).unwrap_or(id)
+    } else {
+        id
+    }
+}
+
+/// The same for text that comes from a script.
+pub fn tr_any(id: &str) -> String {
+    match english(id) {
+        Some(word) if is_english() => word.to_owned(),
+        _ => id.to_owned(),
+    }
+}
+
+/// A sentence with values in place of its `{}`, in order.
+pub fn fill(id: &'static str, values: &[&dyn Display]) -> String {
+    let mut parts = tr(id).split("{}");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for (part, value) in parts.zip(values) {
+        out += &value.to_string();
+        out += part;
+    }
+    out
+}
+
+const WORDS: &[(&str, &str)] = &[
+    // Weather, lights, graphics.
+    ("Cerah", "Clear"),
+    ("Berawan", "Cloudy"),
+    ("Mendung", "Overcast"),
+    ("Hujan deras", "Heavy rain"),
+    ("Berkabut", "Misty"),
+    ("otomatis", "automatic"),
+    ("nyala", "on"),
+    ("mati", "off"),
+    ("Rendah", "Low"),
+    ("Sedang", "Medium"),
+    ("Tinggi", "High"),
+    ("Ultra", "Ultra"),
+    // The screen.
+    ("Hari ke-%d", "Day %d"),
+    (
+        "%s %d dari %d liter   Lampu %s",
+        "%s %d of %d litres   Lights %s",
+    ),
+    (
+        "%.5f, %.5f   %.0f m dpl",
+        "%.5f, %.5f   %.0f m above sea level",
+    ),
+    (
+        "%d fps   Grafis %s   %d chunk",
+        "%d fps   Graphics %s   %d chunks",
+    ),
+    (
+        "Peta buatan, bukan tempat asli",
+        "Made-up map, not a real place",
+    ),
+    ("Tombol", "Controls"),
+    ("km/j", "km/h"),
+    ("U", "N"),
+    ("SPBU", "Fuel"),
+    ("Musholla", "Prayer room"),
+    ("Toilet", "Toilet"),
+    (
+        "Map belum bisa dibuka.\n{}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build",
+        "The map cannot be opened yet.\n{}\n\nBuild it first with:\ncargo run --release -p map-builder -- build",
+    ),
+    // Menus.
+    ("Batal", "Cancel"),
+    (
+        "Tidur sampai pagi, bangun {}",
+        "Sleep until morning, wake at {}",
+    ),
+    ("Keluar dari mobil", "Get out of the car"),
+    ("Istirahat dua jam", "Rest for two hours"),
+    ("Kustom mobil", "Customise the car"),
+    ("Mode foto", "Photo mode"),
+    ("Peta besar", "Big map"),
+    (
+        "Telepon bantuan: minta diantar 10 liter",
+        "Call for help: have 10 litres brought",
+    ),
+    ("Langsung jalan", "Start driving"),
+    ("Kustom mobil dulu", "Customise the car first"),
+    ("Isi penuh, {} liter", "Fill up, {} litres"),
+    ("Isi 20 liter", "20 litres"),
+    ("Pompa solar", "Diesel pump"),
+    ("Pompa bensin 92", "Petrol 92 pump"),
+    (
+        "Pompa bensin 92 (real life: Pertamax)",
+        "Petrol 92 pump (real life: Pertamax)",
+    ),
+    ("Warung", "Food stall"),
+    ("Toko", "Shop"),
+    ("Garasi Raizan", "Raizan Garage"),
+    ("pilih dan ubah", "choose and change"),
+    ("simpan, siap jalan", "save, ready to go"),
+    ("pilih", "choose"),
+    ("lanjut", "confirm"),
+    ("tutup", "close"),
+    // What the game says.
+    ("Berhenti dulu.", "Stop first."),
+    (
+        "Bantuan datang setelah 45 menit membawa 10 liter.",
+        "Help came after 45 minutes with 10 litres.",
+    ),
+    (
+        "Tidak ada ruang untuk keluar di sini.",
+        "There is no room to get out here.",
+    ),
+    ("Pengisian dihentikan.", "Filling stopped."),
+    (
+        "Mobil ini memakai {}. Pakai pompa {}.",
+        "This car takes {}. Use the {} pump.",
+    ),
+    (
+        "Selang tidak sampai. Dekatkan mobil ke pompa.",
+        "The hose does not reach. Park closer to the pump.",
+    ),
+    ("Tangki sudah penuh.", "The tank is full."),
+    ("{} pukul {}", "{} at {}"),
+    ("Belum masuk waktu. {}.", "It is not time yet. {}."),
+    (
+        "Sudah sholat {}. Berikutnya {}.",
+        "{} is already done. Next: {}.",
+    ),
+    (
+        "Belum berwudu. Tempat wudu ada di samping musholla.",
+        "Wudu comes first. The taps are beside the prayer room.",
+    ),
+    ("Selamat pagi", "Good morning"),
+    ("Selamat siang", "Good afternoon"),
+    ("Selamat sore", "Good afternoon"),
+    ("Selamat malam", "Good evening"),
+    ("{}. Hari ke-{}, pukul {}. {}.", "{}. Day {}, {}. {}."),
+    (
+        "Lega. Wastafel ada di ujung.",
+        "Much better. The sink is at the end.",
+    ),
+    ("Tangan bersih.", "Clean hands."),
+    ("Wudu selesai.", "Wudu done."),
+    ("Sholat {} selesai.", "{} prayer done."),
+    (
+        "{} habis. Siap jalan lagi.",
+        "{} finished. Ready for the road.",
+    ),
+    (
+        "Angin keempat ban sudah pas.",
+        "All four tyres have the right pressure.",
+    ),
+    ("Mengisi {}: {} liter", "Filling {}: {} litres"),
+    ("Selesai: {} liter {}.", "Done: {} litres of {}."),
+    ("solar", "diesel"),
+    ("bensin 92", "petrol 92"),
+    ("Masuk mobil", "Get in the car"),
+    ("Hentikan pengisian", "Stop filling"),
+    ("Pakai toilet", "Use the toilet"),
+    ("Cuci tangan", "Wash your hands"),
+    ("Berwudu", "Perform wudu"),
+    ("Sholat", "Pray"),
+    ("Pesan makan atau minum", "Order food or a drink"),
+    ("Beli minum dan camilan", "Buy a drink and snacks"),
+    ("Periksa angin ban", "Check the tyre pressure"),
+    ("lewati", "skip"),
+    ("Nasi goreng", "Nasi goreng (fried rice)"),
+    ("Mi rebus telur", "Noodle soup with egg"),
+    ("Pisang goreng", "Fried banana"),
+    ("Kopi hitam", "Black coffee"),
+    ("Es teh manis", "Sweet iced tea"),
+    ("Roti dan air minum", "Bread and water"),
+    ("Di kamar mandi", "In the restroom"),
+    ("Mencuci tangan", "Washing your hands"),
+    ("Sholat {}", "{} prayer"),
+    ("Memeriksa angin ban", "Checking the tyre pressure"),
+    ("Subuh", "Fajr"),
+    ("Dzuhur", "Dhuhr"),
+    ("Ashar", "Asr"),
+    ("Maghrib", "Maghrib"),
+    ("Isya", "Isha"),
+    // Photos.
+    ("Asli", "Natural"),
+    ("Cerah ceria", "Vivid"),
+    ("Pudar", "Faded"),
+    ("Dramatis", "Dramatic"),
+    ("Hitam putih", "Black and white"),
+    ("Norak", "Loud"),
+    ("buram", "blurred"),
+    ("tajam", "sharp"),
+    (
+        "{}  |  lensa {} mm  |  latar {}",
+        "{}  |  {} mm lens  |  background {}",
+    ),
+    ("tidak ada gambar", "there is no picture"),
+    (
+        "folder tidak bisa ditulis",
+        "the folder cannot be written to",
+    ),
+    ("Foto disimpan: {}", "Photo saved: {}"),
+    ("Foto tidak tersimpan, {}.", "Photo not saved, {}."),
+    ("Foto tidak tersimpan.", "Photo not saved."),
+    // Buttons.
+    ("Spasi", "Space"),
+    ("Panah", "Arrows"),
+    ("Mouse", "Mouse"),
+    ("B: ke belakang", "B: backwards"),
+    ("Stik kiri", "Left stick"),
+    ("Stik kanan", "Right stick"),
+    ("Tekan stik kiri", "Press left stick"),
+    ("Tekan stik kanan", "Press right stick"),
+    ("D-pad atas", "D-pad up"),
+    ("D-pad bawah", "D-pad down"),
+    ("D-pad kiri", "D-pad left"),
+    ("D-pad kanan", "D-pad right"),
+    ("Arah atas", "D-pad up"),
+    ("Arah bawah", "D-pad down"),
+    ("Arah kiri", "D-pad left"),
+    ("Arah kanan", "D-pad right"),
+    ("gas, rem", "throttle, brake"),
+    ("setir", "steering"),
+    ("rem tangan", "handbrake"),
+    ("gigi turun", "gear down"),
+    ("gigi naik", "gear up"),
+    ("otomatis atau manual", "automatic or manual"),
+    (
+        "keluar, tidur, kustom, foto, peta",
+        "get out, sleep, customise, photo, map",
+    ),
+    ("peta besar", "big map"),
+    ("mode foto", "photo mode"),
+    ("kamera", "camera"),
+    ("menoleh", "look around"),
+    ("lampu: otomatis, nyala, mati", "lights: automatic, on, off"),
+    ("klakson", "horn"),
+    ("kembali ke jalan", "back to the road"),
+    ("jalan", "walk"),
+    ("melihat", "look"),
+    ("lari", "run"),
+    ("pakai, masuk mobil", "use, get in the car"),
+    ("kembali ke mobil", "back to the car"),
+    ("ambil foto", "take the photo"),
+    ("arah kamera", "aim the camera"),
+    ("geser kamera", "move the camera"),
+    ("naik", "up"),
+    ("turun", "down"),
+    ("lebih cepat", "faster"),
+    ("perbesar", "zoom in"),
+    ("lebih lebar", "zoom out"),
+    ("filter warna", "colour filter"),
+    ("latar buram", "blur the background"),
+    ("selesai", "done"),
+    ("ganti cuaca", "change the weather"),
+    ("maju satu jam", "one hour later"),
+    ("kualitas grafis", "graphics quality"),
+    ("bantuan", "help"),
+    (
+        "Otomatis: berhenti dulu, lalu gigi turun\nuntuk mundur dan gigi naik untuk maju.",
+        "Automatic: stop first, then gear down\nto reverse and gear up to go forward.",
+    ),
+    (
+        "Esc melepas mouse, klik untuk memakainya lagi.",
+        "Esc frees the mouse, click to use it again.",
+    ),
+    // The garage.
+    ("Paket jadi", "Ready-made"),
+    ("Racikan sendiri", "Your own mix"),
+    ("Acak semuanya", "Surprise me"),
+    ("Selesai, siap jalan", "Done, ready to go"),
+    ("Pabrikan", "Factory"),
+    ("Touge malam", "Midnight touge"),
+    ("Drift taxi", "Drift taxi"),
+    ("Hitam doff", "Matte black"),
+    ("Penjelajah", "Explorer"),
+    ("Mudik Lebaran", "Homecoming trip"),
+    ("Geng langit", "Sky gang"),
+    ("Truk pantura", "Pantura truck"),
+    ("Sultan", "Sultan"),
+    ("Norak maksimal", "Maximum tacky"),
+    ("Merah marun", "Maroon"),
+    ("Merah cabai", "Chilli red"),
+    ("Putih mutiara", "Pearl white"),
+    ("Hitam", "Black"),
+    ("Perak", "Silver"),
+    ("Abu semen", "Cement grey"),
+    ("Biru malam", "Midnight blue"),
+    ("Biru balap", "Racing blue"),
+    ("Biru langit", "Sky blue"),
+    ("Hijau hutan", "Forest green"),
+    ("Hijau stabilo", "Highlighter green"),
+    ("Tosca", "Turquoise"),
+    ("Kuning kunyit", "Turmeric yellow"),
+    ("Kuning stabilo", "Highlighter yellow"),
+    ("Oranye", "Orange"),
+    ("Cokelat kopi", "Coffee brown"),
+    ("Emas sultan", "Sultan gold"),
+    ("Ungu terong", "Aubergine"),
+    ("Merah muda", "Pink"),
+    ("Merah muda menyala", "Hot pink"),
+    ("Warna cat", "Paint"),
+    ("Warna kedua", "Second colour"),
+    ("Lapisan", "Finish"),
+    ("Metalik", "Metallic"),
+    ("Kilap", "Gloss"),
+    ("Doff", "Matte"),
+    ("Mutiara", "Pearl"),
+    ("Bunglon", "Chameleon"),
+    ("Krom", "Chrome"),
+    ("Motif", "Pattern"),
+    ("Polos", "Plain"),
+    ("Atap dua warna", "Two-tone roof"),
+    ("Garis balap", "Racing stripes"),
+    ("Garis samping", "Side stripe"),
+    ("Cakaran drift", "Drift claws"),
+    ("Kotak finis", "Chequered flag"),
+    ("Loreng", "Camouflage"),
+    ("Api", "Flames"),
+    ("Pelangi truk pantura", "Truck art rainbow"),
+    ("Warna velg", "Rims"),
+    ("Kaki-kaki", "Stance"),
+    ("Standar", "Standard"),
+    ("Ceper", "Low"),
+    ("Ceper habis", "Slammed"),
+    ("Angkat", "Lifted"),
+    ("Roda miring", "Camber"),
+    ("Lurus", "Straight"),
+    ("Sedikit", "A little"),
+    ("Miring", "Leaning"),
+    ("Miring kebangetan", "Way too much"),
+    ("Sayap", "Wing"),
+    ("Tanpa", "None"),
+    ("Bibir atap", "Roof lip"),
+    ("GT", "GT"),
+    ("Tiga tingkat", "Triple decker"),
+    ("Knalpot", "Exhaust"),
+    ("Racing ganda", "Twin racing"),
+    ("Menjulang ke langit", "Sky-high pipes"),
+    ("Atap", "Roof"),
+    ("Kosong", "None"),
+    ("Boks mudik", "Roof box"),
+    ("Lampu tembak", "Spotlights"),
+    ("Toa keliling", "Loudspeakers"),
+    ("Bemper", "Bumper"),
+    ("Bibir depan", "Front lip"),
+    ("Tanduk besi", "Bull bar"),
+    ("Hiasan", "Ornament"),
+    ("Telinga kucing", "Cat ears"),
+    ("Tanduk kerbau", "Buffalo horns"),
+    ("Kunci putar", "Wind-up key"),
+    ("Lampu kolong", "Underglow"),
+    ("Mati", "Off"),
+    ("Putih", "White"),
+    ("Biru", "Blue"),
+    ("Ungu", "Purple"),
+    ("Hijau", "Green"),
+    ("Disko", "Disco"),
+    ("Stiker kaca", "Window sticker"),
+    ("Klakson", "Horn"),
+    ("Telolet", "Telolet"),
+    ("Kapal feri", "Ferry"),
+    ("Bebek", "Duck"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::custom::{PRESETS, SLOTS, Slot};
+
+    #[test]
+    fn every_text_has_an_english_one() {
+        const SOURCES: [&str; 9] = [
+            include_str!("atmosphere.rs"),
+            include_str!("controls.rs"),
+            include_str!("drive_world.rs"),
+            include_str!("garage.rs"),
+            include_str!("graphics.rs"),
+            include_str!("outing.rs"),
+            include_str!("photo.rs"),
+            include_str!("stops.rs"),
+            include_str!("../../../godot/scripts/hud.gd"),
+        ];
+        let mut found = 0;
+        for source in SOURCES {
+            for call in ["tr(", "fill(", "words("] {
+                for (at, _) in source.match_indices(call) {
+                    let Some(text) = source[at + call.len()..].trim_start().strip_prefix('"')
+                    else {
+                        continue;
+                    };
+                    let text = text.split('"').next().unwrap_or_default();
+                    let text = text.replace("\\n", "\n");
+                    assert!(english(&text).is_some(), "no English for {text:?}");
+                    found += 1;
+                }
+            }
+        }
+        assert!(found > 60, "only {found} texts found");
+    }
+
+    #[test]
+    fn the_garage_and_the_help_have_english_names() {
+        let titles = SLOTS.iter().map(|s| s.1);
+        // Stickers are printed on the glass as they are.
+        let options = SLOTS.iter().filter(|s| s.0 != Slot::Sticker);
+        let options = options.flat_map(|s| s.2.iter().copied());
+        let presets = PRESETS.iter().map(|p| p.0);
+        let help = crate::controls::help_words();
+        for text in titles.chain(options).chain(presets).chain(help) {
+            assert!(english(text).is_some(), "no English for {text:?}");
+        }
+    }
+
+    #[test]
+    fn both_languages_take_the_same_values() {
+        for (id, en) in WORDS {
+            for mark in ["{}", "%d", "%s", "%.0f", "%.5f"] {
+                assert_eq!(id.matches(mark).count(), en.matches(mark).count(), "{id}");
+            }
+            assert_eq!(WORDS.iter().filter(|w| w.0 == *id).count(), 1, "{id} twice");
+        }
+    }
+}

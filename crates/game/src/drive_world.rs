@@ -11,6 +11,7 @@ use crate::effects::Effects;
 use crate::garage::saved_look;
 use crate::graphics::Quality;
 use crate::interlude::{Interlude, Sleep};
+use crate::lang::{self, fill, is_english, tr};
 use crate::outing::{Outing, fuel_name, view_at};
 use crate::photo;
 use crate::route::Route;
@@ -104,9 +105,9 @@ impl Switch {
 
     fn name(self) -> &'static str {
         match self {
-            Self::Auto => "otomatis",
-            Self::On => "nyala",
-            Self::Off => "mati",
+            Self::Auto => tr("otomatis"),
+            Self::On => tr("nyala"),
+            Self::Off => tr("mati"),
         }
     }
 }
@@ -148,6 +149,10 @@ fn map_folder() -> PathBuf {
 #[godot_api]
 impl INode3D for DriveWorld {
     fn ready(&mut self) {
+        match argument("language") {
+            Some(code) => lang::use_language(&code),
+            None => lang::load(),
+        }
         match self.start() {
             Ok(drive) => self.drive = Some(drive),
             Err(message) => {
@@ -504,17 +509,43 @@ impl DriveWorld {
 
     #[func]
     fn attribution(&self) -> GString {
-        let text = self
-            .drive
-            .as_ref()
-            .map(|d| &d.streamer.manifest.attribution);
+        let text = self.drive.as_ref().map(|d| {
+            let m = &d.streamer.manifest;
+            match &m.english {
+                Some(english) if is_english() => &english.attribution,
+                _ => &m.attribution,
+            }
+        });
         text.map(GString::from).unwrap_or_default()
     }
 
     #[func]
     fn facts(&self) -> PackedStringArray {
-        let facts = self.drive.as_ref().map(|d| &d.streamer.manifest.facts);
+        let facts = self.drive.as_ref().map(|d| {
+            let m = &d.streamer.manifest;
+            match &m.english {
+                Some(english) if is_english() => &english.facts,
+                _ => &m.facts,
+            }
+        });
         facts.into_iter().flatten().map(GString::from).collect()
+    }
+
+    /// A text of the screen in the chosen language.
+    #[func]
+    fn words(&self, id: GString) -> GString {
+        GString::from(&lang::tr_any(&id.to_string()))
+    }
+
+    #[func]
+    fn is_english(&self) -> bool {
+        lang::is_english()
+    }
+
+    /// "id" or "en", until the game closes.
+    #[func]
+    fn use_language(&self, code: GString) {
+        lang::use_language(&code.to_string());
     }
 
     /// Tests and screenshots skip the pauses meant for people.
@@ -683,8 +714,9 @@ impl DriveWorld {
     fn start(&mut self) -> Result<Drive, String> {
         let folder = map_folder();
         let rebuild = |e: String| {
-            format!(
-                "Map belum bisa dibuka.\n{e}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build"
+            fill(
+                "Map belum bisa dibuka.\n{}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build",
+                &[&e],
             )
         };
         let manifest = read_manifest(&folder).map_err(rebuild)?;

@@ -2,8 +2,7 @@ extends CanvasLayer
 ## Shows what the drive reports. No game logic here.
 
 const HELP_SECONDS := 14.0
-const CHOSEN := Color(1.0, 0.82, 0.35)
-const PLAIN := Color(0.88, 0.90, 0.92)
+const Kit := preload("res://scripts/ui_kit.gd")
 
 @onready var world: DriveWorld = $"../World"
 @onready var drive: Control = $Drive
@@ -14,15 +13,14 @@ const PLAIN := Color(0.88, 0.90, 0.92)
 @onready var map: Control = $Map
 @onready var map_lines: Control = $Map/Lines
 @onready var fuel: ProgressBar = $Fuel
-@onready var info: Label = $Info/Text
+@onready var info: VBoxContainer = $Info/Rows
 @onready var help: Control = $Help
-@onready var help_text: Label = $Help/Text
-@onready var message: Label = $Bottom/Message
+@onready var help_rows: VBoxContainer = $Help/Rows
+@onready var message: PanelContainer = $Bottom/Message
 @onready var prompt: Control = $Bottom/Prompt
-@onready var prompt_text: Label = $Bottom/Prompt/Text
 @onready var dot: Control = $Dot
-@onready var menu: Control = $Menu
-@onready var menu_rows: VBoxContainer = $Menu/Rows
+@onready var menu: PanelContainer = $Menu
+@onready var shade: ColorRect = $Shade
 @onready var dark: ColorRect = $Dark
 @onready var night: Control = $Night
 @onready var clock: Label = $Night/Clock
@@ -30,10 +28,52 @@ const PLAIN := Color(0.88, 0.90, 0.92)
 
 var _shown_for := 0.0
 var _mode := ""
+var _help_text := ""
+var _prompt_text := ""
+var _time := Kit.label("", 40, Kit.GOLD, Kit.bold())
+var _day := Kit.label("", 17, Kit.SOFT)
+var _weather := Kit.label("", 20, Kit.CREAM, Kit.bold())
+var _nearby := Kit.label("", 18, Kit.CREAM)
+var _prayer := Kit.label("", 18, Kit.CREAM)
+var _tank := Kit.label("", 18, Kit.CREAM)
+var _place := Kit.label("", 15, Kit.SOFT)
+var _machine := Kit.label("", 15, Kit.SOFT)
+var _made_up := Kit.label("", 15, Kit.GOLD)
 
 
 func _ready() -> void:
 	visible = false
+	shade.color.a = 0.0
+	$Info.add_theme_stylebox_override("panel", Kit.card(Kit.GOLD, SIDE_LEFT, 14.0))
+	$Help.add_theme_stylebox_override("panel", Kit.card(Kit.RED, SIDE_TOP, 14.0))
+	prompt.add_theme_stylebox_override("panel", Kit.card(Kit.GOLD, SIDE_BOTTOM, 12.0))
+	drive.add_theme_stylebox_override("panel", Kit.card(Kit.GOLD, SIDE_RIGHT, 14.0))
+	Kit.bar(rpm, Color.WHITE)
+	Kit.bar(fuel, Color.WHITE)
+	speed.add_theme_font_override("font", Kit.bold(0.18))
+	speed.add_theme_color_override("font_color", Kit.CREAM)
+	car.add_theme_color_override("font_color", Kit.SOFT)
+	$Drive/Rows/Line/Unit.add_theme_color_override("font_color", Kit.SOFT)
+	var knob := StyleBoxFlat.new()
+	knob.bg_color = Kit.GOLD
+	knob.set_corner_radius_all(4)
+	knob.corner_radius_bottom_right = 12
+	gear.add_theme_stylebox_override("normal", knob)
+	gear.add_theme_font_override("font", Kit.bold())
+	gear.add_theme_color_override("font_color", Kit.INK)
+	clock.add_theme_font_override("font", Kit.bold())
+	clock.add_theme_color_override("font_color", Kit.GOLD)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	var beside := VBoxContainer.new()
+	beside.alignment = BoxContainer.ALIGNMENT_CENTER
+	beside.add_theme_constant_override("separation", -2)
+	beside.add_child(_day)
+	beside.add_child(_weather)
+	top.add_child(_time)
+	top.add_child(beside)
+	for row: Control in [top, _nearby, _prayer, _tank, _place, _machine, _made_up]:
+		info.add_child(row)
 
 
 func _process(delta: float) -> void:
@@ -57,13 +97,15 @@ func _process(delta: float) -> void:
 		if _shown_for >= HELP_SECONDS:
 			help.visible = false
 	if help.visible:
-		help_text.text = world.help_text()
+		_show_help(world.help_text())
 	var film: bool = v.mode == "film"
 	drive.visible = v.mode == "car"
 	var garage: bool = v.mode in ["garage", "photo"]
 	if v.shooting:
 		offset.x = 100000.0
 	$Info.visible = not film and not garage
+	$Help.size = Vector2.ZERO
+	$Help.position.x = get_viewport().get_visible_rect().size.x - $Help.size.x - 30.0
 	$Help.modulate.a = 0.0 if film or v.mode == "garage" or v.map_big else 1.0
 	map.visible = not film and not garage
 	if map.visible:
@@ -71,19 +113,22 @@ func _process(delta: float) -> void:
 		map_lines.show_map(world, v)
 	fuel.visible = map.visible and not v.map_big
 	fuel.value = v.fuel_l / v.tank_l
-	fuel.modulate = Color(0.45, 0.78, 0.42) if fuel.value > 0.15 else Color(0.95, 0.30, 0.20)
+	fuel.self_modulate = Kit.TEAL if fuel.value > 0.15 else Kit.RED
 	dot.visible = v.mode == "foot" and v.menu_title == ""
 	car.text = v.car
 	car.visible = help.visible
 	speed.text = "%d" % roundi(v.speed_kmh)
 	gear.text = v.gear
 	rpm.value = v.rpm
+	rpm.self_modulate = Kit.TEAL.lerp(Kit.RED, smoothstep(2200.0, 4000.0, v.rpm))
 	if not film:
-		info.text = "\n".join(_facts(v))
-	message.text = "" if film else v.message
-	prompt.visible = v.prompt != ""
-	prompt_text.text = v.prompt
-	_show_menu(v)
+		_show_facts(v)
+	message.say("" if film else v.message)
+	_show_prompt(v)
+	menu.show_menu(v, delta)
+	# The world steps back behind a question, but not behind the paint shop.
+	var wanted := 0.45 if menu.visible and v.mode != "garage" else 0.0
+	shade.color.a = lerpf(shade.color.a, wanted, 1.0 - exp(-10.0 * delta))
 	dark.color.a = v.dark
 	dark.visible = v.dark > 0.0
 	night.visible = film
@@ -96,43 +141,41 @@ func _clock(hour: float) -> String:
 	return "%02d.%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
 
 
-func _facts(v: Dictionary) -> PackedStringArray:
-	var lines := PackedStringArray([
-		"Hari ke-%d, %s  |  %s" % [v.day, _clock(v.hour), v.weather],
-		"%s %d dari %d liter  |  lampu: %s" % [v.fuel.capitalize(), roundi(v.fuel_l), roundi(v.tank_l), v.lights],
-	])
-	if v.nearby != "":
-		lines.append(v.nearby)
-	lines.append("%s  |  %.5f, %.5f  |  %.0f m dpl" % [v.prayer, v.latitude, v.longitude, v.altitude])
-	lines.append("%d fps  |  grafis: %s  |  %d chunk" % [Engine.get_frames_per_second(), v.quality, v.chunks])
-	if v.synthetic:
-		lines.append("Peta buatan, bukan tempat asli")
-	return lines
+func _show_facts(v: Dictionary) -> void:
+	_time.text = _clock(v.hour)
+	_day.text = world.words("Hari ke-%d") % v.day
+	_weather.text = v.weather
+	_nearby.text = v.nearby.replace("  |  ", "   ")
+	_nearby.visible = v.nearby != ""
+	_prayer.text = v.prayer
+	_tank.text = world.words("%s %d dari %d liter   Lampu %s") % [v.fuel.capitalize(), roundi(v.fuel_l), roundi(v.tank_l), v.lights]
+	_place.text = world.words("%.5f, %.5f   %.0f m dpl") % [v.latitude, v.longitude, v.altitude]
+	_machine.text = world.words("%d fps   Grafis %s   %d chunk") % [Engine.get_frames_per_second(), v.quality, v.chunks]
+	_made_up.text = world.words("Peta buatan, bukan tempat asli")
+	_made_up.visible = v.synthetic
+	$Drive/Rows/Line/Unit.text = world.words("km/j")
 
 
-func _show_menu(v: Dictionary) -> void:
-	menu.visible = v.menu_title != ""
-	if not menu.visible:
+func _show_help(text: String) -> void:
+	if text == _help_text:
 		return
-	var items: PackedStringArray = v.menu_items
-	while menu_rows.get_child_count() < items.size() + 1:
-		var row := Label.new()
-		row.add_theme_font_size_override("font_size", 24)
-		menu_rows.add_child(row)
-	for i in menu_rows.get_child_count():
-		var row: Label = menu_rows.get_child(i)
-		row.visible = i <= items.size()
-		if i == 0:
-			row.text = v.menu_title
-			row.add_theme_color_override("font_color", Color(0.65, 0.72, 0.78))
-		elif row.visible:
-			var chosen: bool = i - 1 == v.menu_selected
-			row.text = ("›  " if chosen else "    ") + items[i - 1]
-			row.add_theme_color_override("font_color", CHOSEN if chosen else PLAIN)
-	menu.reset_size()
-	# In the garage the list leaves room for the car.
-	var middle := 0.5 if v.mode != "garage" else 0.18
-	menu.position = (get_viewport().get_visible_rect().size * Vector2(middle, 0.5)) - menu.size / 2.0
+	_help_text = text
+	Kit.clear(help_rows)
+	help_rows.add_child(Kit.label(world.words("Tombol"), 22, Kit.GOLD, Kit.bold()))
+	for line in text.strip_edges().split("\n"):
+		help_rows.add_child(Kit.hint(line, 15))
+
+
+func _show_prompt(v: Dictionary) -> void:
+	prompt.visible = v.prompt != ""
+	if v.prompt == _prompt_text or not prompt.visible:
+		return
+	_prompt_text = v.prompt
+	Kit.clear(prompt)
+	if v.mode == "photo":
+		prompt.add_child(Kit.label(v.prompt.replace("  |  ", "     "), 22, Kit.CREAM, Kit.bold()))
+	else:
+		prompt.add_child(Kit.hint(v.prompt, 22))
 
 
 ## The small map lies in the bottom left corner with the fuel below it.

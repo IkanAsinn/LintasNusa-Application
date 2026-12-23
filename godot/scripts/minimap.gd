@@ -21,6 +21,8 @@ var _car_yaw := 0.0
 var _on_foot := false
 var _big := false
 var _scale := 0.4
+var _north := "U"
+var _legend: Array = []
 
 
 func show_map(world: DriveWorld, v: Dictionary) -> void:
@@ -31,6 +33,8 @@ func show_map(world: DriveWorld, v: Dictionary) -> void:
 		_stops = lines.stops
 		# Close together from afar: the filling station lies on top.
 		_stops.reverse()
+	_north = world.words("U")
+	_legend = [["S", world.words("SPBU")], ["M", world.words("Musholla")], ["T", world.words("Toilet")]]
 	_at = v.map_at
 	_yaw = v.map_yaw
 	_car = v.map_car
@@ -81,7 +85,7 @@ func _draw() -> void:
 	var reach := minf(half.x / maxf(absf(north.x), 0.001), half.y / maxf(absf(north.y), 0.001))
 	var edge := size / 2.0 + north * reach
 	draw_circle(edge, 12.0, Color(0.04, 0.06, 0.08, 0.85))
-	draw_string(font, edge + Vector2(-5.0, 5.5), "U", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.45, 0.38))
+	draw_string(font, edge + Vector2(-5.0, 5.5), _north, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.45, 0.38))
 	_draw_scale(font)
 
 
@@ -101,7 +105,7 @@ func _draw_names(font: Font, to_view: Transform2D) -> void:
 
 func _draw_legend(font: Font) -> void:
 	var at := Vector2(24.0, 30.0)
-	for line: Array in [["S", "SPBU"], ["M", "Musholla"], ["T", "Toilet"]]:
+	for line: Array in _legend:
 		draw_circle(at, 9.5, STOPS[line[0]])
 		draw_string(font, at + Vector2(18.0, 6.0), line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		at.y += 28.0

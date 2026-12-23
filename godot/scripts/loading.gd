@@ -6,6 +6,7 @@ const SHORTEST := 5.0
 const FACT_SECONDS := 5.0
 const ZOOM_PER_SECOND := 0.008
 const FADE_SECONDS := 0.8
+const Kit := preload("res://scripts/ui_kit.gd")
 
 @onready var world: DriveWorld = $"../World"
 @onready var screen: Control = $Screen
@@ -18,6 +19,10 @@ var _leaving := false
 
 
 func _ready() -> void:
+	$Screen/Rows/Name.add_theme_font_override("font", Kit.bold())
+	$Screen/Rows/Name.add_theme_color_override("font_color", Kit.GOLD)
+	fact.add_theme_color_override("font_color", Kit.CREAM)
+	Kit.bar(progress, Kit.GOLD)
 	$Screen/Rows/Name.text = world.region_name()
 	$Screen/Rows/Attribution.text = world.attribution()
 	var error := world.error_message()

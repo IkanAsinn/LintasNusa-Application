@@ -121,3 +121,11 @@ Waktu dan mobil berhenti, lalu melanjutkan gerakannya setelah foto. Hujan yang s
 ## D26. Bahan bakar
 
 Dua jenis: solar dan bensin 92. "Pertamax" hanya muncul sebagai teks "real life", sama seperti D22.
+
+## D27. Gaya tampilan
+
+Semua kartu, menu, pesan, dan tombol memakai satu gaya di `godot/scripts/ui_kit.gd`: biru tua, emas, merah bata, dan motif batik kawung di kepala menu. Motifnya dihitung di shader, jadi tidak ada gambar yang perlu lisensi. Isi menu tetap datang dari Rust sebagai teks. GDScript hanya menggambarnya.
+
+## D28. Dua bahasa
+
+Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel di `crates/game/src/lang.rs`. Tes menolak teks baru yang belum punya padanan. Teks tiap region ada di bagian `[english]` pada `region.toml`. Nama jalan, papan nama, dan stiker kaca tidak diterjemahkan. Bahasa awal adalah Indonesia.

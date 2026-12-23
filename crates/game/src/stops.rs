@@ -1,5 +1,6 @@
 //! What can be done at which place, and how long it takes.
 
+use crate::lang::{fill, tr};
 use map_format::ObjectKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,12 +88,12 @@ impl Meal {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::FriedRice => "Nasi goreng",
-            Self::Noodles => "Mi rebus telur",
-            Self::FriedBanana => "Pisang goreng",
-            Self::Coffee => "Kopi hitam",
-            Self::IcedTea => "Es teh manis",
-            Self::Snack => "Roti dan air minum",
+            Self::FriedRice => tr("Nasi goreng"),
+            Self::Noodles => tr("Mi rebus telur"),
+            Self::FriedBanana => tr("Pisang goreng"),
+            Self::Coffee => tr("Kopi hitam"),
+            Self::IcedTea => tr("Es teh manis"),
+            Self::Snack => tr("Roti dan air minum"),
         }
     }
 }
@@ -114,12 +115,12 @@ impl Activity {
 
     pub fn doing(self) -> String {
         match self {
-            Self::UseToilet => "Di kamar mandi".into(),
-            Self::WashHands => "Mencuci tangan".into(),
-            Self::Wudu => "Berwudu".into(),
-            Self::Pray(p) => format!("Sholat {}", p.name()),
+            Self::UseToilet => tr("Di kamar mandi").into(),
+            Self::WashHands => tr("Mencuci tangan").into(),
+            Self::Wudu => tr("Berwudu").into(),
+            Self::Pray(p) => fill("Sholat {}", &[&p.name()]),
             Self::Eat(m) => m.name().into(),
-            Self::CheckTyres => "Memeriksa angin ban".into(),
+            Self::CheckTyres => tr("Memeriksa angin ban").into(),
         }
     }
 
@@ -157,11 +158,11 @@ pub enum Prayer {
 impl Prayer {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Subuh => "Subuh",
-            Self::Dzuhur => "Dzuhur",
-            Self::Ashar => "Ashar",
-            Self::Maghrib => "Maghrib",
-            Self::Isya => "Isya",
+            Self::Subuh => tr("Subuh"),
+            Self::Dzuhur => tr("Dzuhur"),
+            Self::Ashar => tr("Ashar"),
+            Self::Maghrib => tr("Maghrib"),
+            Self::Isya => tr("Isya"),
         }
     }
 }

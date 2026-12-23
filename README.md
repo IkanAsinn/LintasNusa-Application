@@ -69,6 +69,8 @@ Jalan kaki:
 
 Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 atau D-pad bawah mengganti kualitas grafis, F1 atau Start menampilkan bantuan.
 
+**Bahasa.** Indonesia dan Inggris. Gantinya di menu awal atau menu mobil, dan pilihannya tersimpan.
+
 SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan memakai solar.
 
 **Garasi.** Sebelum jalan, game bertanya apakah mobil mau dikustom dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
@@ -129,4 +131,4 @@ Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan men
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--garage`, `--big-map`, `--photo`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--garage`, `--big-map`, `--photo`.

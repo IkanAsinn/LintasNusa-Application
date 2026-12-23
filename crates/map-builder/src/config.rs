@@ -1,6 +1,6 @@
 use crate::{Result, in_file};
 use geo::{Island, LatLon};
-use map_format::{RoadClass, RoadSurface};
+use map_format::{RegionText, RoadClass, RoadSurface};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -111,6 +111,8 @@ pub struct RegionSource {
     pub island: Island,
     pub attribution: String,
     pub facts: Vec<String>,
+    /// The same texts for players who chose English.
+    pub english: Option<RegionText>,
     /// Chunks whose centre lies inside are built.
     pub bounds: Bounds,
     pub osm: String,

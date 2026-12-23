@@ -1,6 +1,7 @@
 //! Time of day and weather: sun, moon, sky, fog, clouds and wet surfaces.
 
 use crate::convert::to_godot;
+use crate::lang::tr;
 use crate::stops::PrayerTimes;
 use geo::WorldPos;
 use glam::Vec3;
@@ -36,11 +37,11 @@ impl Weather {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Clear => "Cerah",
-            Self::Cloudy => "Berawan",
-            Self::Overcast => "Mendung",
-            Self::Rain => "Hujan deras",
-            Self::Mist => "Berkabut",
+            Self::Clear => tr("Cerah"),
+            Self::Cloudy => tr("Berawan"),
+            Self::Overcast => tr("Mendung"),
+            Self::Rain => tr("Hujan deras"),
+            Self::Mist => tr("Berkabut"),
         }
     }
 

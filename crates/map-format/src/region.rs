@@ -14,10 +14,20 @@ pub struct RegionManifest {
     /// Text the game must show, for example the OpenStreetMap credit.
     pub attribution: String,
     pub facts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub english: Option<RegionText>,
     pub spawn: Spawn,
     pub far_terrain: String,
     /// `[x, y]` of every chunk in the region, sorted.
     pub chunks: Vec<[i32; 2]>,
+}
+
+/// What the player reads, in another language than Indonesian.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegionText {
+    pub attribution: String,
+    pub facts: Vec<String>,
 }
 
 /// Where a new drive starts, on the island plane.

@@ -25,6 +25,7 @@ godot --headless --path godot --fixed-fps 60 res://scenes/walk_test.tscn -- --ho
 ## Konvensi
 
 - Dokumentasi dan jawaban dalam Bahasa Indonesia. Nama, file, dan komentar kode dalam Bahasa Inggris.
+- Teks untuk pemain ditulis dalam Bahasa Indonesia lewat `tr` atau `fill`, dengan padanan Inggris di `crates/game/src/lang.rs`.
 - Commit kecil. Jangan push tanpa izin.
 - Keputusan baru dicatat di `docs/DECISIONS.md`. Aset baru dicatat di `ASSETS.md`.
 - GDScript hanya untuk UI dan animasi sederhana.

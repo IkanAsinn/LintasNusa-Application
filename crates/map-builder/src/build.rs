@@ -160,6 +160,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             island,
             attribution: source.attribution,
             facts: source.facts,
+            english: source.english,
             spawn,
             far_terrain: FAR_FILE.into(),
             chunks: ids.iter().map(|id| [id.x, id.y]).collect(),

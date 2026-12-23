@@ -3,6 +3,7 @@
 //! Godot names buttons by place, so one set of bindings fits every pad: "A" is
 //! the lowest of the four, which is a cross on a PlayStation controller.
 
+use crate::lang::tr;
 use godot::classes::input::MouseMode;
 use godot::classes::{
     Input, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey,
@@ -61,7 +62,7 @@ impl Device {
             JoyButton::DPAD_RIGHT => ["D-pad kanan", "Arah kanan"],
             _ => ["?", "?"],
         };
-        names[usize::from(self == Self::PlayStation)]
+        tr(names[usize::from(self == Self::PlayStation)])
     }
 }
 
@@ -289,22 +290,52 @@ pub fn help_photo(device: Device) -> String {
     help_lines(device, HELP_PHOTO.iter()).trim_end().to_owned()
 }
 
+/// What the buttons do in a menu, or in the garage.
+pub fn menu_hints(device: Device, garage: bool) -> String {
+    let keys = device == Device::Keyboard;
+    let ok = if keys {
+        "Enter"
+    } else {
+        button_of(device, "menu_ok")
+    };
+    let back = if keys {
+        "Esc"
+    } else {
+        button_of(device, "menu_back")
+    };
+    let arrows = if keys { tr("Panah") } else { "D-pad" };
+    if garage {
+        format!(
+            "{arrows}  {}\n{back}  {}",
+            tr("pilih dan ubah"),
+            tr("simpan, siap jalan")
+        )
+    } else {
+        format!(
+            "{arrows}  {}\n{ok}  {}\n{back}  {}",
+            tr("pilih"),
+            tr("lanjut"),
+            tr("tutup")
+        )
+    }
+}
+
 fn help_lines<'a>(device: Device, lines: impl Iterator<Item = &'a HelpLine>) -> String {
     let pedals = ["RT, LT", "R2, L2"][usize::from(device == Device::PlayStation)];
     let mut out = String::new();
     for &(what, keys, action) in lines {
         let touch = match action {
-            _ if device == Device::Keyboard => keys,
+            _ if device == Device::Keyboard => tr(keys),
             "pedals" => pedals,
-            "stick" => "Stik kiri",
-            "look" => "Stik kanan",
+            "stick" => tr("Stik kiri"),
+            "look" => tr("Stik kanan"),
             _ => button_of(device, action),
         };
         // Through the menu instead.
         if touch.is_empty() {
             continue;
         }
-        out += &format!("{touch}  {what}\n");
+        out += &format!("{touch}  {}\n", tr(what));
     }
     out
 }
@@ -313,12 +344,21 @@ pub fn help(device: Device, on_foot: bool) -> String {
     let own = if on_foot { HELP_FOOT } else { HELP_CAR };
     help_lines(device, own.iter().chain(HELP_WORLD))
         + if !on_foot {
-            "Otomatis: berhenti dulu, lalu gigi turun\nuntuk mundur dan gigi naik untuk maju."
+            tr("Otomatis: berhenti dulu, lalu gigi turun\nuntuk mundur dan gigi naik untuk maju.")
         } else if device == Device::Keyboard {
-            "Esc melepas mouse, klik untuk memakainya lagi."
+            tr("Esc melepas mouse, klik untuk memakainya lagi.")
         } else {
             ""
         }
+}
+
+/// Everything the help says about the buttons, for the test of the languages.
+#[cfg(test)]
+pub fn help_words() -> impl Iterator<Item = &'static str> {
+    let lines = [HELP_CAR, HELP_FOOT, HELP_PHOTO, HELP_WORLD];
+    let is_key = |k: &str| k.split(", ").all(|k| k.len() == 1 || k.starts_with('F'));
+    let words = lines.into_iter().flatten().flat_map(|l| [l.0, l.1]);
+    words.filter(move |w| !is_key(w) && !matches!(*w, "Shift"))
 }
 
 fn button_of(device: Device, action: &str) -> &'static str {

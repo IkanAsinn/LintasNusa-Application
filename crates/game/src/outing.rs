@@ -1,9 +1,11 @@
 //! Everything besides driving: getting out, walking, stops, meals, sleep.
 
 use crate::camera::View;
+use crate::controls::menu_hints;
 use crate::drive_world::Drive;
 use crate::garage::Garage;
 use crate::interlude::{Interlude, Shot, Sleep};
+use crate::lang::{self, fill, is_english, tr};
 use crate::photo::Photo;
 use crate::stops::*;
 use crate::streamer::Streamer;
@@ -39,8 +41,14 @@ pub enum Choice {
     FillUp,
     Fill(f32),
     Eat(Meal),
+    Language,
+    /// The same, and asks again how to start.
+    StartLanguage,
     Nothing,
 }
+
+/// Named in itself, for those who cannot read the current one.
+const OTHER_LANGUAGE: [&str; 2] = ["Language: English", "Bahasa: Indonesia"];
 
 pub struct Menu {
     pub title: String,
@@ -51,7 +59,7 @@ pub struct Menu {
 impl Menu {
     fn new(title: &str, items: Vec<(String, Choice)>) -> Self {
         let mut items = items;
-        items.push(("Batal".into(), Choice::Nothing));
+        items.push((tr("Batal").into(), Choice::Nothing));
         Self {
             title: title.into(),
             items,
@@ -153,21 +161,25 @@ impl Drive {
 
     fn open_car_menu(&mut self) {
         if self.car.vehicle.telemetry().speed.abs() > 0.6 {
-            self.outing.say("Berhenti dulu.");
+            self.outing.say(tr("Berhenti dulu."));
             return;
         }
-        let morning = format!("Tidur sampai pagi, bangun {}", clock(WAKE_AT));
+        let morning = fill("Tidur sampai pagi, bangun {}", &[&clock(WAKE_AT)]);
         let mut items = vec![
-            ("Keluar dari mobil".to_owned(), Choice::GetOut),
+            (tr("Keluar dari mobil").to_owned(), Choice::GetOut),
             (morning, Choice::SleepTillMorning),
-            ("Istirahat dua jam".to_owned(), Choice::Nap),
-            ("Kustom mobil".to_owned(), Choice::Garage),
-            ("Mode foto".to_owned(), Choice::Photo),
-            ("Peta besar".to_owned(), Choice::Map),
+            (tr("Istirahat dua jam").to_owned(), Choice::Nap),
+            (tr("Kustom mobil").to_owned(), Choice::Garage),
+            (tr("Mode foto").to_owned(), Choice::Photo),
+            (tr("Peta besar").to_owned(), Choice::Map),
+            (
+                OTHER_LANGUAGE[usize::from(is_english())].to_owned(),
+                Choice::Language,
+            ),
         ];
         if self.car.vehicle.telemetry().fuel_l < 0.5 {
             items.push((
-                "Telepon bantuan: minta diantar 10 liter".to_owned(),
+                tr("Telepon bantuan: minta diantar 10 liter").to_owned(),
                 Choice::CallForFuel,
             ));
         }
@@ -179,8 +191,12 @@ impl Drive {
         self.outing.menu = Some(Menu {
             title: self.car_title(),
             items: vec![
-                ("Langsung jalan".into(), Choice::Nothing),
-                ("Kustom mobil dulu".into(), Choice::Garage),
+                (tr("Langsung jalan").into(), Choice::Nothing),
+                (tr("Kustom mobil dulu").into(), Choice::Garage),
+                (
+                    OTHER_LANGUAGE[usize::from(is_english())].into(),
+                    Choice::StartLanguage,
+                ),
             ],
             selected: 0,
         });
@@ -224,11 +240,16 @@ impl Drive {
                 self.sleep(if hours < 1.0 { hours + 24.0 } else { hours });
             }
             Choice::Nap => self.sleep(2.0),
+            Choice::Language => lang::switch(),
+            Choice::StartLanguage => {
+                lang::switch();
+                self.ask_before_start();
+            }
             Choice::CallForFuel => {
                 self.atmosphere.pass(0.75);
                 self.car.vehicle.refuel(10.0);
                 self.outing
-                    .say("Bantuan datang setelah 45 menit membawa 10 liter.");
+                    .say(tr("Bantuan datang setelah 45 menit membawa 10 liter."));
             }
             Choice::FillUp => self.start_filling(f32::INFINITY),
             Choice::Fill(litres) => self.start_filling(litres),
@@ -246,7 +267,7 @@ impl Drive {
             .into_iter()
             .find(|p| self.is_free(*p));
         let Some(mut at) = spot else {
-            self.outing.say("Tidak ada ruang untuk keluar di sini.");
+            self.outing.say(tr("Tidak ada ruang untuk keluar di sini."));
             return;
         };
         self.car.leave(true);
@@ -421,23 +442,31 @@ impl Drive {
                 let room = self.car.vehicle.params().fuel.tank_l - t.fuel_l;
                 let wanted = pump_for(self.car.vehicle.params().fuel.name);
                 if self.outing.filling.take().is_some() {
-                    self.outing.say("Pengisian dihentikan.");
+                    self.outing.say(tr("Pengisian dihentikan."));
                 } else if kind != wanted {
                     let right = pump_name(wanted);
-                    self.outing
-                        .say(format!("Mobil ini memakai {right}. Pakai pompa {right}."));
+                    self.outing.say(fill(
+                        "Mobil ini memakai {}. Pakai pompa {}.",
+                        &[&right, &right],
+                    ));
                 } else if car.distance(at.plane()) > HOSE {
                     self.outing
-                        .say("Selang tidak sampai. Dekatkan mobil ke pompa.");
+                        .say(tr("Selang tidak sampai. Dekatkan mobil ke pompa."));
                 } else if room < 0.5 {
-                    self.outing.say("Tangki sudah penuh.");
+                    self.outing.say(tr("Tangki sudah penuh."));
                 } else {
-                    let mut items = vec![(format!("Isi penuh, {room:.0} liter"), Choice::FillUp)];
+                    let mut items = vec![(
+                        fill("Isi penuh, {} liter", &[&room.round()]),
+                        Choice::FillUp,
+                    )];
                     if room > 20.0 {
-                        items.push(("Isi 20 liter".into(), Choice::Fill(20.0)));
+                        items.push((tr("Isi 20 liter").into(), Choice::Fill(20.0)));
                     }
-                    let title = format!("Pompa {}", pump_name(kind));
-                    self.outing.menu = Some(Menu::new(&title, items));
+                    let title = match kind {
+                        Pump::Diesel => tr("Pompa solar"),
+                        Pump::Petrol => tr("Pompa bensin 92"),
+                    };
+                    self.outing.menu = Some(Menu::new(title, items));
                 }
             }
             Spot::Toilet => self.start(Activity::UseToilet),
@@ -447,25 +476,25 @@ impl Drive {
             Spot::Prayer => {
                 let times = self.atmosphere.prayer_times();
                 let (next, start) = times.next(hour);
-                let next = format!("{} pukul {}", next.name(), clock(start));
+                let next = fill("{} pukul {}", &[&next.name(), &clock(start)]);
                 match times.current(hour) {
-                    None => self.outing.say(format!("Belum masuk waktu. {next}.")),
+                    None => self.outing.say(fill("Belum masuk waktu. {}.", &[&next])),
                     Some(p) if self.outing.prayed.contains(&(self.prayer_day(p), p)) => self
                         .outing
-                        .say(format!("Sudah sholat {}. Berikutnya {next}.", p.name())),
+                        .say(fill("Sudah sholat {}. Berikutnya {}.", &[&p.name(), &next])),
                     Some(_) if !self.outing.washed => self
                         .outing
-                        .say("Belum berwudu. Tempat wudu ada di samping musholla."),
+                        .say(tr("Belum berwudu. Tempat wudu ada di samping musholla.")),
                     Some(p) => self.start(Activity::Pray(p)),
                 }
             }
             Spot::Stall => {
                 let items = Meal::STALL.map(|m| (m.name().to_owned(), Choice::Eat(m)));
-                self.outing.menu = Some(Menu::new("Warung", items.into()));
+                self.outing.menu = Some(Menu::new(tr("Warung"), items.into()));
             }
             Spot::Shop => {
                 let items = Meal::SHOP.map(|m| (m.name().to_owned(), Choice::Eat(m)));
-                self.outing.menu = Some(Menu::new("Toko", items.into()));
+                self.outing.menu = Some(Menu::new(tr("Toko"), items.into()));
             }
         }
     }
@@ -563,16 +592,19 @@ impl Drive {
         self.camera.snap(self.car.pose().orientation);
         let hour = self.atmosphere.hour;
         let greeting = match hour {
-            h if h < 10.5 => "Selamat pagi",
-            h if h < 15.0 => "Selamat siang",
-            h if h < 18.3 => "Selamat sore",
-            _ => "Selamat malam",
+            h if h < 10.5 => tr("Selamat pagi"),
+            h if h < 15.0 => tr("Selamat siang"),
+            h if h < 18.3 => tr("Selamat sore"),
+            _ => tr("Selamat malam"),
         };
-        self.outing.say(format!(
-            "{greeting}. Hari ke-{}, pukul {}. {}.",
-            self.atmosphere.day,
-            clock(hour),
-            self.atmosphere.weather.name()
+        self.outing.say(fill(
+            "{}. Hari ke-{}, pukul {}. {}.",
+            &[
+                &greeting,
+                &self.atmosphere.day,
+                &clock(hour),
+                &self.atmosphere.weather.name(),
+            ],
         ));
     }
 
@@ -581,20 +613,20 @@ impl Drive {
         let text = match what {
             Activity::UseToilet => {
                 self.outing.washed = false;
-                "Lega. Wastafel ada di ujung.".to_owned()
+                tr("Lega. Wastafel ada di ujung.").to_owned()
             }
-            Activity::WashHands => "Tangan bersih.".to_owned(),
+            Activity::WashHands => tr("Tangan bersih.").to_owned(),
             Activity::Wudu => {
                 self.outing.washed = true;
-                "Wudu selesai.".to_owned()
+                tr("Wudu selesai.").to_owned()
             }
             Activity::Pray(p) => {
                 let day = self.prayer_day(p);
                 self.outing.prayed.push((day, p));
-                format!("Sholat {} selesai.", p.name())
+                fill("Sholat {} selesai.", &[&p.name()])
             }
-            Activity::Eat(m) => format!("{} habis. Siap jalan lagi.", m.name()),
-            Activity::CheckTyres => "Angin keempat ban sudah pas.".to_owned(),
+            Activity::Eat(m) => fill("{} habis. Siap jalan lagi.", &[&m.name()]),
+            Activity::CheckTyres => tr("Angin keempat ban sudah pas.").to_owned(),
         };
         self.outing.say(text);
     }
@@ -616,10 +648,11 @@ impl Drive {
         self.outing.filling = (left > 0.001 && added > 0.0).then_some(left);
         let filled = self.outing.filled;
         let name = fuel_name(self.car.vehicle.params().fuel.name);
+        let litres = format!("{filled:.1}");
         let text = if self.outing.filling.is_some() {
-            format!("Mengisi {name}: {filled:.1} liter")
+            fill("Mengisi {}: {} liter", &[&name, &litres])
         } else {
-            format!("Selesai: {filled:.1} liter {name}.")
+            fill("Selesai: {} liter {}.", &[&litres, &name])
         };
         self.outing.say(text);
     }
@@ -655,9 +688,9 @@ impl Drive {
         let mut found: Vec<(f64, &str)> = Vec::new();
         for (chunk, o) in self.streamer.objects_near(here.plane(), SIGHT) {
             let name = match o.kind {
-                ObjectKind::FuelStation => "SPBU",
-                ObjectKind::PrayerRoom => "Musholla",
-                ObjectKind::Restroom => "Toilet",
+                ObjectKind::FuelStation => tr("SPBU"),
+                ObjectKind::PrayerRoom => tr("Musholla"),
+                ObjectKind::Restroom => tr("Toilet"),
                 _ => continue,
             };
             let at = o.position.to_world(chunk.origin());
@@ -683,18 +716,18 @@ impl Drive {
             return String::new();
         }
         let action = match self.outing.offer {
-            Some(Offer::GetIn) => "Masuk mobil",
+            Some(Offer::GetIn) => tr("Masuk mobil"),
             Some(Offer::At(spot, ..)) => match spot {
-                Spot::Pump(_) if self.outing.filling.is_some() => "Hentikan pengisian",
-                Spot::Pump(Pump::Diesel) => "Pompa solar",
-                Spot::Pump(Pump::Petrol) => "Pompa bensin 92 (real life: Pertamax)",
-                Spot::Toilet => "Pakai toilet",
-                Spot::Sink => "Cuci tangan",
-                Spot::Wudu => "Berwudu",
-                Spot::Prayer => "Sholat",
-                Spot::Stall => "Pesan makan atau minum",
-                Spot::Shop => "Beli minum dan camilan",
-                Spot::Air => "Periksa angin ban",
+                Spot::Pump(_) if self.outing.filling.is_some() => tr("Hentikan pengisian"),
+                Spot::Pump(Pump::Diesel) => tr("Pompa solar"),
+                Spot::Pump(Pump::Petrol) => tr("Pompa bensin 92 (real life: Pertamax)"),
+                Spot::Toilet => tr("Pakai toilet"),
+                Spot::Sink => tr("Cuci tangan"),
+                Spot::Wudu => tr("Berwudu"),
+                Spot::Prayer => tr("Sholat"),
+                Spot::Stall => tr("Pesan makan atau minum"),
+                Spot::Shop => tr("Beli minum dan camilan"),
+                Spot::Air => tr("Periksa angin ban"),
             },
             None => return String::new(),
         };
@@ -727,7 +760,9 @@ impl Drive {
         let dark = o.interlude.as_ref().map_or(0.0, Interlude::dark);
         set("dark", dark.to_variant());
         let caption = match &o.interlude {
-            Some(Interlude::Sleep(_)) => format!("{}  lewati", self.inputs.name_of("menu_ok")),
+            Some(Interlude::Sleep(_)) => {
+                format!("{}  {}", self.inputs.name_of("menu_ok"), tr("lewati"))
+            }
             Some(Interlude::Activity { what, .. }) => what.doing(),
             None => String::new(),
         };
@@ -747,10 +782,17 @@ impl Drive {
             Some(g) => {
                 let (rows, selected) = g.rows(&self.car.look);
                 let rows = rows.iter().map(GString::from).collect();
-                ("Garasi Raizan", rows, selected as i64)
+                (tr("Garasi Raizan"), rows, selected as i64)
             }
             None => (title, items, selected),
         };
+        let swatches = o
+            .garage
+            .as_ref()
+            .map_or_else(PackedColorArray::new, |g| g.swatches(&self.car.look));
+        set("menu_swatches", swatches.to_variant());
+        let hints = menu_hints(self.inputs.device(), o.garage.is_some());
+        set("menu_hints", text(&hints));
         set("menu_title", text(title));
         set("menu_items", items.to_variant());
         set("menu_selected", selected.to_variant());
@@ -762,8 +804,8 @@ impl Drive {
 
 fn pump_name(p: Pump) -> &'static str {
     match p {
-        Pump::Diesel => "solar",
-        Pump::Petrol => "bensin 92",
+        Pump::Diesel => tr("solar"),
+        Pump::Petrol => tr("bensin 92"),
     }
 }
 

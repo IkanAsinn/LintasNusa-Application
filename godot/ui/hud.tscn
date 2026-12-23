@@ -1,32 +1,17 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/minimap.gd" id="2"]
-
-[sub_resource type="StyleBoxFlat" id="panel"]
-bg_color = Color(0.04, 0.06, 0.08, 0.55)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-content_margin_left = 18.0
-content_margin_top = 10.0
-content_margin_right = 18.0
-content_margin_bottom = 10.0
+[ext_resource type="Script" path="res://scripts/menu_card.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/toast.gd" id="4"]
 
 [sub_resource type="StyleBoxFlat" id="paper"]
-bg_color = Color(0.13, 0.19, 0.18, 0.78)
+bg_color = Color(0.09, 0.14, 0.2, 0.88)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0, 0, 0, 0.75)
-
-[sub_resource type="StyleBoxFlat" id="bar"]
-bg_color = Color(0.05, 0.07, 0.07, 0.8)
-
-[sub_resource type="StyleBoxFlat" id="fuel"]
-bg_color = Color(1, 1, 1, 1)
+border_color = Color(0.98, 0.7, 0.22, 0.9)
 
 [sub_resource type="LabelSettings" id="caption"]
 font_size = 26
@@ -43,14 +28,13 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -290.0
-offset_top = -160.0
+offset_left = -330.0
+offset_top = -170.0
 offset_right = -30.0
 offset_bottom = -30.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("panel")
 
 [node name="Rows" type="VBoxContainer" parent="Drive"]
 
@@ -63,7 +47,7 @@ horizontal_alignment = 1
 
 [node name="Speed" type="Label" parent="Drive/Rows/Line"]
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 60
+theme_override_font_sizes/font_size = 68
 text = "0"
 horizontal_alignment = 2
 
@@ -73,10 +57,11 @@ theme_override_font_sizes/font_size = 20
 text = "km/j"
 
 [node name="Gear" type="Label" parent="Drive/Rows/Line"]
-custom_minimum_size = Vector2(70, 0)
-theme_override_font_sizes/font_size = 40
+custom_minimum_size = Vector2(76, 0)
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 34
 text = "N"
-horizontal_alignment = 2
+horizontal_alignment = 1
 
 [node name="Rpm" type="ProgressBar" parent="Drive/Rows"]
 custom_minimum_size = Vector2(0, 8)
@@ -105,8 +90,6 @@ script = ExtResource("2")
 [node name="Fuel" type="ProgressBar" parent="."]
 custom_minimum_size = Vector2(0, 8)
 mouse_filter = 2
-theme_override_styles/background = SubResource("bar")
-theme_override_styles/fill = SubResource("fuel")
 max_value = 1.0
 step = 0.001
 show_percentage = false
@@ -117,25 +100,16 @@ offset_top = 30.0
 offset_right = 60.0
 offset_bottom = 60.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("panel")
 
-[node name="Text" type="Label" parent="Info"]
-theme_override_font_sizes/font_size = 18
+[node name="Rows" type="VBoxContainer" parent="Info"]
+theme_override_constants/separation = 5
 
 [node name="Help" type="PanelContainer" parent="."]
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -60.0
 offset_top = 30.0
-offset_right = -30.0
-offset_bottom = 60.0
-grow_horizontal = 0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("panel")
 
-[node name="Text" type="Label" parent="Help"]
-theme_override_font_sizes/font_size = 18
+[node name="Rows" type="VBoxContainer" parent="Help"]
+theme_override_constants/separation = 5
 
 [node name="Bottom" type="VBoxContainer" parent="."]
 anchors_preset = 7
@@ -150,16 +124,12 @@ grow_vertical = 0
 theme_override_constants/separation = 14
 alignment = 2
 
-[node name="Message" type="Label" parent="Bottom"]
-label_settings = SubResource("caption")
-horizontal_alignment = 1
+[node name="Message" type="PanelContainer" parent="Bottom"]
+script = ExtResource("4")
 
 [node name="Prompt" type="PanelContainer" parent="Bottom"]
 size_flags_horizontal = 4
-theme_override_styles/panel = SubResource("panel")
-
-[node name="Text" type="Label" parent="Bottom/Prompt"]
-theme_override_font_sizes/font_size = 24
+mouse_filter = 2
 
 [node name="Dot" type="ColorRect" parent="."]
 anchors_preset = 8
@@ -174,19 +144,15 @@ offset_bottom = 2.0
 mouse_filter = 2
 color = Color(1, 1, 1, 0.55)
 
-[node name="Menu" type="PanelContainer" parent="."]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-grow_horizontal = 2
-grow_vertical = 2
-custom_minimum_size = Vector2(520, 0)
-theme_override_styles/panel = SubResource("panel")
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.04, 0.08, 1)
 
-[node name="Rows" type="VBoxContainer" parent="Menu"]
-theme_override_constants/separation = 8
+[node name="Menu" type="PanelContainer" parent="."]
+script = ExtResource("3")
 
 [node name="Dark" type="ColorRect" parent="."]
 anchors_preset = 15

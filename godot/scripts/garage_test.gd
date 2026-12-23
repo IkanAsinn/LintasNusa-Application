@@ -4,6 +4,7 @@ extends Node
 ## Without --headless the photo is really taken, and removed again.
 
 const FILE := "user://raizan.txt"
+const LANGUAGE := "user://language.txt"
 
 @onready var world: DriveWorld = $Drive/World
 
@@ -11,11 +12,23 @@ var _failures := 0
 
 
 func _ready() -> void:
+	world.use_language("id")
 	# The player's own car comes back at the end.
 	var own := FileAccess.get_file_as_string(FILE) if FileAccess.file_exists(FILE) else ""
+	var spoken := FileAccess.get_file_as_string(LANGUAGE) if FileAccess.file_exists(LANGUAGE) else ""
 	while not world.has_begun():
 		await get_tree().process_frame
 	await _seconds(1.0)
+	# The third choice is the language; it asks again in the new one.
+	for i in 2:
+		await _tap(KEY_DOWN)
+	await _tap(KEY_F)
+	_check("the menu switches to English", world.hud().menu_items[0] == "Start driving", world.hud().menu_items[0])
+	_check("and so does the help", world.help_text().contains("Space  handbrake"))
+	await _tap(KEY_UP)
+	await _tap(KEY_F)
+	_check("and back again", world.hud().menu_items[0] == "Langsung jalan", world.hud().menu_items[0])
+
 	await _tap(KEY_DOWN)
 	await _tap(KEY_F)
 	var v := world.hud()
@@ -98,12 +111,17 @@ func _ready() -> void:
 	await _tap(KEY_N)
 	_check("N opens the big map", world.hud().map_big)
 
-	if own == "":
-		DirAccess.remove_absolute(FILE)
-	else:
-		FileAccess.open(FILE, FileAccess.WRITE).store_string(own)
+	_put_back(FILE, own)
+	_put_back(LANGUAGE, spoken)
 	print("garage test: %s" % ("passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures else 0)
+
+
+func _put_back(path: String, text: String) -> void:
+	if text == "":
+		DirAccess.remove_absolute(path)
+	else:
+		FileAccess.open(path, FileAccess.WRITE).store_string(text)
 
 
 func _check(what: String, good: bool, value: Variant = null) -> void:

@@ -9,10 +9,11 @@ var _failures := 0
 
 
 func _ready() -> void:
+	world.use_language("id")
 	while not world.has_begun():
 		await get_tree().process_frame
 	await _seconds(1.0)
-	_check("the game asks whether to change the car first", world.hud().menu_items.size() == 2)
+	_check("the game asks whether to change the car first", world.hud().menu_items.size() == 3)
 	await _tap(KEY_F)
 	await _seconds(1.0)
 	var v := world.hud()

@@ -4,9 +4,11 @@
 use crate::custom::{Look, PRESETS, SLOTS, Slot};
 use crate::drive_world::Drive;
 use crate::interlude::Shot;
+use crate::lang::tr;
 use geo::WorldPos;
 use godot::classes::FileAccess;
 use godot::classes::file_access::ModeFlags;
+use godot::prelude::*;
 use std::f32::consts::TAU;
 
 const FILE: &str = "user://raizan.txt";
@@ -69,7 +71,7 @@ impl Garage {
 
     /// Lines for the HUD and the chosen one.
     pub fn rows(&self, look: &Look) -> (Vec<String>, usize) {
-        let pair = |title: &str, value: &str| format!("{title}:  ‹ {value} ›");
+        let pair = |title, value| format!("{}:  ‹ {} ›", tr(title), tr(value));
         let mut rows = vec![pair(
             "Paket jadi",
             preset_of(look).map_or("Racikan sendiri", |i| PRESETS[i].0),
@@ -79,9 +81,22 @@ impl Garage {
                 .iter()
                 .map(|(slot, title, _)| pair(title, look.option(*slot))),
         );
-        rows.push("Acak semuanya".into());
-        rows.push("Selesai, siap jalan".into());
+        rows.push(tr("Acak semuanya").into());
+        rows.push(tr("Selesai, siap jalan").into());
         (rows, self.row)
+    }
+
+    /// Colour beside each line; transparent where the choice is no colour.
+    pub fn swatches(&self, look: &Look) -> PackedColorArray {
+        let none = Color::from_rgba(0.0, 0.0, 0.0, 0.0);
+        let mut colors = vec![none; ROWS];
+        for (i, (slot, ..)) in SLOTS.iter().enumerate() {
+            if matches!(slot, Slot::Paint | Slot::Accent | Slot::Rims) {
+                let [r, g, b] = look.color(*slot);
+                colors[FIRST_SLOT + i] = Color::from_rgb(r, g, b).linear_to_srgb();
+            }
+        }
+        colors.into_iter().collect()
     }
 }
 
