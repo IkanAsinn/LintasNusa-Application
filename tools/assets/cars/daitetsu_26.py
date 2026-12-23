@@ -166,7 +166,7 @@ def cargo(d, c):
     posts = np.linspace(FRONT + 0.035, END - 0.035, 5)
     for a, b in zip(posts, posts[1:]):
         m, wide = (a + b) / 2, (b - a) / 2 - 0.034
-        both(c, (HALF - 0.026, (1.352 + SIDES) / 2, m), (0.012, (SIDES - 1.352) / 2, wide), PAINT_COLOR, PAINT, bevel=0.004)
+        both(c, (HALF - 0.026, 1.600, m), (0.012, 0.248, wide), PAINT_COLOR, PAINT, bevel=0.004)
         for h in (1.405, 1.560, 1.715):
             both(c, (HALF - 0.010, h, m), (0.012, 0.030, wide - 0.03), PAINT_COLOR, PAINT, bevel=0.010)
         for z in (m - wide * 0.7, m, m + wide * 0.7):
