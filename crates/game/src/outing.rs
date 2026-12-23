@@ -482,12 +482,12 @@ impl Drive {
                 } else if kind != wanted {
                     let right = pump_name(wanted);
                     self.outing.say(fill(
-                        "Mobil ini memakai {}. Pakai pompa {}.",
+                        "Kendaraan ini memakai {}. Pakai pompa {}.",
                         &[&right, &right],
                     ));
                 } else if car.distance(at.plane()) > HOSE {
                     self.outing
-                        .say(tr("Selang tidak sampai. Dekatkan mobil ke pompa."));
+                        .say(tr("Selang tidak sampai. Dekatkan kendaraan ke pompa."));
                 } else if room < 0.5 {
                     self.outing.say(tr("Tangki sudah penuh."));
                 } else {

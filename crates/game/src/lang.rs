@@ -183,11 +183,11 @@ const WORDS: &[(&str, &str)] = &[
     ),
     ("Pengisian dihentikan.", "Filling stopped."),
     (
-        "Mobil ini memakai {}. Pakai pompa {}.",
-        "This car takes {}. Use the {} pump.",
+        "Kendaraan ini memakai {}. Pakai pompa {}.",
+        "This vehicle takes {}. Use the {} pump.",
     ),
     (
-        "Selang tidak sampai. Dekatkan mobil ke pompa.",
+        "Selang tidak sampai. Dekatkan kendaraan ke pompa.",
         "The hose does not reach. Park closer to the pump.",
     ),
     ("Tangki sudah penuh.", "The tank is full."),
