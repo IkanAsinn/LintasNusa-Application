@@ -4,7 +4,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 
 | Nama | Lokasi | Sumber | Pembuat | Lisensi |
 |---|---|---|---|---|
-| Gambar loading sementara | `godot/ui/loading_placeholder.svg` | Dibuat dengan skrip untuk proyek ini | Proyek Lintas Nusa | CC0 |
+| Gambar layar loading, dua lapisan per adegan | `godot/assets/loading/` | Diambil dari game ini sendiri dengan `--layers`, dipotong dengan `tools/assets/loading_layers.py` | Proyek Lintas Nusa | CC0 |
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
 | Mobil "Raizan", topeng cat, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Sayap, knalpot, isi atap, bemper, dan hiasan garasi | `godot/assets/car/parts.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_parts.py` | Proyek Lintas Nusa | CC0 |

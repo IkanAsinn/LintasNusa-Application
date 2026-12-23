@@ -112,6 +112,27 @@ const WORDS: &[(&str, &str)] = &[
         "Map belum bisa dibuka.\n{}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build",
         "The map cannot be opened yet.\n{}\n\nBuild it first with:\ncargo run --release -p map-builder -- build",
     ),
+    // While loading.
+    (
+        "Jawa dan Sumatera, satu banding satu",
+        "Java and Sumatra, one to one",
+    ),
+    (
+        "Mobil bisa dikustom sebelum jalan. Norak boleh, malah dianjurkan.",
+        "You can customise the car before you go. Tacky is fine, even encouraged.",
+    ),
+    (
+        "Mengantuk? Berhenti, lalu tidur di mobil sampai pagi.",
+        "Sleepy? Stop, then sleep in the car until morning.",
+    ),
+    (
+        "Isi bahan bakar sesuai mobilnya: solar atau bensin 92.",
+        "Fill up with what the car takes: diesel or petrol 92.",
+    ),
+    (
+        "Pemandangan bagus? Buka mode foto dan waktu akan berhenti.",
+        "Nice view? Open photo mode and time stands still.",
+    ),
     // Menus.
     ("Batal", "Cancel"),
     (
@@ -413,7 +434,7 @@ mod tests {
 
     #[test]
     fn every_text_has_an_english_one() {
-        const SOURCES: [&str; 9] = [
+        const SOURCES: [&str; 10] = [
             include_str!("atmosphere.rs"),
             include_str!("controls.rs"),
             include_str!("drive_world.rs"),
@@ -423,6 +444,7 @@ mod tests {
             include_str!("photo.rs"),
             include_str!("stops.rs"),
             include_str!("../../../godot/scripts/hud.gd"),
+            include_str!("../../../godot/scripts/loading.gd"),
         ];
         let mut found = 0;
         for source in SOURCES {

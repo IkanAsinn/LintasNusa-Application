@@ -129,3 +129,7 @@ Semua kartu, menu, pesan, dan tombol memakai satu gaya di `godot/scripts/ui_kit.
 ## D28. Dua bahasa
 
 Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel di `crates/game/src/lang.rs`. Tes menolak teks baru yang belum punya padanan. Teks tiap region ada di bagian `[english]` pada `region.toml`. Nama jalan, papan nama, dan stiker kaca tidak diterjemahkan. Bahasa awal adalah Indonesia.
+
+## D29. Layar loading dari game sendiri
+
+Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Gambar pertama dipilih acak.

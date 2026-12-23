@@ -51,8 +51,11 @@ def cut(full, scene, shape):
     y, x = np.mgrid[0 : car.shape[0], 0 : car.shape[1]]
     side = np.clip(2.6 - np.abs(x - middle) / wide * 1.4, 0, 1)
     tall = ys.max() - ys.min()
-    height = np.clip((y - ys.min() - 0.45 * tall) / (0.2 * tall), 0, 1)
-    dark = dark * side * height
+    height = np.clip((y - ys.min() - 0.6 * tall) / (0.15 * tall), 0, 1)
+    # Specks are leaves and rain, a shadow is wide.
+    wide_only = Image.fromarray(np.uint8(dark * 255)).filter(ImageFilter.MinFilter(9))
+    wide_only = blur(np.asarray(wide_only.filter(ImageFilter.MaxFilter(15)), np.float32) / 255, 3)
+    dark = np.minimum(dark, wide_only * 1.5) * side * height
     alpha = car + dark * (1 - car)
     share = car / np.maximum(alpha, 1e-4)
     return colour * share[..., None], alpha
