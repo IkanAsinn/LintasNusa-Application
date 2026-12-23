@@ -40,6 +40,11 @@ float band(float x, float center, float width, float pixel) {
 }
 
 void fragment() {
+	// Asphalt and verge lie on the ground: their shadow would only show as a
+	// dark crack where the verge ends. Bridges are concrete.
+	if (IN_SHADOW_PASS && COLOR.g < 0.5) {
+		discard;
+	}
 	vec3 n = normalize(up);
 	vec2 metres = vec2(place.x, -place.z);
 	vec2 dx = dFdx(metres);
