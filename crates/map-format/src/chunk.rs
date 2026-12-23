@@ -249,6 +249,18 @@ pub enum ObjectKind {
     HouseGable,
     HouseHip,
     Warung,
+    HouseModern,
+    HouseStilts,
+    Shophouse,
+    Workshop,
+    Kiosk,
+    GuardPost,
+    FenceWall,
+    FenceWood,
+    StreetLamp,
+    Banner,
+    Bench,
+    Paving,
     FuelStation,
     PrayerRoom,
     Restroom,
@@ -262,13 +274,25 @@ pub enum ObjectKind {
 }
 
 impl ObjectKind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 28] = [
         Self::BridgePier,
         Self::GuidePost,
         Self::PowerPole,
         Self::HouseGable,
         Self::HouseHip,
         Self::Warung,
+        Self::HouseModern,
+        Self::HouseStilts,
+        Self::Shophouse,
+        Self::Workshop,
+        Self::Kiosk,
+        Self::GuardPost,
+        Self::FenceWall,
+        Self::FenceWood,
+        Self::StreetLamp,
+        Self::Banner,
+        Self::Bench,
+        Self::Paving,
         Self::FuelStation,
         Self::PrayerRoom,
         Self::Restroom,
@@ -287,7 +311,7 @@ impl ObjectKind {
 
     /// Models have their own size; other kinds are unit boxes to be stretched.
     pub fn is_model(self) -> bool {
-        self >= Self::PowerPole
+        self >= Self::PowerPole && self != Self::Paving
     }
 }
 

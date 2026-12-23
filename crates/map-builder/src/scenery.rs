@@ -16,9 +16,15 @@ use std::collections::BTreeMap;
 const POLE_SPACING: f64 = 45.0;
 /// Poles further apart than this get no wire.
 const MAX_SPAN: f64 = 150.0;
-const LOT_SPACING: f64 = 19.0;
+const LOT_SPACING: f64 = 16.5;
 /// Radius around a house without other houses, trees or poles.
-const HOUSE_CLEARANCE: f64 = 8.5;
+const HOUSE_CLEARANCE: f64 = 8.0;
+/// Fences stand this far behind the edge of the shoulder, past the poles.
+const FENCE_LINE: f64 = 2.5;
+/// Half the length of a fence model and where its gate is, right of the house.
+const FENCE_HALF: f64 = 6.0;
+const GATE_WALL: f64 = 2.9;
+const GATE_WOOD: f64 = 1.9;
 
 fn placement(
     kind: ObjectKind,
@@ -48,10 +54,53 @@ struct House {
     yaw: u16,
 }
 
+/// How a building stands on its lot, in metres.
+struct Lot {
+    kind: ObjectKind,
+    /// From the shoulder of the road to the middle, and how much that varies.
+    setback: [f64; 2],
+    /// From the middle to the front, with steps and goods.
+    front: f64,
+    /// Width of the pavement for customers, or 0 for a home.
+    court: f64,
+}
+
+/// What stands on a lot; more business in the middle of a village.
+fn choose_lot(pick: f64, home: f64) -> Lot {
+    use ObjectKind::*;
+    let lots = [
+        (0.11, Warung, [5.5, 1.5], 2.5, 5.0),
+        (0.08, Kiosk, [5.6, 0.8], 2.4, 3.4),
+        (0.07, Workshop, [5.4, 1.0], 3.6, 7.4),
+        (0.03, GuardPost, [4.4, 0.8], 1.3, 0.0),
+        (0.16 * home, Shophouse, [6.8, 0.8], 4.7, 9.3),
+        (0.20, HouseGable, [9.5, 4.5], 4.9, 0.0),
+        (0.15, HouseHip, [9.5, 4.5], 4.7, 0.0),
+        (0.15, HouseModern, [10.6, 2.5], 6.6, 0.0),
+        (0.09, HouseStilts, [9.5, 4.5], 5.4, 0.0),
+    ];
+    let mut left = pick * lots.iter().map(|l| l.0).sum::<f64>();
+    let lot = lots.iter().find(|l| {
+        left -= l.0;
+        left < 0.0
+    });
+    let &(_, kind, setback, front, court) = lot.unwrap_or(&lots[0]);
+    Lot {
+        kind,
+        setback,
+        front,
+        court,
+    }
+}
+
 /// Houses and power lines along the roads.
 pub struct Village {
     island: Island,
     houses: BTreeMap<ChunkId, Vec<House>>,
+    /// Fences, pavement and other small things around them.
+    props: BTreeMap<ChunkId, Vec<ObjectPlacement>>,
+    /// Where those leave no room for trees and poles.
+    taken: BTreeMap<ChunkId, Vec<(DVec2, f64)>>,
     poles: Vec<(DVec2, f64, u16)>,
     /// Indices of neighbouring poles.
     links: Vec<(usize, usize)>,
@@ -74,6 +123,8 @@ impl Village {
         let mut village = Self {
             island,
             houses: BTreeMap::new(),
+            props: BTreeMap::new(),
+            taken: BTreeMap::new(),
             poles: Vec::new(),
             links: Vec::new(),
             stops: 0,
@@ -170,27 +221,182 @@ impl Village {
             for side in [-1.0, 1.0] {
                 let key = (i as i64 * 2 + i64::from(side > 0.0), r as i64);
                 let random = |salt: u64| hash01(key.0, key.1, seed.wrapping_mul(131) + salt);
-                if random(1) > settled(s.pos) * 0.85 {
+                if random(1) > (settled(s.pos) * 1.4).min(0.92) {
                     continue;
                 }
-                let kind = match random(2) {
-                    v if v < 0.20 => ObjectKind::Warung,
-                    v if v < 0.62 => ObjectKind::HouseGable,
-                    _ => ObjectKind::HouseHip,
-                };
-                let setback = match kind {
-                    ObjectKind::Warung => 5.5 + 1.5 * random(3),
-                    _ => 9.5 + 5.0 * random(3),
-                };
+                let lot = choose_lot(random(2), settled(s.pos));
+                let setback = lot.setback[0] + lot.setback[1] * random(3);
                 let at = s.offset(side * (s.half_width + s.shoulder + setback));
                 let Some(up) = self.building_ground(at, ground) else {
                     continue;
                 };
                 // The front looks at the road, never quite in line.
                 let front = -s.right * side + s.forward() * (random(4) - 0.5) * 0.10;
-                self.add(kind, at, up, front);
+                self.add(lot.kind, at, up, front);
+                let front = front.normalize();
+                let edge = (at - s.pos).dot(-front) - s.half_width - s.shoulder;
+                self.furnish(&lot, at, front, edge, s.shoulder, ground, &random);
             }
         }
+    }
+
+    /// What people put between their house and the road. `edge` is how far the
+    /// shoulder is from the middle of the house, `random` the dice of the lot.
+    #[allow(clippy::too_many_arguments)]
+    fn furnish(
+        &mut self,
+        lot: &Lot,
+        at: DVec2,
+        front: DVec2,
+        edge: f64,
+        shoulder: f64,
+        ground: &Ground,
+        random: &dyn Fn(u64) -> f64,
+    ) {
+        use ObjectKind::*;
+        let right = DVec2::new(front.y, -front.x);
+        let point = |x: f64, y: f64| at + right * x + front * y;
+        // Clear of this road and of any other one nearby.
+        let free = |p: DVec2, margin: f64| ground.road_distance(p) >= shoulder + margin;
+        let yaw = yaw_units(front);
+
+        if lot.court > 0.0 {
+            self.pave(
+                point(0.0, 0.0),
+                front,
+                right,
+                lot.court,
+                [lot.front - 1.2, edge],
+                shoulder,
+                ground,
+            );
+            if random(5) < 0.45 {
+                let x = (lot.court / 2.0 + 0.6) * if random(6) < 0.5 { -1.0 } else { 1.0 };
+                self.put_banner(point(x, edge - 1.0), yaw, shoulder, ground);
+            }
+            return;
+        }
+        if lot.kind == GuardPost {
+            return;
+        }
+        let kind = match (lot.kind, random(5)) {
+            (HouseStilts, v) if v < 0.55 => Some(FenceWood),
+            (HouseStilts, _) => None,
+            (_, v) if v < 0.42 => Some(FenceWall),
+            (_, v) if v < 0.66 => Some(FenceWood),
+            _ => None,
+        };
+        let line = edge - FENCE_LINE;
+        let posts = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|t| point(t * FENCE_HALF, line));
+        let heights = posts.map(|p| ground.height(p));
+        let low = heights.into_iter().fold(f64::INFINITY, f64::min);
+        let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        let fits = high - low < 0.55
+            && line > lot.front + 0.5
+            && posts.iter().all(|&p| free(p, FENCE_LINE - 0.9));
+        let kind = kind.filter(|_| fits);
+        if let Some(kind) = kind {
+            self.put(kind, posts[2], (low + high) / 2.0 + 0.05, yaw, [100; 3]);
+            for p in posts {
+                self.take(p, 1.9);
+            }
+        }
+        let (gate, wide) = match (kind, lot.kind) {
+            (Some(FenceWall), HouseModern) => (GATE_WALL, 2.9),
+            (Some(FenceWall), _) => (GATE_WALL, 1.4),
+            (Some(_), _) => (GATE_WOOD, 1.2),
+            (None, HouseModern) => (2.6, 2.9),
+            _ => (0.0, 1.2),
+        };
+        // Some still walk over the grass.
+        if random(6) < 0.75 {
+            self.pave(
+                point(gate, 0.0),
+                front,
+                right,
+                wide,
+                [lot.front + 0.1, edge],
+                shoulder,
+                ground,
+            );
+        }
+        if random(7) < 0.16 {
+            let p = point(-4.4, edge - 1.3);
+            if free(p, 0.9) {
+                self.put(Bench, p, ground.height(p), yaw, [100; 3]);
+                self.take(p, 1.6);
+            }
+        }
+        if random(8) < 0.10 {
+            self.put_banner(point(gate - 2.6, edge - 1.1), yaw, shoulder, ground);
+        }
+    }
+
+    fn put_banner(&mut self, p: DVec2, yaw: u16, shoulder: f64, ground: &Ground) {
+        if ground.road_distance(p) >= shoulder + 0.6 {
+            self.put(ObjectKind::Banner, p, ground.height(p), yaw, [100; 3]);
+            self.take(p, 1.2);
+        }
+    }
+
+    /// Slabs along `front` between two distances, each at the height of its
+    /// ground, until the land gets too steep or a road comes near.
+    #[allow(clippy::too_many_arguments)]
+    fn pave(
+        &mut self,
+        from: DVec2,
+        front: DVec2,
+        right: DVec2,
+        wide: f64,
+        [start, end]: [f64; 2],
+        shoulder: f64,
+        ground: &Ground,
+    ) {
+        let count = ((end - start) / 1.3).round().max(1.0);
+        let long = (end - start) / count;
+        if long < 0.4 {
+            return;
+        }
+        let mut before: Option<f64> = None;
+        for i in 0..count as usize {
+            let p = from + front * (start + (i as f64 + 0.5) * long);
+            let corners = [-1.0, 1.0].map(|t| p + front * long / 2.0 + right * t * wide / 2.0);
+            let up = ground.height(p);
+            if before.is_some_and(|b| (b - up).abs() > 0.16)
+                || corners
+                    .iter()
+                    .any(|&c| ground.road_distance(c) < shoulder - 0.25)
+            {
+                return;
+            }
+            before = Some(up);
+            let size = [wide, 0.05, long + 0.01].map(|v| (v * 100.0).round() as u16);
+            self.put(ObjectKind::Paving, p, up, yaw_units(front), size);
+            self.take(p, wide / 2.0);
+        }
+    }
+
+    fn put(&mut self, kind: ObjectKind, p: DVec2, up: f64, yaw: u16, size_cm: [u16; 3]) {
+        let id = ChunkId::containing(self.island, p);
+        self.props.entry(id).or_default().push(ObjectPlacement {
+            size_cm,
+            ..placement(kind, p, up, yaw, 1.0, id)
+        });
+    }
+
+    fn take(&mut self, p: DVec2, radius: f64) {
+        let id = ChunkId::containing(self.island, p);
+        self.taken.entry(id).or_default().push((p, radius));
+    }
+
+    fn is_taken(&self, p: DVec2, margin: f64) -> bool {
+        let id = ChunkId::containing(self.island, p);
+        (-1..=1).any(|dx| {
+            (-1..=1).any(|dy| {
+                let list = self.taken.get(&id.offset(dx, dy));
+                list.is_some_and(|l| l.iter().any(|t| t.0.distance(p) < t.1 + margin))
+            })
+        })
     }
 
     /// Floor height, if the ground is dry, even and free enough for a house.
@@ -242,7 +448,11 @@ impl Village {
             }
             let p = s.offset(-(s.half_width + s.shoulder + 1.4));
             let up = ground.height(p);
-            if up < 0.8 || ground.road_distance(p) < 1.0 || self.near_house(p, 5.5) {
+            if up < 0.8
+                || ground.road_distance(p) < 1.0
+                || self.near_house(p, 5.0)
+                || self.is_taken(p, -0.9)
+            {
                 continue;
             }
             next = s.along + POLE_SPACING;
@@ -266,8 +476,12 @@ impl Village {
         for &(p, up, yaw) in &self.poles {
             if ChunkId::containing(self.island, p) == id {
                 out.push(placement(ObjectKind::PowerPole, p, up, yaw, 1.0, id));
+                if settled(p) > 0.25 {
+                    out.push(placement(ObjectKind::StreetLamp, p, up, yaw, 1.0, id));
+                }
             }
         }
+        out.extend(self.props.get(&id).into_iter().flatten());
         out
     }
 
@@ -348,7 +562,10 @@ pub fn scatter_plants(
             } else {
                 continue;
             };
-            if from_road < clearance || village.near_house(p, HOUSE_CLEARANCE) {
+            if from_road < clearance
+                || village.near_house(p, HOUSE_CLEARANCE)
+                || village.is_taken(p, 0.3)
+            {
                 continue;
             }
             let scale = match kind {
