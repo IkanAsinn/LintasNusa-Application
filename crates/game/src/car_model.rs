@@ -2,9 +2,11 @@
 
 use crate::custom::{Look, Slot};
 use glam::Vec3;
+use godot::classes::base_material_3d::{CullMode, ShadingMode};
+use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::{
-    BoxMesh, Label3D, Material, MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader,
-    ShaderMaterial, SpotLight3D, Texture2D,
+    BoxMesh, GeometryInstance3D, Label3D, Material, MeshInstance3D, OmniLight3D, PackedScene,
+    ResourceLoader, Shader, ShaderMaterial, SpotLight3D, StandardMaterial3D, Texture2D,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -73,6 +75,9 @@ const EXTRAS: [(Slot, usize, &str); 13] = [
 /// Render layer of what the tubes under the car must not light through the floor.
 const SEALED: u32 = 2;
 
+/// Layer only a camera that looks for nothing but the car sees.
+pub const CAR_ALONE: u32 = 1 << 10;
+
 /// Where the clockwork key is stuck into the tailgate.
 const KEYHOLE: Vec3 = Vec3::new(0.0, 0.37, 2.15);
 
@@ -96,6 +101,22 @@ fn textured(shader: &str, parameter: &str, texture: &str) -> Gd<ShaderMaterial> 
 }
 
 impl CarModel {
+    /// Takes the car out of the picture but leaves its lamps on. A camera for
+    /// `CAR_ALONE` sees it as a plain white shape.
+    pub fn become_shape(&self) {
+        let mut white = StandardMaterial3D::new_gd();
+        white.set_shading_mode(ShadingMode::UNSHADED);
+        white.set_cull_mode(CullMode::DISABLED);
+        let children = self.root.find_children_ex("*");
+        let children = children.type_("GeometryInstance3D").owned(false).done();
+        for node in children.iter_shared() {
+            let mut node = node.cast::<GeometryInstance3D>();
+            node.set_material_override(&white);
+            node.set_layer_mask(CAR_ALONE);
+            node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+        }
+    }
+
     pub fn new() -> Self {
         let mut root = Node3D::new_alloc();
         root.set_name("Car");

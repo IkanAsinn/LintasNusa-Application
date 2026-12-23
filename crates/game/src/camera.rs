@@ -1,13 +1,15 @@
 //! Chase and cabin cameras. All smoothed values are relative to the car, so a
 //! move of the floating origin does not reach them.
 
+use crate::car_model::CAR_ALONE;
 use crate::car_model::DRIVER_EYES;
 use crate::convert::*;
 use crate::interlude::Shot;
 use crate::photo::Photo;
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
-use godot::classes::Camera3D;
+use godot::classes::environment::BgMode;
+use godot::classes::{Camera3D, Environment};
 use godot::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,6 +51,15 @@ impl CameraRig {
             look: [0.0; 2],
             look_back: false,
         }
+    }
+
+    /// From now on draws the bare shape of the car on black.
+    pub fn see_only_the_car(&mut self) {
+        let mut plain = Environment::new_gd();
+        plain.set_background(BgMode::COLOR);
+        plain.set_bg_color(Color::BLACK);
+        self.node.set_environment(&plain);
+        self.node.set_cull_mask(CAR_ALONE);
     }
 
     /// Jumps behind the car, after it was moved.

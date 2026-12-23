@@ -196,6 +196,10 @@ impl Car {
     }
 
     /// Holds the car in the middle of its motion, and lets it go on.
+    pub fn become_shape(&self) {
+        self.model.become_shape();
+    }
+
     pub fn freeze(&mut self, still: bool) {
         if self.left.is_some() {
             return;

@@ -67,7 +67,12 @@ pub struct Drive {
 struct Screenshot {
     path: String,
     frames_left: u32,
+    /// What `--layers` still has to save: the empty scene, then the car's shape.
+    layers: Vec<&'static str>,
 }
+
+/// Frames until nothing of the picture before is left in the next one.
+const LAYER_FRAMES: u32 = 14;
 
 /// Loads a map and lets the player drive on it. The HUD and loading screen
 /// only read from this node.
@@ -570,8 +575,10 @@ impl DriveWorld {
         // From here on it counts as driving, not loading.
         d.streamer.times = Default::default();
         d.started = true;
-        if d.test.is_none() {
+        // A test from the beginning keeps the start it always had.
+        if d.test.is_none() || argument("from").is_some() {
             d.put_on_road();
+            d.parked = d.test.is_none();
         }
         if attended {
             d.ask_before_start();
@@ -753,6 +760,10 @@ impl DriveWorld {
             self.screenshot = Some(Screenshot {
                 path,
                 frames_left: number("frames", 30.0) as u32,
+                layers: match argument("layers") {
+                    Some(_) => vec!["shape", "scene"],
+                    None => Vec::new(),
+                },
             });
         }
 
@@ -863,23 +874,42 @@ impl DriveWorld {
         }
         if shot.frames_left > 0 {
             shot.frames_left -= 1;
-            // --photo opens photo mode, once the camera has settled.
-            if shot.frames_left == 3
-                && argument("photo").is_some()
+            // --photo opens photo mode, once the camera has settled. The layers
+            // of one picture need a world that stands still.
+            let layers = argument("layers").is_some();
+            let still = if layers { LAYER_FRAMES } else { 3 };
+            if shot.frames_left == still
+                && (layers || argument("photo").is_some())
                 && let Some(d) = &mut self.drive
+                && d.outing.photo.is_none()
             {
                 d.start_photo();
             }
             return;
         }
         let path = shot.path.clone();
-        self.screenshot = None;
+        let next = shot.layers.pop();
         let image = self
             .base()
             .get_viewport()
             .and_then(|v| v.get_texture())
             .and_then(|t| t.get_image());
         let saved = image.is_some_and(|i| i.save_png(&path) == godot::global::Error::OK);
+        if let (Some(layer), Some(d)) = (next, &mut self.drive) {
+            match layer {
+                "scene" => d.car.become_shape(),
+                _ => d.camera.see_only_the_car(),
+            }
+            let shot = self.screenshot.as_mut().expect("checked above");
+            let stem = path.trim_end_matches(".png");
+            let stem = stem.trim_end_matches("-scene");
+            shot.path = format!("{stem}-{layer}.png");
+            shot.frames_left = LAYER_FRAMES;
+            // It is past the frame that starts photo mode already.
+            shot.frames_left -= 1;
+            return;
+        }
+        self.screenshot = None;
         let performance = Performance::singleton();
         godot_print!(
             "screenshot {path}: {saved} on {}, {} draw calls, {} primitives",
