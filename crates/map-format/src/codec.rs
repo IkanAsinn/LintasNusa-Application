@@ -214,6 +214,10 @@ pub fn encode_chunk(chunk: &Chunk) -> Vec<u8> {
             s.yaw.iter().for_each(|&v| w.u16(v));
         }
     });
+    w.section(b"SIGL", |w| {
+        w.len(chunk.signals.len());
+        chunk.signals.iter().for_each(|s| put_signal(w, s));
+    });
     seal(
         CHUNK_MAGIC,
         chunk.id.island,
@@ -229,16 +233,18 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
     let mut r = Reader::new(&file.payload);
     let (mut terrain, mut roads, mut junctions) = (None, None, None);
     let (mut lanes, mut water, mut objects, mut spans) = (None, None, None, None);
+    let mut signals = None;
     while !r.is_empty() {
         let (tag, mut s) = r.section()?;
         match &tag {
             b"TERR" => terrain = Some(get_terrain(&mut s)?),
             b"ROAD" => roads = Some(many(&mut s, 16, get_strip)?),
             b"JUNC" => junctions = Some(many(&mut s, 13, get_junction)?),
-            b"LANE" => lanes = Some(many(&mut s, 22, get_lane)?),
+            b"LANE" => lanes = Some(many(&mut s, 27, get_lane)?),
             b"WATR" => water = Some(many(&mut s, 5 + 8 * BASE_CELLS, get_water)?),
             b"OBJS" => objects = Some(many(&mut s, 22, get_object)?),
             b"WIRE" => spans = Some(many(&mut s, 28, get_span)?),
+            b"SIGL" => signals = Some(many(&mut s, 27, get_signal)?),
             _ => {}
         }
     }
@@ -252,7 +258,8 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
         lanes: lanes.ok_or(missing.clone())?,
         water: water.ok_or(missing.clone())?,
         objects: objects.ok_or(missing.clone())?,
-        power_spans: spans.ok_or(missing)?,
+        power_spans: spans.ok_or(missing.clone())?,
+        signals: signals.ok_or(missing)?,
     })
 }
 
@@ -377,8 +384,18 @@ fn put_lane(w: &mut Writer, l: &LanePiece) {
     w.u32(l.road);
     w.u8(l.speed_limit_kmh);
     w.u16(l.width_cm);
+    w.u32(l.junction);
+    match l.control {
+        LaneControl::Free => w.u8(0),
+        LaneControl::GiveWay => w.u8(1),
+        LaneControl::Signal(group) => w.u8(2 + group),
+    }
     w.len(l.points.len());
     l.points.iter().for_each(|&p| put_point(w, p));
+    debug_assert_eq!(l.passing.len() + 1, l.points.len());
+    for eight in l.passing.chunks(8) {
+        w.u8((0..eight.len()).map(|i| u8::from(eight[i]) << i).sum());
+    }
     w.len(l.next.len());
     for n in &l.next {
         w.i32(n.chunk.0);
@@ -389,19 +406,87 @@ fn put_lane(w: &mut Writer, l: &LanePiece) {
 }
 
 fn get_lane(r: &mut Reader) -> Result<LanePiece> {
+    let lane = r.u32()?;
+    let piece = r.u16()?;
+    let kind = pick(&LaneKind::ALL, r.u8()?.into(), "lane kind")?;
+    let road = r.u32()?;
+    let speed_limit_kmh = r.u8()?;
+    let width_cm = r.u16()?;
+    let junction = r.u32()?;
+    let control = match r.u8()? {
+        0 => LaneControl::Free,
+        1 => LaneControl::GiveWay,
+        code if code < 10 => LaneControl::Signal(code - 2),
+        _ => return Err(FormatError::Invalid("lane control")),
+    };
+    let points = many(r, 12, get_point)?;
+    if points.len() < 2 {
+        return Err(FormatError::Invalid("lane without length"));
+    }
+    let steps = points.len() - 1;
+    let bits = r.raw(steps.div_ceil(8))?;
     Ok(LanePiece {
-        lane: r.u32()?,
-        piece: r.u16()?,
-        kind: pick(&LaneKind::ALL, r.u8()?.into(), "lane kind")?,
-        road: r.u32()?,
-        speed_limit_kmh: r.u8()?,
-        width_cm: r.u16()?,
-        points: many(r, 12, get_point)?,
+        lane,
+        piece,
+        kind,
+        road,
+        speed_limit_kmh,
+        width_cm,
+        junction,
+        control,
+        points,
+        passing: (0..steps)
+            .map(|i| bits[i / 8] >> (i % 8) & 1 == 1)
+            .collect(),
         next: many(r, 14, |r| {
             Ok(LaneRef {
                 chunk: (r.i32()?, r.i32()?),
                 lane: r.u32()?,
                 piece: r.u16()?,
+            })
+        })?,
+    })
+}
+
+fn put_signal(w: &mut Writer, s: &SignalPlan) {
+    w.u32(s.junction);
+    put_point(w, s.middle);
+    [s.offset_s, s.yellow_s, s.clear_s]
+        .iter()
+        .for_each(|&v| w.u8(v));
+    w.len(s.phases.len());
+    for p in &s.phases {
+        w.u8(p.groups);
+        w.u8(p.green_s);
+    }
+    w.len(s.heads.len());
+    for h in &s.heads {
+        put_point(w, h.position);
+        w.u16(h.yaw);
+        w.u8(h.group);
+        w.u8(h.over_road.into());
+    }
+}
+
+fn get_signal(r: &mut Reader) -> Result<SignalPlan> {
+    Ok(SignalPlan {
+        junction: r.u32()?,
+        middle: get_point(r)?,
+        offset_s: r.u8()?,
+        yellow_s: r.u8()?,
+        clear_s: r.u8()?,
+        phases: many(r, 2, |r| {
+            Ok(SignalPhase {
+                groups: r.u8()?,
+                green_s: r.u8()?,
+            })
+        })?,
+        heads: many(r, 16, |r| {
+            Ok(SignalHead {
+                position: get_point(r)?,
+                yaw: r.u16()?,
+                group: r.u8()?,
+                over_road: r.u8()? != 0,
             })
         })?,
     })

@@ -54,6 +54,8 @@ pub struct Chunk {
     pub objects: Vec<ObjectPlacement>,
     /// Each span belongs to the chunk of its first pole.
     pub power_spans: Vec<PowerSpan>,
+    /// Junctions with traffic lights whose middle lies in this chunk.
+    pub signals: Vec<SignalPlan>,
 }
 
 /// Matches the OSM `highway` hierarchy. Order is importance, highest first.
@@ -111,6 +113,8 @@ pub mod station_flags {
     /// Inside a junction: no edge lines.
     pub const JUNCTION: u8 = 4;
     pub const ONEWAY: u8 = 8;
+    /// The centre line is solid: too little is visible ahead to overtake.
+    pub const NO_PASSING: u8 = 16;
 }
 
 /// Part of a road whose quads belong to this chunk. Quads are never cut at the
@@ -196,6 +200,19 @@ impl LaneKind {
     pub const ALL: [Self; 2] = [Self::Drive, Self::Connector];
 }
 
+/// What a driver obeys at the end of a lane piece.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaneControl {
+    /// Keeps the right of way, or no junction follows.
+    Free,
+    GiveWay,
+    /// Stops at the end unless its group of the junction's [`SignalPlan`] is green.
+    Signal(u8),
+}
+
+/// [`LanePiece::junction`] of lanes that lead through or up to none.
+pub const NO_JUNCTION: u32 = u32::MAX;
+
 /// Reference to a lane piece in any chunk of the same island.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LaneRef {
@@ -213,10 +230,48 @@ pub struct LanePiece {
     pub road: u32,
     pub speed_limit_kmh: u8,
     pub width_cm: u16,
+    /// Junction a connector lies in, or that the end of this piece leads up to.
+    pub junction: u32,
+    pub control: LaneControl,
     pub points: Vec<QPoint>,
+    /// For each step between two points: may be left to the right to overtake.
+    pub passing: Vec<bool>,
     /// Where traffic can continue. The first point of each target equals the
     /// last point of this piece.
     pub next: Vec<LaneRef>,
+}
+
+/// Lights and timing of one junction. The phases repeat for ever, counted from
+/// midnight of the game's clock plus `offset_s`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignalPlan {
+    pub junction: u32,
+    pub middle: QPoint,
+    pub offset_s: u8,
+    pub yellow_s: u8,
+    /// Everything is red for this long after each yellow.
+    pub clear_s: u8,
+    pub phases: Vec<SignalPhase>,
+    pub heads: Vec<SignalHead>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignalPhase {
+    /// Bit `g` set: group `g` has green.
+    pub groups: u8,
+    pub green_s: u8,
+}
+
+/// A pole with lights, seen by drivers who move along `yaw`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SignalHead {
+    /// Foot of the pole.
+    pub position: QPoint,
+    /// Clockwise from north, in 1/65536 of a turn.
+    pub yaw: u16,
+    pub group: u8,
+    /// With an arm that reaches over the road.
+    pub over_road: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

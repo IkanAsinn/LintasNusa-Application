@@ -1,6 +1,6 @@
 # Format Map
 
-Versi format: **4**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+Versi format: **5**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
 
 ## Isi folder hasil build
 
@@ -44,7 +44,7 @@ Pembaca menolak versi yang berbeda dan meminta map dibangun ulang. Tidak ada mig
 
 ## Bagian chunk
 
-Isi chunk adalah deretan bagian: tag 4 byte, panjang `u32`, lalu data. Tag yang tidak dikenal dilewati. Keenam bagian di bawah wajib ada. Daftar selalu diawali jumlah `u32`.
+Isi chunk adalah deretan bagian: tag 4 byte, panjang `u32`, lalu data. Tag yang tidak dikenal dilewati. Semua bagian di bawah wajib ada. Daftar selalu diawali jumlah `u32`.
 
 ### `TERR`: tanah
 
@@ -88,7 +88,11 @@ Bit perkiraan: 1 lajur, 2 lebar, 4 permukaan, 8 batas kecepatan. Bit menyala ber
 
 ### `LANE`: graf lajur
 
-Per potongan: lajur u32, potongan u16, jenis u8 (0 lajur, 1 penghubung di simpangan), `road` u32, batas km/jam u8, lebar cm u16, daftar titik, lalu daftar lanjutan. Lanjutan menunjuk potongan lain dengan chunk (2 x i32), lajur u32, dan potongan u16. Titik diurutkan **searah lalu lintas**, dan titik pertama lanjutan sama persis dengan titik terakhir potongan ini.
+Per potongan: lajur u32, potongan u16, jenis u8 (0 lajur, 1 penghubung di simpangan), `road` u32, batas km/jam u8, lebar cm u16, simpangan u32 (0xFFFFFFFF kalau tidak ada), aturan u8 di ujung potongan (0 bebas, 1 beri jalan, 2 + n lampu kelompok n), daftar titik, satu bit per langkah antar-titik (1 = boleh keluar ke kanan untuk menyalip), lalu daftar lanjutan. Lanjutan menunjuk potongan lain dengan chunk (2 x i32), lajur u32, dan potongan u16. Titik diurutkan **searah lalu lintas**, dan titik pertama lanjutan sama persis dengan titik terakhir potongan ini.
+
+### `SIGL`: lampu lalu lintas
+
+Per simpangan, di chunk yang berisi titik tengahnya: simpangan u32, titik tengah, geseran waktu u8, lama kuning u8, lama semua merah u8, daftar fase (bit kelompok yang hijau u8, detik hijau u8), daftar tiang (titik kaki, arah u16 yaitu arah jalan pengemudi yang melihatnya, kelompok u8, lengan di atas jalan u8).
 
 ### `WATR`: air
 

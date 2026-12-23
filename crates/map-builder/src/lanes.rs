@@ -4,7 +4,7 @@ use crate::network::{Network, WayAttrs};
 use crate::road::Road;
 use geo::{ChunkId, Island, WorldPos};
 use glam::DVec2;
-use map_format::{LaneKind, LanePiece, LaneRef, QPoint};
+use map_format::{LaneControl, LaneKind, LanePiece, LaneRef, NO_JUNCTION, QPoint};
 use std::collections::{BTreeMap, BTreeSet};
 
 const JUNCTION_SPEED_KMH: u8 = 25;
@@ -299,6 +299,9 @@ pub fn cut_into_chunks(
                 road: lane.road as u32,
                 speed_limit_kmh: lane.speed_kmh,
                 width_cm: (lane.width * 100.0).round() as u16,
+                junction: NO_JUNCTION,
+                control: LaneControl::Free,
+                passing: vec![false; range.end() - range.start()],
                 points: lane.points[range.clone()]
                     .iter()
                     .map(|&p| QPoint::from_world(p, id.origin()))

@@ -63,7 +63,10 @@ fn sample_chunk() -> Chunk {
             road: 9,
             speed_limit_kmh: 60,
             width_cm: 350,
-            points: vec![point(5), point(6)],
+            junction: 3,
+            control: LaneControl::Signal(1),
+            points: (5..16).map(point).collect(),
+            passing: (0..10).map(|i| i % 3 == 0).collect(),
             next: vec![LaneRef {
                 chunk: (-11, 7),
                 lane: 5,
@@ -85,6 +88,23 @@ fn sample_chunk() -> Chunk {
             from: point(5),
             to: point(91),
             yaw: [3, 40_000],
+        }],
+        signals: vec![SignalPlan {
+            junction: 3,
+            middle: point(12),
+            offset_s: 7,
+            yellow_s: 3,
+            clear_s: 2,
+            phases: vec![SignalPhase {
+                groups: 0b101,
+                green_s: 25,
+            }],
+            heads: vec![SignalHead {
+                position: point(14),
+                yaw: 9,
+                group: 2,
+                over_road: true,
+            }],
         }],
     }
 }

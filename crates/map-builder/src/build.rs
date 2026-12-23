@@ -123,6 +123,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
                 lanes: lanes.remove(&id).unwrap_or_default(),
                 objects: placed,
                 power_spans: spans.remove(&id).unwrap_or_default(),
+                signals: Vec::new(),
             }
         })
         .collect();
