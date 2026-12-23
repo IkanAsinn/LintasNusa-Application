@@ -21,11 +21,11 @@ const REST: Controls = Controls {
 struct Class {
     file: &'static str,
     text: &'static str,
-    /// Seconds from 0 to 100 km/h, or to 80 for the coach.
+    /// Seconds from 0 to 100 km/h, or to 80 for the heavy ones.
     sprint: Range<f32>,
     /// km/h.
     top: Range<f32>,
-    /// Metres from 100 km/h, or from 80 for the coach.
+    /// Metres from 100 km/h, or from 80 for the heavy ones.
     stop: Range<f32>,
     /// Sideways, in g.
     corner: Range<f32>,
@@ -74,6 +74,7 @@ fn fleet() -> Vec<Class> {
             30.0..50.0,
             0.35..0.85
         ),
+        class!("goriki_6", 13.0..28.0, 85.0..105.0, 30.0..50.0, 0.35..0.85),
     ]
 }
 
