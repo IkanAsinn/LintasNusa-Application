@@ -1,0 +1,85 @@
+# "Emperion": fictional large luxury SUV with a diesel straight six and air springs.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, overhangs, track, unladen
+# weight, tyres (285/45 R22), power, torque, tank, drag coefficient and all
+# gear ratios.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Emperion"
+real_life = ["Range Rover"]
+
+[size]
+length_m = 5.052
+width_m = 2.047
+height_m = 1.87
+
+[body]
+mass_kg = 2505.0
+inertia = { roll = 1360.0, yaw = 4960.0, pitch = 4480.0 }
+drag_area_m2 = 1.08
+box_size_m = [2.03, 1.27, 4.87]
+box_center_m = [0.0, 0.37, 0.20]
+
+[geometry]
+front_axle_m = 1.47
+rear_axle_m = 1.527
+track_m = 1.703
+wheel_radius_m = 0.39
+wheel_width_m = 0.285
+hub_top_m = -0.21
+max_steer_deg = 38.8
+
+[suspension]
+travel_m = 0.27
+front = { spring = 39500.0, bump = 2900.0, rebound = 4300.0, anti_roll = 26000.0 }
+rear = { spring = 41000.0, bump = 2900.0, rebound = 4300.0, anti_roll = 17000.0 }
+
+[tires]
+grip = 0.97
+load_sensitivity = 0.09
+cornering_stiffness = 15.5
+longitudinal_stiffness = 18.0
+relaxation_m = 0.42
+wheel_inertia = 2.9
+rolling_resistance = 0.012
+
+[engine]
+torque_curve = [
+  [700.0, 330.0], [1100.0, 520.0], [1500.0, 700.0], [3000.0, 700.0],
+  [4000.0, 615.0], [4500.0, 470.0], [5000.0, 300.0],
+]
+idle_rpm = 700.0
+max_rpm = 4600.0
+inertia = 0.38
+drag_nm = 32.0
+drag_per_krpm_nm = 16.0
+
+[fuel]
+name = "diesel"
+tank_l = 80.0
+start_l = 45.0
+density_kg_per_l = 0.84
+grams_per_kwh = 185.0
+
+[gearbox]
+forward = [5.5, 3.52, 2.2, 1.72, 1.317, 1.0, 0.823, 0.64]
+reverse = 3.993
+final_drive = 3.31
+efficiency = 0.87
+front_share = 0.45
+shift_time_s = 0.2
+converter_torque_nm = 780.0
+converter_rpm = 2100.0
+converter_multiplication = 1.7
+upshift_rpm = [1600.0, 4000.0]
+downshift_rpm = [950.0, 2000.0]
+
+[brakes]
+total_torque_nm = 12700.0
+front_share = 0.6
+handbrake_torque_nm = 4300.0
+
+[assists]
+abs = true
+traction_control = true

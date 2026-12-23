@@ -1,0 +1,86 @@
+# "Yamaneko Trail": fictional ladder-frame 4x4 with solid axles and tall tyres.
+# Planned as "Ronin Trail", but a real motorcycle is called Ronin. Drives all four
+# wheels all the time; the low range is left out.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, overhangs, track, kerb
+# weight, tyres (LT285/70 R17), power, torque, tank and all gear ratios.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Yamaneko Trail"
+real_life = ["Jeep Wrangler"]
+
+[size]
+length_m = 4.785
+width_m = 1.877
+height_m = 1.868
+
+[body]
+mass_kg = 2105.0
+inertia = { roll = 1050.0, yaw = 3710.0, pitch = 3430.0 }
+drag_area_m2 = 1.45
+box_size_m = [1.86, 1.22, 4.61]
+box_center_m = [0.0, 0.37, 0.18]
+
+[geometry]
+front_axle_m = 1.47
+rear_axle_m = 1.538
+track_m = 1.636
+wheel_radius_m = 0.4
+wheel_width_m = 0.285
+hub_top_m = -0.19
+max_steer_deg = 35.2
+
+[suspension]
+travel_m = 0.27
+front = { spring = 41500.0, bump = 2750.0, rebound = 4050.0, anti_roll = 14000.0 }
+rear = { spring = 42500.0, bump = 2700.0, rebound = 4000.0, anti_roll = 6000.0 }
+
+[tires]
+grip = 0.9
+load_sensitivity = 0.1
+cornering_stiffness = 13.0
+longitudinal_stiffness = 16.0
+relaxation_m = 0.45
+wheel_inertia = 2.8
+rolling_resistance = 0.016
+
+[engine]
+torque_curve = [
+  [800.0, 190.0], [1500.0, 290.0], [2200.0, 370.0], [3000.0, 400.0],
+  [4300.0, 385.0], [5250.0, 363.0], [5800.0, 300.0],
+]
+idle_rpm = 750.0
+max_rpm = 5700.0
+inertia = 0.2
+drag_nm = 18.0
+drag_per_krpm_nm = 8.0
+
+[fuel]
+name = "petrol"
+tank_l = 81.0
+start_l = 45.0
+density_kg_per_l = 0.745
+grams_per_kwh = 220.0
+
+[gearbox]
+forward = [4.71, 3.13, 2.1, 1.67, 1.28, 1.0, 0.84, 0.67]
+reverse = 3.3
+final_drive = 4.1
+efficiency = 0.85
+front_share = 0.4
+shift_time_s = 0.25
+converter_torque_nm = 440.0
+converter_rpm = 2400.0
+converter_multiplication = 1.7
+upshift_rpm = [1800.0, 5400.0]
+downshift_rpm = [1050.0, 2500.0]
+
+[brakes]
+total_torque_nm = 10500.0
+front_share = 0.6
+handbrake_torque_nm = 3700.0
+
+[assists]
+abs = true
+traction_control = true

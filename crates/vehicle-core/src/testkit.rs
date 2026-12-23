@@ -19,9 +19,13 @@ pub fn raizan() -> VehicleParams {
 }
 
 impl Rig {
-    /// Car at rest at the origin, facing -Z, lined up with the ground.
     pub fn new(ground: impl Fn(f32, f32) -> f32 + 'static) -> Self {
-        let car = Vehicle::new(raizan());
+        Self::of(raizan(), ground)
+    }
+
+    /// Car at rest at the origin, facing -Z, lined up with the ground.
+    pub fn of(params: VehicleParams, ground: impl Fn(f32, f32) -> f32 + 'static) -> Self {
+        let car = Vehicle::new(params);
         let grade = (ground(0.0, -1.0) - ground(0.0, 1.0)) / 2.0;
         let orientation = Quat::from_rotation_x(grade.atan());
         let position = Vec3::Y * ground(0.0, 0.0) + orientation * Vec3::Y * car.ride_height();

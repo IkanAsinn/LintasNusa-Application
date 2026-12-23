@@ -6,6 +6,8 @@
 //! Axes follow the engine: `+X` right, `+Y` up, `-Z` forward. The body origin
 //! is the centre of mass.
 
+#[cfg(test)]
+mod fleet;
 mod input;
 mod params;
 mod powertrain;
@@ -15,7 +17,7 @@ mod tire;
 mod vehicle;
 
 pub use input::{ControlFilter, DriverInput, Steering};
-pub use params::{Axle, Kind as FuelKind, VehicleParams};
+pub use params::{Axle, Kind as FuelKind, Size, VehicleParams};
 pub use powertrain::{Gear, ShiftMode};
 pub use vehicle::{
     ChassisState, Controls, StepOutput, Telemetry, Vehicle, WheelContact, WheelRay, WheelState,

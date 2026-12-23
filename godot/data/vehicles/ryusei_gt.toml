@@ -1,0 +1,86 @@
+# "Ryusei GT": fictional two-seat coupe with a turbo straight six and rear-wheel
+# drive.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, track, kerb weight, tyres
+# (255/35 and 275/35 ZR19), power, torque, tank and all gear ratios. One size
+# of tyre is used front and rear. There is no speed limiter.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Ryusei GT"
+real_life = ["GR Supra 3.0"]
+
+[size]
+length_m = 4.379
+width_m = 1.854
+height_m = 1.292
+
+[body]
+mass_kg = 1495.0
+inertia = { roll = 540.0, yaw = 2250.0, pitch = 1920.0 }
+drag_area_m2 = 0.64
+box_size_m = [1.83, 0.89, 4.20]
+box_center_m = [0.0, 0.22, 0.02]
+
+[geometry]
+front_axle_m = 1.24
+rear_axle_m = 1.23
+track_m = 1.592
+wheel_radius_m = 0.325
+wheel_width_m = 0.265
+hub_top_m = -0.07
+max_steer_deg = 33.2
+
+[suspension]
+travel_m = 0.15
+front = { spring = 47500.0, bump = 2450.0, rebound = 3600.0, anti_roll = 21000.0 }
+rear = { spring = 50500.0, bump = 2500.0, rebound = 3750.0, anti_roll = 15000.0 }
+
+[tires]
+grip = 1.06
+load_sensitivity = 0.08
+cornering_stiffness = 19.0
+longitudinal_stiffness = 21.0
+relaxation_m = 0.34
+wheel_inertia = 1.5
+rolling_resistance = 0.011
+
+[engine]
+torque_curve = [
+  [800.0, 220.0], [1200.0, 380.0], [1600.0, 500.0], [4500.0, 500.0],
+  [5000.0, 478.0], [6500.0, 367.0], [7000.0, 300.0],
+]
+idle_rpm = 750.0
+max_rpm = 6800.0
+inertia = 0.2
+drag_nm = 20.0
+drag_per_krpm_nm = 8.0
+
+[fuel]
+name = "petrol"
+tank_l = 52.0
+start_l = 30.0
+density_kg_per_l = 0.745
+grams_per_kwh = 220.0
+
+[gearbox]
+forward = [5.25, 3.36, 2.172, 1.72, 1.316, 1.0, 0.822, 0.64]
+reverse = 3.712
+final_drive = 3.15
+efficiency = 0.9
+front_share = 0.0
+shift_time_s = 0.15
+converter_torque_nm = 560.0
+converter_rpm = 2300.0
+converter_multiplication = 1.7
+upshift_rpm = [1700.0, 6500.0]
+downshift_rpm = [1050.0, 2900.0]
+
+[brakes]
+total_torque_nm = 6800.0
+front_share = 0.6
+handbrake_torque_nm = 2150.0
+
+[assists]
+abs = true
+traction_control = true

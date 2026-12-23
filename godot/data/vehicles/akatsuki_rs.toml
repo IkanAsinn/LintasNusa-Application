@@ -1,0 +1,86 @@
+# "Akatsuki RS": fictional sporty sedan with a turbo petrol engine and front-wheel
+# drive.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, track, tare mass, tyres
+# (235/40 R18), power, peak torque and tank.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Akatsuki RS"
+real_life = ["Civic RS"]
+
+[size]
+length_m = 4.677
+width_m = 1.802
+height_m = 1.415
+
+[body]
+mass_kg = 1348.0
+inertia = { roll = 500.0, yaw = 2260.0, pitch = 1980.0 }
+drag_area_m2 = 0.67
+box_size_m = [1.78, 0.99, 4.50]
+box_center_m = [0.0, 0.25, 0.37]
+
+[geometry]
+front_axle_m = 1.07
+rear_axle_m = 1.665
+track_m = 1.557
+wheel_radius_m = 0.31
+wheel_width_m = 0.235
+hub_top_m = -0.14
+max_steer_deg = 35.0
+
+[suspension]
+travel_m = 0.17
+front = { spring = 41500.0, bump = 2400.0, rebound = 3550.0, anti_roll = 17000.0 }
+rear = { spring = 28500.0, bump = 1600.0, rebound = 2350.0, anti_roll = 15000.0 }
+
+[tires]
+grip = 1.0
+load_sensitivity = 0.09
+cornering_stiffness = 17.0
+longitudinal_stiffness = 19.0
+relaxation_m = 0.36
+wheel_inertia = 1.2
+rolling_resistance = 0.011
+
+[engine]
+torque_curve = [
+  [800.0, 110.0], [1300.0, 180.0], [1700.0, 240.0], [4500.0, 240.0],
+  [5200.0, 232.0], [6000.0, 209.0], [6600.0, 165.0],
+]
+idle_rpm = 800.0
+max_rpm = 6500.0
+inertia = 0.15
+drag_nm = 13.0
+drag_per_krpm_nm = 6.0
+
+[fuel]
+name = "petrol"
+tank_l = 47.0
+start_l = 27.0
+density_kg_per_l = 0.745
+grams_per_kwh = 220.0
+
+[gearbox]
+# The real one has a CVT. Its ratios were not found; these steps imitate it.
+forward = [2.65, 1.88, 1.38, 1.04, 0.79, 0.61, 0.48]
+reverse = 2.4
+final_drive = 4.9
+efficiency = 0.81
+front_share = 1.0
+shift_time_s = 0.2
+converter_torque_nm = 270.0
+converter_rpm = 2300.0
+converter_multiplication = 1.8
+upshift_rpm = [1900.0, 6100.0]
+downshift_rpm = [1100.0, 2700.0]
+
+[brakes]
+total_torque_nm = 5650.0
+front_share = 0.66
+handbrake_torque_nm = 1850.0
+
+[assists]
+abs = true
+traction_control = true

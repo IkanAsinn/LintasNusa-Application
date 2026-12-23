@@ -2,7 +2,9 @@ use crate::params::{Engine, Gearbox};
 
 const RPM: f32 = 60.0 / std::f32::consts::TAU;
 /// Stiffness of the coupling between engine and gearbox once it grips, Nm s.
+/// Big engines need a stiffer one, or they would slip all the time.
 const COUPLING: f32 = 30.0;
+const COUPLING_PER_TORQUE: f32 = 1.0 / 13.0;
 /// Pause between automatic shifts.
 const SHIFT_PAUSE: f32 = 0.8;
 
@@ -197,7 +199,8 @@ impl Powertrain {
             let slip = self.engine_speed - wheel_speed * ratio;
             // Implicit, so a stiff coupling stays stable in any gear.
             let compliance = 1.0 / e.inertia + ratio * ratio / wheel_inertia;
-            coupling = COUPLING * slip / (1.0 + COUPLING * dt * compliance);
+            let stiffness = COUPLING.max(g.converter_torque_nm * COUPLING_PER_TORQUE);
+            coupling = stiffness * slip / (1.0 + stiffness * dt * compliance);
             let speed = self.engine_speed * RPM / g.converter_rpm;
             let mut capacity = g.converter_torque_nm * speed * speed;
             if self.shifting > 0.0 {

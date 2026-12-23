@@ -8,6 +8,9 @@ pub struct VehicleParams {
     pub name: String,
     /// Real vehicles of the same class, told to the player as a comparison.
     pub real_life: Vec<String>,
+    /// Outer size for the model and the garage. The physics does not use it.
+    #[serde(default)]
+    pub size: Option<Size>,
     pub body: Body,
     pub geometry: Geometry,
     pub suspension: Suspension,
@@ -17,6 +20,14 @@ pub struct VehicleParams {
     pub gearbox: Gearbox,
     pub brakes: Brakes,
     pub assists: Assists,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Size {
+    pub length_m: f32,
+    pub width_m: f32,
+    pub height_m: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]

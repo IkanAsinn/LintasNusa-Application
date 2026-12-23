@@ -5,6 +5,11 @@ name = "Raizan"
 # Shown to the player so they know the class. Shape and logo stay fictional.
 real_life = ["Pajero Sport", "Fortuner"]
 
+[size]
+length_m = 4.785
+width_m = 1.815
+height_m = 1.805
+
 [body]
 mass_kg = 1950.0
 # Resistance to roll, yaw and pitch.
