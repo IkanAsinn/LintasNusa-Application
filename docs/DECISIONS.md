@@ -61,3 +61,43 @@ Semua model, warna, dan pohon dibuat dari kode sebagai pengganti sementara. Warn
 ## D12. `godot/.godot/extension_list.cfg` ikut di Git
 
 Di clone baru, `godot --headless --path godot --import` mengimpor semua aset lalu crash saat menutup (kode keluar 134). Ini terjadi juga dengan proyek kosong dari Milestone 0, dan hilang bila daftar ekstensi sudah ada atau ekstensi tidak dipakai. Kode Rust tidak muncul di jejak crash. Menyimpan satu file daftar itu menghindarinya. Isi folder `.godot` yang lain tetap diabaikan.
+
+## D13. Realisme dari bahan CC0 dan model buatan sendiri
+
+Tekstur memakai foto permukaan CC0 (Poly Haven, ambientCG), sedangkan bangunan, tanaman, dan mobil dibuat dengan skrip Blender di `tools/assets`. Alasannya: tidak ada model gratis rumah Lampung, warung, atau SUV fiktif dengan lisensi jelas. Tekstur sejenis digabung menjadi texture array supaya satu material cukup untuk semua chunk. Pohon jauh digambar sebagai gambar datar dari beberapa sudut. D11 dengan ini tidak berlaku lagi untuk mobil, pohon, dan permukaan.
+
+Skrip aset memakai `bpy`, NumPy, Pillow, SciPy, dan scikit-image. Itu hanya untuk membuat aset, bukan untuk membangun atau menjalankan game.
+
+## D14. Kualitas grafis dan acuan RTX 2060
+
+Ada empat tingkat: rendah, sedang, tinggi, ultra (F4). Acuan rancangannya 1080p 60 fps di RTX 2060 milik pemilik proyek. **Belum pernah diukur di kartu itu**, jadi pembagian tingkatnya masih tebakan sampai ada hasil dari komputernya.
+
+## D15. Lebar jalan mengikuti sumber
+
+Urutannya: `width_m` di override, lalu tag OSM `width`, lalu jumlah lajur dikali lebar lajur kelasnya, lalu nilai baku kelas jalan. Dua yang terakhir dicatat sebagai perkiraan di file map dan di `report.txt`. Marka, bahu, dan jumlah lajur ikut menyesuaikan: jalan 4,5 m tidak punya garis tengah. Banyak jalan di OSM tidak punya tag `width`, jadi hasil untuk jalan asli hanya sebaik datanya.
+
+## D16. Suara disintesis
+
+Suara dihitung dari putaran mesin, slip ban, angin, dan cuaca, lalu dikirim lewat `AudioStreamGenerator`. Tidak perlu berkas rekaman dan lisensinya jelas. Kelemahannya: tidak sekaya rekaman asli.
+
+## D17. Tempat singgah dari tag OSM
+
+`amenity=fuel`, `amenity=toilets`, dan tempat ibadah muslim dibaca dari OSM. SPBU mendapat pelataran beton datar yang tersambung ke jalan, dengan toilet dan musholla. Bangunannya model umum, bukan tiruan tempat aslinya. Musholla menghadap kiblat yang dihitung dari posisinya. Nama SPBU selalu fiktif.
+
+## D18. Jalan kaki dari sudut pandang orang pertama
+
+Pemain di luar mobil adalah kapsul fisika tanpa tubuh yang terlihat, karena belum ada model manusia berlisensi jelas yang cukup bagus. Kakinya dipandu raycast sehingga tangga dan trotoar tidak menghalangi. Mobil yang ditinggal menjadi benda diam. Collision bangunan memakai mesh aslinya supaya bisa dimasuki.
+
+## D19. Kegiatan singgah tanpa uang dan tanpa hukuman
+
+Mode karier di luar cakupan versi 1, jadi solar, makanan, dan toilet gratis dan tidak ada rasa lapar. Kegiatan hanya memajukan jam. Bahan bakar nyata: konsumsi dihitung dari kerja mesin, dan mobil mati kalau habis. Supaya pemain tidak terjebak, ada pilihan minta diantar 10 liter.
+
+Waktu sholat dihitung dari matahari di lokasi map (Subuh 20 derajat, Isya 18 derajat, Ashar bayangan satu kali, tambah 2 menit). Jam game adalah waktu matahari setempat, bukan WIB, jadi **bukan jadwal sholat resmi**. Sholat butuh wudu dulu, tampil tenang, dan tidak memberi poin.
+
+## D20. Tidur di mobil
+
+Kamera naik sekitar 50 m dan memilih arah terbuka di dekat matahari terbit atau terbenam. Jam, matahari, dan awan dipercepat dengan awal dan akhir yang halus, bisa dilewati. Eksposur malam dinaikkan seperti foto pencahayaan lama. Hari berikutnya mendapat cuaca baru yang ditentukan oleh nomor hari.
+
+## D21. Tombol per situasi
+
+Satu tombol boleh berbeda arti di mobil, saat jalan kaki, dan di menu, tetapi tidak pernah dua arti dalam satu situasi. Ini dijaga oleh tes. Nama tombol di layar mengikuti alat yang terakhir dipakai: keyboard, Xbox, atau PlayStation.

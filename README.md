@@ -38,18 +38,36 @@ Main:
 godot --path godot
 ```
 
-| Tombol | Gamepad | Fungsi |
-|---|---|---|
-| W, S | RT, LT | Gas, rem |
-| A, D | Stik kiri | Setir |
-| Spasi | A | Rem tangan |
-| Q, E | LB, RB | Gigi turun, naik. Di mode otomatis: berhenti dulu, lalu Q untuk mundur dan E untuk maju |
-| M | X | Otomatis atau manual |
-| C | Y | Kamera belakang atau kabin |
-| R | Back | Kembali ke jalan terdekat |
-| F1 | | Bantuan |
+Di mobil:
 
-Stik kanan untuk menoleh. Setir USB: ubah `lintas_nusa/input/steering_device` menjadi `wheel` di Project Settings. Ini belum pernah dicoba dengan setir asli.
+| Keyboard | Xbox | PlayStation | Fungsi |
+|---|---|---|---|
+| W, S | RT, LT | R2, L2 | Gas, rem |
+| A, D | Stik kiri | Stik kiri | Setir |
+| Spasi | A | ✕ | Rem tangan |
+| Q, E | LB, RB | L1, R1 | Gigi turun, naik. Di mode otomatis: berhenti dulu, lalu Q untuk mundur dan E untuk maju |
+| M | X | □ | Otomatis atau manual |
+| C | Y | △ | Kamera belakang atau kabin |
+| B | Stik kanan | Stik kanan | Menoleh |
+| L | B | ○ | Lampu |
+| H | Tekan stik kiri | L3 | Klakson |
+| R | View | Create/Share | Kembali ke jalan terdekat |
+| **F** | **D-pad atas** | **D-pad atas** | **Menu mobil: keluar, tidur sampai pagi, istirahat dua jam** |
+
+Jalan kaki:
+
+| Keyboard | Xbox | PlayStation | Fungsi |
+|---|---|---|---|
+| W, A, S, D dan mouse | Stik kiri dan kanan | Stik kiri dan kanan | Jalan dan melihat |
+| Shift | Tekan stik kiri | L3 | Lari |
+| F | A | ✕ | Pakai pompa, toilet, tempat wudu, warung, atau masuk mobil |
+| R | View | Create/Share | Kembali ke samping mobil |
+
+Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 atau D-pad bawah mengganti kualitas grafis, F1 atau Start menampilkan bantuan.
+
+SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Mobil ini memakai solar.
+
+Controller dan setir USB belum pernah dicoba dengan alat asli, hanya dengan event tiruan. Untuk setir, ubah `lintas_nusa/input/steering_device` menjadi `wheel` di Project Settings.
 
 ## Tes
 
@@ -83,10 +101,16 @@ godot --headless --path godot --fixed-fps 60 -- --reset-test
 godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
 ```
 
+Jalan kaki, isi solar, toilet, wudu, sholat, dan tidur:
+
+```bash
+godot --headless --path godot --fixed-fps 60 res://scenes/walk_test.tscn -- --hour=12.5 --park=FuelStation:-3:7.7
+```
+
 Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan menulis `frame_ms` ke `hasil.json`:
 
 ```bash
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`.

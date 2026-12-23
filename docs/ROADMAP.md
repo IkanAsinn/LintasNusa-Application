@@ -1,13 +1,13 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Rasa menyetir dan fps di laptop gaming belum dicek manusia. Milestone 2 ke atas **belum dimulai**.
+Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dikerjakan lebih dulu di area contoh, karena Milestone 2 menunggu file OSM dan DEMNAS dari pemilik proyek. Rasa menyetir, jalan kaki, suara, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
 | 0. Fondasi | Workspace Rust, proyek Godot, dokumen | Selesai |
 | 1. Mobil di jalan contoh | Map buatan 5 x 5 km, streaming chunk, SUV, kamera, HUD, loading | Selesai, menunggu cek manusia |
-| 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan DEMNAS, divalidasi terhadap sumber | Belum |
-| 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, Menara Siger | Belum |
+| 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan DEMNAS, divalidasi terhadap sumber | Menunggu file sumber |
+| 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, Menara Siger | Sebagian besar selesai di area contoh. Menara Siger dan rumah khas daerah menunggu map asli |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Belum |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Belum |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
@@ -57,7 +57,11 @@ Diukur 23 Desember 2026 di mesin cloud 4 inti, RAM 15 GB, **tanpa GPU**, build d
 - Jarak tinggi antara jalan yang bersilangan tanpa simpangan belum diperiksa.
 - Semua sel di bawah 0 m dianggap laut. Tanah rendah di belakang tanggul akan salah.
 - Jenis lahan ditebak dari tinggi dan lereng, belum dari OSM.
-- Pohon dan patok belum punya collision.
+- Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
+- Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.
+- Belum ada orang lain: SPBU dan warung kosong.
+- Jam game adalah waktu matahari setempat, bukan WIB.
+- Controller Xbox dan PlayStation hanya dites dengan event tiruan.
 - Peralihan di tepi override bisa sedikit melewati batas tanjakan kelas jalan (13,5% dari batas 12% di contoh).
 - Kesamaan hasil build antara Windows dan Linux belum dites.
 - Jolt kadang menulis "job system exceeded the maximum number of jobs" saat tes berjalan jauh lebih cepat dari waktu nyata. Hasil tes tidak berubah. Peringatan itu tidak muncul pada satu kali jalan waktu nyata selama 74 detik.

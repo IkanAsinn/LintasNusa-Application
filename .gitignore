@@ -9,3 +9,4 @@
 /godot/android/
 *.tmp
 .DS_Store
+__pycache__/

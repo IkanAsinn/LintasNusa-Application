@@ -1,21 +1,13 @@
 {
- "Grass001": {
-  "site": "ambientcg",
-  "kind": "texture"
- },
  "Grass004": {
   "site": "ambientcg",
   "kind": "texture"
  },
- "Grass005": {
-  "site": "ambientcg",
-  "kind": "texture"
- },
- "brown_mud_leaves_01": {
+ "leafy_grass": {
   "site": "polyhaven",
   "kind": "texture"
  },
- "leafy_grass": {
+ "mud_forest": {
   "site": "polyhaven",
   "kind": "texture"
  },
@@ -27,27 +19,15 @@
   "site": "polyhaven",
   "kind": "texture"
  },
- "park_dirt": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "forrest_ground_01": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "mud_forest": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "damp_beach_sand_02": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "asphalt_02": {
+ "gravelly_sand": {
   "site": "polyhaven",
   "kind": "texture"
  },
  "clean_asphalt": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "asphalt_02": {
   "site": "polyhaven",
   "kind": "texture"
  },
@@ -56,62 +36,6 @@
   "kind": "texture"
  },
  "brushed_concrete": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "aerial_grass_rock": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "sparse_grass": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "gravelly_sand": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "island_tree_01": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "island_tree_02": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "pachira_aquatica_01": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "fern_02": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "shrub_01": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "shrub_02": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "shrub_03": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "shrub_04": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "modular_electricity_poles": {
-  "site": "polyhaven",
-  "kind": "model"
- },
- "palm_tree_bark": {
-  "site": "polyhaven",
-  "kind": "texture"
- },
- "bark_brown_02": {
   "site": "polyhaven",
   "kind": "texture"
  },
@@ -142,5 +66,21 @@
  "bamboo_wall_02": {
   "site": "polyhaven",
   "kind": "texture"
+ },
+ "palm_tree_bark": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "bark_brown_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "shrub_04": {
+  "site": "polyhaven",
+  "kind": "model"
+ },
+ "pachira_aquatica_01": {
+  "site": "polyhaven",
+  "kind": "model"
  }
 }

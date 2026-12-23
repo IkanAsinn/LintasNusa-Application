@@ -18,6 +18,7 @@ godot --headless --path godot --fixed-fps 60 -- --drive-test
 godot --headless --path godot --fixed-fps 60 -- --drive-test --other-way
 godot --headless --path godot --fixed-fps 60 -- --reset-test
 godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
+godot --headless --path godot --fixed-fps 60 res://scenes/walk_test.tscn -- --hour=12.5 --park=FuelStation:-3:7.7
 ```
 
 ## Konvensi

@@ -1,6 +1,6 @@
 # Format Map
 
-Versi format: **2**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+Versi format: **3**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
 
 ## Isi folder hasil build
 
@@ -100,7 +100,8 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 0, 1 | pilar jembatan, patok jalan |
 | 2 | tiang listrik |
 | 3, 4, 5 | rumah atap pelana, rumah atap limasan, warung |
-| 6 sampai 12 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
+| 6, 7, 8 | bangunan SPBU, musholla, toilet umum |
+| 9 sampai 15 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
 
 Untuk nomor 0 dan 1 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen.
 

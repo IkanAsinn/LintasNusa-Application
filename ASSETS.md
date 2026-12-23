@@ -6,5 +6,42 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 |---|---|---|---|---|
 | Gambar loading sementara | `godot/ui/loading_placeholder.svg` | Dibuat dengan skrip untuk proyek ini | Proyek Lintas Nusa | CC0 |
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
+| Mobil "Arga", topeng cat, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
+| Rumah, warung, tiang listrik | `godot/assets/buildings/buildings.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
+| SPBU, toilet, musholla, dan papan nama fiktif | `godot/assets/buildings/places.glb`, `signs.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_places.py` | Proyek Lintas Nusa | CC0 |
+| Bentuk pohon, kelapa, pisang, perdu, rumput, dan gambar jauhnya | `godot/assets/plants/` | Dibuat untuk proyek ini dengan `tools/assets/make_plants.py` dan `bake_foliage.py` | Proyek Lintas Nusa | CC0 |
+| Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
 
-Mobil "Arga", pohon, dan patok dibentuk dari kode, bukan dari file aset.
+## Bahan dari luar
+
+Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di repo sudah diolah: diperkecil, disatukan ke texture array, dan warnanya disesuaikan. Bahan mentahnya ada di `data/raw/assets` (tidak masuk Git) dan bisa diunduh lagi dengan `tools/assets/fetch.py`.
+
+| Nama | Dipakai di | Sumber | Pembuat | Lisensi |
+|---|---|---|---|---|
+| Grass004 | `godot/assets/textures/terrain_*.webp` | [ambientcg.com/a/Grass004](https://ambientcg.com/a/Grass004) | ambientCG (Lennart Demes) | CC0 |
+| leafy_grass | `godot/assets/textures/terrain_*.webp` | [polyhaven.com/a/leafy_grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | CC0 |
+| mud_forest | `godot/assets/textures/terrain_*.webp` | [polyhaven.com/a/mud_forest](https://polyhaven.com/a/mud_forest) | eye-candy.xyz | CC0 |
+| coast_sand_01 | `godot/assets/textures/terrain_*.webp` | [polyhaven.com/a/coast_sand_01](https://polyhaven.com/a/coast_sand_01) | Rob Tuytel | CC0 |
+| aerial_rocks_02 | `godot/assets/textures/terrain_*.webp` | [polyhaven.com/a/aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) | Rob Tuytel | CC0 |
+| gravelly_sand | `godot/assets/textures/terrain_*.webp` | [polyhaven.com/a/gravelly_sand](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | CC0 |
+| clean_asphalt | `godot/assets/textures/road_*.webp` | [polyhaven.com/a/clean_asphalt](https://polyhaven.com/a/clean_asphalt) | Dimitrios Savva | CC0 |
+| asphalt_02 | `godot/assets/textures/road_*.webp` | [polyhaven.com/a/asphalt_02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | CC0 |
+| tarred_gravel | `godot/assets/textures/road_*.webp` | [polyhaven.com/a/tarred_gravel](https://polyhaven.com/a/tarred_gravel) | Dimitrios Savva | CC0 |
+| brushed_concrete | `godot/assets/textures/road_*.webp` | [polyhaven.com/a/brushed_concrete](https://polyhaven.com/a/brushed_concrete) | Dario Barresi, Dimitrios Savva | CC0 |
+| clay_roof_tiles_02 | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/clay_roof_tiles_02](https://polyhaven.com/a/clay_roof_tiles_02) | Amal Kumar | CC0 |
+| roof_tiles | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/roof_tiles](https://polyhaven.com/a/roof_tiles) | Stephan Seeliger | CC0 |
+| worn_corrugated_iron | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/worn_corrugated_iron](https://polyhaven.com/a/worn_corrugated_iron) | Jenelle van Heerden, Dimitrios Savva | CC0 |
+| white_plaster_rough_01 | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/white_plaster_rough_01](https://polyhaven.com/a/white_plaster_rough_01) | Rob Tuytel | CC0 |
+| worn_plaster_wall | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/worn_plaster_wall](https://polyhaven.com/a/worn_plaster_wall) | Dimitrios Savva | CC0 |
+| wood_planks_dirt | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/wood_planks_dirt](https://polyhaven.com/a/wood_planks_dirt) | Rob Tuytel | CC0 |
+| bamboo_wall_02 | `godot/assets/textures/building_*.webp` | [polyhaven.com/a/bamboo_wall_02](https://polyhaven.com/a/bamboo_wall_02) | Amal Kumar | CC0 |
+| palm_tree_bark | `godot/assets/textures/bark_*.webp` | [polyhaven.com/a/palm_tree_bark](https://polyhaven.com/a/palm_tree_bark) | Dimitrios Savva, Rico Cilliers | CC0 |
+| bark_brown_02 | `godot/assets/textures/bark_*.webp` | [polyhaven.com/a/bark_brown_02](https://polyhaven.com/a/bark_brown_02) | Rob Tuytel | CC0 |
+| shrub_04 | `godot/assets/plants/foliage_*.webp` | [polyhaven.com/a/shrub_04](https://polyhaven.com/a/shrub_04) | Rico Cilliers | CC0 |
+| pachira_aquatica_01 | `godot/assets/plants/foliage_*.webp` | [polyhaven.com/a/pachira_aquatica_01](https://polyhaven.com/a/pachira_aquatica_01) | Rob Tuytel, Rico Cilliers | CC0 |
+
+## Catatan
+
+- Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
+- Semua suara (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran) disintesis langsung oleh `crates/game/src/synth.rs`. Tidak ada rekaman.
+- "SPBU Lintas Nusa" dan "Toko Singgah" adalah nama fiktif. Bentuk mobil Arga tidak meniru mobil tertentu.

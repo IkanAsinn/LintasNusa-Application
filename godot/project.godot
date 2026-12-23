@@ -19,6 +19,9 @@ window/stretch/aspect="expand"
 
 map_folder="res://../data/build/sample"
 input/steering_device="auto"
+input/mouse_speed=1.0
+graphics/quality="high"
+audio/volume=0.8
 
 [physics]
 
