@@ -244,6 +244,26 @@ def paint_plate():
     im.save(OUT / "plate.webp", lossless=True)
 
 
+def paint_plates():
+    """Numbers for other vehicles, 4 by 8. The last two rows are yellow, for
+    trucks and buses."""
+    sheet = Image.new("RGB", (1720, 1080))
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+    small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 22)
+    random = np.random.default_rng(4)
+    for i in range(32):
+        back = (228, 228, 222) if i < 24 else (222, 160, 20)
+        im = Image.new("RGB", (430, 135), back)
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle((4, 4, 425, 130), 11, outline=(24, 24, 24), width=4)
+        letters = "".join(random.choice(list("BCDFGHJKLRTWXZ"), random.integers(2, 4)))
+        d.text((215, 56), f"LN {random.integers(1000, 9999)} {letters}", font=font, fill=(18, 18, 18), anchor="mm")
+        month, year = random.integers(1, 13), random.integers(27, 32)
+        d.text((215, 113), f"{month:02}.{year}", font=small, fill=(18, 18, 18), anchor="mm")
+        sheet.paste(im, (i % 4 * 430, i // 4 * 135))
+    sheet.save(OUT / "plates.webp", lossless=True)
+
+
 def paint_dials(name="dials", top_speed=180, top_rpm=5):
     """Speed on the left, engine speed on the right. White on black; the shader
     adds needles and light."""
@@ -615,6 +635,7 @@ def main():
     if "mask" in sys.argv:
         paint_mask()
         paint_plate()
+        paint_plates()
         paint_dials()
         paint_dials("dials_petrol", 240, 8)
         paint_dials("dials_moped", 140, 10)

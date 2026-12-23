@@ -84,7 +84,7 @@ impl Drop for Solid {
 
 /// Only physics moves it, since it was hit.
 struct Adrift {
-    driver: Vehicle,
+    driver: Box<Vehicle>,
     /// Seconds since it was touched and came to rest.
     rest: f64,
 }
@@ -397,9 +397,10 @@ impl Others {
             let is_new = !self.others.contains_key(&v.id);
             let o = self.others.entry(v.id).or_insert_with(|| {
                 let look = everyday_look(kind.class, v.seed);
+                let for_hire = matches!(kind.class, Class::Truck | Class::Bus);
                 Other {
                     kind: v.kind,
-                    shell: design.shell(&look, &mut self.parent),
+                    shell: design.shell(&look, v.seed, for_hire, &mut self.parent),
                     before: Pose::NONE,
                     now: Pose::NONE,
                     ground: None,

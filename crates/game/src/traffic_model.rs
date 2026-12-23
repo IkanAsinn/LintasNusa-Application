@@ -2,7 +2,7 @@
 //! player can drive, without the cabin, and joins its parts into one mesh.
 
 use crate::car::Model;
-use crate::car_model::{CAR_PART, LAMPS, coat_look, ground_shade, material, rim_look};
+use crate::car_model::{CAR_PART, LAMPS, coat_look, ground_shade, material, rim_look, textured};
 use crate::convert::{to_glam, to_godot};
 use crate::custom::{Look, Slot};
 use crate::machine::Params;
@@ -21,6 +21,30 @@ const LEFT_OUT: [&str; 4] = ["Lining", "Cabin", "Dials", "SteeringWheel"];
 /// Words on the rear window can be read up to here.
 const STICKER_M: f32 = 45.0;
 const SHADE_M: f32 = 90.0;
+/// Numbers on `plates.webp`: columns, rows, and the first row for hire.
+const PLATES: [u64; 3] = [4, 8, 6];
+/// What riders wear, in sRGB. `car_part.gdshader` tells the cloth by `CLOTH`.
+const JACKETS: [[f32; 3]; 8] = [
+    [0.19, 0.19, 0.20],
+    [0.12, 0.16, 0.27],
+    [0.38, 0.39, 0.40],
+    [0.36, 0.10, 0.11],
+    [0.30, 0.31, 0.19],
+    [0.14, 0.33, 0.21],
+    [0.55, 0.47, 0.36],
+    [0.24, 0.34, 0.47],
+];
+const TROUSERS: [[f32; 3]; 5] = [
+    [0.22, 0.27, 0.34],
+    [0.13, 0.13, 0.14],
+    [0.46, 0.40, 0.31],
+    [0.31, 0.31, 0.32],
+    [0.33, 0.42, 0.53],
+];
+/// Roughness of the cloth in `bikekit.py`, and what then stands for its metal.
+const CLOTH: [(f32, f32); 2] = [(0.70, -1.0), (0.88, -2.0)];
+/// Parts of a rider with cloth on them.
+const DRESSED: [&str; 5] = ["Torso", "UpperArm", "Forearm", "Thigh", "Shin"];
 
 /// What a vehicle shows, as the lamp shaders take it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -86,7 +110,7 @@ struct Bundle {
 
 impl Bundle {
     /// `lamp` replaces the colours.
-    fn add(&mut self, mesh: &Gd<Mesh>, at: Transform3D, lamp: Option<Color>) {
+    fn add(&mut self, mesh: &Gd<Mesh>, at: Transform3D, lamp: Option<Color>, dressed: bool) {
         for surface in 0..mesh.get_surface_count() {
             let arrays = mesh.surface_get_arrays(surface);
             let positions: PackedVector3Array = part(&arrays, ArrayType::VERTEX);
@@ -107,7 +131,12 @@ impl Bundle {
                 let color = lamp.or(colors.get(i)).unwrap_or(Color::WHITE);
                 self.colors.push(color);
                 self.uvs.push(uvs.get(i).unwrap_or_default());
-                self.uv2s.push(uv2s.get(i).unwrap_or_default());
+                let mut finish = uv2s.get(i).unwrap_or_default();
+                let cloth = CLOTH.iter().find(|c| (c.0 - finish.x).abs() < 0.01);
+                if let (true, Some(cloth)) = (dressed && finish.y < 0.01, cloth) {
+                    finish.y = cloth.1;
+                }
+                self.uv2s.push(finish);
             }
             let indices: PackedInt32Array = part(&arrays, ArrayType::INDEX);
             if indices.is_empty() {
@@ -209,28 +238,25 @@ fn collect(node: &Gd<Node>, at: Transform3D, out: &mut Vec<(Gd<MeshInstance3D>, 
     }
 }
 
-/// Lamps and flares, the same for everybody.
+/// Lamps, flares and plates, the same for everybody.
 pub struct Shared {
     lamps: Gd<ShaderMaterial>,
     flares: Gd<ShaderMaterial>,
+    plates: Gd<ShaderMaterial>,
 }
 
 impl Shared {
     pub fn new() -> Self {
         let mut lamps = material("traffic_lamp");
-        let colors = |pick: fn(&(&str, [f32; 3], [f32; 3])) -> [f32; 3]| {
-            let color = |l| {
-                let [r, g, b] = pick(l);
-                Color::from_rgb(r, g, b)
-            };
-            let colors: PackedColorArray = LAMPS.iter().map(color).collect();
-            colors.to_variant()
-        };
-        lamps.set_shader_parameter("lit", &colors(|l| l.1));
-        lamps.set_shader_parameter("unlit", &colors(|l| l.2));
+        let color = |[r, g, b]: [f32; 3]| Color::from_rgb(r, g, b);
+        let lit: PackedColorArray = LAMPS.iter().map(|l| color(l.1)).collect();
+        let unlit: PackedColorArray = LAMPS.iter().map(|l| color(l.2)).collect();
+        lamps.set_shader_parameter("lit", &lit.to_variant());
+        lamps.set_shader_parameter("unlit", &unlit.to_variant());
         Self {
             lamps,
             flares: material("traffic_flare"),
+            plates: textured("car_plate", "print", "plates"),
         }
     }
 
@@ -299,7 +325,9 @@ impl Design {
                 let found = lamp_places(&mesh, at);
                 places.extend(found.iter().map(|&(at, half)| (at, half, head)));
             }
-            let (own, painted) = if lamp.is_some() {
+            let (own, painted) = if name == "Plates" {
+                (shared.plates.clone().upcast(), false)
+            } else if lamp.is_some() {
                 (shared.lamps.clone().upcast(), false)
             } else {
                 let shader = own.clone().try_cast::<ShaderMaterial>().ok();
@@ -318,7 +346,8 @@ impl Design {
                 bundles.push((own, painted, Bundle::default()));
                 bundles.len() - 1
             });
-            bundles[i].2.add(&mesh, at, code);
+            let dressed = params.is_bike() && DRESSED.iter().any(|d| name.starts_with(d));
+            bundles[i].2.add(&mesh, at, code, dressed);
         }
         let mut importer = ImporterMesh::new_gd();
         let mut skins = Vec::new();
@@ -368,7 +397,14 @@ impl Design {
         })
     }
 
-    pub fn shell(&mut self, look: &Look, parent: &mut Gd<Node3D>) -> Shell {
+    /// `seed` picks the number and the clothes.
+    pub fn shell(
+        &mut self,
+        look: &Look,
+        seed: u64,
+        for_hire: bool,
+        parent: &mut Gd<Node3D>,
+    ) -> Shell {
         let mut shell = self.unused.pop().unwrap_or_else(|| {
             let shell = self.build();
             parent.add_child(&shell.root);
@@ -376,7 +412,30 @@ impl Design {
         });
         for m in &mut shell.coats {
             coat_look(m, look);
+            if self.is_bike {
+                let mut dye = |name: &str, [r, g, b]: [f32; 3]| {
+                    m.set_shader_parameter(name, &Color::from_rgb(r, g, b).to_variant());
+                };
+                dye("jacket", JACKETS[(seed >> 9) as usize % JACKETS.len()]);
+                dye("trousers", TROUSERS[(seed >> 17) as usize % TROUSERS.len()]);
+            }
         }
+        let [columns, rows, hire] = PLATES;
+        let (first, count) = if for_hire {
+            (hire, rows - hire)
+        } else {
+            (0, hire)
+        };
+        let cell = first * columns + (seed >> 25) % (count * columns);
+        let plate = Vector4::new(
+            (cell % columns) as f32 / columns as f32,
+            (cell / columns) as f32 / rows as f32,
+            1.0 / columns as f32,
+            1.0 / rows as f32,
+        );
+        shell
+            .body
+            .set_instance_shader_parameter("plate", &plate.to_variant());
         rim_look(&mut shell.rims, look);
         if let Some(label) = &mut shell.sticker {
             let words = match look.get(Slot::Sticker) {
