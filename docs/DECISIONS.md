@@ -173,3 +173,13 @@ Bentuknya sengaja tidak meniru satu mobil tertentu. Contohnya, jip tidak memakai
 Pilihan kendaraan ada di baris pertama garasi, disimpan di `user://vehicle.txt`. Kustomisasi berlaku untuk semua kendaraan. Baris yang tidak berarti untuk motor disembunyikan.
 
 Pengendara motor adalah satu model yang dipotong per anggota badan. Lengan dan kaki dihitung setiap frame (dua tulang, tanpa animasi tersimpan): tangan ikut setang, satu kaki turun saat berhenti. Alternatifnya, model manusia jadi dari luar, ditolak untuk sekarang karena lisensi dan gaya harus dicek satu per satu.
+
+## D34. Truk: kabin dari cetakan mobil, bak dari papan
+
+Kabin truk dibuat dengan `carkit.py` seperti mobil lain, jadi cat, kaca, lampu, wiper, dan dasbor memakai kode yang sama. Semua yang ada di belakangnya adalah satu mesh tambahan bernama `Cargo`, dibuat dengan `truckkit.py` dari papan, pelat, terpal, dan tali. Bidang datar tidak lagi lewat SDF: satu papan cukup 44 segitiga dengan tepi yang tumpul. Kendaraan tanpa bak tidak punya mesh itu, dan model lama tidak perlu dibangun ulang.
+
+`car_cargo.gdshader` membaca jenis permukaan (polos, gambar, kayu, kayu bercat, kain) dari UV. Rangka bak ikut warna dan motif garasi; papan dan lukisannya tidak. Seberapa banyak langit yang terlihat dari tiap sudut dihitung saat model dibuat, sama seperti bangunan di D31, supaya bagian dalam bak tidak terlalu terang.
+
+Lukisan bak dan tulisannya digambar kode (`truckart.py`). Pemandangan dan kalimatnya karangan sendiri, bukan salinan lukisan truk yang ada.
+
+Truk tiga sumbu tetap memakai fisika empat roda, dan sumbu belakang kedua hanya digambar. Alternatifnya, enam titik roda di `vehicle-core`, ditolak untuk sekarang: setiap bagian yang memakai `[_; 4]` ikut berubah, sedangkan bedanya di jalan santai hampir tidak terasa. Yang hilang ditulis di `docs/VEHICLES.md`.

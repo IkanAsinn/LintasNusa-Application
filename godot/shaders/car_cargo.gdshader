@@ -58,7 +58,7 @@ void fragment() {
 		} else {
 			// Paint wears off where the grain stands out and at the lower boards.
 			float worn = smoothstep(0.60, 0.72, spots.g * 0.45 + fine.r * 0.30 + (0.30 - light) * 0.7 + 0.10);
-			color = mix(color * (0.42 + 2.3 * light) * (0.86 + 0.28 * spots.r), bare * 0.8, worn);
+			color = mix(color * (0.62 + 1.6 * light) * (0.86 + 0.28 * spots.r), bare * 0.8, worn);
 			rough = mix(rough + 0.15 * fine.b, 0.85, worn);
 			slope *= 0.5 + 0.5 * worn;
 		}
@@ -85,8 +85,8 @@ void fragment() {
 	rough = mix(rough, 0.92, dust);
 	metal *= 1.0 - dust;
 	// Rain runs down with it: thin dark streaks on whatever stands upright.
-	float run = texture(surface_noise, vec2((flat_place.x + 0.2 * spots.r) * 5.0, flat_place.y * 0.22)).g;
-	color *= 1.0 - 0.38 * smoothstep(0.50, 0.80, run) * (1.0 - smoothstep(0.3, 0.7, abs(n.y)));
+	float run = texture(surface_noise, vec2(flat_place.x * 3.1, flat_place.y * 0.09)).g;
+	color *= 1.0 - 0.24 * run * run * (1.0 - smoothstep(0.3, 0.7, abs(n.y)));
 	float soaked = wetness * (kind == 2 || kind == 3 || kind == 4 ? 1.0 : 0.35);
 	ALBEDO = color * mix(1.0, 0.55, soaked);
 	ROUGHNESS = mix(rough, rough * 0.45, wetness);

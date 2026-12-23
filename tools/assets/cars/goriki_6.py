@@ -3,9 +3,9 @@ bed and the painted tailgate of the trucks on Java's north coast."""
 
 import numpy as np
 
+import truckart
 from carkit import BLACK, CHROME, GREY, SOFT, Behind, Crease, Design, mirrored
 from sdf import box, capsule, cylinder, smooth_max, union
-from truckart import paint
 from truckkit import *
 
 # Bed: front, end, half width outside, floor, top of the sides and of the front.
@@ -15,12 +15,7 @@ SHEET = 2048
 # Where things are on art.webp, in pixels: left, top, right, bottom.
 TAIL, BANNER, STRIP, FLAPS, TAPE = (0, 0, 1536, 1060), (0, 1080, 2048, 1340), (0, 1360, 2048, 1560), (0, 1580, 660, 2040), (1040, 1580, 2048, 1640)
 LAMPS = (END - 0.045, 0.765, (0.40, 0.555, 0.71), (0.062, 0.048))
-CREAM, TEAL = (0.47, 0.37, 0.20), (0.018, 0.155, 0.175)
-
-
-def part_of(area, u0=0.0, u1=1.0):
-    a, b, c, d = (v / SHEET for v in area)
-    return (a + (c - a) * u0, b, a + (c - a) * u1, d)
+CREAM, TEAL = (0.60, 0.44, 0.19), (0.018, 0.155, 0.175)
 
 
 def chassis(d, o):
@@ -210,14 +205,17 @@ def loose_lamps(d):
 
     def corner(p):
         x, h, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
-        patch = np.max([0.845 - x, z + 0.935, np.abs(h - 0.866) - 0.082], 0)
+        patch = np.max([0.845 - x, z + 0.935, np.abs(h - 0.872) - 0.102], 0)
         return smooth_max(np.abs(d.body(p) - 0.002) - 0.008, patch, 0.006)
 
-    return {**rear_lamps(*LAMPS), "LampTurn": (corner, (-1.0, 0.75, -1.15), (1.0, 0.98, -0.90), 0.0075, 1600)}
+    return {**rear_lamps(*LAMPS), "LampTurn": (corner, (-1.0, 0.75, -1.15), (1.0, 1.00, -0.90), 0.0075, 1600)}
 
 
 def art(folder):
-    paint(folder, SHEET, TAIL, BANNER, STRIP, FLAPS, TAPE)
+    truckart.save(folder, SHEET, [
+        (TAIL, truckart.tailgate), (BANNER, truckart.banner), (STRIP, truckart.ornament), (TAPE, truckart.tape),
+        *truckart.flaps(FLAPS, "PELAN", "SAJA"),
+    ])
 
 
 def design():
@@ -225,7 +223,9 @@ def design():
         name="goriki_6",
         lower=[
             (-1.02, 0.420, 0.05), (-1.105, 0.52), (-1.120, 0.80), (-1.108, 1.08), (-1.060, 1.315, 0.05), (-0.60, 1.335),
-            (0.560, 1.335, 0.04), (0.625, 1.30, 0.04), (0.632, 1.05), (0.615, 0.80, 0.05), (0.40, 0.78, 0.05), (-0.35, 0.50, 0.08), (-0.60, 0.420, 0.05),
+            (0.560, 1.335, 0.04), (0.625, 1.30, 0.04), (0.632, 1.05), (0.615, 0.80, 0.05),
+            # Over the wheel, just outside the arch.
+            (0.260, 0.797), (0.130, 0.857), (0.0, 0.875), (-0.150, 0.851), (-0.300, 0.768), (-0.415, 0.640), (-0.480, 0.475), (-0.580, 0.420, 0.05),
         ],
         upper=[
             (-0.98, 1.06, 0.03), (-1.035, 1.330), (-0.960, 1.720), (-0.865, 2.095, 0.09), (-0.52, 2.215), (0.0, 2.255), (0.460, 2.240, 0.08), (0.590, 2.090),

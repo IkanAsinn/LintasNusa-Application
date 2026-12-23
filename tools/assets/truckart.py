@@ -201,6 +201,73 @@ def tailgate(w, h):
     return image
 
 
+def harbour(w, h):
+    """A ferry leaves at full moon, between two lines of a joke."""
+    y, x = np.mgrid[0:h, 0:w]
+    u, v = x / h, y / h
+    wide = w / h
+    sea = 0.60
+    stops = [(0.0, (8, 14, 52)), (0.35, (26, 44, 118)), (0.60, (120, 96, 160)), (1.0, (120, 96, 160))]
+    image = np.stack([np.interp(v, [s[0] for s in stops], [s[1][c] for s in stops]) for c in range(3)], -1)
+    rng = np.random.default_rng(12)
+    for _ in range(150):
+        sx, sy, r = rng.random() * wide, rng.random() * 0.5, 0.0022 + 0.004 * rng.random() ** 3
+        a, b = int(sy * h), int(sx * h)
+        cut = (slice(max(0, a - 12), a + 12), slice(max(0, b - 12), b + 12))
+        blend(image[cut], (255, 246, 220), np.clip(1.4 - np.hypot(u[cut] - sx, v[cut] - sy) / r, 0, 1))
+    clouds = np.clip((rough((h, w), h / 2.2, 14) - 0.52) * 5, 0, 1) * np.exp(-(((v - 0.40) / 0.14) ** 2))
+    blend(image, (168, 140, 190), clouds * 0.65)
+    moon = (0.62, 0.30)
+    away = np.hypot(u - moon[0], v - moon[1])
+    blend(image, (255, 236, 180), np.exp(-((away / 0.30) ** 2)) * 0.55)
+    blend(image, (255, 243, 205), np.clip((0.165 - away) * h / 3, 0, 1))
+    blend(image, (226, 198, 140), np.clip((0.165 - away) * h / 3, 0, 1) * np.clip((rough((h, w), h / 9, 33) - 0.52) * 6, 0, 1) * 0.7)
+    # Hills on the other shore.
+    for i, (level, tall, color) in enumerate(((0.60, 0.20, (46, 48, 112)), (0.605, 0.11, (20, 30, 72)))):
+        edge = level - tall * np.clip(noise((1, w), h * 0.9, 40 + i)[0] - 0.25, 0, 1)
+        blend(image, color, np.clip((v - edge) * h / 2, 0, 1))
+    # Sea with the light of the moon on it.
+    depth = np.clip((v - sea) / (1 - sea), 0, 1)
+    waves = np.sin(depth**0.55 * 62 + 1.6 * np.sin(u * 9 + depth * 9) + 5 * rough((h, w), h / 4, 70))
+    water = np.array((12, 62, 98)) * (1 - depth)[..., None] + np.array((6, 26, 58)) * depth[..., None]
+    water = water + (np.array((74, 160, 186)) - water) * (np.clip(waves - 0.45, 0, 1) * 1.3)[..., None]
+    path = np.exp(-(((u - moon[0]) / (0.10 + 0.22 * depth)) ** 2)) * np.clip(waves + 0.35, 0, 1)
+    water = water + (np.array((255, 232, 170)) - water) * np.clip(path, 0, 1)[..., None]
+    image[:] = image + (water - image) * np.clip((v - sea) * h / 2, 0, 1)[..., None]
+    layer = Image.fromarray(np.clip(image, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(layer)
+    at = lambda *points: [(px * h, py * h) for px, py in points]
+    # The ferry, on the right.
+    f = wide - 0.62
+    d.polygon(at((f - 0.44, 0.545), (f + 0.40, 0.545), (f + 0.47, 0.50), (f + 0.40, 0.67), (f - 0.38, 0.67)), fill=(168, 30, 26))
+    d.polygon(at((f - 0.42, 0.485), (f + 0.42, 0.485), (f + 0.41, 0.55), (f - 0.44, 0.55)), fill=(240, 236, 224))
+    d.polygon(at((f - 0.34, 0.415), (f + 0.27, 0.415), (f + 0.30, 0.49), (f - 0.36, 0.49)), fill=(226, 222, 212))
+    d.polygon(at((f + 0.05, 0.350), (f + 0.21, 0.350), (f + 0.25, 0.42), (f + 0.03, 0.42)), fill=(240, 236, 224))
+    d.polygon(at((f - 0.22, 0.300), (f - 0.10, 0.300), (f - 0.08, 0.42), (f - 0.23, 0.42)), fill=(30, 96, 110))
+    d.polygon(at((f - 0.22, 0.330), (f - 0.10, 0.330), (f - 0.095, 0.36), (f - 0.222, 0.36)), fill=YELLOW)
+    for row, (level, first, last) in enumerate(((0.515, -0.38, 0.38), (0.450, -0.30, 0.25), (0.382, 0.08, 0.21))):
+        for wx in np.arange(first, last, 0.052):
+            d.rectangle((*at((f + wx, level - 0.013))[0], *at((f + wx + 0.030, level + 0.013))[0]), fill=(255, 214, 110))
+    d.line(at((f - 0.46, 0.672), (f + 0.46, 0.672)), fill=(200, 230, 236), width=max(2, int(h * 0.012)))
+    # A lighthouse on a rock, on the left.
+    k = 0.21
+    d.polygon(at((0.0, 0.62), (k - 0.10, 0.545), (k + 0.07, 0.555), (k + 0.17, 0.66), (0.0, 0.72)), fill=(26, 24, 40))
+    for i in range(5):
+        lo, hi = 0.56 - i * 0.068, 0.56 - (i + 1) * 0.068
+        half = lambda q: 0.046 - 0.045 * (0.56 - q)
+        d.polygon(at((k - half(lo), lo), (k + half(lo), lo), (k + half(hi), hi), (k - half(hi), hi)), fill=RED if i % 2 == 0 else WHITE)
+    d.rectangle((*at((k - 0.026, 0.175))[0], *at((k + 0.026, 0.22))[0]), fill=(255, 224, 120))
+    d.polygon(at((k - 0.040, 0.176), (k + 0.040, 0.176), (k, 0.130)), fill=(30, 30, 44))
+    image = np.asarray(layer, float).copy()
+    middle = w * 0.515
+    words(image, "MUATAN BERAT", (middle, h * 0.27), h * 0.24, YELLOW, RED, wide=w * 0.44, arc=h * 0.05)
+    words(image, "HATI TETAP RINGAN", (middle, h * 0.755), h * 0.20, WHITE, RED, wide=w * 0.56)
+    rim = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / h
+    blend(image, RED, np.clip((0.040 - rim) * h / 2, 0, 1))
+    blend(image, YELLOW, np.clip((0.009 - np.abs(rim - 0.040)) * h / 2, 0, 1))
+    return image
+
+
 def ornament(w, h):
     """A band of diamonds between two rows of teeth."""
     y, x = np.mgrid[0:h, 0:w]
@@ -226,7 +293,7 @@ def ornament(w, h):
     return image
 
 
-def banner(w, h):
+def banner(w, h, text="SANTAI TAPI SAMPAI"):
     y, x = np.mgrid[0:h, 0:w]
     image = np.empty((h, w, 3))
     image[:] = (18, 74, 92)
@@ -238,7 +305,7 @@ def banner(w, h):
         blend(image, YELLOW, rays * np.clip(far * 3, 0, 1))
         blend(image, RED, np.clip((h * 0.42 - np.hypot(x - side, y - h)) / 2, 0, 1))
         blend(image, YELLOW, np.clip((h * 0.03 - np.abs(np.hypot(x - side, y - h) - h * 0.42)) / 2, 0, 1))
-    words(image, "SANTAI TAPI SAMPAI", (w * 0.5, h * 0.50), h * 0.44, YELLOW, RED, shadow=BLACK, wide=w * 0.66)
+    words(image, text, (w * 0.5, h * 0.50), h * 0.44, YELLOW, RED, shadow=BLACK, wide=w * 0.66)
     rim = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / h
     blend(image, YELLOW, np.clip((0.045 - rim) * h / 2, 0, 1) * np.clip((rim - 0.015) * h / 2, 0, 1))
     return image
@@ -256,6 +323,13 @@ def flap(w, h, text):
     rim = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v) * h / w)
     blend(image, WHITE, np.clip((0.010 - np.abs(rim - 0.05)) * w / 2, 0, 1))
     return image
+
+
+def flaps(area, left, right):
+    """Places for the sheet: the rubber behind the wheels of both sides."""
+    a, b, c, d = area
+    half = (a + c) // 2
+    return [((a, b, half, d), lambda w, h: flap(w, h, left)), ((half, b, c, d), lambda w, h: flap(w, h, right))]
 
 
 def tape(w, h):
@@ -282,21 +356,12 @@ def sheet(size, places):
 SETTINGS = '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=2\ncompress/high_quality=true\nmipmaps/generate=true\ndetect_3d/compress_to=0\n'
 
 
-def save(folder, image):
-    image.save(folder / "art.webp", quality=92, method=6)
+def save(folder, size, places):
+    sheet(size, places).save(folder / "art.webp", quality=92, method=6)
     settings = folder / "art.webp.import"
     if not settings.exists():
         settings.write_text(SETTINGS)
 
 
-def paint(folder, size, tail, front, strip, flaps, bright):
-    a, b, c, d = flaps
-    half = (a + c) // 2
-    save(folder, sheet(size, [
-        (tail, tailgate), (front, banner), (strip, ornament), (bright, tape),
-        ((a, b, half, d), lambda w, h: flap(w, h, "PELAN")), ((half, b, c, d), lambda w, h: flap(w, h, "SAJA")),
-    ]))
-
-
 if __name__ == "__main__":
-    Image.fromarray(np.clip(tailgate(1536, 1060), 0, 255).astype(np.uint8)).save(sys.argv[1])
+    sheet(1536, [((0, 0, 1536, 1060), tailgate), ((0, 1080, 1536, 1464), harbour)]).save(sys.argv[1])

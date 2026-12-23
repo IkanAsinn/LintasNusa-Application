@@ -410,7 +410,7 @@ impl CarModel {
             let rear = i >= 2 && scene.has_node("WheelRear");
             let mut wheel = under(&mut hub, if rear { "WheelRear" } else { "Wheel" });
             wheel.set_material_override(&rims.clone().upcast::<Material>());
-            if i % 2 == 0 {
+            if i.is_multiple_of(2) {
                 // The bright side of the rim is modelled for the right.
                 wheel.set_rotation(Vector3::new(0.0, PI, 0.0));
             }

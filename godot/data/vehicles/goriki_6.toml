@@ -8,7 +8,7 @@
 # estimate, tuned for calm driving. The dual rear wheels count as one each.
 
 name = "Goriki 6"
-real_life = ["Colt Diesel Canter", "Isuzu Elf", "Hino Dutro"]
+real_life = ["Canter", "Isuzu Elf"]
 
 [size]
 length_m = 6.05

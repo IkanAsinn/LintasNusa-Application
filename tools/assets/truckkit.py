@@ -23,6 +23,12 @@ GALVANISED = (0.36, 0.37, 0.38)
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
+def part_of(area, u0=0.0, u1=1.0, sheet=2048):
+    """Pixels (left, top, right, bottom) of art.webp as shares of the sheet."""
+    a, b, c, d = (v / sheet for v in area)
+    return (a + (c - a) * u0, b, a + (c - a) * u1, d)
+
+
 # --- Flat parts -------------------------------------------------------------------
 
 
@@ -142,6 +148,22 @@ def grid(part, p, color, rough, metal=0.0, kind=PLAIN, closed=False, repeat=1.0,
     flat = p.reshape(-1, 3)
     uv = np.stack([np.full(len(flat), 4.0 * kind + 1.0), flat[:, 2] * repeat], 1)
     raw(part, flat, faces, normal.reshape(-1, 3), color, rough, metal, uv)
+
+
+def rope(part, points, r=0.008, color=(0.45, 0.36, 0.20), rough=0.9, sides=6, kind=CLOTH):
+    """A rope or bent pipe through points."""
+    points = np.array(points, float)
+    way = np.gradient(points, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.cross(way, np.where(np.abs(way[:, 1:2]) > 0.9, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    other = np.cross(way, side)
+    turns = np.linspace(0, 2 * np.pi, sides + 1)[:-1]
+    ring = np.stack([points + r * (np.cos(a) * side + np.sin(a) * other) for a in turns])
+    n, m = ring.shape[:2]
+    normals = (ring - points) / r
+    faces = [f for i in range(n) for j in range(m - 1) for f in ((i * m + j, (i + 1) % n * m + j, (i + 1) % n * m + j + 1), (i * m + j, (i + 1) % n * m + j + 1, i * m + j + 1))]
+    raw(part, ring.reshape(-1, 3), faces, normals.reshape(-1, 3), color, rough, 0.0, np.tile((4.0 * kind + 1.0, 0.0), (n * m, 1)))
 
 
 def shade(part, rays=40, reach=1.6, start=0.012, least=0.18):

@@ -56,6 +56,7 @@ const SHAPES := {
 const KINDS := {
 	"yamaneko_trail": "jeep", "ryusei_gt": "coupe", "akatsuki_rs": "coupe", "hakobi": "van",
 	"goriki_6": "truck",
+	"daitetsu_26": "truck",
 	"tenryu_liner": "bus", "suzume_125": "bike", "raiko_250rr": "bike", "ryujin_1000rr": "bike"}
 
 ## Which vehicle drives along the line.

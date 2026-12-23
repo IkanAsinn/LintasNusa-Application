@@ -8,6 +8,8 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
 | Mobil "Raizan" | `godot/assets/cars/raizan/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Mobil Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, Hakobi, dan bus Tenryu Liner | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_cars.py`, `carkit.py`, dan `cars/` | Proyek Lintas Nusa | CC0 |
+| Truk Goriki 6 dan Daitetsu 26 | `godot/assets/cars/goriki_6/`, `godot/assets/cars/daitetsu_26/` | Dibuat untuk proyek ini dengan `tools/assets/make_cars.py`, `carkit.py`, `truckkit.py`, dan `cars/` | Proyek Lintas Nusa | CC0 |
+| Lukisan dan tulisan di bak truk | `art.webp` di kedua folder itu | Digambar kode, `tools/assets/truckart.py`. Hurufnya DejaVu Serif Bold dan DejaVu Sans Bold | Proyek Lintas Nusa; font: lisensi Bitstream Vera/DejaVu | CC0 untuk gambarnya |
 | Motor Suzume 125, Raiko 250RR, Ryujin 1000RR, dan pengendaranya | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_bikes.py`, `bikekit.py`, dan `bikes/` | Proyek Lintas Nusa | CC0 |
 | Instrumen, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Sayap, knalpot, isi atap, bemper, dan hiasan garasi | `godot/assets/car/parts.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_parts.py` | Proyek Lintas Nusa | CC0 |

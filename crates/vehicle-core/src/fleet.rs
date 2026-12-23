@@ -21,11 +21,12 @@ const REST: Controls = Controls {
 struct Class {
     file: &'static str,
     text: &'static str,
-    /// Seconds from 0 to 100 km/h, or to 80 for the heavy ones.
+    /// Seconds from 0 to 100 km/h, to 80 for the heavy ones, or to 60 for a
+    /// truck that hardly goes faster.
     sprint: Range<f32>,
     /// km/h.
     top: Range<f32>,
-    /// Metres from 100 km/h, or from 80 for the heavy ones.
+    /// Metres from the same speed.
     stop: Range<f32>,
     /// Sideways, in g.
     corner: Range<f32>,
@@ -74,6 +75,7 @@ fn fleet() -> Vec<Class> {
             30.0..50.0,
             0.35..0.85
         ),
+        class!("daitetsu_26", 15.0..30.0, 70.0..90.0, 17.0..30.0, 0.3..0.8),
         class!("goriki_6", 13.0..28.0, 85.0..105.0, 30.0..50.0, 0.35..0.85),
     ]
 }
@@ -93,7 +95,9 @@ impl Class {
 
     /// The speed for sprints and stops, in m/s.
     fn pace(&self) -> f32 {
-        if self.heavy() {
+        if self.params().body.mass_kg > 14000.0 {
+            60.0 / 3.6
+        } else if self.heavy() {
             80.0 / 3.6
         } else {
             100.0 / 3.6
