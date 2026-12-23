@@ -58,7 +58,7 @@ fn sample_covers_the_required_features() {
     assert_eq!(chunks.len(), 100);
     assert!(built.manifest.synthetic && chunks.values().all(|c| c.synthetic));
     assert!(built.manifest.attribution.contains("buatan"));
-    assert_eq!(built.network.junctions.len(), 1);
+    assert_eq!(built.network.junctions.len(), 2);
     let bridges = built.network.attrs.iter().filter(|a| a.bridge).count();
     assert_eq!(bridges, 1);
     assert!(chunks.values().any(|c| !c.water.is_empty()));
@@ -172,6 +172,7 @@ fn terrain_never_covers_the_pavement() {
     let mut points = 0;
     let mut smallest = f64::INFINITY;
     let mut largest: f64 = 0.0;
+    let mut largest_at = DVec2::ZERO;
     for (id, chunk) in chunks() {
         let mut check = |t: [Vec3; 3], bridge: bool| {
             // A grid of points on the triangle, corners included.
@@ -183,8 +184,8 @@ fn terrain_never_covers_the_pavement() {
                     let gap = f64::from(p.y) - ground_at(world);
                     points += 1;
                     smallest = smallest.min(gap);
-                    if !bridge {
-                        largest = largest.max(gap);
+                    if !bridge && gap > largest {
+                        (largest, largest_at) = (gap, world);
                     }
                     assert!(gap > 0.0, "ground {:.3} m above road at {world}", -gap);
                 }
@@ -215,7 +216,10 @@ fn terrain_never_covers_the_pavement() {
     }
     println!("{points} points, clearance {smallest:.3} to {largest:.3} m");
     assert!(points > 100_000);
-    assert!(largest < 0.75, "road floats {largest} m above the ground");
+    assert!(
+        largest < 0.75,
+        "road floats {largest} m above the ground at {largest_at}"
+    );
 }
 
 /// Half the width, then the reach to the back and front, in metres.
@@ -311,7 +315,7 @@ fn grades_respect_limits_and_the_steep_override_is_kept() {
             *entry = entry.max(grade);
         }
     }
-    assert!(steepest[&-6] > 0.15, "steep section was flattened");
+    assert!(steepest[&-7] > 0.15, "steep section was flattened");
 }
 
 #[test]
@@ -389,7 +393,8 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
     assert!(compared > 40);
 
     // The loop can be driven in both directions: the connectors through the
-    // junction and those where the road narrows lead back to themselves. The others start from or end at the dead-end road.
+    // two junctions and those where the road narrows lead back to themselves.
+    // The others start from or end at a dead-end road.
     let returns = |start: LaneRef| {
         let mut seen = HashSet::new();
         let mut open = vec![start];
@@ -412,7 +417,150 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
         .collect();
     loops.sort_unstable();
     loops.dedup();
-    assert_eq!(loops.len(), 4, "the sample loop must be closed both ways");
+    assert_eq!(loops.len(), 6, "the sample loop must be closed both ways");
+}
+
+/// The lights of the sample, with the chunk they are stored in.
+fn sample_lights() -> (ChunkId, &'static SignalPlan) {
+    let mut plans = chunks()
+        .iter()
+        .flat_map(|(id, c)| c.signals.iter().map(|s| (*id, s)));
+    let only = plans.next().expect("the sample has traffic lights");
+    assert!(plans.next().is_none());
+    only
+}
+
+#[test]
+fn junction_lanes_obey_lights_or_signs() {
+    let (id, plan) = sample_lights();
+    let middle = plan.middle.to_world(id.origin()).plane();
+    let mut groups = BTreeSet::new();
+    let mut numbers = BTreeSet::new();
+    let (mut free, mut giving_way) = (0, 0);
+    let (mut painted, mut stops) = (BTreeSet::new(), 0);
+    for (id, chunk) in chunks() {
+        for lane in &chunk.lanes {
+            assert_eq!(lane.passing.len() + 1, lane.points.len());
+            if lane.junction == NO_JUNCTION {
+                assert_eq!(lane.control, LaneControl::Free);
+                continue;
+            }
+            numbers.insert(lane.junction);
+            assert!(lane.passing.iter().all(|p| !p) || lane.kind == LaneKind::Drive);
+            if lane.kind == LaneKind::Connector {
+                assert_eq!(lane.control, LaneControl::Free);
+                continue;
+            }
+            let end = lane.points[lane.points.len() - 1].to_world(id.origin());
+            match lane.control {
+                LaneControl::Signal(group) => {
+                    assert_eq!(lane.junction, plan.junction);
+                    assert!(end.plane().distance(middle) < 20.0);
+                    assert!(groups.insert(group), "one lane per approach here");
+                    // Two poles, seen by drivers who arrive here.
+                    let b = lane.points[lane.points.len() - 2].to_world(id.origin());
+                    let ahead = (end.plane() - b.plane()).normalize();
+                    let own = plan.heads.iter().filter(|h| h.group == group);
+                    let mut heads = 0;
+                    for h in own {
+                        let turn = f64::from(h.yaw) / 65536.0 * std::f64::consts::TAU;
+                        assert!(DVec2::new(turn.sin(), turn.cos()).dot(ahead) > 0.95);
+                        heads += 1;
+                    }
+                    assert_eq!(heads, 2);
+                }
+                LaneControl::GiveWay => giving_way += 1,
+                LaneControl::Free => free += 1,
+            }
+        }
+        for strip in &chunk.roads {
+            for (i, s) in strip.stations.iter().enumerate() {
+                if s.has(station_flags::STOP_LINE) {
+                    painted.insert((strip.road, strip.first_station + i as u32));
+                    stops += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(numbers.len(), 2);
+    assert_eq!(groups, BTreeSet::from([0, 1, 2]));
+    assert_eq!((free, giving_way), (2, 1));
+    assert!(painted.len() == 3 && stops >= 3);
+    // One approach after the other.
+    let open: Vec<u8> = plan.phases.iter().map(|p| p.groups).collect();
+    assert_eq!(open, [1, 2, 4]);
+}
+
+#[test]
+fn signal_poles_stand_on_the_ground_beside_the_road() {
+    let (id, plan) = sample_lights();
+    for h in &plan.heads {
+        let at = h.position.to_world(id.origin());
+        let gap = at.up - ground_at(at.plane());
+        assert!(
+            (-0.35..0.05).contains(&gap),
+            "foot {gap} m above the ground"
+        );
+        for road in &region().0.roads {
+            let n = road.nearest_in(0..road.intervals.len(), at.plane());
+            let s = road.at(n.interval, n.t);
+            assert!(n.distance > s.half_width + s.shoulder.min(0.8));
+        }
+        for o in chunks().values().flat_map(|c| {
+            let origin = c.id.origin();
+            c.objects
+                .iter()
+                .map(move |o| (o.kind, o.position.to_world(origin)))
+        }) {
+            let distance = o.1.plane().distance(at.plane());
+            assert!(distance > 1.0, "{:?} stands {distance} m from a light", o.0);
+        }
+    }
+}
+
+#[test]
+fn passing_marks_agree_with_the_lanes() {
+    // The painted line and the lanes of both directions tell the same story.
+    let built = &region().0;
+    let mut flags: HashMap<(u32, u32), u8> = HashMap::new();
+    for strip in chunks().values().flat_map(|c| &c.roads) {
+        for (i, s) in strip.stations.iter().enumerate() {
+            let old = flags.insert((strip.road, strip.first_station + i as u32), s.flags);
+            assert!(old.is_none_or(|o| o == s.flags));
+        }
+    }
+    let (mut open, mut closed) = (0.0, 0.0);
+    for (id, chunk) in chunks() {
+        for lane in chunk.lanes.iter().filter(|l| l.kind == LaneKind::Drive) {
+            let road = &built.roads[lane.road as usize];
+            for (pair, &allowed) in lane.points.windows(2).zip(&lane.passing) {
+                let [a, b] = [0, 1].map(|i| pair[i].to_world(id.origin()).plane());
+                let i = road
+                    .nearest_in(0..road.intervals.len(), (a + b) / 2.0)
+                    .interval;
+                let with = road.stations[i].forward().dot(b - a) > 0.0;
+                let may = [i, i + 1].iter().all(|&i| {
+                    let f = flags[&(lane.road, i as u32)];
+                    let own = if with {
+                        station_flags::PASSING_WITH
+                    } else {
+                        station_flags::PASSING_AGAINST
+                    };
+                    f & station_flags::NO_PASSING == 0 || f & own != 0
+                });
+                assert_eq!(allowed, may, "road {} station {i}", lane.road);
+                let a = road.attrs(i, &built.network.attrs);
+                if allowed {
+                    assert!(a.lanes == 2 && !a.bridge && a.half_width * 2.0 > 5.4);
+                    open += pair[0].to_local().distance(pair[1].to_local());
+                } else {
+                    closed += pair[0].to_local().distance(pair[1].to_local());
+                }
+            }
+        }
+    }
+    println!("may overtake on {open:.0} m, not on {closed:.0} m");
+    assert!(open > 2000.0 && closed > 2000.0);
 }
 
 #[test]

@@ -113,8 +113,16 @@ pub mod station_flags {
     /// Inside a junction: no edge lines.
     pub const JUNCTION: u8 = 4;
     pub const ONEWAY: u8 = 8;
-    /// The centre line is solid: too little is visible ahead to overtake.
+    /// The centre line is solid: too little is visible ahead to overtake. The
+    /// two flags below open it for one direction.
     pub const NO_PASSING: u8 = 16;
+    /// Only with [`NO_PASSING`]: drivers who move with the stations have a
+    /// dashed line beside the solid one and may still overtake.
+    pub const PASSING_WITH: u8 = 32;
+    /// The same for drivers who move against the stations.
+    pub const PASSING_AGAINST: u8 = 64;
+    /// Lanes end here at traffic lights: a stop line is painted for them.
+    pub const STOP_LINE: u8 = 128;
 }
 
 /// Part of a road whose quads belong to this chunk. Quads are never cut at the
@@ -241,8 +249,10 @@ pub struct LanePiece {
     pub next: Vec<LaneRef>,
 }
 
-/// Lights and timing of one junction. The phases repeat for ever, counted from
-/// midnight of the game's clock plus `offset_s`.
+/// Lights and timing of one junction. The phases repeat for ever on a running
+/// clock of simulated seconds, not on the time of day, which jumps when the
+/// player sleeps and may run faster. At second 0 the plan is already `offset_s`
+/// into its first phase. [`SignalPlan::light`] tells what a group sees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignalPlan {
     pub junction: u32,

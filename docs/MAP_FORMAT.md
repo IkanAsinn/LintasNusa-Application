@@ -75,10 +75,12 @@ Per pita: `road` u32, kelas u8, permukaan u8, jumlah lajur u8, bit perkiraan u8,
 | 2 x i16 | Vektor satuan ke kanan (timur, utara), dikali 32767 |
 | u16, u16 | Setengah lebar perkerasan dan lebar bahu, satuan 1/1024 m |
 | 2 x i16 | Tinggi tepi kiri dan kanan relatif terhadap tengah |
-| u8 | Bit: 1 jembatan, 2 terowongan, 4 di dalam simpangan, 8 satu arah |
+| u8 | Bit: 1 jembatan, 2 terowongan, 4 di dalam simpangan, 8 satu arah, 16 garis tengah utuh (dilarang menyalip), 32 pengemudi searah stasiun tetap boleh menyalip, 64 pengemudi berlawanan arah stasiun tetap boleh menyalip, 128 garis berhenti lampu lalu lintas |
 | f32 | Jarak dari awal jalan, meter |
 
 Potongan jalan tidak dibelah tepat di batas chunk. Setiap ruas antar-stasiun dimiliki chunk yang berisi titik tengahnya, jadi mesh jalan boleh menjorok beberapa meter ke chunk tetangga. Dua potongan yang bersambung menyimpan stasiun yang sama.
+
+Bit 32 dan 64 hanya muncul bersama bit 16. Tanpa keduanya garisnya satu garis utuh; dengan salah satunya garisnya ganda, putus-putus di sisi yang boleh. Bit 16 tidak dipakai di jalan satu arah. Bit 128 berlaku untuk lajur yang datang dari luar simpangan.
 
 Bit perkiraan: 1 lajur, 2 lebar, 4 permukaan, 8 batas kecepatan. Bit menyala berarti tag OSM kosong dan nilainya diambil dari `road_defaults.toml`.
 
@@ -90,9 +92,13 @@ Bit perkiraan: 1 lajur, 2 lebar, 4 permukaan, 8 batas kecepatan. Bit menyala ber
 
 Per potongan: lajur u32, potongan u16, jenis u8 (0 lajur, 1 penghubung di simpangan), `road` u32, batas km/jam u8, lebar cm u16, simpangan u32 (0xFFFFFFFF kalau tidak ada), aturan u8 di ujung potongan (0 bebas, 1 beri jalan, 2 + n lampu kelompok n), daftar titik, satu bit per langkah antar-titik (1 = boleh keluar ke kanan untuk menyalip), lalu daftar lanjutan. Lanjutan menunjuk potongan lain dengan chunk (2 x i32), lajur u32, dan potongan u16. Titik diurutkan **searah lalu lintas**, dan titik pertama lanjutan sama persis dengan titik terakhir potongan ini.
 
+Nomor simpangan adalah urutan node OSM simpangan itu di dalam region, dari id terkecil. Semua potongan penghubung membawanya. Di lajur biasa hanya potongan terakhir sebelum simpangan yang membawanya, dan hanya potongan itu yang punya aturan. Perubahan jumlah lajur bukan simpangan. Satu langkah boleh dipakai menyalip kalau kedua stasiun di ujungnya boleh, jadi langkah dan garis di aspal selalu cocok.
+
 ### `SIGL`: lampu lalu lintas
 
 Per simpangan, di chunk yang berisi titik tengahnya: simpangan u32, titik tengah, geseran waktu u8, lama kuning u8, lama semua merah u8, daftar fase (bit kelompok yang hijau u8, detik hijau u8), daftar tiang (titik kaki, arah u16 yaitu arah jalan pengemudi yang melihatnya, kelompok u8, lengan di atas jalan u8).
+
+Tiap fase: hijau, lalu kuning, lalu semua merah, kemudian fase berikutnya, berulang terus. Waktunya **detik simulasi yang terus berjalan**, bukan jam di dalam game, karena jam itu melompat saat pemain tidur. Pada detik 0 rencana sudah berjalan sejauh geseran waktunya. Warna lampu hanya dihitung di satu tempat, `SignalPlan::light`, yang dipakai gambar dan lalu lintas. `SignalPlan::seconds_left` memberi sisa waktunya. Titik tiang boleh berada di luar chunk.
 
 ### `WATR`: air
 

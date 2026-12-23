@@ -173,3 +173,19 @@ Bentuknya sengaja tidak meniru satu mobil tertentu. Contohnya, jip tidak memakai
 Pilihan kendaraan ada di baris pertama garasi, disimpan di `user://vehicle.txt`. Kustomisasi berlaku untuk semua kendaraan. Baris yang tidak berarti untuk motor disembunyikan.
 
 Pengendara motor adalah satu model yang dipotong per anggota badan. Lengan dan kaki dihitung setiap frame (dua tulang, tanpa animasi tersimpan): tangan ikut setang, satu kaki turun saat berhenti. Alternatifnya, model manusia jadi dari luar, ditolak untuk sekarang karena lisensi dan gaya harus dicek satu per satu.
+
+## D34. Hak jalan, garis menyalip, dan lampu lalu lintas dihitung saat map dibangun
+
+Semua aturan ini hasil hitungan dari geometri dan tag OSM. Yang tidak ada di OSM adalah tebakan rancangan, bukan data ukur.
+
+**Hak jalan.** Jalan yang terus lurus di simpangan adalah jalan utama, dan jalan yang berakhir di sana memberi jalan. Kalau tepat dua lengan punya kelas tertinggi, dua lengan itulah jalan utamanya, walaupun jalannya berbelok. Lalu lintas di dalam bundaran selalu lebih dulu. Tag `give_way` dan `stop` paling jauh 50 m sebelum simpangan mengalahkan aturan ini untuk arah itu.
+
+**Menyalip.** Hanya di jalan dua arah dengan satu lajur per arah, lebar minimal 5,5 m, di luar jembatan dan terowongan, dan minimal 60 m dari simpangan. Pengemudi di lajur kiri harus bisa melihat lajur lawan sejauh 14 detik pada batas kecepatan: 233 m pada 60 km/jam, 194 m pada 50 km/jam. Itu cukup untuk sekitar tujuh detik di sebelah kendaraan yang lebih lambat, sementara kendaraan dari depan menempuh jarak yang sama. Garis pandang dihitung setinggi 1,05 m, harus tetap di atas permukaan jalan dan tidak lebih dari 2,5 m di luar bahu. Bagian yang lebih pendek dari 100 m dihapus. Bangunan dan pohon tidak dihitung satu per satu.
+
+Garis tengah mengikuti hasil yang sama: putus-putus berarti boleh, utuh berarti tidak, dan garis ganda utuh dan putus-putus berarti hanya sisi yang putus-putus yang boleh. Jalan yang lebih sempit dari 5 m tidak punya garis.
+
+**Lampu.** Hanya di simpangan dengan `highway=traffic_signals` di node simpangan atau paling jauh 50 m sebelumnya. Tiap lengan satu kelompok. Dua lengan hanya hijau bersamaan kalau tidak ada lintasannya yang bersilangan, bersatu, atau berjarak kurang dari 2,4 m. Dalam praktik itu berarti satu fase per lengan, yang juga umum di Indonesia, dan tidak ada yang harus menunggu celah saat hijau. Hijau 15 sampai 25 detik menurut kelas jalan, kuning 3 detik, semua merah 2 detik. Simpangan dengan lebih dari delapan lengan tidak mendapat lampu dan ditulis di laporan build.
+
+Yang disederhanakan: tidak ada belok kiri langsung, tidak ada fase pejalan kaki, dan simpangan jalan terbelah yang terdiri dari beberapa node diatur sebagai beberapa simpangan terpisah.
+
+Map contoh mendapat lampu di simpangan Jalan Contoh Pesisir dan Jalan Contoh Desa, dan jalan kecil baru ke pantai tanpa lampu. Keduanya buatan. Nomor way contoh bergeser satu supaya jalan lama tetap berada di urutan yang sama.
