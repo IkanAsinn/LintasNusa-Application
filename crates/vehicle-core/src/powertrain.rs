@@ -203,6 +203,12 @@ impl Powertrain {
             coupling = stiffness * slip / (1.0 + stiffness * dt * compliance);
             let speed = self.engine_speed * RPM / g.converter_rpm;
             let mut capacity = g.converter_torque_nm * speed * speed;
+            if g.clutch_rpm > 0.0 {
+                // Rolling wheels keep the clutch closed too, for engine braking.
+                let fastest = self.engine_speed.max(wheel_speed * ratio) * RPM;
+                let closed = (fastest - g.clutch_rpm) / (g.converter_rpm - g.clutch_rpm);
+                capacity = g.converter_torque_nm * closed.clamp(0.0, 1.5);
+            }
             if self.shifting > 0.0 {
                 capacity *= 0.25;
             }

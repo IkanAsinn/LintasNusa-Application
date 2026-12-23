@@ -66,13 +66,14 @@ grams_per_kwh = 270.0
 [gearbox]
 # Ratios of the maker's five-speed box for this engine family. Not confirmed for
 # this car, and the final drive is a guess. The "converter" acts as a clutch: it
-# does not multiply torque.
+# does not multiply torque and opens at idle.
 forward = [3.789, 2.22, 1.435, 1.0, 0.865]
 reverse = 4.316
 final_drive = 4.3
 efficiency = 0.9
 front_share = 0.0
 shift_time_s = 0.5
+clutch_rpm = 1000.0
 converter_torque_nm = 150.0
 converter_rpm = 2000.0
 converter_multiplication = 1.0

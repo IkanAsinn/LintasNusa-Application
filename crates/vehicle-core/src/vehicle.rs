@@ -4,12 +4,12 @@ use crate::tire::{Slip, Tire};
 use crate::{GRAVITY, WHEELS};
 use glam::{Quat, Vec3};
 
-const AIR_DENSITY: f32 = 1.2;
+pub(crate) const AIR_DENSITY: f32 = 1.2;
 /// Wheel spin needs much smaller steps than the body.
 const SUBSTEPS: usize = 8;
 /// Rays start this far above the highest wheel position, so ground that is a
 /// little too high is still found.
-const RAY_MARGIN: f32 = 0.35;
+pub(crate) const RAY_MARGIN: f32 = 0.35;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChassisState {
@@ -70,6 +70,21 @@ pub struct WheelState {
     pub grounded: bool,
     /// Force along the wheel and to its right.
     pub force: [f32; 2],
+}
+
+impl WheelState {
+    /// Turns the wheel by one small step.
+    pub(crate) fn spin(&mut self, torque: f32, brake: f32, inertia: f32, h: f32) {
+        let free = self.speed + torque / inertia * h;
+        // Brakes only ever slow the wheel down; they never turn it back.
+        let slowdown = brake / inertia * h;
+        self.speed = if free.abs() <= slowdown {
+            0.0
+        } else {
+            free - slowdown.copysign(free)
+        };
+        self.angle = (self.angle + self.speed * h) % std::f32::consts::TAU;
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -279,9 +294,8 @@ impl Vehicle {
 
         self.powertrain.running = self.ignition && self.fuel_l > 0.0;
         self.spin_wheels(dt, contacts, &axes, controls);
-        let fuel = &self.params.fuel;
-        let kwh = std::mem::take(&mut self.powertrain.work) / 3.6e6;
-        let litres = kwh * f64::from(fuel.grams_per_kwh / 1000.0 / fuel.density_kg_per_l);
+        let work = std::mem::take(&mut self.powertrain.work);
+        let litres = self.params.fuel.litres_for(work);
         self.fuel_l = (self.fuel_l - litres).max(0.0);
 
         let mut out = StepOutput::default();
@@ -322,15 +336,7 @@ impl Vehicle {
             w.grounded = raw > 0.0;
             w.compression = raw.clamp(0.0, travel);
             let closing = -point_velocity(c.point).dot(c.normal) / c.normal.dot(up);
-            let damping = if closing > 0.0 {
-                axle.bump
-            } else {
-                axle.rebound
-            };
-            // Rubber stop over the last fifth of the travel.
-            let squash = (raw - 0.8 * travel).max(0.0);
-            let stop = 6.0 * axle.spring * squash + 40.0 * axle.spring * squash * squash;
-            w.load = axle.spring * raw.max(0.0) + stop + damping * closing;
+            w.load = axle.force(travel, raw, closing);
         }
         for (left, right) in [(0, 1), (2, 3)] {
             let roll = self.wheels[left].compression - self.wheels[right].compression;
@@ -416,15 +422,7 @@ impl Vehicle {
                 if i >= 2 {
                     brake += parking;
                 }
-                let free = w.speed + (drive * share[i] - force[0] * radius) / inertia * h;
-                // Brakes only ever slow the wheel down; they never turn it back.
-                let slowdown = brake / inertia * h;
-                w.speed = if free.abs() <= slowdown {
-                    0.0
-                } else {
-                    free - slowdown.copysign(free)
-                };
-                w.angle = (w.angle + w.speed * h) % std::f32::consts::TAU;
+                w.spin(drive * share[i] - force[0] * radius, brake, inertia, h);
                 w.force[0] += force[0] / SUBSTEPS as f32;
                 w.force[1] += force[1] / SUBSTEPS as f32;
             }

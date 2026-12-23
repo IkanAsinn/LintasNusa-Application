@@ -1,0 +1,96 @@
+# "Ryujin 1000RR": fictional 1000 cc sport motorcycle with four cylinders.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, kerb weight, rake,
+# tyres (120/70ZR17 and 200/55ZR17), power, peak torque, tank and all gear
+# ratios, all of one model.
+# Everything else (inertia, springs, dampers, tyres, drag, centre of mass, clutch,
+# brakes, shift points) is an engineering estimate, tuned for calm riding.
+# Pairs in square brackets are front, rear.
+
+name = "Ryujin 1000RR"
+real_life = ["YZF-R1", "CBR1000RR-R"]
+
+[size]
+length_m = 2.1
+width_m = 0.74
+height_m = 1.14
+
+[body]
+# 200 kg kerb weight and a rider of 70 kg.
+mass_kg = 270.0
+inertia = { roll = 20.0, yaw = 58.5, pitch = 67.5 }
+drag_area_m2 = 0.4
+box_size_m = [0.36, 0.95, 1.85]
+box_center_m = [0.0, 0.21, 0.01]
+
+[rider]
+mass_kg = 70.0
+max_lean_deg = 45.0
+lean_rate_deg = 65.0
+eagerness = 3.4
+
+[geometry]
+front_axle_m = 0.711
+rear_axle_m = 0.739
+wheel_radius_m = [0.292, 0.315]
+wheel_width_m = [0.12, 0.2]
+hub_top_m = [-0.265, -0.229]
+max_steer_deg = 30.0
+rake_deg = 24.1
+
+[suspension]
+travel_m = [0.125, 0.13]
+front = { spring = 21700.0, bump = 970.0, rebound = 1450.0 }
+rear = { spring = 24200.0, bump = 1000.0, rebound = 1500.0 }
+
+[tires]
+grip = 1.25
+load_sensitivity = 0.04
+cornering_stiffness = 19.0
+longitudinal_stiffness = 21.0
+relaxation_m = 0.25
+wheel_inertia = 0.5
+rolling_resistance = 0.014
+
+[engine]
+torque_curve = [
+  [1200.0, 45.0], [3000.0, 72.0], [6000.0, 95.0], [9000.0, 107.0],
+  [12500.0, 113.0], [14000.0, 109.0], [15000.0, 95.0],
+]
+idle_rpm = 1250.0
+max_rpm = 14500.0
+inertia = 0.011
+drag_nm = 4.0
+drag_per_krpm_nm = 1.2
+
+[fuel]
+name = "petrol"
+tank_l = 16.1
+start_l = 11.0
+density_kg_per_l = 0.745
+grams_per_kwh = 260.0
+
+[gearbox]
+forward = [2.461, 1.947, 1.65, 1.454, 1.291, 1.16]
+# The rider walks it backwards.
+reverse = 0.0
+# Primary and chain together.
+final_drive = 4.639
+efficiency = 0.92
+front_share = 0.0
+shift_time_s = 0.12
+clutch_rpm = 2500.0
+converter_torque_nm = 160.0
+converter_rpm = 6000.0
+converter_multiplication = 1.0
+upshift_rpm = [5000.0, 13800.0]
+downshift_rpm = [2700.0, 7600.0]
+
+[brakes]
+total_torque_nm = 1025.0
+front_share = 0.8
+handbrake_torque_nm = 305.0
+
+[assists]
+abs = true
+traction_control = true
