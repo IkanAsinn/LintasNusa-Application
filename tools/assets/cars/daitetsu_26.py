@@ -172,7 +172,7 @@ def cargo(d, c):
         for z in (m - wide * 0.7, m, m + wide * 0.7):
             both(c, (HALF + 0.004, 1.355, z), (0.010, 0.030, 0.035), STEEL, 0.5, 0.5, bevel=0.004)
     for z in posts:
-        both(c, (HALF - 0.036, (1.24 + SIDES) / 2, z), (0.026, (SIDES - 1.24) / 2, 0.030), PAINT_COLOR, PAINT, bevel=0.007)
+        both(c, (HALF - 0.036, 1.545, z), (0.026, 0.305, 0.030), PAINT_COLOR, PAINT, bevel=0.007)
     # Behind the cab: a wall of steel, and the banner over the roof.
     slab(c, (0, 1.66, FRONT + 0.035), (HALF - 0.05, 0.31, 0.014), PAINT_COLOR, PAINT)
     for x in np.linspace(-1.0, 1.0, 7):
