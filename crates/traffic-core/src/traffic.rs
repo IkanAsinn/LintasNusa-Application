@@ -127,7 +127,9 @@ pub struct Traffic {
     pub level: usize,
     random: Random,
     next_id: u32,
-    clock: f64,
+    /// Seconds on the clock that also runs the traffic lights. Whoever has
+    /// such a clock already sets this before each update.
+    pub clock: f64,
 }
 
 impl Traffic {
@@ -141,11 +143,6 @@ impl Traffic {
             next_id: 0,
             clock: 0.0,
         }
-    }
-
-    /// Seconds on the clock that also runs the traffic lights.
-    pub fn clock(&self) -> f64 {
-        self.clock
     }
 
     /// Fills the roads at once, also in sight. For the start of a drive.

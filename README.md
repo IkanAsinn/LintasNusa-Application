@@ -131,4 +131,4 @@ Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan men
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`.

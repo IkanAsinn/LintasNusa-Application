@@ -294,11 +294,6 @@ impl Others {
         self.core.level = level;
     }
 
-    /// Seconds on the clock of the traffic lights.
-    pub fn clock(&self) -> f64 {
-        self.core.clock()
-    }
-
     /// Fills the roads for the start of a drive.
     pub fn fill(&mut self, streamer: &Streamer, player: &Player, hour: f64) {
         self.learn_roads(streamer);
@@ -343,16 +338,17 @@ impl Others {
         }
     }
 
-    /// One step of the physics.
+    /// One step of the physics. `clock` runs the traffic lights.
     pub fn step(
         &mut self,
         streamer: &Streamer,
         space: &Gd<World3D>,
         origin: DVec2,
         player: &Player,
-        hour: f64,
+        [clock, hour]: [f64; 2],
         dt: f64,
     ) {
+        self.core.clock = clock - dt;
         if self.ready() < 1.0 {
             // Switched on during the drive.
             if let Err(e) = self.prepare() {
@@ -542,7 +538,7 @@ impl Others {
     pub fn draw(&mut self, t: f32, origin: DVec2, eye: Vec3, lamps: bool, night: f32) {
         self.shared.set_night(night);
         let day = if night < 0.4 { 1.8 } else { 1.0 };
-        let clock = self.core.clock();
+        let clock = self.core.clock;
         let mut shining: Vec<(f32, Vec3, Quat, Vec3)> = Vec::new();
         for o in self.others.values_mut() {
             let design = &self.designs[o.kind];

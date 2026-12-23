@@ -202,7 +202,7 @@ impl Models {
     }
 }
 
-fn find_mesh(scene: &Gd<Node>, name: &str) -> Option<Gd<Mesh>> {
+pub fn find_mesh(scene: &Gd<Node>, name: &str) -> Option<Gd<Mesh>> {
     scene
         .find_child_ex(name)
         .owned(false)
@@ -367,7 +367,7 @@ fn object_random(o: &ObjectPlacement) -> f32 {
     hash(o.position.east.into(), o.position.north.into(), 11)
 }
 
-fn yaw_angle(yaw: u16) -> f32 {
+pub fn yaw_angle(yaw: u16) -> f32 {
     f32::from(yaw) / 65536.0 * TAU
 }
 
@@ -978,7 +978,7 @@ impl Drop for NearScenery {
     }
 }
 
-fn flat_position(p: DVec2, origin: DVec2) -> Vector3 {
+pub fn flat_position(p: DVec2, origin: DVec2) -> Vector3 {
     to_godot(WorldPos::new(p.x, p.y, 0.0).to_local(origin))
 }
 

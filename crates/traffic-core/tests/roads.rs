@@ -159,7 +159,7 @@ fn red_means_stop() {
             let was = before.insert(v.id, y).unwrap_or(y);
             if v.forward().y > 0.99 && was < 996.5 && y >= 996.5 {
                 crossed += 1;
-                let light = plan.light(0, t.clock());
+                let light = plan.light(0, t.clock);
                 assert_ne!(light, map_format::Light::Red, "vehicle {}", v.id);
             }
             waited += usize::from(v.waits() && v.speed < 0.1);

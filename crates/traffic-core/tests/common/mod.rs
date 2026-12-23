@@ -225,7 +225,7 @@ impl Watch {
                         )
                     };
                     self.touched
-                        .push(format!("{:.1} s: {} / {}", t.clock(), name(v), name(w)));
+                        .push(format!("{:.1} s: {} / {}", t.clock, name(v), name(w)));
                 }
             }
         }
