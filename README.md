@@ -71,9 +71,9 @@ Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan sa
 
 **Bahasa.** Indonesia dan Inggris. Gantinya di menu awal atau menu mobil, dan pilihannya tersimpan.
 
-SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan, Emperion, Hakobi, dan bus Tenryu Liner memakai solar, sisanya bensin.
+SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan, Emperion, Hakobi, bus Tenryu Liner, dan kedua truk memakai solar, sisanya bensin.
 
-**Garasi.** Baris pertama mengganti kendaraan: Raizan, Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, minibus Hakobi, bus Tenryu Liner, dan motor Suzume 125, Raiko 250RR, Ryujin 1000RR. Sebelum jalan, game bertanya apakah mau memilih dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
+**Garasi.** Baris pertama mengganti kendaraan: Raizan, Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, minibus Hakobi, bus Tenryu Liner, truk Goriki 6 dan Daitetsu 26, dan motor Suzume 125, Raiko 250RR, Ryujin 1000RR. Sebelum jalan, game bertanya apakah mau memilih dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
 
 **Lalu lintas.** Mobil, motor, truk, dan bus lain ikut di jalan. Kepadatannya diganti di menu kendaraan: Kosong, Sepi, Sedang, atau Ramai. Mereka menyalip, memberi jalan di simpangan, dan berhenti di lampu merah. Jumlah dan perilakunya perkiraan, bukan data lalu lintas asli.
 

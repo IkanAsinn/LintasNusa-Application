@@ -1,0 +1,98 @@
+# "Daitetsu 26": fictional three-axle truck (6x4) with a load under a tarpaulin.
+#
+# From sources in docs/VEHICLES.md: wheelbase, length and width of the chassis,
+# tyres (11.00-20), power, torque, engine speeds, tank, final drive, and the
+# kind of gearbox. The chassis weighs 7300 kg and the limit is 26000 kg.
+# Estimates: the gear ratios (lowest from the climb and highest from the top
+# speed in the source, with nearly even steps between), and everything else (weight of body and
+# load, inertia, springs, dampers, tyre stiffness, drag, centre of mass, brakes,
+# shift points).
+#
+# The physics has four wheels. The rear ones stand in the middle of the tandem
+# and carry what eight tyres carry; the model draws both axles.
+
+name = "Daitetsu 26"
+real_life = ["Hino 500", "Fighter X"]
+
+[size]
+length_m = 8.66
+width_m = 2.49
+height_m = 3.62
+
+[body]
+# Estimate: chassis, body and about seven tonnes of load.
+mass_kg = 15500.0
+inertia = { roll = 18500.0, yaw = 104000.0, pitch = 101000.0 }
+drag_area_m2 = 5.6
+box_size_m = [2.46, 2.96, 8.55]
+box_center_m = [0.0, 0.72, -0.66]
+
+[geometry]
+front_axle_m = 3.71
+rear_axle_m = 1.75
+track_m = 1.89
+wheel_radius_m = 0.525
+wheel_width_m = 0.285
+hub_top_m = -0.63
+max_steer_deg = 39.0
+
+[suspension]
+travel_m = 0.28
+front = { spring = 182000.0, bump = 13800.0, rebound = 19800.0, anti_roll = 230000.0 }
+rear = { spring = 384000.0, bump = 28800.0, rebound = 41500.0, anti_roll = 260000.0 }
+
+[tires]
+grip = 0.70
+load_sensitivity = 0.04
+cornering_stiffness = 11.0
+longitudinal_stiffness = 14.0
+relaxation_m = 0.58
+wheel_inertia = 36.0
+rolling_resistance = 0.008
+
+[engine]
+cylinders = 6
+litres = 7.5
+turbo = true
+torque_curve = [
+  [600.0, 480.0], [900.0, 730.0], [1200.0, 880.0], [2000.0, 880.0],
+  [2400.0, 792.0], [2500.0, 500.0], [2620.0, 0.0],
+]
+idle_rpm = 600.0
+max_rpm = 2550.0
+inertia = 2.0
+drag_nm = 66.0
+drag_per_krpm_nm = 38.0
+
+[fuel]
+name = "diesel"
+tank_l = 200.0
+start_l = 130.0
+density_kg_per_l = 0.84
+grams_per_kwh = 195.0
+
+[gearbox]
+# The real one has nine gears. The two for crawling (about 11.4 and 8.2) are left
+# out: a driver skips them, and the automatic here cannot. The "converter" acts
+# as a clutch: it does not multiply torque.
+forward = [5.6, 4.15, 3.07, 2.21, 1.59, 1.15, 0.83]
+reverse = 5.9
+final_drive = 7.4
+efficiency = 0.88
+front_share = 0.0
+shift_time_s = 0.5
+clutch_rpm = 700.0
+converter_torque_nm = 1150.0
+converter_rpm = 1200.0
+converter_multiplication = 1.0
+upshift_rpm = [1350.0, 2250.0]
+downshift_rpm = [850.0, 1300.0]
+
+[brakes]
+total_torque_nm = 60000.0
+front_share = 0.36
+handbrake_torque_nm = 29000.0
+
+[assists]
+abs = true
+traction_control = false

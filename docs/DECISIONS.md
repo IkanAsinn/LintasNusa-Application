@@ -205,3 +205,13 @@ Alternatifnya, SUMO atau addon lalu lintas Godot, ditolak: yang pertama menambah
 **Gambar.** Modelnya sama dengan yang bisa dikendarai. Bagian badan digabung menjadi satu mesh per jenis dengan LOD otomatis, tanpa kabin, dan kacanya dibuat gelap supaya kabin kosong tidak terlihat. Lampu adalah satu permukaan yang membaca keadaannya dari instance uniform. Hanya beberapa kendaraan terdekat yang lampunya benar-benar menerangi jalan; yang lain menyala dan silau saja. Plat nomor diambil dari 32 nomor karangan berkode LN, kode yang tidak dipakai di Indonesia. Truk dan bus berplat kuning.
 
 Yang disederhanakan: tidak ada pindah lajur di jalan yang punya beberapa lajur per arah, motor tidak menyelip ke depan di lampu merah, setang motor lain tidak ikut berbelok, dan tidak ada pejalan kaki.
+
+## D36. Truk: kabin dari cetakan mobil, bak dari papan
+
+Kabin truk dibuat dengan `carkit.py` seperti mobil lain, jadi cat, kaca, lampu, wiper, dan dasbor memakai kode yang sama. Semua yang ada di belakangnya adalah satu mesh tambahan bernama `Cargo`, dibuat dengan `truckkit.py` dari papan, pelat, terpal, dan tali. Bidang datar tidak lagi lewat SDF: satu papan cukup 44 segitiga dengan tepi yang tumpul. Kendaraan tanpa bak tidak punya mesh itu, dan model lama tidak perlu dibangun ulang.
+
+`car_cargo.gdshader` membaca jenis permukaan (polos, gambar, kayu, kayu bercat, kain) dari UV. Rangka bak ikut warna dan motif garasi; papan dan lukisannya tidak. Seberapa banyak langit yang terlihat dari tiap sudut dihitung saat model dibuat, sama seperti bangunan di D31, supaya bagian dalam bak tidak terlalu terang.
+
+Lukisan bak dan tulisannya digambar kode (`truckart.py`). Pemandangan dan kalimatnya karangan sendiri, bukan salinan lukisan truk yang ada.
+
+Truk tiga sumbu tetap memakai fisika empat roda, dan sumbu belakang kedua hanya digambar. Alternatifnya, enam titik roda di `vehicle-core`, ditolak untuk sekarang: setiap bagian yang memakai `[_; 4]` ikut berubah, sedangkan bedanya di jalan santai hampir tidak terasa. Yang hilang ditulis di `docs/VEHICLES.md`.

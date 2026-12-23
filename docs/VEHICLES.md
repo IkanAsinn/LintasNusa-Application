@@ -1,6 +1,6 @@
 # Kendaraan
 
-Status: **ketiga belas kendaraan bisa dipilih di baris pertama garasi dan dikendarai**: sepuluh mobil dan bus, tiga motor. Dokumen ini menyimpan daftar permintaan pemilik proyek, angka acuan, dan hasil ukur di bangku uji.
+Status: **kelima belas kendaraan bisa dipilih di baris pertama garasi dan dikendarai**: sepuluh mobil dan bus, dua truk, tiga motor. Dokumen ini menyimpan daftar permintaan pemilik proyek, angka acuan, dan hasil ukur di bangku uji.
 
 Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: ukuran, berat, tenaga, dan cara jalannya. Setiap file data wajib mengisi `real_life`, supaya pemain melihat tulisan seperti "Raizan (real life: Pajero Sport, Fortuner)". "Belum ada" berarti angkanya tidak ditemukan pada pencarian 23 Desember 2026 dan harus dicari lagi. Jangan diisi dengan tebakan tanpa tanda.
 
@@ -13,6 +13,8 @@ Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: 
 | **Yamaneko Trail**, jip | Jeep Wrangler Rubicon 2.0, 4 pintu | 4785 x 1877 x 1868 | 3008 | 2105 | 270 hp | 400 | LT285/70 R17 | 23 |
 | **Hakobi**, minibus | HiAce Commuter 3.0 | 5380 x 1880 x 2285 | 3110 | 2175 (versi Australia) | 134-136 hp | 300 | 195 R15C | 7, 24, 25 |
 | **Tenryu Liner**, bus besar, mesin belakang | Mercedes-Benz OH 1626 dengan bodi karoseri | 12000 x 2500 x 3710 (dengan bodi) | 5950 | sasis 5950, total 16000 | 256 HP (sumber lain 262 PS) | 900 (sumber lain 950) | 11.00 R22.5 | 9, 26, 27 |
+| **Goriki 6**, truk ringan enam roda | Colt Diesel Canter FE 74 HD (angka utama), Isuzu Elf, Hino Dutro | 5960 x 1970 x 2245 (sasis dan kabin) | 3350 (Elf NMR 3345) | sasis 2170-2380 (Elf), total 8250 | 136 PS | 422 (sumber lain 412) | 7.50-16, ganda di belakang | 39, 40, 41 |
+| **Daitetsu 26**, truk besar tiga sumbu | Fuso Fighter X FN 62 F HD (angka utama), Hino 500 | 8475 x 2482 x 2712 (sasis dan kabin) | 5460 (ke tengah dua sumbu belakang) | sasis 7270-7375, total 26000 | 199 kW | 880 | 11.00-20, ganda di belakang | 42 |
 | **Akatsuki RS**, sedan | Civic RS | 4677 x 1802 x 1415 | 2735 | 1348 | 131 kW | 240 | 235/40 R18 | 10 |
 | **Ryusei GT**, coupe sport | GR Supra 3.0 | 4379 x 1854 x 1292 | 2470 | 1495 | 340 PS | 500 | 255/35 R19, 275/35 R19 | 28 |
 | **Tanuki 1500**, mobil jadul | Kijang Super, sasis panjang | 4290 x 1620 x 1775 | 2500 | 1035-1540 (seluruh generasi), 1220 (satu iklan, sasis pendek) | 63-72 PS | 115 | 165 R13 | 13, 14, 29, 30 |
@@ -28,6 +30,8 @@ Rasio gigi:
 | Yamaneko Trail | 4,71 3,13 2,10 1,67 1,28 1 0,84 0,67 | 3,30 | 4,10 | 23 |
 | Hakobi | 4,313 2,330 1,436 1 0,838 | 4,220 | 3,727 (hanya disebut untuk versi otomatis) | 24, 37 |
 | Tenryu Liner | gigi 1 6,70, gigi 6 0,73; sisanya belum ada | belum ada | 5,22 | 26 |
+| Goriki 6 | gigi 1 5,38, gigi 5 0,722; sisanya perkiraan | belum ada | 6,333 | 39, 43 |
+| Daitetsu 26 | belum ada (girboks aslinya 9 gigi). Perkiraan dari angka tanjakan dan kecepatan puncak brosur, lihat di bawah | belum ada | 7,400 | 42 |
 | Ryusei GT | 5,25 3,36 2,172 1,72 1,316 1 0,822 0,64 | 3,712 | 3,15 | 28 |
 | Tanuki 1500 | 3,789 2,220 1,435 1 0,865 (girboks K50, belum pasti dipakai mobil ini; sumber lain berbeda) | 4,316 (dari daftar lain) | belum ada | 38 |
 | Raiko 250RR | 2,928 2,055 1,619 1,333 1,153 1,037 | tidak punya | primer 2,900, rantai 3,571 | 32, 33 |
@@ -48,11 +52,17 @@ Mesin (`cylinders`, `litres`, dan `turbo` di file data, dipakai untuk suara):
 | Emperion | 6 | 2997 | ya | 21 |
 | Hakobi | 4 | 2982 | ya | 24 |
 | Tenryu Liner | 6 | 6374 | ya | 26 |
+| Goriki 6 | 4 | 3907 | ya | 39 |
+| Daitetsu 26 | 6 | 7545 | ya | 42 |
 | Ryusei GT | 6 | 2998 | ya | 28 |
 | Tanuki 1500 | 4 | 1,5 liter | tidak (karburator) | 30 |
 | Suzume 125 | 1 | 124,89 | tidak | 16, hanya terbaca lewat ringkasan hasil pencarian |
 | Raiko 250RR | 4 | 249 | tidak | 33 |
 | Ryujin 1000RR | 4 | 999 | tidak | 34 |
+
+**Dua truk.** Brosur Fighter X menyebut kecepatan puncak 76-77 km/jam dan tanjakan 58 persen pada berat penuh. Dari situ diperkirakan gigi terendah sekitar 11,4 dan tertinggi 0,83, dengan jarak yang hampir rata di antaranya. Dua gigi merangkak (sekitar 11,4 dan 8,2) tidak dimasukkan ke file data: sopir melewatinya, sedangkan girboks otomatis di game tidak bisa melompat. Ukuran dengan bak (Goriki 6,05 x 2,04 x 2,78 m; Daitetsu 8,66 x 2,49 x 3,62 m), berat dengan muatan (5.400 dan 15.500 kg), dan jarak dua sumbu belakang Daitetsu (1,30 m) adalah perkiraan.
+
+Fisika tetap memakai empat roda. Roda belakang ganda dihitung sebagai satu roda. Untuk Daitetsu, roda belakang fisika berada di tengah kedua sumbu dan menahan beban keduanya. Model menggambar dua sumbu, masing-masing `tandem / 2` di depan dan di belakang titik itu (`tandem` di `fit.toml`). Akibatnya, kedua sumbu selalu naik turun bersama dan tidak mengikuti gundukan sendiri-sendiri.
 
 Lembar data Emperion dan Tenryu Liner yang dibaca tidak menyebut turbo secara tertulis. "Ya" di sana disimpulkan dari tenaga dan torsinya. "Tidak" berarti sumbernya tidak menyebut turbo.
 
@@ -63,7 +73,7 @@ Nama dicek dengan pencarian singkat pada 23 Desember 2026. Dua diganti:
 - "Ronin Trail" menjadi **Yamaneko Trail** (kucing hutan), karena TVS menjual motor bernama Ronin.
 - "Tsubame 125" menjadi **Suzume 125** (burung gereja), karena ada pembuat motor listrik bernama Tsubame E-Times.
 
-Untuk nama lain tidak ditemukan kendaraan dengan nama sama. Pencarian ini bukan pemeriksaan merek dagang. "Kurogane" dan "Shiden" dihindari karena sudah pernah dipakai.
+Untuk nama lain, termasuk Goriki dan Daitetsu, tidak ditemukan kendaraan dengan nama sama. Pencarian ini bukan pemeriksaan merek dagang. "Kurogane" dan "Shiden" dihindari karena sudah pernah dipakai.
 
 Bahan bakar diisi di `fuel.name`: `diesel` memakai pompa solar, `petrol` memakai pompa bensin 92.
 
@@ -83,6 +93,10 @@ Angka ini **diukur di simulasi repo ini, bukan data kendaraan asli**: benda tega
 | `ryusei_gt` | 5,0 | 292 (tanpa pembatas) | 38,1 | 0,94 | 1,8 |
 | `emperion` | 6,3 | 236 | 42,4 | 0,82 | 3,7 |
 | `tenryu_liner` | 30,4 (0-80) | 116 | 36,9 (80-0) | 0,67 | 3,0 |
+| `goriki_6` | 24,9 (0-80) | 91 | 35,9 (80-0) | 0,68 | 3,0 |
+| `daitetsu_26` | 19,7 (0-60) | 81 | 22,6 (60-0) | 0,60 | 2,9 |
+
+Kedua truk juga menempuh rute uji 12,4 km di Jolt ke dua arah (`--drive-test --vehicle=ID`, `--other-way`, 23 Desember 2026, tanpa layar, 60 langkah per detik tetap). Keduanya melewati tanjakan 18,1 persen, berhenti di sana 12 detik tanpa bergeser, dan sampai di ujung. Penyimpangan terbesar dari tengah lajur: Goriki 6 1,17 m, Daitetsu 26 1,31 m. Bus Tenryu Liner di rute yang sama 1,44 m.
 
 | File motor | 0-60 (detik) | 0-100 (detik) | Kecepatan puncak (km/jam) | 60-0 km/jam (m) | Miring terbesar (derajat) | Bensin di 60 km/jam (l/100 km) |
 |---|---|---|---|---|---|---|
@@ -132,10 +146,15 @@ Sumber:
 36. https://young-machine.com/motorcycle/yamaha/yzf-r1/
 37. https://en.wikipedia.org/wiki/Toyota_R_transmission (girboks R351)
 38. https://wiki.riteme.site/wiki/Toyota_K_transmission dan https://www.toymods.org.au/forums/threads/18667 (hanya terbaca lewat ringkasan hasil pencarian)
+39. https://oto.com/en/truk-baru/mitsubishi/colt-fe-74-hd/spesifikasi (Canter FE 74 HD: ukuran, tenaga, torsi, gigi akhir, ban, tangki, berat total; hanya terbaca lewat ringkasan hasil pencarian)
+40. https://ik.imagekit.io/isuzu/spec-sheet/trucks/range-brochures/20916904_IS_N-SERIES_A4-SPEC-BOOKLET_LR.pdf (brosur pabrik Isuzu N-Series: jarak sumbu, juluran depan dan belakang, berat sasis 2170 kg); berat sasis 2380 kg hanya terbaca lewat ringkasan hasil pencarian
+41. https://fuso.com.ph/wp-content/uploads/2019/06/Canter-Light-Duty-web.pdf (brosur pabrik, pasar Filipina: jarak sumbu)
+42. https://srikandi.com/assets/upload/Fighter%20X%20FN%2062%20F%20HD%20%20R/073b593c1b058f92d1656d5eab9dce2a.pdf (brosur pabrik, Maret 2022)
+43. https://dtsa.daimlertruck.com/media/shipxyzg/canter_fg6-136_td_dwa_2021.pdf (lembar data pabrik Canter FG6-136: gigi 1 dan gigi tertinggi girboks M035S5)
 
 ## Yang belum
 
-1. **Bus.** Roda belakang ganda dihitung sebagai satu roda, dan rem angin belum dibedakan dari rem biasa.
+1. **Bus dan truk.** Roda belakang ganda dihitung sebagai satu roda, dua sumbu belakang Daitetsu dihitung sebagai satu, muatan tidak bergeser dan beratnya tetap, dan rem angin belum dibedakan dari rem biasa.
 2. **Raizan dan mobil lain** belum punya penumpang atau sopir yang terlihat. Motor punya pengendara.
 3. **Kaca spion** menampilkan pantulan langit dan lingkungan, bukan pemandangan di belakang.
 4. **Collision** berupa satu kotak per kendaraan. Bagian tambahan dari garasi tidak ikut.

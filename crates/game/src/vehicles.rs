@@ -8,7 +8,7 @@ use godot::classes::file_access::ModeFlags;
 use serde::Deserialize;
 
 /// In the order of the garage.
-pub const VEHICLES: [&str; 13] = [
+pub const VEHICLES: [&str; 15] = [
     "raizan",
     "kazeno",
     "emperion",
@@ -18,6 +18,8 @@ pub const VEHICLES: [&str; 13] = [
     "yamaneko_trail",
     "tanuki_1500",
     "hakobi",
+    "goriki_6",
+    "daitetsu_26",
     "tenryu_liner",
     "suzume_125",
     "raiko_250rr",
@@ -93,6 +95,9 @@ pub struct Fit {
     pub lamps: [f32; 4],
     /// Windows behind this are dark.
     pub tint_from: f32,
+    /// Metres between the two rear axles of a tandem.
+    #[serde(default)]
+    pub tandem: f32,
     pub screen: Screen,
     pub sticker: Sticker,
     pub tubes: Tubes,
@@ -231,7 +236,7 @@ mod tests {
 
     #[test]
     fn every_vehicle_is_complete() {
-        assert_eq!(cars().count(), 10);
+        assert_eq!(cars().count(), 12);
         assert_eq!(bikes().count(), 3);
         for id in VEHICLES {
             let file = |name: &str| godot(&format!("assets/cars/{id}/{name}")).is_file();

@@ -11,7 +11,7 @@ use godot::classes::image::Format;
 use godot::classes::{
     BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, MeshInstance3D,
     OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
-    StandardMaterial3D, Texture2D,
+    StandardMaterial3D, Texture2D, Texture2DArray,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -33,6 +33,9 @@ pub struct Lights {
 pub struct CarModel {
     pub root: Gd<Node3D>,
     pub wheels: [Gd<Node3D>; WHEELS],
+    /// Second rear axle of a tandem, and the metres between the two.
+    pub followers: Vec<Gd<Node3D>>,
+    pub tandem: f32,
     steering_rim: Gd<Node3D>,
     dials: Gd<MeshInstance3D>,
     glass: Gd<MeshInstance3D>,
@@ -329,6 +332,22 @@ impl CarModel {
         for name in ["Outside", "Housings", "Cabin"] {
             place(name, &parts);
         }
+        // The body behind the cab of a truck.
+        let cargo = scene.has_node("Cargo").then(|| {
+            let mut m = material("car_cargo");
+            let art = load::<Texture2D>(&format!("{}/art.webp", vehicles::folder(id)));
+            m.set_shader_parameter("art", &art.to_variant());
+            for (name, file) in [
+                ("wood_color", "building_color"),
+                ("wood_detail", "building_detail"),
+            ] {
+                let boards = load::<Texture2DArray>(&format!("res://assets/textures/{file}.webp"));
+                m.set_shader_parameter(name, &boards.to_variant());
+            }
+            m.set_shader_parameter("ground", &fit.ground.to_variant());
+            place("Cargo", &m);
+            m
+        });
         place("Plates", &textured("car_plate", "print", "plate"));
         // Petrol engines turn faster, and so do their cars.
         let (face, speed, rpm) = if max_rpm < 4900.0 {
@@ -387,18 +406,24 @@ impl CarModel {
         root.add_child(&steering_wheel);
 
         let rims = material("car_part");
-        let wheels = std::array::from_fn(|i| {
+        let mut hub_of = |i: usize| {
             let mut hub = Node3D::new_alloc();
             let rear = i >= 2 && scene.has_node("WheelRear");
             let mut wheel = under(&mut hub, if rear { "WheelRear" } else { "Wheel" });
             wheel.set_material_override(&rims.clone().upcast::<Material>());
-            if i % 2 == 0 {
+            if i.is_multiple_of(2) {
                 // The bright side of the rim is modelled for the right.
                 wheel.set_rotation(Vector3::new(0.0, PI, 0.0));
             }
             root.add_child(&hub);
             hub
-        });
+        };
+        let wheels = std::array::from_fn(&mut hub_of);
+        let followers = if fit.tandem > 0.0 {
+            vec![hub_of(2), hub_of(3)]
+        } else {
+            Vec::new()
+        };
         let wipers = std::array::from_fn(|_| {
             let mut pivot = Node3D::new_alloc();
             under(&mut pivot, "Wiper");
@@ -514,7 +539,8 @@ impl CarModel {
         let scale = |i: usize| home.size[i] / fit.size[i];
         let low = home.belt - home.ground;
         let up = low / (fit.belt - fit.ground);
-        let coats = vec![paint, plain_paint, dress];
+        let mut coats = vec![paint, plain_paint, dress];
+        coats.extend(cargo);
         for m in &coats {
             let mut m = m.clone();
             let by = Vector3::new(scale(0), up, scale(2));
@@ -530,6 +556,8 @@ impl CarModel {
             root,
             ground_shade,
             wheels,
+            followers,
+            tandem: fit.tandem,
             steering_rim,
             dials,
             glass,
@@ -563,7 +591,13 @@ impl CarModel {
         let basis = Basis::from_axis_angle(Vector3::UP, -steer)
             * Basis::from_axis_angle(Vector3::BACK, lean)
             * Basis::from_axis_angle(Vector3::RIGHT, -angle);
-        self.wheels[i].set_transform(Transform3D::new(basis, crate::convert::to_godot(hub)));
+        // The physics has one rear axle, in the middle of a tandem.
+        let half = Vec3::Z * if i >= 2 { self.tandem / 2.0 } else { 0.0 };
+        let at = |hub: Vec3| Transform3D::new(basis, crate::convert::to_godot(hub));
+        self.wheels[i].set_transform(at(hub - half));
+        if let Some(wheel) = i.checked_sub(2).and_then(|i| self.followers.get_mut(i)) {
+            wheel.set_transform(at(hub + half));
+        }
     }
 
     pub fn set_look(&mut self, look: &Look) {

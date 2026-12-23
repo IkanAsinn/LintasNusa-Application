@@ -29,6 +29,14 @@ const SHAPES := {
 			[Vector2(-18, -34), Vector2(-5, -34), Vector2(-5, -23), Vector2(-18, -23)],
 			[Vector2(-2, -34), Vector2(13, -34), Vector2(23, -23), Vector2(-2, -23)]],
 		[-23.0, 25.0], 7.5],
+	"truck": [
+		[Vector2(-43, -9), Vector2(-43, -41), Vector2(16, -41), Vector2(16, -45), Vector2(19, -45),
+			Vector2(19, -15), Vector2(21, -15), Vector2(21, -36), Vector2(36, -36), Vector2(41, -20),
+			Vector2(42, -7), Vector2(20, -7), Vector2(20, -9)],
+		[[Vector2(-41, -36), Vector2(16, -36), Vector2(16, -34), Vector2(-41, -34)],
+			[Vector2(-41, -31), Vector2(16, -31), Vector2(16, -29), Vector2(-41, -29)],
+			[Vector2(24, -33), Vector2(34, -33), Vector2(38, -22), Vector2(24, -22)]],
+		[-20.0, 27.0], 7.5],
 	"bus": [
 		[Vector2(-72, -7), Vector2(-72, -44), Vector2(-68, -48), Vector2(66, -48), Vector2(71, -40),
 			Vector2(73, -7)],
@@ -47,6 +55,8 @@ const SHAPES := {
 }
 const KINDS := {
 	"yamaneko_trail": "jeep", "ryusei_gt": "coupe", "akatsuki_rs": "coupe", "hakobi": "van",
+	"goriki_6": "truck",
+	"daitetsu_26": "truck",
 	"tenryu_liner": "bus", "suzume_125": "bike", "raiko_250rr": "bike", "ryujin_1000rr": "bike"}
 
 ## Which vehicle drives along the line.

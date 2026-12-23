@@ -295,7 +295,8 @@ impl INode3D for DriveWorld {
         if let Some(test) = &mut d.reset_test
             && let Some((center, station)) = d.streamer.nearest_station(position.plane())
         {
-            match test.step(&state, position, (center, station.half_width_m()), dt) {
+            let road = (center, station.half_width_m());
+            match test.step(&state, position, road, d.car.vehicle.ride_height(), dt) {
                 ResetStep::Wait => {}
                 ResetStep::Throw(by) => {
                     let mut to = position;

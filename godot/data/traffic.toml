@@ -134,3 +134,13 @@ id = "tenryu_liner"
 class = "bus"
 share = 4.0
 load_kg = 2000.0
+
+[[kinds]]
+id = "goriki_6"
+class = "truck"
+share = 9.0
+
+[[kinds]]
+id = "daitetsu_26"
+class = "truck"
+share = 4.0

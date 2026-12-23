@@ -117,6 +117,18 @@ class Crease:
 
 
 @dataclass
+class Behind:
+    """Measures of what follows a cab."""
+
+    end: float
+    top: float
+    half: float
+    deck: float
+    # Lower edge of the sticker on the tailgate.
+    words: float
+
+
+@dataclass
 class Design:
     name: str
     # Closed curves (z, h): body up to the bonnet, belt and boot; and the
@@ -201,6 +213,9 @@ class Design:
     # Bars across: (side, height, half width, half height, half depth, out, finish).
     bumpers: list = field(default_factory=list)
     mirror: tuple = (0.985, 1.19, 0.70)
+    mirror_half: tuple = (0.108, 0.076, 0.085)
+    # False for mirrors that hang on arms of their own.
+    mirror_arm: bool = True
     rails: list = None
     steps: tuple = None
     fin: tuple = None
@@ -229,6 +244,18 @@ class Design:
     roof_load: tuple = None
     body_triangles: int = 26000
 
+    # A cab with a separate body behind it, see truckkit.py. The curves above are
+    # then only the cab. cargo(design, part) builds the rest as the mesh "Cargo".
+    cargo: object = None
+    behind: object = None
+    # Lamps that do not sit in the body: loose_lamps(design) -> {name: arguments of
+    # Part.add}.
+    loose_lamps: object = None
+    # Paints art.webp, the pictures on the cargo body: art(folder).
+    art: object = None
+    # Metres between the two axles of a tandem; the data file has one in the middle.
+    tandem: float = 0.0
+
     def __post_init__(self):
         d = tomllib.loads((ROOT / f"data/vehicles/{self.name}.toml").read_text())
         g, s, b = d["geometry"], d["suspension"], d["body"]
@@ -241,7 +268,8 @@ class Design:
         rear = load * g["front_axle_m"] / self.base / s["rear"]["spring"]
         sink = (front * g["rear_axle_m"] + rear * g["front_axle_m"]) / self.base
         self.ground = g["hub_top_m"] - (s["travel_m"] - sink) - self.wheel_r
-        self.axles = (0.0, self.base)
+        # Those under the painted body.
+        self.axles = (0.0,) if self.cargo else (0.0, self.base)
         self.low_field, self.high_field = Field(self.lower), Field(self.upper)
         low, high = outline(self.lower), outline(self.upper)
         self.nose, self.end = low[:, 0].min(), low[:, 0].max()
@@ -492,7 +520,7 @@ def make_wheels(d):
 
 def make_wheel(d, name):
     """Style of the rim: spokes, fork (split spokes), dish, steel, and tread."""
-    s = {"spokes": 5, "fork": 0.036, "wide": 0.018, "dish": 0.055, "inch": 0.70, "steel": False, "off_road": False} | d.rim
+    s = {"spokes": 5, "fork": 0.036, "wide": 0.018, "dish": 0.055, "inch": 0.70, "steel": False, "truck": 0, "off_road": False} | d.rim
     r, half = d.wheel_r, d.wheel_w / 2
     rim_r = r * s["inch"]
     tyre = Part(d, name, own=True)
@@ -521,7 +549,9 @@ def make_wheel(d, name):
         tyre.add(lambda p: rubber(p - inner), size[0] + inner, size[1] + inner, fine, 6000, RUBBER, 0.88)
     out = half - 0.013
 
-    if s["steel"]:
+    if s["truck"]:
+        truck_rim(tyre, name == "WheelRear", s["truck"], rim_r, half, size)
+    elif s["steel"]:
         # Pressed steel with holes, a hub cap and a painted finish.
         def plate(p):
             rho, x = np.hypot(p[:, 1], p[:, 2]), p[:, 0]
@@ -555,9 +585,54 @@ def make_wheel(d, name):
         tyre.add(cylinder((out - 0.026, 0, 0), 0, 0.032, 0.006), (out - 0.06, -0.05, -0.05), (out, 0.05, 0.05), 0.004, 260, BLACK, 0.3)
         bolts = [cylinder((out - 0.032, 0.050 * np.cos(a), 0.050 * np.sin(a)), 0, 0.009, 0.010, 0.002) for a in np.radians(np.arange(36, 396, 72))]
         tyre.add(union(*bolts), (out - 0.06, -0.08, -0.08), (out, 0.08, 0.08), 0.003, 700, CHROME, 0.3, 1.0)
-    disc = minus(cylinder((0, 0, 0), 0, 0.64 * rim_r, 0.012), cylinder((0, 0, 0), 0, 0.075, 0.05))
-    tyre.add(disc, (-0.03, -0.2, -0.2), (0.03, 0.2, 0.2), 0.008, 700, (0.42, 0.41, 0.40), 0.35, 0.9)
+    if not s["truck"]:
+        disc = minus(cylinder((0, 0, 0), 0, 0.64 * rim_r, 0.012), cylinder((0, 0, 0), 0, 0.075, 0.05))
+        tyre.add(disc, (-0.03, -0.2, -0.2), (0.03, 0.2, 0.2), 0.008, 700, (0.42, 0.41, 0.40), 0.35, 0.9)
     tyre.make()
+
+
+def truck_rim(tyre, rear, studs, rim_r, half, size):
+    """Pressed steel wheel of a truck. The same wheel bulges outwards in front and
+    is turned around for the twin tyres at the back, where the hub fills it."""
+    out = half - 0.010
+    turned = -1 if rear else 1
+    ring = 0.56 * rim_r
+    flat = -0.55 * half if rear else out - 0.012
+
+    def disc(p):
+        rho, x = np.hypot(p[:, 1], p[:, 2]), p[:, 0]
+        # Flat where the nuts are, then a cone to the rim.
+        face = flat - turned * 0.36 * rim_r * smoothstep(ring + 0.02, rim_r, rho)
+        plate = np.maximum(np.abs(x - face) - 0.007, rho - rim_r + 0.002) * 0.8
+        a = np.arctan2(p[:, 2], p[:, 1]) % (2 * np.pi / 6) - np.pi / 6
+        hole = np.hypot((rho - 0.80 * rim_r) * 1.15, a * rho) - 0.115 * rim_r
+        return smooth_max(plate, -hole, 0.005)
+
+    def shell(p):
+        rho, x = np.hypot(p[:, 1], p[:, 2]), p[:, 0]
+        return np.maximum(np.abs(rho - rim_r + 0.006) - 0.006, np.abs(x) - out)
+
+    # The lock ring that holds the tyre takes the colour chosen for the rims.
+    edge = lambda p: np.hypot(np.hypot(p[:, 1], p[:, 2]) - rim_r - 0.002, (p[:, 0] - out) * 0.8) - 0.012
+    small = max(1.0, rim_r / 0.21)
+    tyre.add(union(disc, shell), *size, 0.0060 * small, 6500, (0.46, 0.46, 0.45), 0.50, 0.35)
+    tyre.add(edge, *size, 0.0060 * small, 2600, ALLOY, 0.27, 0.85)
+    bolts = [(ring * 0.86 * np.cos(a), ring * 0.86 * np.sin(a)) for a in np.arange(studs) * 2 * np.pi / studs]
+    nuts = union(*[cylinder((flat + 0.016, c, s), 0, 0.017, 0.014, 0.004) for c, s in bolts], *[cylinder((flat + 0.030, c, s), 0, 0.009, 0.016, 0.003) for c, s in bolts])
+    tyre.add(nuts, (flat, -ring, -ring), (flat + 0.06, ring, ring), 0.0055, 170 * studs, (0.33, 0.31, 0.29), 0.45, 0.8)
+    # The rear hub carries the half shaft: a drum with a flange and its own bolts.
+    if rear:
+        end = out + 0.012
+        hub = union(cylinder(((flat + end) / 2, 0, 0), 0, 0.50 * ring, (end - flat) / 2, 0.012), cylinder((end - 0.035, 0, 0), 0, 0.64 * ring, 0.012, 0.004), r=0.008)
+        small_bolts = [cylinder((end - 0.018, 0.55 * ring * np.cos(a), 0.55 * ring * np.sin(a)), 0, 0.007, 0.008, 0.002) for a in np.arange(8) * np.pi / 4]
+    else:
+        end = out + 0.035
+        hub = union(cylinder((end - 0.045, 0, 0), 0, 0.42 * ring, 0.045, 0.014), cylinder((flat + 0.004, 0, 0), 0, 0.56 * ring, 0.012, 0.004), r=0.008)
+        small_bolts = [cylinder((end, 0.28 * ring * np.cos(a), 0.28 * ring * np.sin(a)), 0, 0.005, 0.004, 0.001) for a in np.arange(6) * np.pi / 3]
+    reach = 0.7 * ring
+    tyre.add(union(hub, *small_bolts), (flat - 0.03, -reach, -reach), (end + 0.02, reach, reach), 0.0055, 1500, (0.13, 0.13, 0.135), 0.55, 0.5)
+    drum = cylinder((-0.30 * half, 0, 0), 0, 0.74 * rim_r, 0.60 * half, 0.01)
+    tyre.add(drum, (-half, -rim_r, -rim_r), (half, rim_r, rim_r), 0.016, 500, (0.10, 0.09, 0.085), 0.8, 0.3)
 
 
 def make_outside(d):
@@ -576,8 +651,9 @@ def make_outside(d):
     o.add(minus(under, wells), low, (high[0], sill + 0.08, high[2]), 0.035, 1800, BLACK, 0.95)
     w = d.track / 2 - 0.2
     axles = [capsule((-w, d.wheel_r - 0.03, a), (w, d.wheel_r - 0.03, a), 0.042) for a in d.axles]
-    pipe = capsule((0.40, d.floor + 0.07, 1.2), (0.40, d.floor + 0.09, d.base + 0.30), 0.028)
-    o.add(union(*axles, pipe), (-w - 0.05, d.floor - 0.1, -0.1), (w + 0.05, d.wheel_r + 0.1, d.end), 0.018, 1400, DARK, 0.8)
+    if not d.cargo:
+        axles.append(capsule((0.40, d.floor + 0.07, 1.2), (0.40, d.floor + 0.09, d.base + 0.30), 0.028))
+    o.add(union(*axles), (-w - 0.05, d.floor - 0.1, -0.1), (w + 0.05, d.wheel_r + 0.1, d.end), 0.018, 1400, DARK, 0.8)
     for x, h, r in d.exhaust:
         z = d.rear(x, h)
         tube = minus(cylinder((x, h, z - 0.05), 2, r, 0.09, 0.004), cylinder((x, h, z + 0.02), 2, r - 0.006, 0.10))
@@ -643,17 +719,19 @@ def make_outside(d):
         bar = lambda p: smooth_max(np.abs(p[:, 2] - (z + 0.008 - d.bow_rear * (np.abs(p[:, 0]) / d.half) ** d.bow_power)) - 0.010, smooth_max(np.abs(p[:, 0]) - wide, np.abs(p[:, 1] - h) - tall, 0.008), 0.006)
         o.add(bar, (-wide - 0.05, h - tall - 0.02, z - 0.10), (wide + 0.05, h + tall + 0.02, z + 0.04), 0.007, 900, CHROME, 0.2, 0.95)
     x, h, z = d.mirror
-    foot = d.flank(h - 0.06, z - 0.03) - 0.02
-    house = box((x, h, z), (0.108, 0.076, 0.085), 0.048)
-    arm = capsule((foot, h - 0.055, z - 0.04), (x - 0.05, h - 0.045, z - 0.03), 0.022)
-    o.add(mirrored(arm), (-x, h - 0.1, z - 0.1), (x, h, z + 0.03), 0.010, 500, DARK, 0.5)
-    glass = box((x, h, z + 0.046), (0.092, 0.060, 0.004), 0.003)
-    o.add(mirrored(glass), (-x - 0.12, h - 0.08, z + 0.03), (x + 0.12, h + 0.08, z + 0.06), 0.005, 400, (0.34, 0.36, 0.37), 0.02, 1.0)
+    wide, tall, deep = d.mirror_half
+    house = box((x, h, z), d.mirror_half, 0.048)
+    if d.mirror_arm:
+        foot = d.flank(h - 0.06, z - 0.03) - 0.02
+        arm = capsule((foot, h - 0.055, z - 0.04), (x - 0.05, h - 0.045, z - 0.03), 0.022)
+        o.add(mirrored(arm), (-x, h - 0.1, z - 0.1), (x, h, z + 0.03), 0.010, 500, DARK, 0.5)
+    glass = box((x, h, z + deep - 0.039), (wide - 0.016, tall - 0.016, 0.004), 0.003)
+    o.add(mirrored(glass), (-x - wide - 0.012, h - tall - 0.004, z + deep - 0.055), (x + wide + 0.012, h + tall + 0.004, z + deep - 0.025), 0.005, 400, (0.34, 0.36, 0.37), 0.02, 1.0)
     if d.more_outside:
         d.more_outside(d, o)
     o.make()
     m = Part(d, "Mirrors")
-    m.add(mirrored(minus(house, box((x, h, z + 0.086), (0.093, 0.061, 0.040), 0.012), r=0.006)), (-x - 0.13, h - 0.1, z - 0.12), (x + 0.13, h + 0.1, z + 0.11), 0.008, 2600)
+    m.add(mirrored(minus(house, box((x, h, z + deep + 0.001), (wide - 0.015, tall - 0.015, 0.040), 0.012), r=0.006)), (-x - wide - 0.022, h - tall - 0.024, z - deep - 0.035), (x + wide + 0.022, h + tall + 0.024, z + deep + 0.025), 0.008, 2600)
     m.make()
 
 
@@ -740,7 +818,10 @@ def make_lamps(d):
             out += [capsule(a, b, r) for a, b in zip(path, path[1:])]
         return out
 
+    loose = d.loose_lamps(d) if d.loose_lamps else {}
+
     def lamp(name, shapes, cell, count, extra=None):
+        extra = loose.get(name, extra)
         part = Part(d, name)
         if shapes:
             bare = mirrored(union(*shapes))
@@ -778,7 +859,10 @@ def make_lamps(d):
     for sign, h in ((-1, d.plates[0]), (1, d.plates[1])):
         w, tall = 0.215, 0.0675
         x = d.rear_plate_x if sign > 0 else 0.0
-        z = d.surface(2, sign, np.full(3, x), np.array([h - tall, h, h + tall]))
+        if d.behind and sign > 0:
+            z = np.array([d.behind.end])
+        else:
+            z = d.surface(2, sign, np.full(3, x), np.array([h - tall, h, h + tall]))
         z = (z.min() - 0.014 - d.plates_out[0]) if sign < 0 else (z.max() + 0.008 + d.plates_out[1])
         p = np.array([(x - w, h - tall, z), (x + w, h - tall, z), (x + w, h + tall, z), (x - w, h + tall, z)], float)
         faces = [(0, 1, 2), (0, 2, 3)] if sign > 0 else [(0, 2, 1), (0, 3, 2)]
@@ -809,8 +893,10 @@ def make_cabin(d):
     w = d.dash_wide
     core = box((0, 0.300, -0.70), (0.80, 0.150, 0.20), 0.07)
     shelf = box((0, 0.405, -0.86), (0.82, 0.045, 0.28), 0.035)
-    hood = box((sx, 0.468, -0.625), (0.185, 0.050, 0.115), 0.045)
-    face = box((sx, 0.445, -0.505), (0.150, 0.058, 0.050), 0.012)
+    # Over the dials, which are not stretched with the rest.
+    hx = sx / w if d.cargo else sx
+    hood = box((hx, 0.468, -0.625), (0.185, 0.050, 0.115), 0.045)
+    face = box((hx, 0.445, -0.505), (0.150, 0.058, 0.050), 0.012)
     add(minus(union(core, shelf, hood, r=0.05), face, r=0.012), (-0.9, 0.08, -1.16), (0.9, 0.56, -0.42), 0.012, 5200, DARK, 0.85, by=dash_move, wide=w)
     add(box((-0.18, 0.335, -0.495), (0.52, 0.020, 0.020), 0.010), (-0.75, 0.29, -0.54), (0.40, 0.38, -0.45), 0.008, 700, GREY if d.dark_seats else (0.30, 0.19, 0.115), 0.35, by=dash_move, wide=w)
     add(box((-0.02, 0.465, -0.545), (0.130, 0.078, 0.010), 0.010, turn=-0.12), (-0.17, 0.37, -0.59), (0.13, 0.56, -0.50), 0.006, 600, (0.012, 0.013, 0.015), 0.12, by=dash_move)
@@ -891,17 +977,22 @@ def fit(d):
     side = float(d.front(0.5, (low + high) / 2) - d.front(0.0, (low + high) / 2))
     along = np.array([hs[1] - hs[0], z[1] - z[0]]) / np.hypot(hs[1] - hs[0], z[1] - z[0])
     foot_h = low - 0.035
+    # What follows the cab of a truck: where it ends, and its floor.
+    whole = d.behind or Behind(d.end, d.top, d.half, d.floor, 0.0)
     lamp_low = [h for shape, _ in d.front_lamps for _, h in shape]
     lamp_x = np.mean([x for x, _ in d.main])
     lamp_h = np.mean([h for _, h in d.main])
-    tail = [h for shape, _ in d.rear_lamps for _, h in shape]
+    # Without lamps in the body, no glass at its back is one.
+    tail = [h for shape, _ in d.rear_lamps for _, h in shape] or [d.floor]
     back = [h for _, h in d.back_glass[0]] if d.back_glass else [d.belt]
     word_h = min(back) + 0.05
     word = d.rear(np.zeros(2), np.array([word_h, word_h + 0.15]))
+    if d.behind:
+        word_h, word = whole.words - 0.06, np.full(2, whole.end)
     roof_z, roof_end = d.roof_load or (d.middle, d.end - 0.2)
     wing_z, wing_h = d.wing or (roof_end, d.surface(1, 1, 0.0, roof_end))
     key_h = (d.plates[1] + min(back)) / 2 + 0.02
-    pipe = d.rear(0.4, d.floor + 0.12)
+    key_z, pipe = (whole.end, whole.end) if d.behind else (d.rear(0.0, key_h), d.rear(0.4, d.floor + 0.12))
     # Clear of the windscreen, and under it on a flat front.
     foot_z = z[0] + (foot_h - low) * along[1] / along[0]
     bonnet_z = min(d.nose + 0.28, foot_z - 0.10)
@@ -909,9 +1000,9 @@ def fit(d):
         bonnet = (d.surface(1, 1, 0.0, bonnet_z), bonnet_z)
     else:
         bonnet = (foot_h - 0.22, d.front(0.0, foot_h - 0.22))
-    sill = d.flank(d.floor + 0.12, d.base / 2)
+    sill, sill_h = (whole.half, whole.deck - 0.10) if d.behind else (d.flank(d.floor + 0.12, d.base / 2), d.floor + 0.03)
     data = {
-        "size": [round(2 * d.half, 3), round(d.top, 3), round(d.length, 3)],
+        "size": [round(2 * whole.half, 3), round(whole.top, 3), round(whole.end - d.nose, 3)],
         "ground": round(d.ground, 4),
         "belt": round(d.belt + d.ground, 4),
         "eyes": [round(v, 4) for v in d.place(*d.eyes)],
@@ -929,17 +1020,19 @@ def fit(d):
         "lamps": [round(d.nose + 0.45 - d.front_axle, 3), round(d.end - 0.42 - d.front_axle, 3), round(max(lamp_low) + 0.02 + d.ground, 3), round(max(tail) + 0.02 + d.ground, 3)],
         "tint_from": round(d.seat[2] + 0.36 - d.front_axle, 3),
         "sticker": {"at": at(0, word_h + 0.06, word.mean() + 0.006), "lean": round(float(np.arctan2(word[0] - word[1], 0.15)), 3)},
-        "tubes": {"x": round(sill - 0.10, 3), "y": round(d.floor + 0.03 + d.ground, 3), "z": round(d.base / 2 - d.front_axle, 3), "length": round(d.base - 2 * d.arch - 0.12, 3)},
+        "tubes": {"x": round(sill - 0.10, 3), "y": round(sill_h + d.ground, 3), "z": round(d.base / 2 - d.front_axle, 3), "length": round(d.base - 2 * d.arch - 0.12, 3)},
         "extras": {
             "wing": at(0, wing_h, wing_z),
             "roof": at(0, d.surface(1, 1, 0.0, roof_z), roof_z),
             "nose": at(0, d.floor + 0.10, d.nose),
             "tail": at(0, d.floor + 0.10, pipe),
             "bonnet": at(0, *bonnet),
-            "key": at(0, key_h, d.rear(0.0, key_h) - 0.02),
+            "key": at(0, key_h, key_z - 0.02),
             "wide": round(d.half / 0.90, 3),
         },
     }
+    if d.tandem:
+        data["tandem"] = d.tandem
     return data
 
 
@@ -964,13 +1057,20 @@ def make_shell(d):
     make_wheels(d)
 
 
+def make_cargo(d):
+    if d.cargo:
+        part = Part(d, "Cargo")
+        d.cargo(d, part)
+        part.make()
+
+
 def make_inside(d):
     make_cabin(d)
     old.steering_wheel(lambda name: Part(d, name, own=True))
     old.wiper(d.wiper_length, lambda name: Part(d, name, own=True))
 
 
-STEPS = {"mask": paint_mask, "shell": make_shell, "outside": make_outside, "lamps": make_lamps, "inside": make_inside}
+STEPS = {"mask": paint_mask, "shell": make_shell, "outside": make_outside, "lamps": make_lamps, "inside": make_inside, "cargo": make_cargo}
 
 
 def work(name, step, out):
@@ -979,6 +1079,8 @@ def work(name, step, out):
     d = importlib.import_module(f"cars.{name}").design()
     if step == "mask":
         paint_mask(d, ROOT / "assets/cars" / name)
+        if d.art:
+            d.art(ROOT / "assets/cars" / name)
     else:
         STEPS[step](d)
     pathlib.Path(out).write_bytes(pickle.dumps(DONE))

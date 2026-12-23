@@ -275,30 +275,41 @@ impl Design {
         for (i, wheel) in at_rest.iter().enumerate() {
             model.pose_wheel(&params, i, hub(*wheel), 0.0, 0.0);
         }
-        let (hubs, sticker, beam): (Vec<Gd<Node3D>>, _, _) = match &mut model {
+        let resting = |nodes: &[Gd<Node3D>]| -> Vec<(Gd<Node3D>, Vec3, f32)> {
+            let nodes = nodes.iter().cloned().zip(&at_rest);
+            nodes.map(|(n, w)| (n, hub(*w), w[2])).collect()
+        };
+        let (hubs, sticker, beam) = match &mut model {
             Model::Car(m) => {
                 let fit: Fit = vehicles::fit(id)?;
-                (m.wheels.to_vec(), Some(fit.sticker), fit.beams)
+                let mut hubs = resting(&m.wheels);
+                let half = Vec3::Z * m.tandem / 2.0;
+                let second = m.followers.iter().zip(&hubs[2..]);
+                let second: Vec<_> = second
+                    .map(|(n, (_, hub, radius))| (n.clone(), *hub + half, *radius))
+                    .collect();
+                hubs[2..].iter_mut().for_each(|h| h.1 -= half);
+                hubs.extend(second);
+                (hubs, Some(fit.sticker), fit.beams)
             }
             Model::Bike(m) => {
                 m.pose_rider(0.0, 0.0);
                 let fit: BikeFit = vehicles::fit(id)?;
-                (m.wheels.to_vec(), None, fit.beam)
+                (resting(&m.wheels), None, fit.beam)
             }
         };
         let wheels = hubs
-            .iter()
-            .zip(&at_rest)
-            .filter_map(|(node, wheel)| {
+            .into_iter()
+            .filter_map(|(mut node, hub, radius)| {
                 let mut mesh = node.get_child(0)?.cast::<MeshInstance3D>();
                 let turned = mesh.get_transform().basis;
-                node.clone().set_visible(false);
+                node.set_visible(false);
                 mesh.set_visible(false);
                 Some(Wheel {
                     mesh: mesh.get_mesh()?,
                     turned,
-                    hub: hub(*wheel),
-                    radius: wheel[2],
+                    hub,
+                    radius,
                 })
             })
             .collect();
@@ -333,8 +344,9 @@ impl Design {
                 let shader = own.clone().try_cast::<ShaderMaterial>().ok();
                 let path = shader.and_then(|m| m.get_shader()).map(|s| s.get_path());
                 let path = path.unwrap_or_default().to_string();
-                let painted =
-                    path.ends_with("car_body.gdshader") || path.ends_with("car_part.gdshader");
+                let painted = ["car_body", "car_part", "car_cargo"]
+                    .iter()
+                    .any(|s| path.ends_with(&format!("{s}.gdshader")));
                 (own, painted)
             };
             // Red tells the lamp shader which one it is.
