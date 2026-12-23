@@ -3,7 +3,9 @@
 !/data/raw/.gitkeep
 /data/build/*
 !/data/build/.gitkeep
-/godot/.godot/
+/godot/.godot/*
+# Without this list Godot 4.7.2 crashes while closing after the first import.
+!/godot/.godot/extension_list.cfg
 /godot/android/
 *.tmp
 .DS_Store

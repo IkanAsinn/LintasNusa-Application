@@ -57,3 +57,7 @@ Mobil otomatis merayap pelan saat rem dilepas, seperti aslinya. Setelah mulai at
 ## D11. Warna sementara
 
 Semua model, warna, dan pohon dibuat dari kode sebagai pengganti sementara. Warna vertex disimpan sebagai sRGB dan diubah menjadi linear di shader dan saat ekspor GLB.
+
+## D12. `godot/.godot/extension_list.cfg` ikut di Git
+
+Di clone baru, `godot --headless --path godot --import` mengimpor semua aset lalu crash saat menutup (kode keluar 134). Ini terjadi juga dengan proyek kosong dari Milestone 0, dan hilang bila daftar ekstensi sudah ada atau ekstensi tidak dipakai. Kode Rust tidak muncul di jejak crash. Menyimpan satu file daftar itu menghindarinya. Isi folder `.godot` yang lain tetap diabaikan.
