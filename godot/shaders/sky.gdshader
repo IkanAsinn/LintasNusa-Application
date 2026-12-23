@@ -170,8 +170,10 @@ void sky() {
 		float size = dot(dir, sun_direction);
 		vec3 disc = sun_through_air(50.0, max(sun_direction.y, 0.0)) * smoothstep(0.999962, 0.999974, size) * 90.0;
 		float moon = smoothstep(0.99995, 0.99996, dot(dir, moon_direction)) * night;
-		color += (disc + vec3(0.55, 0.53, 0.48) * moon + vec3(stars(dir)) * night * 0.35) * up;
+		color += (disc + vec3(0.55, 0.53, 0.48) * moon) * up;
 		vec4 c = HALF_RES_COLOR;
+		// Points of light drown in the thinnest cloud.
+		color += vec3(stars(dir)) * night * 0.35 * up * pow(1.0 - c.a, 5.0);
 		color = color * (1.0 - c.a) + c.rgb;
 	}
 	// Below the horizon: hazy sea, only seen by reflections.
