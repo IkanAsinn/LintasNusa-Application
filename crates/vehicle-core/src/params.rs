@@ -122,6 +122,10 @@ pub struct Tires {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Engine {
+    /// Cylinders, displacement and turbo only shape the sound.
+    pub cylinders: u8,
+    pub litres: f32,
+    pub turbo: bool,
     pub torque_curve: Vec<[f32; 2]>,
     pub idle_rpm: f32,
     pub max_rpm: f32,
@@ -285,6 +289,8 @@ impl VehicleParams {
             ("tires.grip", p.tires.grip),
             ("tires.relaxation_m", p.tires.relaxation_m),
             ("tires.wheel_inertia", p.tires.wheel_inertia),
+            ("engine.cylinders", p.engine.cylinders.into()),
+            ("engine.litres", p.engine.litres),
             ("engine.idle_rpm", p.engine.idle_rpm),
             ("engine.inertia", p.engine.inertia),
             ("gearbox.converter_rpm", p.gearbox.converter_rpm),
@@ -318,6 +324,8 @@ impl BikeParams {
             ("tires.cornering_stiffness", p.tires.cornering_stiffness),
             ("tires.relaxation_m", p.tires.relaxation_m),
             ("tires.wheel_inertia", p.tires.wheel_inertia),
+            ("engine.cylinders", p.engine.cylinders.into()),
+            ("engine.litres", p.engine.litres),
             ("engine.idle_rpm", p.engine.idle_rpm),
             ("engine.inertia", p.engine.inertia),
             ("gearbox.converter_rpm", p.gearbox.converter_rpm),

@@ -46,6 +46,9 @@ wheel_inertia = 2.8
 rolling_resistance = 0.016
 
 [engine]
+cylinders = 4
+litres = 2.0
+turbo = true
 torque_curve = [
   [800.0, 190.0], [1500.0, 290.0], [2200.0, 370.0], [3000.0, 400.0],
   [4300.0, 385.0], [5250.0, 363.0], [5800.0, 300.0],

@@ -47,6 +47,9 @@ wheel_inertia = 1.6
 rolling_resistance = 0.013
 
 [engine]
+cylinders = 4
+litres = 2.4
+turbo = true
 # Full-throttle torque at the crankshaft: rpm, newton-metres.
 torque_curve = [
   [700.0, 170.0], [1200.0, 260.0], [1600.0, 350.0], [2600.0, 350.0],
