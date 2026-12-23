@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkpttlp7a2xl0"
-path="res://.godot/imported/explorer_scene.webp-b723548c7022aaf5a6aa71012043c5c0.ctex"
+uid="uid://bcrsh37ff6jtl"
+path="res://.godot/imported/bus_car.webp-fbafbe36a6ec19444a786f711c29a94e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/loading/explorer_scene.webp"
-dest_files=["res://.godot/imported/explorer_scene.webp-b723548c7022aaf5a6aa71012043c5c0.ctex"]
+source_file="res://assets/loading/bus_car.webp"
+dest_files=["res://.godot/imported/bus_car.webp-fbafbe36a6ec19444a786f711c29a94e.ctex"]
 
 [params]
 

@@ -12,7 +12,10 @@ const PICTURES: Array[Array] = [
 	["station", "raizan", -0.022],
 	["morning", "raizan", 0.022],
 	["village", "raizan", -0.022],
-	["explorer", "raizan", -0.022],
+	["bus", "tenryu_liner", 0.018],
+	["sunset", "ryujin_1000rr", 0.022],
+	["commute", "suzume_125", -0.022],
+	["fields", "yamaneko_trail", -0.022],
 ]
 const SHORTEST := 5.0
 const FACT_SECONDS := 5.0
@@ -183,6 +186,7 @@ func _next_picture() -> void:
 	old.visible = true
 	picture.visible = true
 	old.material.set_shader_parameter("opacity", 1.0)
+	picture.material.set_shader_parameter("opacity", 0.0)
 	_old_time = _picture_time
 	_picture_time = 0.0
 	_index = (_index + 1) % PICTURES.size()

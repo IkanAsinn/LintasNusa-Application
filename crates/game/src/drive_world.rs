@@ -83,7 +83,7 @@ struct Screenshot {
 }
 
 /// Frames until nothing of the picture before is left in the next one.
-const MORE_FRAMES: u32 = 10;
+const MORE_FRAMES: u32 = 4;
 
 /// Loads a map and lets the player drive on it. The HUD and loading screen
 /// only read from this node.
