@@ -133,6 +133,12 @@ impl Drive {
         }
     }
 
+    /// "Raizan (real life: Pajero Sport, Fortuner)"
+    pub fn car_title(&self) -> String {
+        let p = self.car.vehicle.params();
+        format!("{} (real life: {})", p.name, p.real_life.join(", "))
+    }
+
     fn open_car_menu(&mut self) {
         if self.car.vehicle.telemetry().speed.abs() > 0.6 {
             self.outing.say("Berhenti dulu.");
@@ -150,7 +156,7 @@ impl Drive {
                 Choice::CallForFuel,
             ));
         }
-        self.outing.menu = Some(Menu::new("Mobil", items));
+        self.outing.menu = Some(Menu::new(&self.car_title(), items));
     }
 
     fn use_menu(&mut self) {

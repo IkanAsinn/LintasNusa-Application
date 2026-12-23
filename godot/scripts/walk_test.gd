@@ -17,7 +17,7 @@ func _ready() -> void:
 	var fuel: float = v.fuel_l
 
 	await _tap(KEY_F)
-	_check("F opens the menu of the car", world.hud().menu_title != "")
+	_check("F opens the menu of the car", world.hud().menu_title.contains("real life"), world.hud().menu_title)
 	await _tap(KEY_ESCAPE)
 	_check("Esc closes it", world.hud().menu_title == "")
 	await _press(JOY_BUTTON_DPAD_UP)

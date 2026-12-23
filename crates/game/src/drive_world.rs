@@ -601,6 +601,7 @@ impl DriveWorld {
             (Gear::Forward(n), ShiftMode::Manual) => format!("M{n}"),
         };
         let mut out = vdict! {
+            "car" => &GString::from(&d.car_title()),
             "fuel_l" => t.fuel_l,
             "tank_l" => d.car.vehicle.params().fuel.tank_l,
             "speed_kmh" => t.speed.abs() * 3.6,
@@ -627,7 +628,7 @@ impl DriveWorld {
         let manifest = read_manifest(&folder).map_err(|e| {
             format!("Map belum bisa dibuka.\n{e}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build")
         })?;
-        let params_path = "res://data/vehicles/arga.toml";
+        let params_path = "res://data/vehicles/raizan.toml";
         let text = FileAccess::get_file_as_string(params_path).to_string();
         let params = VehicleParams::from_toml(&text).map_err(|e| format!("{params_path}: {e}"))?;
 

@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://chacrwx6nxlt2"
-path="res://.godot/imported/arga.glb-df92b25da54bfd25f4ff8df10227b122.scn"
+path="res://.godot/imported/raizan.glb-1382a5be74041152316c5dd413876f72.scn"
 
 [deps]
 
-source_file="res://assets/car/arga.glb"
-dest_files=["res://.godot/imported/arga.glb-df92b25da54bfd25f4ff8df10227b122.scn"]
+source_file="res://assets/car/raizan.glb"
+dest_files=["res://.godot/imported/raizan.glb-1382a5be74041152316c5dd413876f72.scn"]
 
 [params]
 

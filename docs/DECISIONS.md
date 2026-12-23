@@ -101,3 +101,7 @@ Kamera naik sekitar 50 m dan memilih arah terbuka di dekat matahari terbit atau 
 ## D21. Tombol per situasi
 
 Satu tombol boleh berbeda arti di mobil, saat jalan kaki, dan di menu, tetapi tidak pernah dua arti dalam satu situasi. Ini dijaga oleh tes. Nama tombol di layar mengikuti alat yang terakhir dipakai: keyboard, Xbox, atau PlayStation.
+
+## D22. Pembanding "real life" pada kendaraan
+
+Atas permintaan pemilik proyek, nama model asli boleh tampil sebagai teks pembanding, supaya pemain tahu kelas mobilnya. Logo, bentuk, dan nama kendaraan di game tetap fiktif. Kalau game dirilis ke publik, pemakaian nama ini perlu ditinjau lagi.

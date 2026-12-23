@@ -39,6 +39,11 @@ theme_override_styles/panel = SubResource("panel")
 
 [node name="Rows" type="VBoxContainer" parent="Drive"]
 
+[node name="Car" type="Label" parent="Drive/Rows"]
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.72, 0.78, 0.83, 1)
+horizontal_alignment = 1
+
 [node name="Line" type="HBoxContainer" parent="Drive/Rows"]
 
 [node name="Speed" type="Label" parent="Drive/Rows/Line"]

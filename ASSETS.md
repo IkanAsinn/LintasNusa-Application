@@ -6,7 +6,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 |---|---|---|---|---|
 | Gambar loading sementara | `godot/ui/loading_placeholder.svg` | Dibuat dengan skrip untuk proyek ini | Proyek Lintas Nusa | CC0 |
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
-| Mobil "Arga", topeng cat, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
+| Mobil "Raizan", topeng cat, jarum, sorot lampu, plat nomor | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Rumah, warung, tiang listrik | `godot/assets/buildings/buildings.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
 | SPBU, toilet, musholla, dan papan nama fiktif | `godot/assets/buildings/places.glb`, `signs.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_places.py` | Proyek Lintas Nusa | CC0 |
 | Bentuk pohon, kelapa, pisang, perdu, rumput, dan gambar jauhnya | `godot/assets/plants/` | Dibuat untuk proyek ini dengan `tools/assets/make_plants.py` dan `bake_foliage.py` | Proyek Lintas Nusa | CC0 |
@@ -44,4 +44,4 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
 - Semua suara (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran) disintesis langsung oleh `crates/game/src/synth.rs`. Tidak ada rekaman.
-- "SPBU Lintas Nusa" dan "Toko Singgah" adalah nama fiktif. Bentuk mobil Arga tidak meniru mobil tertentu.
+- "SPBU Lintas Nusa" dan "Toko Singgah" adalah nama fiktif. Bentuk mobil Raizan tidak meniru mobil tertentu.

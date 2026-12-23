@@ -14,14 +14,14 @@ pub struct Rig {
     pub time: f32,
 }
 
-pub fn arga() -> VehicleParams {
-    VehicleParams::from_toml(include_str!("../../../godot/data/vehicles/arga.toml")).unwrap()
+pub fn raizan() -> VehicleParams {
+    VehicleParams::from_toml(include_str!("../../../godot/data/vehicles/raizan.toml")).unwrap()
 }
 
 impl Rig {
     /// Car at rest at the origin, facing -Z, lined up with the ground.
     pub fn new(ground: impl Fn(f32, f32) -> f32 + 'static) -> Self {
-        let car = Vehicle::new(arga());
+        let car = Vehicle::new(raizan());
         let grade = (ground(0.0, -1.0) - ground(0.0, 1.0)) / 2.0;
         let orientation = Quat::from_rotation_x(grade.atan());
         let position = Vec3::Y * ground(0.0, 0.0) + orientation * Vec3::Y * car.ride_height();

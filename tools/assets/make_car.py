@@ -1,7 +1,7 @@
-"""Models "Arga", a fictional mid-size SUV with a cabin.
+"""Models "Raizan", a fictional mid-size SUV with a cabin.
 
 usage: python tools/assets/make_car.py [mask]   (needs bpy, numpy, scipy, scikit-image)
-Writes godot/assets/car/arga.glb, or with `mask` mask.webp,
+Writes godot/assets/car/raizan.glb, or with `mask` mask.webp,
 plate.webp, dials.webp and beam.webp. The shape is our own
 and copies no real car. Axes are those of the game: x right, y up, z back, with
 the centre of mass at the origin and the ground at about y = -0.68.
@@ -619,7 +619,7 @@ def main():
     lamps()
     cabin()
     bpy.ops.export_scene.gltf(
-        filepath=str(OUT / "arga.glb"), export_yup=True, export_normals=True,
+        filepath=str(OUT / "raizan.glb"), export_yup=True, export_normals=True,
         export_vertex_color="ACTIVE", export_materials="NONE", export_animations=False,
     )
 

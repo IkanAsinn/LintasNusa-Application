@@ -1,7 +1,9 @@
-# "Arga": fictional ladder-frame diesel SUV. The numbers are typical for the
+# "Raizan": fictional ladder-frame diesel SUV. The numbers are typical for the
 # class and tuned for calm driving. They do not describe any real car.
 
-name = "Arga"
+name = "Raizan"
+# Shown to the player so they know the class. Shape and logo stay fictional.
+real_life = ["Pajero Sport", "Fortuner"]
 
 [body]
 mass_kg = 1950.0

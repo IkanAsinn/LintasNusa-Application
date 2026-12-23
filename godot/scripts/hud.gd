@@ -7,6 +7,7 @@ const PLAIN := Color(0.88, 0.90, 0.92)
 
 @onready var world: DriveWorld = $"../World"
 @onready var drive: Control = $Drive
+@onready var car: Label = $Drive/Rows/Car
 @onready var speed: Label = $Drive/Rows/Line/Speed
 @onready var gear: Label = $Drive/Rows/Line/Gear
 @onready var rpm: ProgressBar = $Drive/Rows/Rpm
@@ -57,6 +58,8 @@ func _process(delta: float) -> void:
 	$Info.visible = not film
 	$Help.modulate.a = 0.0 if film else 1.0
 	dot.visible = v.mode == "foot" and v.menu_title == ""
+	car.text = v.car
+	car.visible = help.visible
 	speed.text = "%d" % roundi(v.speed_kmh)
 	gear.text = v.gear
 	rpm.value = v.rpm

@@ -6,6 +6,8 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct VehicleParams {
     pub name: String,
+    /// Real vehicles of the same class, told to the player as a comparison.
+    pub real_life: Vec<String>,
     pub body: Body,
     pub geometry: Geometry,
     pub suspension: Suspension,

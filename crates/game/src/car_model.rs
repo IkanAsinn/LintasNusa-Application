@@ -61,7 +61,7 @@ impl CarModel {
     pub fn new() -> Self {
         let mut root = Node3D::new_alloc();
         root.set_name("Car");
-        let scene = load::<PackedScene>("res://assets/car/arga.glb")
+        let scene = load::<PackedScene>("res://assets/car/raizan.glb")
             .and_then(|s| s.instantiate())
             .expect("the car model is part of the project");
         let part = |name: &str| -> Gd<MeshInstance3D> { scene.get_node_as(name) };
