@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dikerjakan lebih dulu di area contoh, karena Milestone 2 menunggu file OSM dan DEMNAS dari pemilik proyek. Rasa menyetir, jalan kaki, suara, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dan 4 dikerjakan lebih dulu di area contoh, karena Milestone 2 menunggu file OSM dan DEMNAS dari pemilik proyek. Rasa menyetir, jalan kaki, suara, lalu lintas, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dikerjakan lebih dulu di area
 | 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, garasi, peta, mode foto, Menara Siger | Sebagian besar selesai di area contoh. Menara Siger dan rumah khas daerah menunggu map asli |
 | 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok sebagai area pilihan pertama setelah ruas asli pertama jadi | Menunggu file sumber |
-| 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Belum |
+| 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Belum |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
 
@@ -71,7 +71,8 @@ Diukur 23 Desember 2026 di mesin cloud 4 inti, RAM 15 GB, **tanpa GPU**, build d
 - Jenis lahan ditebak dari tinggi dan lereng, belum dari OSM.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.
-- Belum ada orang lain: SPBU dan warung kosong.
+- Orang lain hanya ada di dalam dan di atas kendaraan: SPBU dan warung kosong, dan tidak ada pejalan kaki.
+- Lalu lintas: tidak ada pindah lajur di jalan yang punya beberapa lajur per arah, motor tidak menyelip ke depan di lampu merah, dan jumlahnya perkiraan.
 - Jam game adalah waktu matahari setempat, bukan WIB.
 - Controller Xbox dan PlayStation hanya dites dengan event tiruan.
 - Peralihan di tepi override bisa sedikit melewati batas tanjakan kelas jalan (13,5% dari batas 12% di contoh).

@@ -75,6 +75,8 @@ SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil han
 
 **Garasi.** Baris pertama mengganti kendaraan: Raizan, Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, minibus Hakobi, bus Tenryu Liner, dan motor Suzume 125, Raiko 250RR, Ryujin 1000RR. Sebelum jalan, game bertanya apakah mau memilih dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
 
+**Lalu lintas.** Mobil, motor, truk, dan bus lain ikut di jalan. Kepadatannya diganti di menu kendaraan: Kosong, Sepi, Sedang, atau Ramai. Mereka menyalip, memberi jalan di simpangan, dan berhenti di lampu merah. Jumlah dan perilakunya perkiraan, bukan data lalu lintas asli.
+
 **Peta.** Peta kecil berbentuk petak di pojok kiri bawah berputar mengikuti arahmu, huruf U menunjuk utara, dan garis di bawahnya menunjukkan sisa bahan bakar. Peta besar menampilkan jalan, namanya, SPBU, musholla, dan toilet.
 
 **Mode foto.** Waktu berhenti dan kamera bisa terbang sampai 45 m dari pemain. Ada zoom, enam filter warna, dan latar buram. Foto disimpan ke folder "Lintas Nusa" di Pictures. Tempatnya ditulis di layar setelah foto diambil.
@@ -125,10 +127,16 @@ Garasi, peta, dan mode foto:
 godot --headless --path godot --fixed-fps 60 res://scenes/garage_test.tscn
 ```
 
+Kendaraan lain: mengikuti lajur, memutari mobil yang parkir, dan tabrakan:
+
+```bash
+godot --headless --path godot --fixed-fps 60 res://scenes/traffic_test.tscn -- --traffic=3
+```
+
 Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan menulis `frame_ms` ke `hasil.json`:
 
 ```bash
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--traffic=0..3` (kosong sampai ramai; tes tanpa opsi ini memakai 0), `--traffic-seed=ANGKA`, `--traffic-warm=DETIK` (lalu lintas berjalan dulu sebelum terlihat), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`.

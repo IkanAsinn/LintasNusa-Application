@@ -191,3 +191,17 @@ Garis tengah mengikuti hasil yang sama: putus-putus berarti boleh, utuh berarti 
 Yang disederhanakan: zebra cross hanya di jalan utama, jalan yang berakhir di simpangan hanya mendapat garis henti, dan di dalam simpangan tidak ada garis. Tidak ada belok kiri langsung, tidak ada fase pejalan kaki, dan simpangan jalan terbelah yang terdiri dari beberapa node diatur sebagai beberapa simpangan terpisah.
 
 Map contoh mendapat lampu di simpangan Jalan Contoh Pesisir dan Jalan Contoh Desa, dan jalan kecil baru ke pantai tanpa lampu. Keduanya buatan. Nomor way contoh bergeser satu supaya jalan lama tetap berada di urutan yang sama.
+
+## D35. Pengemudi lain adalah aturan sederhana, dan baru menjadi benda fisika di dekat pemain
+
+**Otak.** `traffic-core` tidak mengenal Godot. Tiap pengemudi punya jalur di atas graf lajur, menjaga jarak dengan model IDM (Intelligent Driver Model), melambat untuk tikungan, memberi jalan sesuai D34, dan mematuhi lampu. Menyalip hanya di bagian yang diizinkan dan kalau celah di lajur lawan cukup sampai kembali ke kiri. Mobil pemain dan kendaraan yang lepas kendali adalah penghalang biasa bagi mereka. Yang berhenti di jalan akan diputari setelah ditunggu. Seed yang sama menghasilkan lalu lintas yang sama.
+
+Semua angka perilaku ada di `godot/data/traffic.toml` dan merupakan **perkiraan rancangan**: jumlah kendaraan, porsi tiap jenis, dan kepadatan per jam tidak berasal dari data survei lalu lintas.
+
+Alternatifnya, SUMO atau addon lalu lintas Godot, ditolak: yang pertama menambah program besar di luar game, yang kedua bergantung pada node dan `f32`.
+
+**Benda.** Yang jauh hanya gambar. Dalam jarak 70 m tiap kendaraan punya badan Jolt yang digerakkan mengikuti pengemudinya. Begitu tersentuh pemain, pengemudinya dilepas (`Traffic::take`) dan Jolt mengambil alih. Setelah diam enam detik, kendaraan itu kembali ke jalan kalau lajurnya dekat (`put_back`), atau hilang saat jauh. Motor yang tertabrak terdorong tetapi tidak roboh, dengan alasan yang sama seperti D32. Tidak ada kerusakan.
+
+**Gambar.** Modelnya sama dengan yang bisa dikendarai. Bagian badan digabung menjadi satu mesh per jenis dengan LOD otomatis, tanpa kabin, dan kacanya dibuat gelap supaya kabin kosong tidak terlihat. Lampu adalah satu permukaan yang membaca keadaannya dari instance uniform. Lampu kendaraan lain tidak menerangi jalan, hanya menyala dan silau. Plat nomor diambil dari 32 nomor karangan berkode LN, kode yang tidak dipakai di Indonesia. Truk dan bus berplat kuning.
+
+Yang disederhanakan: tidak ada pindah lajur di jalan yang punya beberapa lajur per arah, motor tidak menyelip ke depan di lampu merah, setang motor lain tidak ikut berbelok, dan tidak ada pejalan kaki.
