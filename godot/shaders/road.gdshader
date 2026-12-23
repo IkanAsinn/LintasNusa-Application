@@ -2,7 +2,8 @@
 // UV is metres right of the centre line and metres along the road. UV2.x is half
 // the road width; UV2.y is 1 where edge lines stop. The vertex colour holds the
 // weights of asphalt, concrete and gravel, and in alpha the lanes: count / 32,
-// plus a half on one-way roads, or 0 for a road without lines.
+// plus a half on one-way roads, or 0 for a road without lines. On the shoulder
+// alpha falls from 1 at the pavement to a half at the outer edge.
 shader_type spatial;
 
 #include "surface.gdshaderinc"
@@ -45,6 +46,17 @@ void fragment() {
 	vec2 dy = dFdy(metres);
 	vec4 big = texture(surface_noise, metres / 128.0);
 	vec4 small = texture(surface_noise, metres / 16.0);
+	float thin = 0.0;
+	if (COLOR.r < 0.5 && COLOR.g < 0.5 && COLOR.a > 0.49) {
+		// The shoulder dips into the ground. Where it is nearly there it ends in
+		// patches, not along a ruler.
+		float above = 0.22 * (COLOR.a * 2.0 - 1.0) - 0.10;
+		above -= 0.075 * texture(surface_noise, metres / 5.0).g * smoothstep(0.2, 0.8, small.g + 0.3);
+		if (above < 0.012 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+			discard;
+		}
+		thin = smoothstep(0.045, 0.0, above);
+	}
 	vec4 along_noise = texture(surface_noise, vec2(UV.x / 24.0, UV.y / 256.0));
 
 	vec3 albedo;
@@ -175,6 +187,8 @@ void fragment() {
 		// Weeds.
 		vec3 weed = vec3(0.10, 0.14, 0.035);
 		albedo = mix(albedo, weed * (0.6 + soil.height), smoothstep(0.52, 0.72, small.g) * (1.0 - near) * 0.85);
+		// Soil from beside the road lies over the end of the shoulder.
+		albedo = mix(albedo, soil.albedo * (0.55 + 0.35 * big.g), thin * 0.75);
 		slope = mix(soil.slope, stones.slope, t);
 		roughness = mix(soil.roughness, stones.roughness, t);
 		occlusion = mix(soil.occlusion, stones.occlusion, t);

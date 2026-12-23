@@ -302,6 +302,16 @@ fn surface_paint(surface: RoadSurface, lines: f32) -> Paint {
     }
 }
 
+/// A shoulder tells the shader how deep it has sunk into the ground: alpha 1 at
+/// the pavement, a half at the outer edge. Other parts of the verge have 0.
+fn shoulder_paint(outer: bool) -> Paint {
+    let alpha = if outer { 0.5 } else { 1.0 };
+    Paint {
+        blend: [0.0, 0.0, 0.0, alpha, 0.0],
+        ..ROAD_VERGE
+    }
+}
+
 /// Cross-section points from left to right, as exact unit offsets.
 struct Section {
     /// Left skirt, left shoulder, left edge, centre, right edge, right shoulder, right skirt.
@@ -378,11 +388,16 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
         for (a, b, paved) in bands {
             let (pa, pb) = (sec.points[a].to_local(), sec.points[b].to_local());
             let normal = (pb - pa).cross(forward).normalize_or(Vec3::Y);
+            let sinks = !bridge && matches!((a, b), (1, 2) | (4, 5));
             for (k, p) in [(a, pa), (b, pb)] {
                 m.push(
                     p,
                     normal,
-                    if paved { pavement } else { edge },
+                    match (paved, sinks) {
+                        (true, _) => pavement,
+                        (_, true) => shoulder_paint(matches!(k, 1 | 5)),
+                        _ => edge,
+                    },
                     [sec.lateral[k] as f32, s.along],
                     [s.half_width_m() as f32, plain],
                 );
@@ -436,9 +451,14 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
 /// Flared mouth of a side road.
 pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
     let mut m = MeshData::default();
-    for &(p, part) in &patch.vertices {
+    for (i, &(p, part)) in patch.vertices.iter().enumerate() {
         let color = match part {
             PatchPart::Pavement => surface_paint(patch.surface, 0.0),
+            PatchPart::Shoulder => {
+                // The outer vertex is the one the skirt starts from.
+                let next = patch.vertices.get(i + 1);
+                shoulder_paint(next.is_some_and(|v| v.1 == PatchPart::Skirt))
+            }
             _ => ROAD_VERGE,
         };
         let p = p.to_local();

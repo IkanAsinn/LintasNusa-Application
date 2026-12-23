@@ -30,6 +30,10 @@ void vertex() {
 	vec3 up = shadow ? normalize(cross(normalize(to), right)) : vec3(0.0, 1.0, 0.0);
 	vec3 middle = foot + vec3(0.0, INSTANCE_CUSTOM.w * scale + size * 0.5, 0.0);
 	vec3 p = middle + right * (UV.x - 0.5) * size + up * (0.5 - UV.y) * size;
+	if (shadow) {
+		// Behind the crown, or the two pictures cross and half the tree is dark.
+		p -= normalize(to) * size * 0.4;
+	}
 
 	vec3 local = transpose(mat3(MODEL_MATRIX)) * flat_to;
 	float side = fract(atan(local.x, -local.z) / 6.2831853) * 8.0;
