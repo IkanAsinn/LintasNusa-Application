@@ -9,8 +9,8 @@ use crate::custom::{Look, PRESETS, Slot};
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
 use crate::garage::saved_look;
-use crate::graphics::Quality;
-use crate::interlude::{Interlude, Sleep};
+use crate::graphics::{Quality, keep_out_of_bounce};
+use crate::interlude::{Interlude, Shot, Sleep};
 use crate::lang::{self, fill, is_english, tr};
 use crate::outing::{Outing, fuel_name, view_at};
 use crate::photo;
@@ -143,6 +143,24 @@ fn number(name: &str, default: f64) -> f64 {
     argument(name)
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
+}
+
+/// For screenshots that stay comparable when buildings change:
+/// --eye=EAST:NORTH:HEIGHT:YAW:PITCH in map metres, metres above the ground and
+/// degrees. The car waits on a road behind it.
+fn fixed_view(ground: impl Fn(DVec2) -> Option<f64>) -> Option<Shot> {
+    let text = argument("eye")?;
+    let n: Vec<f64> = text.split(':').flat_map(str::parse).collect();
+    let [east, north, height, yaw, pitch] = n[..] else {
+        return None;
+    };
+    let up = ground(DVec2::new(east, north)).unwrap_or(0.0) + height;
+    Some(Shot {
+        eye: WorldPos::new(east, north, up),
+        yaw: (yaw as f32).to_radians(),
+        pitch: (pitch as f32).to_radians(),
+        fov: 62.0,
+    })
 }
 
 fn map_folder() -> PathBuf {
@@ -393,7 +411,9 @@ impl INode3D for DriveWorld {
             |p| streamer.ground_height(p),
             dt as f32,
         );
-        let posed = argument("at").and_then(|a| view_at(&d.streamer, position, &a));
+        let posed = argument("at")
+            .and_then(|a| view_at(&d.streamer, position, &a))
+            .or_else(|| fixed_view(|p| d.streamer.ground_height(p)));
         if let Some(shot) = posed.or_else(|| d.free_shot(t)) {
             d.camera.show(&shot, origin);
         }
@@ -785,8 +805,13 @@ impl DriveWorld {
             Some(t) => t.start(),
             None => {
                 let (sin, cos) = spawn.heading_deg.to_radians().sin_cos();
+                // Behind the eye, out of the picture.
+                let start = fixed_view(|_| None).map(|v| {
+                    let (sin, cos) = f64::from(v.yaw).sin_cos();
+                    WorldPos::new(v.eye.east - 14.0 * sin, v.eye.north - 14.0 * cos, 0.0)
+                });
                 (
-                    WorldPos::new(spawn.east, spawn.north, 0.0),
+                    start.unwrap_or(WorldPos::new(spawn.east, spawn.north, 0.0)),
                     DVec2::new(sin, cos),
                 )
             }
@@ -811,6 +836,7 @@ impl DriveWorld {
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
         car.place(start, forward, Vec3::Y, origin.origin());
         let effects = Effects::new(&mut parent, car.node());
+        keep_out_of_bounce(&car.node().clone().upcast());
         let mut camera = CameraRig::new(&mut parent);
         camera.snap(car.pose().orientation);
         camera.view = match argument("camera").as_deref() {
@@ -875,6 +901,10 @@ impl DriveWorld {
             (viewport, self.environment.get_environment())
         {
             quality.apply(&mut viewport, &mut environment);
+            // --bounce=on or off, whatever the quality, for comparisons.
+            if let Some(bounce) = argument("bounce") {
+                quality.bounce_light(bounce == "on", &mut environment);
+            }
         }
     }
 

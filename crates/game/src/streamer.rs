@@ -7,6 +7,7 @@ use crate::convert::{Surface, to_godot};
 use crate::scenery::*;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
+use godot::classes::geometry_instance_3d::{GiMode, ShadowCastingSetting};
 use godot::classes::physics_server_3d::{BodyMode, BodyState};
 use godot::classes::{Material, Mesh, MeshInstance3D, MultiMeshInstance3D, PhysicsServer3D};
 use godot::prelude::*;
@@ -33,6 +34,9 @@ pub const GROUND_LAYER: u32 = 1;
 /// Trees, poles and houses: they stop the car's body but not its wheels.
 pub const OBSTACLE_LAYER: u32 = 4;
 
+/// No camera draws this layer, but bounced light still meets what is on it.
+const UNSEEN_LAYER: u32 = 1 << 24;
+
 /// Everything about a chunk that can be computed without the engine.
 struct Prepared {
     chunk: Chunk,
@@ -49,6 +53,7 @@ struct Prepared {
 enum Drawn {
     Model(ObjectKind),
     Pictures,
+    Canopies,
     Wires,
 }
 
@@ -77,7 +82,7 @@ impl Prepared {
             .collect();
         let mut objects = Vec::new();
         for kind in ObjectKind::ALL {
-            let buffer = if kind.is_plant() {
+            let buffer = if kind.is_plant() || is_drawn_near(kind) {
                 continue;
             } else if kind.is_model() {
                 model_buffer(&chunk.objects, kind)
@@ -87,6 +92,7 @@ impl Prepared {
             objects.push((Drawn::Model(kind), buffer));
         }
         objects.push((Drawn::Pictures, picture_buffer(&chunk.objects, views)));
+        objects.push((Drawn::Canopies, canopy_buffer(&chunk.objects, views)));
         objects.retain(|(_, buffer)| !buffer.is_empty());
         let wires = Wires::new(&chunk.power_spans);
         if !wires.is_empty() {
@@ -398,6 +404,7 @@ impl Streamer {
                         let mut node = MeshInstance3D::new_alloc();
                         node.set_mesh(&live.data.wires.to_mesh());
                         node.set_material_override(models.wire.as_ref());
+                        node.set_gi_mode(GiMode::DISABLED);
                         live.root.add_child(&node);
                     }
                     Drawn::Pictures => {
@@ -408,6 +415,14 @@ impl Streamer {
                         // Pictures turn, so the engine cannot guess their size.
                         let bounds = node.get_aabb().grow(14.0);
                         node.set_custom_aabb(bounds);
+                        node.set_gi_mode(GiMode::DISABLED);
+                        live.root.add_child(&node);
+                    }
+                    Drawn::Canopies => {
+                        let mut node = MultiMeshInstance3D::new_alloc();
+                        node.set_multimesh(&multimesh(&models.canopy, buffer));
+                        node.set_layer_mask(UNSEEN_LAYER);
+                        node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
                         live.root.add_child(&node);
                     }
                     Drawn::Model(kind) => {
