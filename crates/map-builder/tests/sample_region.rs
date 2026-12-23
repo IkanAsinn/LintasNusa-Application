@@ -218,6 +218,81 @@ fn terrain_never_covers_the_pavement() {
     assert!(largest < 0.75, "road floats {largest} m above the ground");
 }
 
+/// Half the width, then the reach to the back and front, in metres.
+fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
+    use ObjectKind::*;
+    Some(match o.kind {
+        HouseGable | HouseHip => [5.1, 4.5, 4.9],
+        HouseModern => [5.0, 4.6, 4.0],
+        HouseStilts => [4.2, 3.8, 5.4],
+        Shophouse => [4.8, 5.2, 4.8],
+        Workshop => [3.8, 3.0, 3.9],
+        Warung => [2.5, 1.8, 2.7],
+        Kiosk => [1.5, 0.9, 2.4],
+        GuardPost => [1.2, 0.9, 1.2],
+        FenceWall | FenceWood => [5.0, 0.2, 0.2],
+        Banner | Bench => [0.9, 0.3, 0.3],
+        // The pole; the arm hangs over the road on purpose.
+        StreetLamp => [0.2, 0.2, 0.2],
+        Paving => {
+            let [wide, _, long] = o.size_cm.map(|v| f64::from(v) / 200.0);
+            [wide, long, long]
+        }
+        _ => return None,
+    })
+}
+
+#[test]
+fn village_things_stay_off_the_pavement() {
+    let mut roads = Vec::new();
+    for (id, chunk) in chunks() {
+        for strip in &chunk.roads {
+            for pair in strip.stations.windows(2) {
+                let [a, b] = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
+                let width = pair[0].half_width_m().max(pair[1].half_width_m());
+                roads.push((a, b - a, width));
+            }
+        }
+    }
+    let (mut things, mut closest, mut on_road) = (0, f64::INFINITY, Vec::new());
+    for (id, chunk) in chunks() {
+        for o in &chunk.objects {
+            let Some([half, back, front]) = outline(o) else {
+                continue;
+            };
+            things += 1;
+            let at = o.position.to_world(id.origin()).plane();
+            let turn = f64::from(o.yaw) / 65536.0 * std::f64::consts::TAU;
+            let ahead = DVec2::new(turn.sin(), turn.cos());
+            let right = DVec2::new(ahead.y, -ahead.x);
+            let near: Vec<_> = roads.iter().filter(|r| r.0.distance(at) < 60.0).collect();
+            let mut gap = f64::INFINITY;
+            for i in 0..=8 {
+                for j in 0..=8 {
+                    let (x, y) = (f64::from(i) / 4.0 - 1.0, f64::from(j) / 8.0);
+                    let p = at + right * half * x + ahead * (y * (back + front) - back);
+                    for (start, along, width) in &near {
+                        let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
+                        let nearest = start + along * t.clamp(0.0, 1.0);
+                        gap = gap.min(nearest.distance(p) - width);
+                    }
+                }
+            }
+            closest = closest.min(gap);
+            if gap < 0.0 {
+                on_road.push(format!("{:?} at {at} by {:.2} m", o.kind, -gap));
+            }
+        }
+    }
+    println!("{things} things, closest {closest:.2} m from the pavement");
+    assert!(things > 1000);
+    assert!(
+        on_road.is_empty(),
+        "{} on a road: {on_road:#?}",
+        on_road.len()
+    );
+}
+
 #[test]
 fn grades_respect_limits_and_the_steep_override_is_kept() {
     let built = &region().0;
