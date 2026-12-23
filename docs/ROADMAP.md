@@ -1,11 +1,11 @@
 # Roadmap
 
-Status: Milestone 0 selesai, Milestone 1 dikerjakan. Milestone 2 ke atas **belum dimulai**.
+Status: Milestone 0 dan 1 selesai. Rasa menyetir dan fps di laptop gaming belum dicek manusia. Milestone 2 ke atas **belum dimulai**.
 
 | Milestone | Isi | Status |
 |---|---|---|
 | 0. Fondasi | Workspace Rust, proyek Godot, dokumen | Selesai |
-| 1. Mobil di jalan contoh | Map buatan 5 x 5 km, streaming chunk, SUV, kamera, HUD, loading | Dikerjakan |
+| 1. Mobil di jalan contoh | Map buatan 5 x 5 km, streaming chunk, SUV, kamera, HUD, loading | Selesai, menunggu cek manusia |
 | 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan DEMNAS, divalidasi terhadap sumber | Belum |
 | 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, Menara Siger | Belum |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Belum |
@@ -33,3 +33,31 @@ Status: Milestone 0 selesai, Milestone 1 dikerjakan. Milestone 2 ke atas **belum
 | Mobil merayap di tanjakan | Tidak bisa berhenti | Model ban dengan defleksi, sehingga gaya diam tidak butuh kecepatan |
 | Rasa menyetir | Tidak nyaman | Tidak bisa dites otomatis. Parameter ada di file data, daftar cek untuk manusia |
 | DEM asli berisi pohon dan bangunan | Jalan bergelombang | Profil jalan dihaluskan dan dibatasi. Perlu dievaluasi ulang di Milestone 2 |
+
+## Hasil ukur Milestone 1
+
+Diukur 23 Desember 2026 di mesin cloud 4 inti, RAM 15 GB, **tanpa GPU**, build dev.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Jalan ditempuh | 12,4 km per arah, dua arah, 0 langkah menembus jalan, roda tidak pernah lepas | `--drive-test` headless, 120 langkah fisika per detik |
+| Pergeseran origin | 4 kali per arah. Perubahan suspensi di langkah itu paling besar 0,26 mm, tidak lebih besar dari 24 langkah sebelumnya | Sama |
+| Dengan dan tanpa pergeseran | Jejak berbeda paling jauh 9 cm setelah 12,4 km | `--origin-distance=100000` |
+| Berhenti di tanjakan 18,1% | Tidak bergerak dalam 12 detik | `--drive-test --other-way` |
+| Kerja streaming di thread utama | Terlama 12,6 ms dalam satu frame, dengan tiga tes berjalan bersamaan | Headless, tanpa kerja kartu grafis |
+| Beban gambar | 117 draw call, 0,81 juta segitiga, 202 MB memori video | 1080p, Vulkan perangkat lunak |
+| RAM puncak | 193 MB headless, 964 MB dengan Vulkan perangkat lunak | Peak RSS |
+
+**Belum bisa diukur di sini:** 60 fps di 1080p dan hentakan di bawah 33 ms pada laptop gaming.
+
+## Batasan yang sudah diketahui
+
+- `.osm.pbf` belum bisa dibaca. Dikerjakan di Milestone 2.
+- Terowongan belum memotong lereng di mulutnya.
+- Jarak tinggi antara jalan yang bersilangan tanpa simpangan belum diperiksa.
+- Semua sel di bawah 0 m dianggap laut. Tanah rendah di belakang tanggul akan salah.
+- Jenis lahan ditebak dari tinggi dan lereng, belum dari OSM.
+- Pohon dan patok belum punya collision.
+- Peralihan di tepi override bisa sedikit melewati batas tanjakan kelas jalan (13,5% dari batas 12% di contoh).
+- Kesamaan hasil build antara Windows dan Linux belum dites.
+- Jolt kadang menulis "job system exceeded the maximum number of jobs" saat tes berjalan jauh lebih cepat dari waktu nyata. Hasil tes tidak berubah. Peringatan itu tidak muncul pada satu kali jalan waktu nyata selama 74 detik.
