@@ -1,0 +1,114 @@
+# Format Map
+
+Versi format: **1**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+
+## Isi folder hasil build
+
+```text
+data/build/<region>/
+├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk
+├── far.lnf            # medan jauh untuk seluruh region
+├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
+└── chunks/<pulau>_<x>_<y>.lnc
+```
+
+`region.toml` ditulis paling akhir, jadi build yang terputus tidak terlihat seperti build yang lengkap.
+
+## Koordinat
+
+- Proyeksi Mercator ellipsoidal WGS84 per pulau. Lintang skala-benar -7,3 (Jawa) dan 3,5 (Sumatera). Titik asal 7,3 LS 110 BT (Jawa) dan 0 LS 102 BT (Sumatera). Mengubah angka ini membuat semua chunk lama tidak berlaku.
+- Kode pulau: 0 = Jawa, 1 = Sumatera.
+- Chunk `(x, y)` menutupi 512 x 512 m mulai dari `(x * 512, y * 512)`. `x` ke timur, `y` ke utara.
+- Posisi disimpan sebagai `i32` relatif terhadap sudut barat daya chunk, dalam satuan **1/1024 m**. Pembulatan dilakukan di grid seluruh pulau, sehingga titik dunia yang sama menghasilkan verteks yang sama persis di chunk mana pun.
+- Saat menjadi mesh: `+X` timur, `+Y` atas, `-Z` utara.
+
+## Pembungkus file
+
+Semua angka little-endian. Header 28 byte, lalu isi yang dikompresi zlib.
+
+| Offset | Tipe | Isi |
+|---|---|---|
+| 0 | 4 byte | `LNCK` untuk chunk, `LNFT` untuk medan jauh |
+| 4 | u16 | Versi format |
+| 6 | u8 | Kode pulau |
+| 7 | u8 | Bit 0: **data buatan** |
+| 8 | i32, i32 | `x`, `y` chunk (atau chunk pojok barat daya region) |
+| 16 | u32 | Ukuran isi sebelum kompresi |
+| 20 | u32 | CRC-32 isi sebelum kompresi |
+| 24 | u32 | Cadangan, 0 |
+
+Pembaca menolak versi yang berbeda dan meminta map dibangun ulang. Tidak ada migrasi, karena chunk selalu bisa dibuat ulang dari sumbernya.
+
+## Bagian chunk
+
+Isi chunk adalah deretan bagian: tag 4 byte, panjang `u32`, lalu data. Tag yang tidak dikenal dilewati. Keenam bagian di bawah wajib ada. Daftar selalu diawali jumlah `u32`.
+
+### `TERR`: tanah
+
+| Data | Isi |
+|---|---|
+| 65 x 65 tinggi | Selisih antar-titik sebagai varint zigzag, baris dari selatan ke utara |
+| 65 x 65 normal | 2 x i8: komponen timur dan utara, dikali 127 |
+| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan |
+| Mask 66 x 66 bit | Sel 8 m mana yang dirinci, termasuk cincin satu sel di luar chunk |
+| Daftar petak rinci | Sel (2 x u8), 5 x 5 tinggi, 5 x 5 normal. Jarak titik 2 m |
+
+Aturan menggambar supaya tidak ada celah:
+
+1. Sel rinci digambar dari petak 5 x 5.
+2. Pada sisi yang berbatasan dengan sel kasar, titik tengah petak **diganti** hasil interpolasi dari dua sudut sel.
+3. Sel kasar yang menyentuh sel rinci digambar sebagai kipas segitiga dari tengah sel, dengan titik yang sama di sisi itu.
+4. Sel lain digambar sebagai dua segitiga dengan diagonal barat daya ke timur laut.
+
+Cincin pada mask membuat dua chunk bertetangga mengambil keputusan yang sama di batasnya.
+
+### `ROAD`: pita jalan
+
+Per pita: `road` u32, kelas u8, permukaan u8, jumlah lajur u8, bit perkiraan u8, nomor stasiun pertama u32, lalu daftar stasiun. Stasiun adalah satu penampang jalan:
+
+| Tipe | Isi |
+|---|---|
+| 3 x i32 | Titik tengah |
+| 2 x i16 | Vektor satuan ke kanan (timur, utara), dikali 32767 |
+| u16, u16 | Setengah lebar perkerasan dan lebar bahu, satuan 1/1024 m |
+| 2 x i16 | Tinggi tepi kiri dan kanan relatif terhadap tengah |
+| u8 | Bit: 1 jembatan, 2 terowongan, 4 di dalam simpangan, 8 satu arah |
+| f32 | Jarak dari awal jalan, meter |
+
+Potongan jalan tidak dibelah tepat di batas chunk. Setiap ruas antar-stasiun dimiliki chunk yang berisi titik tengahnya, jadi mesh jalan boleh menjorok beberapa meter ke chunk tetangga. Dua potongan yang bersambung menyimpan stasiun yang sama.
+
+Bit perkiraan: 1 lajur, 2 lebar, 4 permukaan, 8 batas kecepatan. Bit menyala berarti tag OSM kosong dan nilainya diambil dari `road_defaults.toml`.
+
+### `JUNC`: mulut simpangan
+
+`road` u32, permukaan u8, daftar verteks (3 x i32, bagian u8: 0 perkerasan, 1 bahu, 2 dinding), daftar indeks u16. Segitiga berlawanan arah jarum jam dilihat dari atas.
+
+### `LANE`: graf lajur
+
+Per potongan: lajur u32, potongan u16, jenis u8 (0 lajur, 1 penghubung di simpangan), `road` u32, batas km/jam u8, lebar cm u16, daftar titik, lalu daftar lanjutan. Lanjutan menunjuk potongan lain dengan chunk (2 x i32), lajur u32, dan potongan u16. Titik diurutkan **searah lalu lintas**, dan titik pertama lanjutan sama persis dengan titik terakhir potongan ini.
+
+### `WATR`: air
+
+Jenis u8 (0 laut, 1 sungai, 2 danau), tinggi muka air i32, lalu 64 x u64: satu bit per sel 8 m.
+
+### `OBJS`: penempatan objek
+
+Jenis u16 (0 pilar jembatan, 1 patok jalan, 2 pohon sementara), titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari utara), ukuran 3 x u16 dalam cm (lebar, tinggi, dalam).
+
+Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah membacanya.
+
+## Medan jauh (`far.lnf`)
+
+Isi: jumlah chunk u16 x u16, grid tinggi berjarak 64 m (varint seperti di atas), lalu grid kelas lahan. Game menggambar satu petak medan jauh per chunk selama chunk rincinya belum tampil. Tepi petak punya dinding ke bawah supaya sambungannya tidak bolong.
+
+## Determinisme
+
+Input dan seed yang sama menghasilkan byte yang sama. Ini dites dengan membangun dua kali di mesin yang sama. Fungsi matematika memakai crate `libm`, bukan pustaka sistem, supaya hasilnya juga sama antar-platform, tetapi kesamaan antar-platform **belum dites**.
+
+## Ekspor GLB
+
+```bash
+cargo run --release -p map-builder -- export-glb --out petak.glb --chunk -966,-277 --radius 1
+```
+
+Mesh berasal dari kode yang sama dengan yang dipakai game.

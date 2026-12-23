@@ -1,0 +1,4 @@
+# Manual corrections per OSM way. Negative ids are synthetic ways.
+[ways."-6"]
+max_grade = 0.19
+note = "Contoh tanjakan ekstrem yang sengaja tidak diratakan"

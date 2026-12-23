@@ -1,0 +1,581 @@
+//! Builds a region from its source folder and writes it to disk.
+
+use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
+use crate::dem::{DemSheet, HeightField};
+use crate::junction::{Mouth, build_mouths};
+use crate::lanes::{build_lanes, cut_into_chunks};
+use crate::network::{Network, build_network};
+use crate::road::Road;
+use crate::terrain::{Ground, far_position, hash01};
+use crate::{Result, in_file, osm};
+use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
+use glam::DVec2;
+use map_format::*;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+use std::path::Path;
+
+const FAR_FILE: &str = "far.lnf";
+const REPORT_FILE: &str = "report.txt";
+const PIER_SPACING: f64 = 24.0;
+const POST_SPACING: f64 = 36.0;
+
+pub struct Built {
+    pub manifest: RegionManifest,
+    pub chunks: Vec<Chunk>,
+    pub far: FarTerrain,
+    pub report: String,
+    pub roads: Vec<Road>,
+    pub network: Network,
+}
+
+pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built> {
+    let source: RegionSource = read_toml(&source_dir.join("region.toml"))?;
+    let overrides: Overrides = match &source.overrides {
+        Some(file) => read_toml(&source_dir.join(file))?,
+        None => Overrides::default(),
+    };
+    let osm_path = source_dir.join(&source.osm);
+    let text = in_file(std::fs::read_to_string(&osm_path), &osm_path)?;
+    let osm = in_file(osm::parse_xml(&text), &osm_path)?;
+    let sheets = source
+        .dem
+        .iter()
+        .map(|f| DemSheet::read(&source_dir.join(f)))
+        .collect::<Result<Vec<_>>>()?;
+
+    let island = source.island;
+    let projection = island.projection();
+    let ids = chunk_ids(&source);
+    let (Some(&first), Some(&last)) = (ids.first(), ids.last()) else {
+        return Err("region bounds contain no chunk".into());
+    };
+    let far_size = [last.x - first.x + 1, last.y - first.y + 1];
+    let min = first.origin();
+    let max = last.origin() + DVec2::splat(CHUNK_SIZE);
+    let field = HeightField::from_sheets(&sheets, &projection, min, max, source.max_hole_cells);
+    let network = build_network(&osm, &projection, defaults, &overrides)?;
+    let mut roads = crate::road::build_roads(&network, &field);
+    let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
+    let ground = Ground::new(
+        &field,
+        &roads,
+        &network.attrs,
+        &mouths,
+        defaults.earthwork_reach_m,
+    );
+
+    let wanted: BTreeSet<ChunkId> = ids.iter().copied().collect();
+    let mut lanes = cut_into_chunks(&build_lanes(&network, &roads), island, &wanted);
+    let mut strips = cut_strips(island, &network, &roads);
+    let mut objects = place_objects(island, &network, &roads, &ground);
+    let mut patches: BTreeMap<ChunkId, Vec<JunctionPatch>> = BTreeMap::new();
+    for m in &mouths {
+        let id = ChunkId::containing(island, m.center());
+        patches
+            .entry(id)
+            .or_default()
+            .push(junction_patch(m, id, &network, &roads));
+    }
+
+    let tiles = in_parallel(&ids, |&id| {
+        let tile = ground.tile(id);
+        let trees = scatter_trees(id, &source, &ground, &tile);
+        (tile, trees)
+    });
+    let chunks: Vec<Chunk> = ids
+        .iter()
+        .zip(tiles)
+        .map(|(&id, (terrain, trees))| {
+            let mut placed = objects.remove(&id).unwrap_or_default();
+            placed.extend(trees);
+            placed.sort_by_key(|o| o.kind);
+            Chunk {
+                id,
+                synthetic: source.synthetic,
+                water: sea_water(&terrain),
+                terrain,
+                roads: strips.remove(&id).unwrap_or_default(),
+                junctions: patches.remove(&id).unwrap_or_default(),
+                lanes: lanes.remove(&id).unwrap_or_default(),
+                objects: placed,
+            }
+        })
+        .collect();
+
+    let mut far = FarTerrain {
+        island,
+        synthetic: source.synthetic,
+        first_chunk: [first.x, first.y],
+        chunks: far_size.map(|v| v as u16),
+        heights: Vec::new(),
+        classes: Vec::new(),
+    };
+    for row in 0..far.rows() {
+        for column in 0..far.columns() {
+            let p = far_position(far.first_chunk, column, row);
+            far.heights.push(to_units(ground.height(p)));
+            far.classes.push(ground.land_class(p, [0, 0]));
+        }
+    }
+
+    let spawn = find_spawn(&source, &roads)?;
+    let report = write_report(&source, &network, &roads, &field, &chunks, &overrides);
+    Ok(Built {
+        manifest: RegionManifest {
+            format_version: FORMAT_VERSION,
+            name: source.name,
+            synthetic: source.synthetic,
+            island,
+            attribution: source.attribution,
+            facts: source.facts,
+            spawn,
+            far_terrain: FAR_FILE.into(),
+            chunks: ids.iter().map(|id| [id.x, id.y]).collect(),
+        },
+        chunks,
+        far,
+        report,
+        roads,
+        network,
+    })
+}
+
+/// Chunks whose centre lies in the bounds, sorted.
+fn chunk_ids(source: &RegionSource) -> Vec<ChunkId> {
+    let projection = source.island.projection();
+    let b = source.bounds;
+    let low = projection.forward(LatLon::new(b.south, b.west));
+    let high = projection.forward(LatLon::new(b.north, b.east));
+    let index = |v: f64| (v / CHUNK_SIZE - 0.5).ceil() as i32;
+    let mut ids = Vec::new();
+    for x in index(low.x)..index(high.x) {
+        for y in index(low.y)..index(high.y) {
+            ids.push(ChunkId::new(source.island, x, y));
+        }
+    }
+    ids
+}
+
+/// Runs `f` for every item on all cores. Results keep the input order, so the
+/// output does not depend on scheduling.
+fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(item) = items.get(i) else {
+                            return done;
+                        };
+                        done.push((i, f(item)));
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("worker panicked"))
+            .collect()
+    });
+    results.sort_by_key(|r| r.0);
+    results.into_iter().map(|r| r.1).collect()
+}
+
+fn cut_strips(island: Island, net: &Network, roads: &[Road]) -> BTreeMap<ChunkId, Vec<RoadStrip>> {
+    let mut out: BTreeMap<ChunkId, Vec<RoadStrip>> = BTreeMap::new();
+    for (r, road) in roads.iter().enumerate() {
+        let mut open: Option<(ChunkId, RoadStrip)> = None;
+        for i in road.drawn[0]..road.drawn[1] {
+            let (a, b) = (&road.stations[i], &road.stations[i + 1]);
+            let id = ChunkId::containing(island, (a.pos + b.pos) / 2.0);
+            let attrs = road.attrs(i, &net.attrs);
+            let same = open.as_ref().is_some_and(|(chunk, s)| {
+                *chunk == id
+                    && (s.class, s.surface, s.lanes, s.estimated)
+                        == (attrs.class, attrs.surface, attrs.lanes, attrs.estimated)
+            });
+            if !same {
+                if let Some((chunk, strip)) = open.take() {
+                    out.entry(chunk).or_default().push(strip);
+                }
+                open = Some((
+                    id,
+                    RoadStrip {
+                        road: r as u32,
+                        class: attrs.class,
+                        surface: attrs.surface,
+                        lanes: attrs.lanes,
+                        estimated: attrs.estimated,
+                        first_station: i as u32,
+                        stations: vec![stored_station(road, i, id, net)],
+                    },
+                ));
+            }
+            let (_, strip) = open.as_mut().expect("just opened");
+            strip.stations.push(stored_station(road, i + 1, id, net));
+        }
+        if let Some((chunk, strip)) = open {
+            out.entry(chunk).or_default().push(strip);
+        }
+    }
+    out
+}
+
+fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station {
+    let s = &road.stations[i];
+    // Flags describe the station, not the interval, so every chunk that stores
+    // this station gets identical vertices. A bridge starts at its first station.
+    let touching = [i.checked_sub(1), (i < road.intervals.len()).then_some(i)];
+    let touching = || {
+        touching
+            .iter()
+            .flatten()
+            .map(|&k| (road.attrs(k, &net.attrs), k))
+    };
+    let mut flags = 0;
+    if touching().any(|(a, _)| a.bridge) {
+        flags |= station_flags::BRIDGE;
+    }
+    if touching().any(|(a, _)| a.tunnel) {
+        flags |= station_flags::TUNNEL;
+    }
+    if touching().all(|(a, _)| a.oneway != 0) {
+        flags |= station_flags::ONEWAY;
+    }
+    if road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i)) {
+        flags |= station_flags::JUNCTION;
+    }
+    let units = |m: f64| to_units(m).clamp(0, i32::from(u16::MAX)) as u16;
+    Station {
+        center: QPoint::from_world(WorldPos::new(s.pos.x, s.pos.y, s.up), id.origin()),
+        right: [s.right.x, s.right.y].map(|v| (v * 32767.0).round() as i16),
+        half_width: units(s.half_width),
+        shoulder: units(s.shoulder),
+        edge_rise: [s.left_slope, s.right_slope].map(|v| to_units(v * s.half_width) as i16),
+        flags,
+        along: s.along as f32,
+    }
+}
+
+fn junction_patch(m: &Mouth, id: ChunkId, net: &Network, roads: &[Road]) -> JunctionPatch {
+    let arm = &roads[m.arm];
+    JunctionPatch {
+        road: m.arm as u32,
+        surface: arm.attrs(arm.drawn[0], &net.attrs).surface,
+        vertices: m
+            .vertices
+            .iter()
+            .map(|&(p, up, part)| {
+                (
+                    QPoint::from_world(WorldPos::new(p.x, p.y, up), id.origin()),
+                    part,
+                )
+            })
+            .collect(),
+        indices: m.indices.clone(),
+    }
+}
+
+fn yaw_units(direction: DVec2) -> u16 {
+    let turns = libm::atan2(direction.x, direction.y) / std::f64::consts::TAU;
+    (turns.rem_euclid(1.0) * 65536.0).round() as u32 as u16
+}
+
+fn place_objects(
+    island: Island,
+    net: &Network,
+    roads: &[Road],
+    ground: &Ground,
+) -> BTreeMap<ChunkId, Vec<ObjectPlacement>> {
+    let mut out: BTreeMap<ChunkId, Vec<ObjectPlacement>> = BTreeMap::new();
+    let mut place = |kind, p: DVec2, up: f64, yaw: u16, size: [f64; 3]| {
+        let id = ChunkId::containing(island, p);
+        out.entry(id).or_default().push(ObjectPlacement {
+            kind,
+            position: QPoint::from_world(WorldPos::new(p.x, p.y, up), id.origin()),
+            yaw,
+            size_cm: size.map(|v| (v * 100.0).round().clamp(1.0, 65535.0) as u16),
+        });
+    };
+    for road in roads {
+        let mut next_pier = f64::NEG_INFINITY;
+        let mut next_post = 0.0;
+        for i in road.drawn[0]..road.drawn[1] {
+            let s = &road.stations[i];
+            let attrs = road.attrs(i, &net.attrs);
+            if attrs.bridge {
+                if next_pier == f64::NEG_INFINITY {
+                    next_pier = s.along + PIER_SPACING / 2.0;
+                }
+                if s.along >= next_pier {
+                    next_pier = s.along + PIER_SPACING;
+                    let foot = ground.height(s.pos) - 1.0;
+                    // Top ends inside the 1.1 m deep deck.
+                    let height = s.up - 0.6 - foot;
+                    if height > 1.0 {
+                        let width = 2.0 * s.half_width - 1.0;
+                        let size = [width, height, 1.2];
+                        place(
+                            ObjectKind::BridgePier,
+                            s.pos,
+                            foot,
+                            yaw_units(s.forward()),
+                            size,
+                        );
+                    }
+                }
+                continue;
+            }
+            next_pier = f64::NEG_INFINITY;
+            let in_mouth = road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i));
+            if s.along >= next_post && !in_mouth && !attrs.tunnel {
+                next_post = s.along + POST_SPACING;
+                for side in [-1.0, 1.0] {
+                    let p = s.offset(side * (s.half_width + s.shoulder + 0.3));
+                    let up = ground.height(p) - 0.1;
+                    let yaw = yaw_units(s.forward());
+                    place(ObjectKind::GuidePost, p, up, yaw, [0.14, 1.0, 0.14]);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn scatter_trees(
+    id: ChunkId,
+    source: &RegionSource,
+    ground: &Ground,
+    tile: &TerrainTile,
+) -> Vec<ObjectPlacement> {
+    const GRID: i64 = 32;
+    let step = CHUNK_SIZE / GRID as f64;
+    let mut out = Vec::new();
+    for y in 0..GRID {
+        for x in 0..GRID {
+            let key = (i64::from(id.x) * GRID + x, i64::from(id.y) * GRID + y);
+            let random = |salt: u64| hash01(key.0, key.1, source.seed.wrapping_mul(97) + salt);
+            let local = DVec2::new(x as f64 + random(1), y as f64 + random(2)) * step;
+            let vertex = (local / BASE_SPACING).round();
+            let class = tile.classes[vertex.y as usize * BASE_VERTS + vertex.x as usize];
+            let density = match class {
+                land::FOREST => 0.8,
+                land::GRASS => 0.12,
+                land::FARMLAND => 0.02,
+                _ => 0.0,
+            };
+            let p = id.origin() + local;
+            if random(3) >= density || ground.road_distance(p) < 7.0 {
+                continue;
+            }
+            let height = 5.0 + 7.0 * random(4);
+            let up = tile.height_at(local.x, local.y) - 0.2;
+            out.push(ObjectPlacement {
+                kind: ObjectKind::TreePlaceholder,
+                position: QPoint::from_world(WorldPos::new(p.x, p.y, up), id.origin()),
+                yaw: (random(5) * 65535.0) as u16,
+                size_cm: [height * 0.6, height, height * 0.6].map(|v| (v * 100.0) as u16),
+            });
+        }
+    }
+    out
+}
+
+/// Every cell that reaches below sea level. Land below sea level behind a dyke
+/// needs real water outlines and is not handled yet.
+fn sea_water(tile: &TerrainTile) -> Vec<WaterSurface> {
+    let mut cells = vec![0u64; BASE_CELLS];
+    for (y, row) in cells.iter_mut().enumerate() {
+        for x in 0..BASE_CELLS {
+            let corners = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
+            if corners.iter().any(|&(x, y)| tile.base(x, y) < 0) {
+                *row |= 1 << x;
+            }
+        }
+    }
+    if cells.iter().all(|&row| row == 0) {
+        return Vec::new();
+    }
+    vec![WaterSurface {
+        kind: WaterKind::Sea,
+        level: 0,
+        cells,
+    }]
+}
+
+fn find_spawn(source: &RegionSource, roads: &[Road]) -> Result<Spawn> {
+    let p = source.island.projection().forward(source.spawn.at);
+    let (road, n) = roads
+        .iter()
+        .map(|r| (r, r.nearest_in(r.drawn[0]..r.drawn[1], p)))
+        .min_by(|a, b| a.1.distance.total_cmp(&b.1.distance))
+        .ok_or("region has no road to start on")?;
+    let s = road.at(n.interval, n.t);
+    let wanted = source.spawn.heading_deg.to_radians();
+    let wanted = DVec2::new(libm::sin(wanted), libm::cos(wanted));
+    let sign = if s.forward().dot(wanted) >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let forward = s.forward() * sign;
+    // Middle of the left lane.
+    let at = s.pos - s.right * sign * (s.half_width / 2.0);
+    Ok(Spawn {
+        east: at.x,
+        north: at.y,
+        heading_deg: libm::atan2(forward.x, forward.y)
+            .to_degrees()
+            .rem_euclid(360.0),
+    })
+}
+
+fn write_report(
+    source: &RegionSource,
+    net: &Network,
+    roads: &[Road],
+    field: &HeightField,
+    chunks: &[Chunk],
+    overrides: &Overrides,
+) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "Region: {}", source.name);
+    if source.synthetic {
+        let _ = writeln!(out, "DATA BUATAN: bukan lokasi asli");
+    }
+    let _ = writeln!(
+        out,
+        "Chunk: {}, simpangan: {}, lubang DEM ditambal: {} ({} sel), sel laut: {}",
+        chunks.len(),
+        net.junctions.len(),
+        field.stats.filled_holes,
+        field.stats.filled_cells,
+        field.stats.sea_cells
+    );
+    for (r, road) in roads.iter().enumerate() {
+        let _ = writeln!(out, "\nJalan {r}: {:.0} m", road.length());
+        if road.grade_excess > 1.0 {
+            let _ = writeln!(
+                out,
+                "  PERINGATAN: kemiringan harus {:.2}x batas untuk mencapai simpangan",
+                road.grade_excess
+            );
+        }
+        let mut start = 0;
+        while start < road.intervals.len() {
+            let attr = road.intervals[start].0;
+            let mut end = start;
+            while end < road.intervals.len() && road.intervals[end].0 == attr {
+                end += 1;
+            }
+            let a = &net.attrs[attr];
+            let s = &road.stations[start..=end];
+            let grade = s
+                .windows(2)
+                .map(|w| (w[1].up - w[0].up).abs() / (w[1].along - w[0].along))
+                .fold(0.0, f64::max);
+            let radius = s
+                .windows(3)
+                .map(|w| {
+                    let (a, b) = (w[1].pos - w[0].pos, w[2].pos - w[1].pos);
+                    (a.length() + b.length()) / 2.0 / a.angle_to(b).abs().max(1e-9)
+                })
+                .fold(f64::INFINITY, f64::min);
+            let earth = || (start..=end).map(|i| road.stations[i].up - road.ground[i]);
+            let _ = writeln!(
+                out,
+                "  way {}: {}{}, {:.0} m, naik {:.0} -> {:.0} m, tanjakan maks {:.1}% (batas {:.0}%), radius min {:.0} m, timbunan {:.1} m, galian {:.1} m{}",
+                a.way,
+                class_name(a.class),
+                if a.bridge { " (jembatan)" } else { "" },
+                s[s.len() - 1].along - s[0].along,
+                s[0].up,
+                s[s.len() - 1].up,
+                grade * 100.0,
+                a.max_grade * 100.0,
+                radius,
+                if a.bridge {
+                    0.0
+                } else {
+                    earth().fold(0.0, f64::max)
+                },
+                if a.bridge {
+                    0.0
+                } else {
+                    -earth().fold(0.0, f64::min)
+                },
+                estimate_note(a.estimated),
+            );
+            if let Some(o) = overrides.ways.get(&a.way.to_string()) {
+                let _ = writeln!(out, "    override: {}", o.note);
+            }
+            start = end;
+        }
+    }
+    out
+}
+
+fn estimate_note(bits: u8) -> String {
+    let names: Vec<&str> = [
+        (estimated::LANES, "lajur"),
+        (estimated::WIDTH, "lebar"),
+        (estimated::SURFACE, "permukaan"),
+        (estimated::MAXSPEED, "batas kecepatan"),
+    ]
+    .into_iter()
+    .filter(|(bit, _)| bits & bit != 0)
+    .map(|(_, name)| name)
+    .collect();
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(", perkiraan: {}", names.join(", "))
+    }
+}
+
+/// Writes all files of a region. Only this tool's own chunk files are replaced.
+pub fn write_region(built: &Built, out: &Path) -> Result<()> {
+    let chunk_dir = out.join("chunks");
+    in_file(std::fs::create_dir_all(&chunk_dir), &chunk_dir)?;
+    for entry in in_file(std::fs::read_dir(&chunk_dir), &chunk_dir)?.flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "lnc") {
+            in_file(std::fs::remove_file(&path), &path)?;
+        }
+    }
+    let write = |name: &str, bytes: &[u8]| {
+        let path = out.join(name);
+        in_file(std::fs::write(&path, bytes), &path)
+    };
+    for chunk in &built.chunks {
+        write(&chunk_file_name(chunk.id), &encode_chunk(chunk))?;
+    }
+    write(FAR_FILE, &built.far.encode())?;
+    write(REPORT_FILE, built.report.as_bytes())?;
+    let manifest = toml::to_string(&built.manifest).map_err(|e| e.to_string())?;
+    // Last, so an interrupted build is not mistaken for a complete one.
+    write(MANIFEST_FILE, manifest.as_bytes())
+}
+
+/// Reads the manifest and checks its version.
+pub fn read_manifest(dir: &Path) -> Result<RegionManifest> {
+    let manifest: RegionManifest = read_toml(&dir.join(MANIFEST_FILE))?;
+    if manifest.format_version != FORMAT_VERSION {
+        return Err(format!(
+            "{}: {}",
+            dir.display(),
+            FormatError::WrongVersion(manifest.format_version)
+        ));
+    }
+    Ok(manifest)
+}
+
+pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk> {
+    let path = dir.join(chunk_file_name(id));
+    in_file(decode_chunk(&in_file(std::fs::read(&path), &path)?), &path)
+}

@@ -23,6 +23,8 @@ flate2 = "1"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+# Index loops read better in numeric code that walks several arrays at once.
+needless_range_loop = "allow"
 
 # The simulation and mesh code is too slow for real-time play without optimisation.
 [profile.dev]

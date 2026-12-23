@@ -1,0 +1,23 @@
+name = "Pulau Contoh"
+synthetic = true
+island = "java"
+attribution = "Data buatan untuk pengembangan. Bukan lokasi asli."
+facts = ["Pulau ini tidak ada di dunia nyata. Bentuknya dibuat untuk menguji game.", "Di Indonesia, kendaraan berjalan di sisi kiri dan setir berada di kanan.", "Satu kilometer di game sama dengan satu kilometer di peta.", "Di turunan panjang, gigi rendah membantu menahan laju tanpa terus menginjak rem."]
+osm = "sample.osm"
+dem = ["dem_west.tif", "dem_east.tif"]
+overrides = "overrides.toml"
+max_hole_cells = 600
+seed = 1
+
+[bounds]
+south = -8.60350153322148
+west = 105.4977648122332
+north = -8.55736932789382
+east = 105.54411378807956
+
+[spawn]
+heading_deg = 350.0
+
+[spawn.at]
+lat = -8.590441233215
+lon = 105.5068118280344

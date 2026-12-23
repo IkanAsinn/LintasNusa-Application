@@ -1,0 +1,385 @@
+//! Checks on the complete sample region, from source files to encoded chunks.
+
+use geo::ChunkId;
+use glam::{DVec2, Vec3};
+use map_builder::build::{Built, build_region};
+use map_builder::config::RoadDefaults;
+use map_format::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+fn source_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/sample")
+}
+
+fn build() -> Built {
+    build_region(&source_dir(), &RoadDefaults::load(None).unwrap()).unwrap()
+}
+
+/// Chunks as the game sees them, after a trip through the file format.
+fn region() -> &'static (Built, BTreeMap<ChunkId, Chunk>) {
+    static REGION: OnceLock<(Built, BTreeMap<ChunkId, Chunk>)> = OnceLock::new();
+    REGION.get_or_init(|| {
+        let built = build();
+        let chunks = built
+            .chunks
+            .iter()
+            .map(|c| (c.id, decode_chunk(&encode_chunk(c)).unwrap()))
+            .collect();
+        (built, chunks)
+    })
+}
+
+fn chunks() -> &'static BTreeMap<ChunkId, Chunk> {
+    &region().1
+}
+
+/// Exact key of a vertex in island-wide millimetre-like units.
+fn world_key(id: ChunkId, p: Vec3) -> (i64, i64, i64) {
+    let o = id.origin();
+    let units = |v: f64| {
+        let scaled = v * 4096.0;
+        assert_eq!(scaled, scaled.round(), "vertex is off the storage grid");
+        scaled as i64
+    };
+    (
+        units(o.x + f64::from(p.x)),
+        units(o.y - f64::from(p.z)),
+        units(f64::from(p.y)),
+    )
+}
+
+#[test]
+fn sample_covers_the_required_features() {
+    let (built, chunks) = region();
+    assert_eq!(chunks.len(), 100);
+    assert!(built.manifest.synthetic && chunks.values().all(|c| c.synthetic));
+    assert!(built.manifest.attribution.contains("buatan"));
+    assert_eq!(built.network.junctions.len(), 1);
+    let bridges = built.network.attrs.iter().filter(|a| a.bridge).count();
+    assert_eq!(bridges, 1);
+    assert!(chunks.values().any(|c| !c.water.is_empty()));
+    assert!(built.roads[0].length() > 10_000.0);
+}
+
+#[test]
+fn terrain_edges_of_neighbouring_chunks_are_identical() {
+    let mut checked = 0;
+    for (id, a) in chunks() {
+        for (dx, dy) in [(1, 0), (0, 1)] {
+            let Some(b) = chunks().get(&id.offset(dx, dy)) else {
+                continue;
+            };
+            let n = BASE_CELLS;
+            for i in 0..BASE_VERTS {
+                let (pa, pb) = if dx == 1 {
+                    ((n, i), (0, i))
+                } else {
+                    ((i, n), (i, 0))
+                };
+                let index = |p: (usize, usize)| p.1 * BASE_VERTS + p.0;
+                assert_eq!(a.terrain.heights[index(pa)], b.terrain.heights[index(pb)]);
+                assert_eq!(a.terrain.normals[index(pa)], b.terrain.normals[index(pb)]);
+                assert_eq!(a.terrain.classes[index(pa)], b.terrain.classes[index(pb)]);
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 180);
+}
+
+#[test]
+fn drawn_terrain_has_no_open_edge_between_chunks() {
+    // Every edge of every triangle in the region needs a partner running the
+    // other way, except on the outer border of the region.
+    type Key = (i64, i64, i64);
+    let mut open: HashSet<(Key, Key)> = HashSet::new();
+    for (id, chunk) in chunks() {
+        for t in terrain_mesh(&chunk.terrain).triangles() {
+            let k = t.map(|p| world_key(*id, p));
+            for i in 0..3 {
+                let (a, b) = (k[i], k[(i + 1) % 3]);
+                if !open.remove(&(b, a)) {
+                    assert!(open.insert((a, b)), "edge used twice in one direction");
+                }
+            }
+        }
+    }
+    let ids = || chunks().keys();
+    let side = |v: i32| i64::from(v) * 512 * 4096;
+    let (x0, x1) = (
+        side(ids().map(|c| c.x).min().unwrap()),
+        side(ids().map(|c| c.x).max().unwrap() + 1),
+    );
+    let (y0, y1) = (
+        side(ids().map(|c| c.y).min().unwrap()),
+        side(ids().map(|c| c.y).max().unwrap() + 1),
+    );
+    for (a, b) in open {
+        let border =
+            (a.0 == b.0 && (a.0 == x0 || a.0 == x1)) || (a.1 == b.1 && (a.1 == y0 || a.1 == y1));
+        assert!(border, "crack between {a:?} and {b:?}");
+    }
+}
+
+#[test]
+fn road_pieces_join_exactly_across_chunks() {
+    // Every drawn interval is stored once, and the cross-section shared by two
+    // pieces has identical vertices in both chunks.
+    let mut intervals: BTreeSet<(u32, u32)> = BTreeSet::new();
+    let mut sections: HashMap<(u32, u32), Vec<(i64, i64, i64)>> = HashMap::new();
+    let mut shared = 0;
+    for (id, chunk) in chunks() {
+        for strip in &chunk.roads {
+            let mesh = road_mesh(strip);
+            let per_station = mesh.positions.len() / strip.stations.len();
+            for i in 0..strip.stations.len() as u32 {
+                let station = strip.first_station + i;
+                if i + 1 < strip.stations.len() as u32 {
+                    assert!(intervals.insert((strip.road, station)), "stored twice");
+                }
+                let from = i as usize * per_station;
+                let keys: Vec<_> = mesh.positions[from..from + per_station]
+                    .iter()
+                    .map(|&p| world_key(*id, p))
+                    .collect();
+                if let Some(other) = sections.insert((strip.road, station), keys.clone()) {
+                    assert_eq!(other, keys, "road {} station {station}", strip.road);
+                    shared += 1;
+                }
+            }
+        }
+    }
+    for (r, road) in region().0.roads.iter().enumerate() {
+        for i in road.drawn[0]..road.drawn[1] {
+            assert!(intervals.contains(&(r as u32, i as u32)), "gap in road {r}");
+        }
+    }
+    assert!(shared > 20, "the road should cross many chunk borders");
+}
+
+/// Ground height from whichever chunk holds the point.
+fn ground_at(p: DVec2) -> f64 {
+    let id = ChunkId::containing(geo::Island::Java, p);
+    let local = p - id.origin();
+    chunks()[&id].terrain.height_at(local.x, local.y)
+}
+
+#[test]
+fn terrain_never_covers_the_pavement() {
+    let mut points = 0;
+    let mut smallest = f64::INFINITY;
+    let mut largest: f64 = 0.0;
+    for (id, chunk) in chunks() {
+        let mut check = |t: [Vec3; 3], bridge: bool| {
+            // A grid of points on the triangle, corners included.
+            for i in 0..=6 {
+                for j in 0..=6 - i {
+                    let (u, v) = (i as f32 / 6.0, j as f32 / 6.0);
+                    let p = t[0] + (t[1] - t[0]) * u + (t[2] - t[0]) * v;
+                    let world = id.origin() + DVec2::new(f64::from(p.x), -f64::from(p.z));
+                    let gap = f64::from(p.y) - ground_at(world);
+                    points += 1;
+                    smallest = smallest.min(gap);
+                    if !bridge {
+                        largest = largest.max(gap);
+                    }
+                    assert!(gap > 0.0, "ground {:.3} m above road at {world}", -gap);
+                }
+            }
+        };
+        for strip in &chunk.roads {
+            let mesh = road_mesh(strip);
+            for (n, t) in mesh.triangles().enumerate() {
+                // Six bands per interval; the two in the middle are pavement.
+                if (2..4).contains(&(n / 2 % 6)) {
+                    let i = n / 12;
+                    let bridge = strip.stations[i..=i + 1]
+                        .iter()
+                        .any(|s| s.has(station_flags::BRIDGE));
+                    check(t, bridge);
+                }
+            }
+        }
+        for patch in &chunk.junctions {
+            let mesh = junction_mesh(patch);
+            for (n, t) in mesh.triangles().enumerate() {
+                let first = patch.indices[n * 3] as usize;
+                if patch.vertices[first].1 == PatchPart::Pavement {
+                    check(t, false);
+                }
+            }
+        }
+    }
+    println!("{points} points, clearance {smallest:.3} to {largest:.3} m");
+    assert!(points > 100_000);
+    assert!(largest < 0.75, "road floats {largest} m above the ground");
+}
+
+#[test]
+fn grades_respect_limits_and_the_steep_override_is_kept() {
+    let built = &region().0;
+    let mut steepest = BTreeMap::new();
+    for road in &built.roads {
+        assert_eq!(road.grade_excess, 1.0);
+        for (i, w) in road.stations.windows(2).enumerate() {
+            let grade = (w[1].up - w[0].up).abs() / (w[1].along - w[0].along);
+            // Where two limits meet, the transition is rounded over some metres.
+            let limit = (i.saturating_sub(12)..(i + 12).min(road.intervals.len()))
+                .map(|k| road.attrs(k, &built.network.attrs).max_grade)
+                .fold(0.0, f64::max);
+            assert!(grade <= limit + 1e-6, "{grade} over {limit} at {i}");
+            let way = road.attrs(i, &built.network.attrs).way;
+            let entry = steepest.entry(way).or_insert(0.0f64);
+            *entry = entry.max(grade);
+        }
+    }
+    assert!(steepest[&-6] > 0.15, "steep section was flattened");
+}
+
+#[test]
+fn bridge_deck_stays_above_the_flooded_valley() {
+    let mut lowest = f64::INFINITY;
+    let mut deepest: f64 = 0.0;
+    for (id, chunk) in chunks() {
+        for s in chunk.roads.iter().flat_map(|r| &r.stations) {
+            if s.has(station_flags::BRIDGE) {
+                let p = s.center.to_world(id.origin());
+                lowest = lowest.min(p.up);
+                deepest = deepest.max(p.up - ground_at(p.plane()));
+            }
+        }
+    }
+    assert!(lowest > 6.0, "deck at {lowest} m");
+    assert!(
+        deepest > 8.0,
+        "valley under the bridge is only {deepest} m deep"
+    );
+}
+
+#[test]
+fn lane_graph_is_connected_and_drives_on_the_left() {
+    let mut pieces: HashMap<LaneRef, (ChunkId, &LanePiece)> = HashMap::new();
+    for (id, chunk) in chunks() {
+        for l in &chunk.lanes {
+            let key = LaneRef {
+                chunk: (id.x, id.y),
+                lane: l.lane,
+                piece: l.piece,
+            };
+            assert!(pieces.insert(key, (*id, l)).is_none());
+        }
+    }
+    let world = |id: ChunkId, p: QPoint| {
+        let p = p.to_world(id.origin());
+        (p.east, p.north, p.up)
+    };
+    for (id, piece) in pieces.values() {
+        assert!(piece.points.len() >= 2);
+        for next in &piece.next {
+            let (other_id, other) = pieces.get(next).expect("dangling lane reference");
+            assert_eq!(
+                world(*id, *piece.points.last().unwrap()),
+                world(*other_id, other.points[0])
+            );
+        }
+        if piece.next.is_empty() {
+            assert_eq!(piece.kind, LaneKind::Drive, "connector leads nowhere");
+        }
+    }
+
+    // Driving direction must have the road's centre on its right-hand side.
+    let mut compared = 0;
+    for (id, piece) in pieces.values().filter(|p| p.1.kind == LaneKind::Drive) {
+        let middle = piece.points.len() / 2;
+        let (a, b) = (piece.points[middle - 1], piece.points[middle]);
+        let direction = DVec2::new(f64::from(b.east - a.east), f64::from(b.north - a.north));
+        let p = b.to_world(id.origin()).plane();
+        let nearest = chunks()[id]
+            .roads
+            .iter()
+            .filter(|r| r.road == piece.road)
+            .flat_map(|r| &r.stations)
+            .map(|s| s.center.to_world(id.origin()).plane())
+            .min_by(|x, y| x.distance(p).total_cmp(&y.distance(p)));
+        let Some(center) = nearest else { continue };
+        assert!(
+            direction.perp_dot(center - p) < 0.0,
+            "lane on the right side"
+        );
+        compared += 1;
+    }
+    assert!(compared > 40);
+
+    // The loop can be driven in both directions: two connectors lead back to
+    // themselves. The others start from or end at the dead-end road.
+    let returns = |start: LaneRef| {
+        let mut seen = HashSet::new();
+        let mut open = vec![start];
+        while let Some(k) = open.pop() {
+            for n in &pieces[&k].1.next {
+                if *n == start {
+                    return true;
+                }
+                if seen.insert(*n) {
+                    open.push(*n);
+                }
+            }
+        }
+        false
+    };
+    let mut loops: Vec<u32> = pieces
+        .iter()
+        .filter(|(k, (_, l))| l.kind == LaneKind::Connector && returns(**k))
+        .map(|(k, _)| k.lane)
+        .collect();
+    loops.sort_unstable();
+    loops.dedup();
+    assert_eq!(loops.len(), 2, "the sample loop must be closed both ways");
+}
+
+#[test]
+fn building_twice_gives_identical_files() {
+    let (first, second) = (&region().0, build());
+    assert_eq!(first.report, second.report);
+    assert_eq!(first.far.encode(), second.far.encode());
+    for (a, b) in first.chunks.iter().zip(&second.chunks) {
+        assert_eq!(encode_chunk(a), encode_chunk(b), "chunk {}", a.id);
+    }
+}
+
+#[test]
+fn committed_sample_matches_the_generator() {
+    let dir = std::env::temp_dir().join(format!("lintas-nusa-sample-{}", std::process::id()));
+    map_builder::sample::write_sample(&dir).unwrap();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let name = entry.unwrap().file_name();
+        let fresh = std::fs::read(dir.join(&name)).unwrap();
+        let committed = std::fs::read(source_dir().join(&name)).unwrap();
+        assert!(
+            fresh == committed,
+            "{name:?} differs; run `map-builder sample`"
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn glb_export_is_well_formed() {
+    let some: Vec<Chunk> = chunks().values().take(3).cloned().collect();
+    let glb = map_builder::glb::export(&some).unwrap();
+    assert_eq!(&glb[0..4], b"glTF");
+    let word = |at: usize| u32::from_le_bytes(glb[at..at + 4].try_into().unwrap()) as usize;
+    assert_eq!(word(8), glb.len());
+    let json_length = word(12);
+    let doc: serde_json::Value = serde_json::from_slice(&glb[20..20 + json_length]).unwrap();
+    let binary = word(20 + json_length);
+    assert_eq!(doc["buffers"][0]["byteLength"], binary);
+    assert_eq!(20 + json_length + 8 + binary, glb.len());
+    for view in doc["bufferViews"].as_array().unwrap() {
+        let end = view["byteOffset"].as_u64().unwrap() + view["byteLength"].as_u64().unwrap();
+        assert!(end as usize <= binary);
+        assert_eq!(view["byteOffset"].as_u64().unwrap() % 4, 0);
+    }
+}

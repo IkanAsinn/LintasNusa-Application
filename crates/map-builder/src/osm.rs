@@ -1,0 +1,113 @@
+//! Minimal OSM XML reader and writer. Milestone 2 adds `.osm.pbf` behind the
+//! same [`OsmData`].
+
+use crate::Result;
+use geo::LatLon;
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OsmData {
+    pub nodes: BTreeMap<i64, LatLon>,
+    pub ways: Vec<Way>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Way {
+    pub id: i64,
+    pub nodes: Vec<i64>,
+    pub tags: BTreeMap<String, String>,
+}
+
+impl Way {
+    pub fn tag(&self, key: &str) -> Option<&str> {
+        self.tags.get(key).map(String::as_str)
+    }
+}
+
+pub fn parse_xml(text: &str) -> Result<OsmData> {
+    let doc = roxmltree::Document::parse(text).map_err(|e| e.to_string())?;
+    let mut data = OsmData::default();
+    let attr = |n: roxmltree::Node, key: &str| -> Result<String> {
+        n.attribute(key)
+            .map(str::to_owned)
+            .ok_or(format!("<{}> without {key}", n.tag_name().name()))
+    };
+    let number = |s: String| s.parse::<f64>().map_err(|_| format!("bad number '{s}'"));
+    let id = |s: String| s.parse::<i64>().map_err(|_| format!("bad id '{s}'"));
+    for e in doc.root_element().children().filter(|n| n.is_element()) {
+        match e.tag_name().name() {
+            "node" => {
+                let p = LatLon::new(number(attr(e, "lat")?)?, number(attr(e, "lon")?)?);
+                data.nodes.insert(id(attr(e, "id")?)?, p);
+            }
+            "way" => {
+                let mut way = Way {
+                    id: id(attr(e, "id")?)?,
+                    ..Way::default()
+                };
+                for c in e.children().filter(|n| n.is_element()) {
+                    match c.tag_name().name() {
+                        "nd" => way.nodes.push(id(attr(c, "ref")?)?),
+                        "tag" => {
+                            way.tags.insert(attr(c, "k")?, attr(c, "v")?);
+                        }
+                        _ => {}
+                    }
+                }
+                data.ways.push(way);
+            }
+            _ => {}
+        }
+    }
+    data.ways.sort_by_key(|w| w.id);
+    Ok(data)
+}
+
+pub fn write_xml(data: &OsmData, comment: &str) -> String {
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('"', "&quot;")
+    };
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    let _ = writeln!(out, "<!-- {comment} -->");
+    out.push_str("<osm version=\"0.6\" generator=\"map-builder sample\">\n");
+    for (id, p) in &data.nodes {
+        let _ = writeln!(
+            out,
+            "  <node id=\"{id}\" lat=\"{:.7}\" lon=\"{:.7}\"/>",
+            p.lat, p.lon
+        );
+    }
+    for w in &data.ways {
+        let _ = writeln!(out, "  <way id=\"{}\">", w.id);
+        for n in &w.nodes {
+            let _ = writeln!(out, "    <nd ref=\"{n}\"/>");
+        }
+        for (k, v) in &w.tags {
+            let _ = writeln!(out, "    <tag k=\"{}\" v=\"{}\"/>", escape(k), escape(v));
+        }
+        out.push_str("  </way>\n");
+    }
+    out.push_str("</osm>\n");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xml_round_trip() {
+        let mut data = OsmData::default();
+        data.nodes.insert(-2, LatLon::new(-8.5, 105.25));
+        data.nodes.insert(-1, LatLon::new(-8.6, 105.5));
+        data.ways.push(Way {
+            id: -7,
+            nodes: vec![-1, -2],
+            tags: [("name".to_owned(), "A & \"B\" <C>".to_owned())].into(),
+        });
+        assert_eq!(parse_xml(&write_xml(&data, "test")).unwrap(), data);
+    }
+}

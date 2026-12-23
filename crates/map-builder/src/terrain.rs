@@ -1,0 +1,266 @@
+//! Ground heights adapted to the roads.
+
+use crate::dem::HeightField;
+use crate::junction::Mouth;
+use crate::network::WayAttrs;
+use crate::road::Road;
+use geo::{CHUNK_SIZE, ChunkId};
+use glam::DVec2;
+use map_format::{
+    BASE_CELLS, BASE_SPACING, BASE_VERTS, FINE_PER_CELL, FINE_SPACING, FINE_VERTS, RefinedMask,
+    TerrainPatch, TerrainTile, land, pack_normal, to_units,
+};
+use std::collections::BTreeMap;
+
+/// Ground under and beside pavement stays this far below it.
+pub const PAVEMENT_CLEARANCE: f64 = 0.12;
+/// Ground directly under a bridge deck stays at least this far below it.
+const DECK_CLEARANCE: f64 = 0.5;
+/// Diagonal of a refined cell: a triangle touching the shoulder has all its
+/// corners within this distance.
+const FINE_REACH: f64 = FINE_SPACING * std::f64::consts::SQRT_2 + 0.1;
+/// Steepest fill and cut close to the road.
+const FILL_SLOPE: f64 = 0.55;
+const CUT_SLOPE: f64 = 0.8;
+/// Slopes get steeper with distance, so earthworks end within the reach.
+const SLOPE_GROWTH: f64 = 0.012;
+
+const INDEX_CELL: f64 = 64.0;
+
+pub struct Ground<'a> {
+    field: &'a HeightField,
+    roads: &'a [Road],
+    attrs: &'a [WayAttrs],
+    mouths: &'a [Mouth],
+    index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
+    reach: f64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Structure {
+    None,
+    Bridge,
+}
+
+impl<'a> Ground<'a> {
+    pub fn new(
+        field: &'a HeightField,
+        roads: &'a [Road],
+        attrs: &'a [WayAttrs],
+        mouths: &'a [Mouth],
+        reach: f64,
+    ) -> Self {
+        let mut index: BTreeMap<(i32, i32), Vec<(u32, u32)>> = BTreeMap::new();
+        for (r, road) in roads.iter().enumerate() {
+            for i in 0..road.intervals.len() {
+                if !road.is_drawn(i) || road.attrs(i, attrs).tunnel {
+                    continue;
+                }
+                let (a, b) = (&road.stations[i], &road.stations[i + 1]);
+                let pad = DVec2::splat(reach + a.half_width.max(b.half_width) + a.shoulder);
+                let low = ((a.pos.min(b.pos) - pad) / INDEX_CELL).floor();
+                let high = ((a.pos.max(b.pos) + pad) / INDEX_CELL).floor();
+                for y in low.y as i32..=high.y as i32 {
+                    for x in low.x as i32..=high.x as i32 {
+                        index.entry((x, y)).or_default().push((r as u32, i as u32));
+                    }
+                }
+            }
+        }
+        Self {
+            field,
+            roads,
+            attrs,
+            mouths,
+            index,
+            reach,
+        }
+    }
+
+    fn near(&self, p: DVec2) -> &[(u32, u32)] {
+        let key = (p / INDEX_CELL).floor();
+        self.index
+            .get(&(key.x as i32, key.y as i32))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Final ground height at any position. A pure function of the position, so
+    /// neighbouring chunks agree on their shared edge.
+    pub fn height(&self, p: DVec2) -> f64 {
+        let mut h = self.field.sample(p);
+        let mut limits: Vec<(f64, Structure, f64, f64)> = Vec::new();
+        for &(r, i) in self.near(p) {
+            let road = &self.roads[r as usize];
+            let n = road.nearest_on(i as usize, p);
+            let s = road.at(n.interval, n.t);
+            let flat = s.half_width + s.shoulder + FINE_REACH;
+            if n.distance > flat + self.reach {
+                continue;
+            }
+            let x = (n.distance - flat).max(0.0);
+            let surface = road.surface(&n);
+            if road.attrs(i as usize, self.attrs).bridge {
+                let high = surface - DECK_CLEARANCE + CUT_SLOPE * x;
+                limits.push((n.distance, Structure::Bridge, f64::NEG_INFINITY, high));
+            } else {
+                let target = surface - PAVEMENT_CLEARANCE;
+                limits.push((
+                    n.distance,
+                    Structure::None,
+                    target - x * (FILL_SLOPE + SLOPE_GROWTH * x),
+                    target + x * (CUT_SLOPE + SLOPE_GROWTH * x),
+                ));
+            }
+        }
+        // The nearest road decides last. At equal distance (the end of a
+        // bridge) solid ground wins over the deck.
+        limits.sort_by(|a, b| {
+            b.0.total_cmp(&a.0)
+                .then_with(|| (b.1 == Structure::Bridge).cmp(&(a.1 == Structure::Bridge)))
+        });
+        for (_, _, low, high) in limits {
+            h = h.max(low).min(high);
+        }
+        for mouth in self.mouths {
+            if p.distance_squared(mouth.center()) < 60.0 * 60.0
+                && mouth.distance(p) < 1.5 + FINE_REACH
+            {
+                h = mouth.floor(self.roads, p) - PAVEMENT_CLEARANCE;
+            }
+        }
+        h
+    }
+
+    /// Distance from the pavement edge of the nearest road, up to the reach.
+    pub fn road_distance(&self, p: DVec2) -> f64 {
+        let road = self.near(p).iter().map(|&(r, i)| {
+            let road = &self.roads[r as usize];
+            let n = road.nearest_on(i as usize, p);
+            n.distance - road.at(n.interval, n.t).half_width
+        });
+        let mouths = self
+            .mouths
+            .iter()
+            .filter(|m| p.distance_squared(m.center()) < 100.0 * 100.0)
+            .map(|m| m.distance(p));
+        road.chain(mouths).fold(self.reach, f64::min)
+    }
+
+    /// Does this 8 m cell (island-wide index) need the fine grid?
+    pub fn is_refined(&self, x: i64, y: i64) -> bool {
+        let center = (DVec2::new(x as f64, y as f64) + 0.5) * BASE_SPACING;
+        let half_diagonal = BASE_SPACING * std::f64::consts::FRAC_1_SQRT_2;
+        self.road_distance(center) < 2.6 + 2.0 * FINE_REACH + half_diagonal
+    }
+
+    fn normal(&self, p: DVec2, step: f64) -> [i8; 2] {
+        let slope = |d: DVec2| (self.height(p + d) - self.height(p - d)) / (2.0 * step);
+        let (e, n) = (slope(DVec2::X * step), slope(DVec2::Y * step));
+        let length = (1.0 + e * e + n * n).sqrt();
+        pack_normal(-e / length, -n / length)
+    }
+
+    pub fn tile(&self, id: ChunkId) -> TerrainTile {
+        let origin = id.origin();
+        let cells = BASE_CELLS as i64;
+        let first = [i64::from(id.x) * cells, i64::from(id.y) * cells];
+        let mut refined = RefinedMask::default();
+        for y in -1..=cells {
+            for x in -1..=cells {
+                if self.is_refined(first[0] + x, first[1] + y) {
+                    refined.set(x as i32, y as i32);
+                }
+            }
+        }
+        let count = BASE_VERTS * BASE_VERTS;
+        let mut tile = TerrainTile {
+            heights: Vec::with_capacity(count),
+            normals: Vec::with_capacity(count),
+            classes: Vec::with_capacity(count),
+            refined,
+            patches: Vec::new(),
+        };
+        for y in 0..BASE_VERTS {
+            for x in 0..BASE_VERTS {
+                let p = origin + DVec2::new(x as f64, y as f64) * BASE_SPACING;
+                let (cx, cy) = (x as i32, y as i32);
+                let fine = [(cx - 1, cy - 1), (cx, cy - 1), (cx - 1, cy), (cx, cy)]
+                    .iter()
+                    .any(|&(x, y)| tile.refined.get(x, y));
+                let step = if fine { FINE_SPACING } else { BASE_SPACING };
+                let normal = self.normal(p, step);
+                tile.heights.push(to_units(self.height(p)));
+                tile.classes.push(self.land_class(p, normal));
+                tile.normals.push(normal);
+            }
+        }
+        for y in 0..BASE_CELLS {
+            for x in 0..BASE_CELLS {
+                if !tile.refined.get(x as i32, y as i32) {
+                    continue;
+                }
+                let corner = origin + DVec2::new(x as f64, y as f64) * BASE_SPACING;
+                let at = |i: usize| {
+                    let (fx, fy) = (i % FINE_VERTS, i / FINE_VERTS);
+                    corner + DVec2::new(fx as f64, fy as f64) * FINE_SPACING
+                };
+                debug_assert_eq!(at(FINE_PER_CELL).x, corner.x + BASE_SPACING);
+                tile.patches.push(TerrainPatch {
+                    cell: [x as u8, y as u8],
+                    heights: std::array::from_fn(|i| to_units(self.height(at(i)))),
+                    normals: std::array::from_fn(|i| self.normal(at(i), FINE_SPACING)),
+                });
+            }
+        }
+        tile
+    }
+
+    /// Guess from height, slope and noise. Real land use arrives with later data.
+    pub fn land_class(&self, p: DVec2, normal: [i8; 2]) -> u8 {
+        let h = self.height(p);
+        let steep = f64::from(normal[0]).hypot(f64::from(normal[1])) / 127.0;
+        let patchy = value_noise(p / 90.0) + 0.5 * value_noise(p / 31.0);
+        if h < -0.3 {
+            land::SEA_FLOOR
+        } else if h < 1.8 + patchy {
+            land::SAND
+        } else if self.road_distance(p) < 2.0 {
+            land::VERGE
+        } else if steep > 0.62 {
+            land::ROCK
+        } else if h < 35.0 && steep < 0.08 && patchy > 0.65 {
+            land::FARMLAND
+        } else if patchy > 0.62 || steep > 0.35 {
+            land::FOREST
+        } else {
+            land::GRASS
+        }
+    }
+}
+
+/// Repeatable pseudo-random value in 0..1 for a lattice point.
+pub fn hash01(x: i64, y: i64, salt: u64) -> f64 {
+    let mut h = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ salt.wrapping_mul(0x1656_67B1_9E37_79F9);
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Smooth noise in 0..1 with features about one unit wide.
+pub fn value_noise(p: DVec2) -> f64 {
+    let cell = p.floor();
+    let f = p - cell;
+    let f = f * f * (3.0 - 2.0 * f);
+    let (x, y) = (cell.x as i64, cell.y as i64);
+    let south = hash01(x, y, 1) * (1.0 - f.x) + hash01(x + 1, y, 1) * f.x;
+    let north = hash01(x, y + 1, 1) * (1.0 - f.x) + hash01(x + 1, y + 1, 1) * f.x;
+    south * (1.0 - f.y) + north * f.y
+}
+
+/// Island-wide index range of the chunk's far-terrain samples.
+pub fn far_position(first_chunk: [i32; 2], column: usize, row: usize) -> DVec2 {
+    DVec2::new(f64::from(first_chunk[0]), f64::from(first_chunk[1])) * CHUNK_SIZE
+        + DVec2::new(column as f64, row as f64) * map_format::FAR_SPACING
+}

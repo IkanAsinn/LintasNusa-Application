@@ -1,0 +1,89 @@
+# Values used when an OSM way has no tag. Every value taken from here is marked
+# as an estimate in the chunk. These are design guesses, not measured data.
+
+# How far the smoothed centre line may move from an original OSM node, in metres.
+max_shift_m = 2.0
+# Natural ground is pulled to the road at most this far from the pavement edge.
+earthwork_reach_m = 70.0
+# Turning radius of the pavement edge at a junction.
+corner_radius_m = 7.0
+
+[class.motorway]
+lanes = 4
+lane_width_m = 3.6
+shoulder_m = 2.5
+speed_kmh = 100
+max_grade = 0.06
+curve_smoothing_m = 12.0
+profile_smoothing_m = 60.0
+surface = "asphalt"
+
+[class.trunk]
+lanes = 2
+lane_width_m = 3.5
+shoulder_m = 1.5
+speed_kmh = 80
+max_grade = 0.10
+curve_smoothing_m = 6.0
+profile_smoothing_m = 35.0
+surface = "asphalt"
+
+[class.primary]
+lanes = 2
+lane_width_m = 3.5
+shoulder_m = 1.2
+speed_kmh = 60
+max_grade = 0.10
+curve_smoothing_m = 6.0
+profile_smoothing_m = 30.0
+surface = "asphalt"
+
+[class.secondary]
+lanes = 2
+lane_width_m = 3.2
+shoulder_m = 1.0
+speed_kmh = 50
+max_grade = 0.12
+curve_smoothing_m = 5.0
+profile_smoothing_m = 25.0
+surface = "asphalt"
+
+[class.tertiary]
+lanes = 2
+lane_width_m = 2.8
+shoulder_m = 0.8
+speed_kmh = 40
+max_grade = 0.14
+curve_smoothing_m = 4.0
+profile_smoothing_m = 20.0
+surface = "asphalt"
+
+[class.residential]
+lanes = 2
+lane_width_m = 2.5
+shoulder_m = 0.5
+speed_kmh = 30
+max_grade = 0.15
+curve_smoothing_m = 3.0
+profile_smoothing_m = 15.0
+surface = "asphalt"
+
+[class.service]
+lanes = 1
+lane_width_m = 3.5
+shoulder_m = 0.5
+speed_kmh = 20
+max_grade = 0.15
+curve_smoothing_m = 2.0
+profile_smoothing_m = 12.0
+surface = "asphalt"
+
+[class.track]
+lanes = 1
+lane_width_m = 3.0
+shoulder_m = 0.5
+speed_kmh = 20
+max_grade = 0.18
+curve_smoothing_m = 2.0
+profile_smoothing_m = 10.0
+surface = "dirt"
