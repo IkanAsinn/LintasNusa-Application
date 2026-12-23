@@ -16,6 +16,8 @@ const PICTURES: Array[Array] = [
 	["sunset", "ryujin_1000rr", 0.022],
 	["commute", "suzume_125", -0.022],
 	["fields", "yamaneko_trail", -0.022],
+	["rain", "hakobi", -0.022],
+	["dusk", "ryusei_gt", 0.022],
 ]
 const SHORTEST := 5.0
 const FACT_SECONDS := 5.0
