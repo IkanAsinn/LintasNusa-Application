@@ -1,8 +1,18 @@
-//! Godot bridge for Lintas Nusa. Game rules live in the engine-free crates.
+//! Godot bridge for Lintas Nusa. Game rules live in the engine-free crates;
+//! this one moves data between them and the engine.
 
 use godot::prelude::*;
 
 mod build_info;
+mod camera;
+mod car;
+mod car_model;
+mod controls;
+mod convert;
+mod drive_test;
+mod drive_world;
+mod route;
+mod streamer;
 
 struct LintasNusaExtension;
 

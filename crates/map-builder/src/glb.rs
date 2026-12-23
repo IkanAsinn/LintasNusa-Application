@@ -108,7 +108,7 @@ impl Glb {
         let color: Vec<u8> = m
             .colors
             .iter()
-            .flat_map(|c| [c[0], c[1], c[2]])
+            .flat_map(|c| [c[0], c[1], c[2]].map(srgb_to_linear))
             .flat_map(f32::to_le_bytes)
             .collect();
         let color = self.accessor(&color, n, vec3, 34962);
@@ -154,5 +154,14 @@ impl Glb {
             out.extend(data);
         }
         out
+    }
+}
+
+/// glTF wants linear vertex colours.
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        libm::powf((c + 0.055) / 1.055, 2.4)
     }
 }

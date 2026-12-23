@@ -7,10 +7,16 @@ publish.workspace = true
 
 [lib]
 name = "lintas_nusa"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [lints]
 workspace = true
 
 [dependencies]
+geo.workspace = true
+glam.workspace = true
 godot.workspace = true
+map-format.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+vehicle-core.workspace = true

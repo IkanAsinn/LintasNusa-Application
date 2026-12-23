@@ -1,0 +1,482 @@
+//! Root of a drive: map, car, camera, and the order they run in.
+
+use crate::camera::{CameraRig, View};
+use crate::car::{Car, nearest_road_spot};
+use crate::controls::Inputs;
+use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
+use crate::route::Route;
+use crate::streamer::{Streamer, read_chunk, read_manifest};
+use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
+use glam::{DVec2, Vec3};
+use godot::classes::{
+    DisplayServer, Engine, FileAccess, INode3D, Material, MeshInstance3D, Os, ProjectSettings,
+    ResourceLoader,
+};
+use godot::prelude::*;
+use std::path::PathBuf;
+use vehicle_core::*;
+
+/// Main-thread time for new chunks per frame.
+const BUDGET_DRIVING_MS: f64 = 2.0;
+const BUDGET_LOADING_MS: f64 = 14.0;
+/// Below this height the car is in the sea and gets put back on the road.
+const DROWNED: f64 = -1.0;
+
+struct Drive {
+    streamer: Streamer,
+    origin: FloatingOrigin,
+    projection: Mercator,
+    car: Car,
+    camera: CameraRig,
+    inputs: Inputs,
+    filter: ControlFilter,
+    test: Option<DriveTest>,
+    reset_test: Option<ResetTest>,
+    started: bool,
+    /// Brakes stay on after a start or reset until the player drives off.
+    parked: bool,
+}
+
+struct Screenshot {
+    path: String,
+    frames_left: u32,
+}
+
+/// Loads a map and lets the player drive on it. The HUD and loading screen
+/// only read from this node.
+#[derive(GodotClass)]
+#[class(init, base=Node3D)]
+pub struct DriveWorld {
+    drive: Option<Drive>,
+    error: GString,
+    screenshot: Option<Screenshot>,
+    #[export]
+    ocean: OnEditor<Gd<MeshInstance3D>>,
+    base: Base<Node3D>,
+}
+
+fn argument(name: &str) -> Option<String> {
+    let args = Os::singleton().get_cmdline_user_args();
+    let prefix = format!("--{name}");
+    args.as_slice().iter().map(|a| a.to_string()).find_map(|a| {
+        let rest = a.strip_prefix(&prefix)?;
+        if rest.is_empty() {
+            Some(String::new())
+        } else {
+            rest.strip_prefix('=').map(str::to_owned)
+        }
+    })
+}
+
+fn number(name: &str, default: f64) -> f64 {
+    argument(name)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+fn map_folder() -> PathBuf {
+    let settings = ProjectSettings::singleton();
+    let configured = settings
+        .get_setting_ex("lintas_nusa/map_folder")
+        .default_value(&"res://../data/build/sample".to_variant())
+        .done()
+        .to_string();
+    let path = argument("map").unwrap_or(configured);
+    if path.starts_with("res://") || path.starts_with("user://") {
+        PathBuf::from(settings.globalize_path(&path).to_string())
+    } else {
+        PathBuf::from(path)
+    }
+}
+
+#[godot_api]
+impl INode3D for DriveWorld {
+    fn ready(&mut self) {
+        match self.start() {
+            Ok(drive) => self.drive = Some(drive),
+            Err(message) => {
+                godot_error!("{message}");
+                self.error = GString::from(&message);
+                if argument("drive-test").is_some() || argument("screenshot").is_some() {
+                    self.base().get_tree().quit_ex().exit_code(1).done();
+                }
+            }
+        }
+    }
+
+    fn physics_process(&mut self, dt: f64) {
+        let Some(world) = self.base().get_world_3d() else {
+            return;
+        };
+        let Some(d) = self.drive.as_mut().filter(|d| d.started) else {
+            return;
+        };
+        let mut state = d.car.state();
+        let mut position = WorldPos::from_local(state.position, d.origin.origin());
+
+        // First, so everything below works around one origin.
+        let shift = d.origin.update(position);
+        if let Some(by) = shift {
+            d.car.shift(by);
+            d.streamer.move_to_origin(d.origin.origin());
+            state = d.car.state();
+            position = WorldPos::from_local(state.position, d.origin.origin());
+        }
+
+        let ground = d.streamer.ground_height(position.plane());
+        let under = ground.is_some_and(|h| position.up < h - 0.5);
+        if d.test.is_none() && (under || position.up < DROWNED || !state.position.is_finite()) {
+            d.put_on_road();
+            return;
+        }
+
+        if let Some(test) = &mut d.reset_test
+            && let Some((center, station)) = d.streamer.nearest_station(position.plane())
+        {
+            match test.step(&state, position, (center, station.half_width_m()), dt) {
+                ResetStep::Wait => {}
+                ResetStep::Throw(by) => {
+                    let mut to = position;
+                    to.east += by.x;
+                    to.north += by.y;
+                    d.car.place(to, Vec3::X, Vec3::NEG_Y, d.origin.origin());
+                    d.put_on_road();
+                    return;
+                }
+                ResetStep::Over(passed) => {
+                    d.started = false;
+                    let code = i32::from(!passed);
+                    self.base().get_tree().quit_ex().exit_code(code).done();
+                    return;
+                }
+            }
+        }
+
+        let wheelbase = d.car.vehicle.params().geometry.wheelbase();
+        let max_steer = d.car.vehicle.max_steer();
+        let speed = d.car.vehicle.telemetry().speed;
+        let input = match &mut d.test {
+            Some(test) => test.control(position, d.car.forward(), speed, wheelbase, max_steer),
+            None => {
+                let mut input = d.inputs.read();
+                d.parked &= input.throttle < 0.05 && !input.shift_up && !input.shift_down;
+                if d.parked {
+                    input.brake = 1.0;
+                }
+                input
+            }
+        };
+        let controls = d
+            .filter
+            .update(&input, speed, wheelbase, max_steer, dt as f32);
+        d.car.step(&world, &controls, d.origin.origin(), dt as f32);
+
+        let solid = d.streamer.is_solid_at(position);
+        let Some(test) = &mut d.test else { return };
+        let over = test.observe(
+            &Observation {
+                position,
+                velocity: state.velocity,
+                up: (state.orientation * Vec3::Y).y,
+                telemetry: d.car.vehicle.telemetry(),
+                wheels: d.car.vehicle.wheels(),
+                solid,
+                shifted: shift.is_some(),
+            },
+            dt,
+        );
+        if over && self.screenshot.is_none() {
+            let passed = test.finish(d.streamer.times, &d.streamer.errors);
+            d.started = false;
+            let code = i32::from(!passed);
+            self.base().get_tree().quit_ex().exit_code(code).done();
+        }
+    }
+
+    fn process(&mut self, dt: f64) {
+        let Some(d) = &mut self.drive else { return };
+        let origin = d.origin.origin();
+        if d.started {
+            if let Some(test) = &mut d.test {
+                test.frame();
+            }
+            d.inputs.collect();
+            if d.inputs.pressed("drive_camera") {
+                d.camera.toggle();
+            }
+            if d.inputs.pressed("drive_reset") {
+                d.put_on_road();
+            }
+            if d.inputs.pressed("drive_shift_mode") {
+                let mode = match d.car.vehicle.telemetry().mode {
+                    ShiftMode::Automatic => ShiftMode::Manual,
+                    ShiftMode::Manual => ShiftMode::Automatic,
+                };
+                d.car.vehicle.set_mode(mode);
+            }
+        }
+        let t = if d.started {
+            Engine::singleton().get_physics_interpolation_fraction() as f32
+        } else {
+            1.0
+        };
+        let budget = if d.started {
+            BUDGET_DRIVING_MS
+        } else {
+            BUDGET_LOADING_MS
+        };
+        d.streamer.update(d.car.pose().position, origin, budget);
+        d.car.draw(t, origin);
+        let (position, orientation) = d.car.blended(t);
+        d.camera.look = d.inputs.look();
+        let speed = d.car.vehicle.telemetry().speed;
+        let streamer = &d.streamer;
+        d.camera.update(
+            position,
+            orientation,
+            speed,
+            origin,
+            |p| streamer.ground_height(p),
+            dt as f32,
+        );
+        // The sea is one large sheet that follows the view in steps.
+        let eye = d.camera.position();
+        let step = |v: f32| (v / 64.0).round() * 64.0;
+        self.ocean
+            .set_position(Vector3::new(step(eye.x), 0.0, step(eye.z)));
+
+        let started = d.started;
+        self.take_screenshot(started);
+    }
+}
+
+#[godot_api]
+impl DriveWorld {
+    /// Share of the start area that is ready, from 0 to 1.
+    #[func]
+    fn loading_progress(&self) -> f32 {
+        self.drive
+            .as_ref()
+            .map_or(0.0, |d| d.streamer.progress(d.car.pose().position))
+    }
+
+    /// Empty unless the map could not be loaded.
+    #[func]
+    fn error_message(&self) -> GString {
+        self.error.clone()
+    }
+
+    #[func]
+    fn region_name(&self) -> GString {
+        let name = self.drive.as_ref().map(|d| &d.streamer.manifest.name);
+        name.map(GString::from).unwrap_or_default()
+    }
+
+    #[func]
+    fn attribution(&self) -> GString {
+        let text = self
+            .drive
+            .as_ref()
+            .map(|d| &d.streamer.manifest.attribution);
+        text.map(GString::from).unwrap_or_default()
+    }
+
+    #[func]
+    fn facts(&self) -> PackedStringArray {
+        let facts = self.drive.as_ref().map(|d| &d.streamer.manifest.facts);
+        facts.into_iter().flatten().map(GString::from).collect()
+    }
+
+    /// Tests and screenshots skip the pauses meant for people.
+    #[func]
+    fn is_unattended(&self) -> bool {
+        ["drive-test", "reset-test", "screenshot"]
+            .iter()
+            .any(|name| argument(name).is_some())
+    }
+
+    /// Hands the car to the player. Call once loading is complete.
+    #[func]
+    fn begin(&mut self) {
+        let Some(world) = self.base().get_world_3d() else {
+            return;
+        };
+        let Some(d) = self.drive.as_mut().filter(|d| !d.started) else {
+            return;
+        };
+        d.car.enter(&world);
+        // From here on it counts as driving, not loading.
+        d.streamer.times = Default::default();
+        d.started = true;
+        if d.test.is_none() {
+            d.put_on_road();
+        }
+    }
+
+    #[func]
+    fn has_begun(&self) -> bool {
+        self.drive.as_ref().is_some_and(|d| d.started)
+    }
+
+    /// Values for the HUD. Empty before the drive starts.
+    #[func]
+    fn hud(&self) -> VarDictionary {
+        let Some(d) = &self.drive else {
+            return VarDictionary::new();
+        };
+        let t = d.car.vehicle.telemetry();
+        let p = d.car.pose().position;
+        let at = d.projection.inverse(p.plane());
+        let gear = match (t.gear, t.mode) {
+            (Gear::Reverse, _) => "R".to_owned(),
+            (Gear::Neutral, _) => "N".to_owned(),
+            (Gear::Forward(n), ShiftMode::Automatic) => format!("D{n}"),
+            (Gear::Forward(n), ShiftMode::Manual) => format!("M{n}"),
+        };
+        vdict! {
+            "speed_kmh" => t.speed.abs() * 3.6,
+            "rpm" => t.rpm,
+            "gear" => &GString::from(&gear),
+            "latitude" => at.lat,
+            "longitude" => at.lon,
+            "altitude" => p.up,
+            "chunks" => d.streamer.loaded() as i64,
+            "synthetic" => d.streamer.manifest.synthetic,
+        }
+    }
+}
+
+impl DriveWorld {
+    fn start(&mut self) -> Result<Drive, String> {
+        let folder = map_folder();
+        let manifest = read_manifest(&folder).map_err(|e| {
+            format!("Map belum bisa dibuka.\n{e}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build")
+        })?;
+        let params_path = "res://data/vehicles/arga.toml";
+        let text = FileAccess::get_file_as_string(params_path).to_string();
+        let params = VehicleParams::from_toml(&text).map_err(|e| format!("{params_path}: {e}"))?;
+
+        let test = match argument("drive-test") {
+            Some(_) => {
+                let chunks = manifest
+                    .chunks
+                    .iter()
+                    .map(|c| read_chunk(&folder, ChunkId::new(manifest.island, c[0], c[1])))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let other_way = argument("other-way").is_some();
+                let route = Route::cover(&chunks, other_way).ok_or("map has no lanes")?;
+                let options = Options {
+                    from: number("from", 0.0),
+                    to: number("to", 1.0),
+                    report: argument("report"),
+                    trace: argument("trace"),
+                };
+                Some(DriveTest::new(route, options))
+            }
+            None => None,
+        };
+        if let Some(path) = argument("screenshot") {
+            self.screenshot = Some(Screenshot {
+                path,
+                frames_left: number("frames", 30.0) as u32,
+            });
+        }
+
+        let spawn = manifest.spawn;
+        let (start, heading) = match &test {
+            Some(t) => t.start(),
+            None => {
+                let (sin, cos) = spawn.heading_deg.to_radians().sin_cos();
+                (
+                    WorldPos::new(spawn.east, spawn.north, 0.0),
+                    DVec2::new(sin, cos),
+                )
+            }
+        };
+        let distance = number("origin-distance", ORIGIN_SHIFT_DISTANCE);
+        let origin = FloatingOrigin::new(start, distance);
+        let mut parent = self.to_gd().upcast::<Node3D>();
+        let world = parent.get_world_3d().ok_or("node is not in a world")?;
+        let projection = manifest.island.projection();
+        let streamer = Streamer::new(
+            folder,
+            manifest,
+            parent.clone(),
+            world.get_space(),
+            origin.origin(),
+        )?;
+        let material = ResourceLoader::singleton()
+            .load("res://materials/car.tres")
+            .and_then(|r| r.try_cast::<Material>().ok());
+        let mut car = Car::new(params, &mut parent, material);
+        let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
+        car.place(start, forward, Vec3::Y, origin.origin());
+        let mut camera = CameraRig::new(&mut parent);
+        camera.snap(car.pose().orientation);
+        camera.view = match argument("camera").as_deref() {
+            Some("cabin") => View::Cabin,
+            Some("high") => View::High,
+            _ => View::Chase,
+        };
+        Ok(Drive {
+            streamer,
+            origin,
+            projection,
+            car,
+            camera,
+            inputs: Inputs::new(),
+            filter: ControlFilter::default(),
+            test,
+            reset_test: argument("reset-test").map(|_| ResetTest::default()),
+            started: false,
+            parked: false,
+        })
+    }
+
+    fn take_screenshot(&mut self, started: bool) {
+        let Some(shot) = &mut self.screenshot else {
+            return;
+        };
+        if !started && argument("loading").is_none() {
+            return;
+        }
+        if shot.frames_left > 0 {
+            shot.frames_left -= 1;
+            return;
+        }
+        let path = shot.path.clone();
+        self.screenshot = None;
+        let image = self
+            .base()
+            .get_viewport()
+            .and_then(|v| v.get_texture())
+            .and_then(|t| t.get_image());
+        let saved = image.is_some_and(|i| i.save_png(&path) == godot::global::Error::OK);
+        godot_print!(
+            "screenshot {path}: {saved} on {}",
+            DisplayServer::singleton().get_name()
+        );
+        self.base()
+            .get_tree()
+            .quit_ex()
+            .exit_code(i32::from(!saved))
+            .done();
+    }
+}
+
+impl Drive {
+    /// Puts the car on the nearest loaded road, at rest.
+    fn put_on_road(&mut self) {
+        let here = self.car.pose().position.plane();
+        let Some((spot, forward, normal)) =
+            nearest_road_spot(&self.streamer, here, self.car.forward())
+        else {
+            godot_warn!("no loaded road near the car");
+            return;
+        };
+        self.car.place(spot, forward, normal, self.origin.origin());
+        self.filter = ControlFilter::default();
+        self.parked = true;
+        self.camera.snap(self.car.pose().orientation);
+    }
+}

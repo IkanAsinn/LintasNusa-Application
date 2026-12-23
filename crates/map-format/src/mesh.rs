@@ -16,7 +16,7 @@ const RAILING_HEIGHT: f64 = 1.0;
 const RAILING_THICKNESS: f64 = 0.25;
 const FAR_SKIRT_DEPTH: f32 = 60.0;
 
-const VERGE_COLOR: [f32; 4] = [0.36, 0.31, 0.20, 1.0];
+const VERGE_COLOR: [f32; 4] = [0.47, 0.42, 0.31, 1.0];
 const CONCRETE_COLOR: [f32; 4] = [0.60, 0.59, 0.56, 1.0];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -24,6 +24,7 @@ pub struct MeshData {
     pub positions: Vec<Vec3>,
     pub normals: Vec<Vec3>,
     /// Linear-ish albedo. Alpha 0 marks pavement that carries lane markings.
+    /// sRGB. Alpha is 0 on pavement that carries painted lines.
     pub colors: Vec<[f32; 4]>,
     /// Terrain: metres east and north in the chunk. Road: metres right of the
     /// centre line and metres along the road.
@@ -95,9 +96,9 @@ fn land_color(class: u8) -> [f32; 4] {
     match class {
         land::SEA_FLOOR => [0.55, 0.50, 0.36, 1.0],
         land::SAND => [0.76, 0.69, 0.50, 1.0],
-        land::GRASS => [0.31, 0.43, 0.17, 1.0],
-        land::FOREST => [0.15, 0.29, 0.11, 1.0],
-        land::FARMLAND => [0.42, 0.52, 0.20, 1.0],
+        land::GRASS => [0.40, 0.47, 0.25, 1.0],
+        land::FOREST => [0.25, 0.36, 0.19, 1.0],
+        land::FARMLAND => [0.50, 0.55, 0.30, 1.0],
         land::ROCK => [0.40, 0.37, 0.32, 1.0],
         _ => VERGE_COLOR,
     }
@@ -232,7 +233,7 @@ pub fn terrain_mesh(tile: &TerrainTile) -> MeshData {
 
 fn surface_color(surface: RoadSurface, marked: bool) -> [f32; 4] {
     let [r, g, b] = match surface {
-        RoadSurface::Asphalt => [0.17, 0.17, 0.18],
+        RoadSurface::Asphalt => [0.33, 0.33, 0.33],
         RoadSurface::Concrete => [0.45, 0.45, 0.43],
         RoadSurface::Gravel => [0.42, 0.38, 0.31],
         RoadSurface::Dirt => [0.38, 0.27, 0.17],

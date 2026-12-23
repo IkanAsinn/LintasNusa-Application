@@ -4,11 +4,31 @@ config_version=5
 [application]
 
 config/name="Lintas Nusa"
-run/main_scene="res://scenes/empty.tscn"
+run/main_scene="res://scenes/drive.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[lintas_nusa]
+
+map_folder="res://../data/build/sample"
+input/steering_device="auto"
 
 [physics]
 
 3d/physics_engine="Jolt Physics"
+3d/default_gravity=9.81
 common/physics_ticks_per_second=120
 common/max_physics_steps_per_frame=12
+common/physics_jitter_fix=0.0
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2

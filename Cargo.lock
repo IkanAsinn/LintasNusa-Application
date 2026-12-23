@@ -50,7 +50,13 @@ dependencies = [
 name = "game"
 version = "0.1.0"
 dependencies = [
+ "geo",
+ "glam 0.34.4",
  "godot",
+ "map-format",
+ "serde_json",
+ "toml",
+ "vehicle-core",
 ]
 
 [[package]]

@@ -1,0 +1,551 @@
+//! Loads, shows and removes chunks around the player.
+//!
+//! Worker threads read files and build all geometry. The main thread only
+//! hands finished arrays to the engine, in small steps under a time budget.
+
+use crate::convert::{Surface, to_godot};
+use geo::{CHUNK_SIZE, ChunkId, WorldPos};
+use glam::DVec2;
+use godot::classes::multi_mesh::TransformFormat;
+use godot::classes::physics_server_3d::{BodyMode, BodyState};
+use godot::classes::{
+    ArrayMesh, Material, MeshInstance3D, MultiMesh, MultiMeshInstance3D, PhysicsServer3D,
+    ResourceLoader,
+};
+use godot::prelude::*;
+use map_format::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Instant;
+
+/// Chunks closer than this are drawn in detail.
+const VISUAL_RADIUS: f64 = 1300.0;
+/// Chunks closer than this get collision shapes.
+const COLLISION_RADIUS: f64 = 350.0;
+/// Extra distance before something is removed again, against flickering.
+const KEEP_MARGIN: f64 = 250.0;
+const WORKERS: usize = 2;
+const MAX_IN_FLIGHT: usize = 4;
+/// Collision shapes per chunk edge.
+const COLLISION_TILES: usize = 4;
+/// Physics layer of everything the wheels can stand on.
+pub const GROUND_LAYER: u32 = 1;
+
+/// Everything about a chunk that can be computed without the engine.
+struct Prepared {
+    chunk: Chunk,
+    terrain: Surface,
+    road: Surface,
+    collision: Vec<Vec<Vector3>>,
+    objects: Vec<(ObjectKind, Vec<f32>)>,
+}
+
+impl Prepared {
+    fn new(chunk: Chunk) -> Self {
+        let terrain = terrain_mesh(&chunk.terrain);
+        let mut road = MeshData::default();
+        for strip in &chunk.roads {
+            road.append(&road_mesh(strip));
+            road.append(&bridge_sides_mesh(strip));
+        }
+        for patch in &chunk.junctions {
+            road.append(&junction_mesh(patch));
+        }
+        // Clockwise, like the drawn mesh.
+        let flip = |tile: Vec<glam::Vec3>| -> Vec<Vector3> {
+            tile.chunks_exact(3)
+                .flat_map(|t| [t[0], t[2], t[1]].map(to_godot))
+                .collect()
+        };
+        let collision = terrain
+            .collision_tiles(COLLISION_TILES)
+            .into_iter()
+            .chain(road.collision_tiles(COLLISION_TILES))
+            .map(flip)
+            .collect();
+        let mut objects: BTreeMap<ObjectKind, Vec<f32>> = BTreeMap::new();
+        for o in &chunk.objects {
+            let turn = f32::from(o.yaw) / 65536.0 * std::f32::consts::TAU;
+            let (sin, cos) = turn.sin_cos();
+            let [w, h, d] = o.size_cm.map(|v| f32::from(v) / 100.0);
+            let p = o.position.to_local();
+            // Row-major 3 x 4 transform: yaw is clockwise from above.
+            objects.entry(o.kind).or_default().extend([
+                cos * w,
+                0.0,
+                -sin * d,
+                p.x,
+                0.0,
+                h,
+                0.0,
+                p.y,
+                sin * w,
+                0.0,
+                cos * d,
+                p.z,
+            ]);
+        }
+        Self {
+            terrain: Surface::from(&terrain),
+            road: Surface::from(&road),
+            collision,
+            objects: objects.into_iter().collect(),
+            chunk,
+        }
+    }
+}
+
+struct Live {
+    data: Prepared,
+    root: Gd<Node3D>,
+    /// Next drawing step: terrain, road, then one per object kind.
+    next_visual: usize,
+    /// Body and shape per finished collision tile.
+    bodies: Vec<(Rid, Rid)>,
+}
+
+impl Live {
+    fn visual_steps(&self) -> usize {
+        2 + self.data.objects.len()
+    }
+
+    fn is_drawn(&self) -> bool {
+        self.next_visual >= self.visual_steps()
+    }
+
+    fn is_solid(&self) -> bool {
+        self.bodies.len() == self.data.collision.len()
+    }
+}
+
+/// Longest single engine call of each kind so far, in milliseconds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StepTimes {
+    pub terrain: f64,
+    pub road: f64,
+    pub objects: f64,
+    pub collision: f64,
+    pub unload: f64,
+    /// Longest whole update while driving.
+    pub update: f64,
+}
+
+struct Look {
+    terrain: Option<Gd<Material>>,
+    road: Option<Gd<Material>>,
+    meshes: HashMap<ObjectKind, Gd<ArrayMesh>>,
+}
+
+pub struct Streamer {
+    pub manifest: RegionManifest,
+    known: HashSet<ChunkId>,
+    live: HashMap<ChunkId, Live>,
+    requested: HashSet<ChunkId>,
+    far_tiles: HashMap<ChunkId, Gd<MeshInstance3D>>,
+    look: Look,
+    parent: Gd<Node3D>,
+    space: Rid,
+    jobs: Option<Sender<ChunkId>>,
+    done: Receiver<(ChunkId, Result<Prepared, String>)>,
+    workers: Vec<JoinHandle<()>>,
+    pub times: StepTimes,
+    pub errors: Vec<String>,
+}
+
+pub fn read_manifest(dir: &Path) -> Result<RegionManifest, String> {
+    let path = dir.join(MANIFEST_FILE);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let manifest: RegionManifest =
+        toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    if manifest.format_version != FORMAT_VERSION {
+        return Err(FormatError::WrongVersion(manifest.format_version).to_string());
+    }
+    Ok(manifest)
+}
+
+pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk, String> {
+    let path = dir.join(chunk_file_name(id));
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    decode_chunk(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+impl Streamer {
+    pub fn new(
+        dir: PathBuf,
+        manifest: RegionManifest,
+        parent: Gd<Node3D>,
+        space: Rid,
+        origin: DVec2,
+    ) -> Result<Self, String> {
+        let (jobs, job_queue) = channel::<ChunkId>();
+        let (results, done) = channel();
+        let job_queue = Arc::new(Mutex::new(job_queue));
+        let workers = (0..WORKERS)
+            .map(|_| {
+                let (queue, results, dir) = (job_queue.clone(), results.clone(), dir.clone());
+                std::thread::spawn(move || {
+                    loop {
+                        let job = queue.lock().expect("queue lock").recv();
+                        let Ok(id) = job else { return };
+                        let prepared = read_chunk(&dir, id).map(Prepared::new);
+                        if results.send((id, prepared)).is_err() {
+                            return;
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        let mut loader = ResourceLoader::singleton();
+        let mut material = |path: &str| {
+            loader
+                .load(path)
+                .and_then(|r| r.try_cast::<Material>().ok())
+        };
+        let look = Look {
+            terrain: material("res://materials/terrain.tres"),
+            road: material("res://materials/road.tres"),
+            meshes: object_meshes(),
+        };
+        let known = manifest
+            .chunks
+            .iter()
+            .map(|c| ChunkId::new(manifest.island, c[0], c[1]))
+            .collect();
+        let far_path = dir.join(&manifest.far_terrain);
+        let far = std::fs::read(&far_path)
+            .map_err(|e| e.to_string())
+            .and_then(|b| FarTerrain::decode(&b).map_err(|e| e.to_string()))
+            .map_err(|e| format!("{}: {e}", far_path.display()))?;
+        let mut streamer = Self {
+            manifest,
+            known,
+            live: HashMap::new(),
+            requested: HashSet::new(),
+            far_tiles: HashMap::new(),
+            look,
+            parent,
+            space,
+            jobs: Some(jobs),
+            done,
+            workers,
+            times: StepTimes::default(),
+            errors: Vec::new(),
+        };
+        streamer.show_far_terrain(&far, origin);
+        Ok(streamer)
+    }
+
+    fn show_far_terrain(&mut self, far: &FarTerrain, origin: DVec2) {
+        for y in 0..usize::from(far.chunks[1]) {
+            for x in 0..usize::from(far.chunks[0]) {
+                let id = ChunkId::new(
+                    far.island,
+                    far.first_chunk[0] + x as i32,
+                    far.first_chunk[1] + y as i32,
+                );
+                let mesh = Surface::from(&far_tile_mesh(far, x, y)).to_mesh();
+                let mut tile = MeshInstance3D::new_alloc();
+                tile.set_mesh(&mesh);
+                tile.set_material_override(self.look.terrain.as_ref());
+                tile.set_position(chunk_position(id, origin));
+                self.parent.add_child(&tile);
+                self.far_tiles.insert(id, tile);
+            }
+        }
+    }
+
+    /// Call once per frame. Stops starting new work once `budget_ms` is used up.
+    pub fn update(&mut self, focus: WorldPos, origin: DVec2, budget_ms: f64) {
+        let start = Instant::now();
+        while let Ok((id, result)) = self.done.try_recv() {
+            self.requested.remove(&id);
+            match result {
+                Ok(data) => {
+                    let mut root = Node3D::new_alloc();
+                    root.set_position(chunk_position(id, origin));
+                    self.parent.add_child(&root);
+                    let live = Live {
+                        data,
+                        root,
+                        next_visual: 0,
+                        bodies: Vec::new(),
+                    };
+                    self.live.insert(id, live);
+                }
+                Err(message) => {
+                    godot_error!("{message}");
+                    self.known.remove(&id);
+                    self.errors.push(message);
+                }
+            }
+        }
+
+        let here = focus.plane();
+        let mut near = self.nearby(here, VISUAL_RADIUS);
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for &(_, id) in &near {
+            if self.requested.len() >= MAX_IN_FLIGHT {
+                break;
+            }
+            if !self.live.contains_key(&id) && self.requested.insert(id) {
+                let jobs = self.jobs.as_ref().expect("open until dropped");
+                jobs.send(id).expect("workers run until dropped");
+            }
+        }
+
+        // Ground to stand on comes before anything that is only seen.
+        for &(distance, id) in &near {
+            while distance < COLLISION_RADIUS
+                && start.elapsed().as_secs_f64() * 1000.0 < budget_ms
+                && self.live.get(&id).is_some_and(|l| !l.is_solid())
+            {
+                self.add_collision_tile(id, origin);
+            }
+        }
+        for &(_, id) in &near {
+            while start.elapsed().as_secs_f64() * 1000.0 < budget_ms
+                && self.live.get(&id).is_some_and(|l| !l.is_drawn())
+            {
+                self.draw_next(id);
+            }
+        }
+        self.unload_one(here);
+        let spent = start.elapsed().as_secs_f64() * 1000.0;
+        self.times.update = self.times.update.max(spent);
+    }
+
+    fn nearby(&self, p: DVec2, radius: f64) -> Vec<(f64, ChunkId)> {
+        let center = ChunkId::containing(self.manifest.island, p);
+        let reach = (radius / CHUNK_SIZE).ceil() as i32;
+        let mut out = Vec::new();
+        for dy in -reach..=reach {
+            for dx in -reach..=reach {
+                let id = center.offset(dx, dy);
+                let distance = id.distance_to(p);
+                if distance <= radius && self.known.contains(&id) {
+                    out.push((distance, id));
+                }
+            }
+        }
+        out
+    }
+
+    fn add_collision_tile(&mut self, id: ChunkId, origin: DVec2) {
+        let start = Instant::now();
+        let live = self.live.get_mut(&id).expect("checked by caller");
+        let faces = PackedVector3Array::from(live.data.collision[live.bodies.len()].as_slice());
+        let mut server = PhysicsServer3D::singleton();
+        let shape = server.concave_polygon_shape_create();
+        let data = vdict! { "faces" => &faces, "backface_collision" => false };
+        server.shape_set_data(shape, &data.to_variant());
+        let body = server.body_create();
+        server.body_set_mode(body, BodyMode::STATIC);
+        server.body_set_collision_layer(body, GROUND_LAYER);
+        server.body_set_collision_mask(body, 0);
+        server.body_add_shape(body, shape);
+        let at = Transform3D::new(Basis::IDENTITY, chunk_position(id, origin));
+        server.body_set_state(body, BodyState::TRANSFORM, &at.to_variant());
+        server.body_set_space(body, self.space);
+        live.bodies.push((body, shape));
+        track(&mut self.times.collision, start);
+    }
+
+    fn draw_next(&mut self, id: ChunkId) {
+        let start = Instant::now();
+        let live = self.live.get_mut(&id).expect("checked by caller");
+        let step = live.next_visual;
+        live.next_visual += 1;
+        let slot = match step {
+            0 | 1 => {
+                let (surface, material) = if step == 0 {
+                    (&live.data.terrain, &self.look.terrain)
+                } else {
+                    (&live.data.road, &self.look.road)
+                };
+                if !surface.is_empty() {
+                    let mut node = MeshInstance3D::new_alloc();
+                    node.set_mesh(&surface.to_mesh());
+                    node.set_material_override(material.as_ref());
+                    live.root.add_child(&node);
+                }
+                if step == 0 {
+                    &mut self.times.terrain
+                } else {
+                    &mut self.times.road
+                }
+            }
+            _ => {
+                let (kind, transforms) = &live.data.objects[step - 2];
+                let mut multi = MultiMesh::new_gd();
+                multi.set_transform_format(TransformFormat::TRANSFORM_3D);
+                multi.set_mesh(&self.look.meshes[kind]);
+                multi.set_instance_count((transforms.len() / 12) as i32);
+                multi.set_buffer(&PackedFloat32Array::from(transforms.as_slice()));
+                let mut node = MultiMeshInstance3D::new_alloc();
+                node.set_multimesh(&multi);
+                node.set_material_override(self.look.terrain.as_ref());
+                live.root.add_child(&node);
+                &mut self.times.objects
+            }
+        };
+        track(slot, start);
+        if live.is_drawn()
+            && let Some(tile) = self.far_tiles.get_mut(&id)
+        {
+            tile.set_visible(false);
+        }
+    }
+
+    /// Removes at most one far chunk, or the collision of one, per frame.
+    fn unload_one(&mut self, here: DVec2) {
+        let start = Instant::now();
+        let gone = self
+            .live
+            .keys()
+            .copied()
+            .find(|id| id.distance_to(here) > VISUAL_RADIUS + KEEP_MARGIN);
+        if let Some(id) = gone {
+            if let Some(tile) = self.far_tiles.get_mut(&id) {
+                tile.set_visible(true);
+            }
+            let mut live = self.live.remove(&id).expect("just found");
+            free_bodies(&mut live.bodies);
+            live.root.queue_free();
+        } else {
+            let too_far = |id: &ChunkId| id.distance_to(here) > COLLISION_RADIUS + KEEP_MARGIN;
+            let Some((_, live)) = self
+                .live
+                .iter_mut()
+                .find(|(id, l)| !l.bodies.is_empty() && too_far(id))
+            else {
+                return;
+            };
+            free_bodies(&mut live.bodies);
+        }
+        track(&mut self.times.unload, start);
+    }
+
+    /// Moves everything after the floating origin changed. Bodies move through
+    /// the physics server, so ray casts in the same step already see it.
+    pub fn move_to_origin(&mut self, origin: DVec2) {
+        let mut server = PhysicsServer3D::singleton();
+        for (&id, live) in &mut self.live {
+            let position = chunk_position(id, origin);
+            live.root.set_position(position);
+            let at = Transform3D::new(Basis::IDENTITY, position).to_variant();
+            for &(body, _) in &live.bodies {
+                server.body_set_state(body, BodyState::TRANSFORM, &at);
+            }
+        }
+        for (&id, tile) in &mut self.far_tiles {
+            tile.set_position(chunk_position(id, origin));
+        }
+    }
+
+    /// Share of the chunks around a point that are ready, from 0 to 1.
+    pub fn progress(&self, focus: WorldPos) -> f32 {
+        let near = self.nearby(focus.plane(), VISUAL_RADIUS);
+        if near.is_empty() {
+            return 1.0;
+        }
+        let ready = near.iter().filter(|(distance, id)| {
+            self.live
+                .get(id)
+                .is_some_and(|l| l.is_drawn() && (*distance >= COLLISION_RADIUS || l.is_solid()))
+        });
+        ready.count() as f32 / near.len() as f32
+    }
+
+    /// Is there something to stand on at this place (or no map at all)?
+    pub fn is_solid_at(&self, p: WorldPos) -> bool {
+        let id = ChunkId::of(self.manifest.island, p);
+        !self.known.contains(&id) || self.live.get(&id).is_some_and(Live::is_solid)
+    }
+
+    pub fn loaded(&self) -> usize {
+        self.live.values().filter(|l| l.is_drawn()).count()
+    }
+
+    /// Ground height below roads and bridges, if that chunk is loaded.
+    pub fn ground_height(&self, p: DVec2) -> Option<f64> {
+        let id = ChunkId::containing(self.manifest.island, p);
+        let local = p - id.origin();
+        let live = self.live.get(&id)?;
+        Some(live.data.chunk.terrain.height_at(local.x, local.y))
+    }
+
+    /// Nearest road cross-section among loaded chunks.
+    pub fn nearest_station(&self, p: DVec2) -> Option<(WorldPos, Station)> {
+        self.live
+            .values()
+            .flat_map(|l| {
+                let origin = l.data.chunk.id.origin();
+                l.data
+                    .chunk
+                    .roads
+                    .iter()
+                    .flat_map(|r| &r.stations)
+                    .map(move |s| (s.center.to_world(origin), *s))
+            })
+            .min_by(|a, b| {
+                let distance = |w: &WorldPos| w.plane().distance_squared(p);
+                distance(&a.0).total_cmp(&distance(&b.0))
+            })
+    }
+}
+
+impl Drop for Streamer {
+    fn drop(&mut self) {
+        self.jobs = None;
+        for worker in self.workers.drain(..) {
+            let _ = worker.join();
+        }
+        for live in self.live.values_mut() {
+            free_bodies(&mut live.bodies);
+        }
+    }
+}
+
+fn free_bodies(bodies: &mut Vec<(Rid, Rid)>) {
+    let mut server = PhysicsServer3D::singleton();
+    for (body, shape) in bodies.drain(..) {
+        server.free_rid(body);
+        server.free_rid(shape);
+    }
+}
+
+fn track(slot: &mut f64, start: Instant) {
+    *slot = slot.max(start.elapsed().as_secs_f64() * 1000.0);
+}
+
+fn chunk_position(id: ChunkId, origin: DVec2) -> Vector3 {
+    let o = id.origin();
+    to_godot(WorldPos::new(o.x, o.y, 0.0).to_local(origin))
+}
+
+/// Unit-sized stand-ins; the placement scales them. Real models come later.
+fn object_meshes() -> HashMap<ObjectKind, Gd<ArrayMesh>> {
+    use crate::car_model::Shape;
+    let mut pier = Shape::default();
+    pier.block([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5], [0.55, 0.54, 0.51]);
+    let mut post = Shape::default();
+    post.block([-0.5, 0.0, -0.5], [0.5, 0.75, 0.5], [0.85, 0.85, 0.82]);
+    post.block([-0.5, 0.75, -0.5], [0.5, 0.92, 0.5], [0.65, 0.10, 0.08]);
+    post.block([-0.5, 0.92, -0.5], [0.5, 1.0, 0.5], [0.85, 0.85, 0.82]);
+    let mut tree = Shape::default();
+    tree.cone(0.05, 0.04, 0.0, 0.4, 5, [0.36, 0.28, 0.20]);
+    tree.cone(0.5, 0.36, 0.28, 0.62, 7, [0.24, 0.37, 0.17]);
+    tree.cone(0.40, 0.0, 0.58, 1.0, 7, [0.28, 0.41, 0.19]);
+    [
+        (ObjectKind::BridgePier, pier),
+        (ObjectKind::GuidePost, post),
+        (ObjectKind::TreePlaceholder, tree),
+    ]
+    .into_iter()
+    .map(|(kind, shape)| (kind, Surface::from(&shape.mesh).to_mesh()))
+    .collect()
+}
