@@ -26,9 +26,12 @@ func _ready() -> void:
 	var quiet: Dictionary = world.traffic()
 	_check("nobody drives into a parked car", quiet.hits == 0 and quiet.count >= 25)
 
-	_check("somebody can be rammed", world.ram(14.0))
-	await _seconds(2.0)
-	var hit: Dictionary = world.traffic()
+	var hit := quiet
+	for i in 5:
+		# In a bend the car goes straight on and misses.
+		if hit.hits == quiet.hits and world.ram(14.0):
+			await _seconds(2.0)
+			hit = world.traffic()
 	_check("whoever is hit is on its own", hit.hits >= 1 and hit.adrift >= 1)
 	_check("the player's car survives it", world.hud().speed_kmh < 120.0 and world.hud().altitude > 0.0)
 	var left := 40

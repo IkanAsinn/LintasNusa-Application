@@ -433,7 +433,7 @@ impl Myself<'_> {
                     // Past somebody who stands: around the corner in one go.
                     let over = o.right + 0.2 + half - self.offset;
                     if gap > 0.7 * over / SLOPE {
-                        top = top.min(4.0);
+                        top = top.min(2.6);
                         continue;
                     }
                 }
@@ -535,6 +535,10 @@ impl Myself<'_> {
             {
                 end = *o;
             }
+        }
+        if !stands && end.along < 0.5 {
+            // Looks at the one who stands there first.
+            return None;
         }
         let widest = seen
             .iter()

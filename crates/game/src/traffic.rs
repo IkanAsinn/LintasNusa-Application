@@ -295,9 +295,13 @@ impl Others {
     }
 
     /// Fills the roads for the start of a drive.
-    pub fn fill(&mut self, streamer: &Streamer, player: &Player, hour: f64) {
+    pub fn fill(&mut self, streamer: &Streamer, player: &Player, [hour, warm]: [f64; 2]) {
         self.learn_roads(streamer);
-        self.core.fill(player.eye, hour, &actors(player));
+        let actors = actors(player);
+        self.core.fill(player.eye, hour, &actors);
+        for _ in 0..(warm * 60.0) as usize {
+            self.core.update(1.0 / 60.0, player.eye, hour, &actors);
+        }
     }
 
     pub fn clear_around(&mut self, at: DVec3, radius: f64) {

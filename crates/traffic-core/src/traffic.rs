@@ -628,7 +628,7 @@ fn step(v: &mut Vehicle, dt: f64, wheelbase: f64, overhang: f64, class: Class) {
     v.driven += moved;
 
     // Sideways only while rolling, and gently.
-    let slope = 0.22 + (SLOPE - 0.22) * (1.0 - v.speed / 7.0).max(0.0);
+    let slope = 0.22 + (SLOPE - 0.22) * ((8.0 - v.speed) / 5.0).clamp(0.0, 1.0);
     let fastest = (slope * v.speed).min(if class.is_heavy() { 1.0 } else { 1.4 });
     let wanted = ((v.decision.offset - v.offset) * 0.9).clamp(-fastest, fastest);
     v.drift += (wanted - v.drift).clamp(-3.0 * dt, 3.0 * dt);

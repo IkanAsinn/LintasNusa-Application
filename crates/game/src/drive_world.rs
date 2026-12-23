@@ -248,8 +248,14 @@ impl INode3D for DriveWorld {
         }
 
         let (player, hour) = (d.as_player(), d.atmosphere.hour);
-        d.others
-            .step(&d.streamer, &world, d.origin.origin(), &player, [d.clock, hour], dt);
+        d.others.step(
+            &d.streamer,
+            &world,
+            d.origin.origin(),
+            &player,
+            [d.clock, hour],
+            dt,
+        );
 
         if d.outing.walker.is_some() || d.outing.interlude.is_some() {
             if let (Some(w), None) = (&mut d.outing.walker, &d.outing.interlude) {
@@ -690,7 +696,9 @@ impl DriveWorld {
             d.begin_on_foot(&place);
         }
         let (player, hour) = (d.as_player(), d.atmosphere.hour);
-        d.others.fill(&d.streamer, &player, hour);
+        // --traffic-warm=SECONDS lets it run before anybody looks.
+        let warm = number("traffic-warm", 0.0);
+        d.others.fill(&d.streamer, &player, [hour, warm]);
         // For screenshots: --sleep=HOURS:SHARE begins in the middle of a night.
         if let Some((hours, share)) = argument("sleep").as_deref().and_then(|a| {
             let (hours, share) = a.split_once(':')?;
@@ -800,12 +808,13 @@ impl DriveWorld {
             return false;
         };
         let along = velocity.normalize();
-        let from = rear.truncate() - along * 14.0;
+        let from = rear.truncate() - along * 9.0;
         let forward = Vec3::new(along.x as f32, 0.0, -along.y as f32);
         let Some((spot, _, normal)) = nearest_road_spot(&d.streamer, from, forward) else {
             return false;
         };
         let spot = WorldPos::new(from.x, from.y, spot.up);
+        d.others.clear_around(from.extend(spot.up), 6.0);
         d.car.place(spot, forward, normal, d.origin.origin());
         d.car.push(forward * (velocity.length() + faster) as f32);
         d.parked = false;
@@ -1130,7 +1139,9 @@ impl Drive {
         let forward = pose.orientation * Vec3::NEG_Z;
         let forward = DVec3::new(forward.x.into(), (-forward.z).into(), forward.y.into());
         let at = DVec3::new(pose.position.east, pose.position.north, pose.position.up);
+        // The middle of the body is not where its weight is.
         let half = f64::from(self.car.shape.size[2]) / 2.0;
+        let ahead = f64::from(-self.car.params.body().box_center_m[2]);
         let velocity = self.car.state().velocity;
         let walker = self.outing.walker.as_ref().map(|w| {
             let p = w.position();
@@ -1148,8 +1159,8 @@ impl Drive {
         Player {
             body: self.car.rid(),
             car: Actor {
-                front: at + forward * half,
-                rear: at - forward * half,
+                front: at + forward * (ahead + half),
+                rear: at + forward * (ahead - half),
                 velocity: DVec2::new(velocity.x.into(), (-velocity.z).into()),
                 width: self.car.shape.size[0].into(),
             },
