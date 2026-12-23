@@ -29,6 +29,10 @@ pub struct Powertrain {
     engine_speed: f32,
     shifting: f32,
     pause: f32,
+    /// Without ignition or fuel the engine only drags.
+    pub running: bool,
+    /// Work done in the cylinders in joules, until someone takes it away.
+    pub work: f64,
 }
 
 /// What the gearbox controller looks at, once per step.
@@ -52,6 +56,8 @@ impl Powertrain {
             engine_speed: engine.idle_rpm / RPM,
             shifting: 0.0,
             pause: 0.0,
+            running: true,
+            work: 0.0,
         }
     }
 
@@ -168,12 +174,22 @@ impl Powertrain {
         dt: f32,
     ) -> f32 {
         let rpm = self.rpm();
-        let throttle = if rpm > e.max_rpm { 0.0 } else { throttle };
+        let throttle = if rpm > e.max_rpm || !self.running {
+            0.0
+        } else {
+            throttle
+        };
         let full = e.torque_at(rpm);
         let drag = e.drag_nm + e.drag_per_krpm_nm * rpm / 1000.0;
-        let idle = ((e.idle_rpm - rpm) / 120.0).clamp(0.0, 1.0) * 0.6 * full;
-        let torque =
-            (throttle * full).max(idle) - (1.0 - throttle) * drag * (rpm / e.idle_rpm).min(1.0);
+        let idle = if self.running {
+            ((e.idle_rpm - rpm) / 120.0).clamp(0.0, 1.0) * 0.6 * full
+        } else {
+            0.0
+        };
+        let push = (throttle * full).max(idle);
+        let torque = push - (1.0 - throttle) * drag * (rpm / e.idle_rpm).min(1.0);
+        // The torque curve is measured behind the friction of the engine.
+        self.work += f64::from((push + throttle * drag) * self.engine_speed * dt);
 
         let ratio = self.ratio(g);
         let mut coupling = 0.0;
@@ -190,10 +206,11 @@ impl Powertrain {
             coupling = coupling.clamp(-capacity, capacity);
         }
         self.engine_speed += (torque - coupling) / e.inertia * dt;
-        self.engine_speed = self.engine_speed.max(0.5 * e.idle_rpm / RPM);
+        let slowest = if self.running { 0.5 } else { 0.0 };
+        self.engine_speed = self.engine_speed.max(slowest * e.idle_rpm / RPM);
 
         // A converter multiplies torque while the car pulls away.
-        let turbine = (wheel_speed * ratio / self.engine_speed).clamp(0.0, 1.0);
+        let turbine = (wheel_speed * ratio / self.engine_speed.max(1.0)).clamp(0.0, 1.0);
         let boost = if coupling > 0.0 {
             1.0 + (g.converter_multiplication - 1.0) * (1.0 - turbine / 0.85).max(0.0)
         } else {

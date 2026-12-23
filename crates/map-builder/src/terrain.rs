@@ -4,6 +4,7 @@ use crate::dem::HeightField;
 use crate::junction::Mouth;
 use crate::network::WayAttrs;
 use crate::road::Road;
+use crate::site::Forecourts;
 use geo::{CHUNK_SIZE, ChunkId};
 use glam::DVec2;
 use map_format::{
@@ -32,6 +33,7 @@ pub struct Ground<'a> {
     roads: &'a [Road],
     attrs: &'a [WayAttrs],
     mouths: &'a [Mouth],
+    courts: &'a Forecourts,
     index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
     reach: f64,
 }
@@ -48,6 +50,7 @@ impl<'a> Ground<'a> {
         roads: &'a [Road],
         attrs: &'a [WayAttrs],
         mouths: &'a [Mouth],
+        courts: &'a Forecourts,
         reach: f64,
     ) -> Self {
         let mut index: BTreeMap<(i32, i32), Vec<(u32, u32)>> = BTreeMap::new();
@@ -72,6 +75,7 @@ impl<'a> Ground<'a> {
             roads,
             attrs,
             mouths,
+            courts,
             index,
             reach,
         }
@@ -112,6 +116,22 @@ impl<'a> Ground<'a> {
                 ));
             }
         }
+        for court in self.courts.near(p) {
+            let (surface, distance) = court.nearest(p);
+            let x = (distance - FINE_REACH).max(0.0);
+            if x > self.reach {
+                continue;
+            }
+            // On the forecourt it decides, around it the road comes first.
+            let rank = if distance > 0.0 { distance + 7.5 } else { 0.0 };
+            let target = surface - PAVEMENT_CLEARANCE;
+            limits.push((
+                rank,
+                Structure::None,
+                target - x * (FILL_SLOPE + SLOPE_GROWTH * x),
+                target + x * (CUT_SLOPE + SLOPE_GROWTH * x),
+            ));
+        }
         // The nearest road decides last. At equal distance (the end of a
         // bridge) solid ground wins over the deck.
         limits.sort_by(|a, b| {
@@ -131,7 +151,7 @@ impl<'a> Ground<'a> {
         h
     }
 
-    /// Distance from the pavement edge of the nearest road, up to the reach.
+    /// Distance from the nearest road or forecourt, up to the reach.
     pub fn road_distance(&self, p: DVec2) -> f64 {
         let road = self.near(p).iter().map(|&(r, i)| {
             let road = &self.roads[r as usize];
@@ -143,7 +163,9 @@ impl<'a> Ground<'a> {
             .iter()
             .filter(|m| p.distance_squared(m.center()) < 100.0 * 100.0)
             .map(|m| m.distance(p));
-        road.chain(mouths).fold(self.reach, f64::min)
+        road.chain(mouths)
+            .chain([self.courts.distance(p)])
+            .fold(self.reach, f64::min)
     }
 
     /// Does this 8 m cell (island-wide index) need the fine grid?

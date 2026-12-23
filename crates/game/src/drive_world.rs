@@ -8,6 +8,8 @@ use crate::convert::{to_glam, to_godot};
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
 use crate::graphics::Quality;
+use crate::interlude::{Interlude, Sleep};
+use crate::outing::{Outing, view_at};
 use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::sound::Sound;
@@ -32,27 +34,29 @@ const BUDGET_LOADING_MS: f64 = 14.0;
 /// Below this height the car is in the sea and gets put back on the road.
 const DROWNED: f64 = -1.0;
 
-struct Drive {
-    streamer: Streamer,
-    origin: FloatingOrigin,
-    projection: Mercator,
-    car: Car,
-    camera: CameraRig,
-    atmosphere: Atmosphere,
-    quality: Quality,
-    scenery: NearScenery,
-    inputs: Inputs,
-    lights: Switch,
-    sound: Sound,
-    effects: Effects,
-    off_road: f32,
-    last_view: WorldPos,
-    filter: ControlFilter,
-    test: Option<DriveTest>,
-    reset_test: Option<ResetTest>,
-    started: bool,
+pub struct Drive {
+    pub streamer: Streamer,
+    pub origin: FloatingOrigin,
+    pub projection: Mercator,
+    pub car: Car,
+    pub camera: CameraRig,
+    pub atmosphere: Atmosphere,
+    pub quality: Quality,
+    pub scenery: NearScenery,
+    pub inputs: Inputs,
+    pub lights: Switch,
+    pub sound: Sound,
+    pub effects: Effects,
+    pub off_road: f32,
+    pub last_view: WorldPos,
+    pub filter: ControlFilter,
+    pub test: Option<DriveTest>,
+    pub reset_test: Option<ResetTest>,
+    pub started: bool,
     /// Brakes stay on after a start or reset until the player drives off.
-    parked: bool,
+    pub parked: bool,
+    pub outing: Outing,
+    pub parent: Gd<Node3D>,
 }
 
 struct Screenshot {
@@ -79,7 +83,7 @@ pub struct DriveWorld {
 
 /// Headlamps.
 #[derive(Clone, Copy, PartialEq)]
-enum Switch {
+pub enum Switch {
     Auto,
     On,
     Off,
@@ -169,13 +173,44 @@ impl INode3D for DriveWorld {
         let mut position = WorldPos::from_local(state.position, d.origin.origin());
 
         // First, so everything below works around one origin.
-        let shift = d.origin.update(position);
+        let shift = d.origin.update(d.player_position());
         if let Some(by) = shift {
             d.car.shift(by);
+            if let Some(w) = &mut d.outing.walker {
+                w.shift(d.origin.origin());
+            }
             d.streamer.move_to_origin(d.origin.origin());
             d.scenery.move_to_origin(d.origin.origin());
             state = d.car.state();
             position = WorldPos::from_local(state.position, d.origin.origin());
+        }
+
+        if !d.outing.is_driving() {
+            if let (Some(w), None) = (&mut d.outing.walker, &d.outing.interlude) {
+                let busy = d.outing.menu.is_some();
+                let wish = if busy {
+                    glam::Vec2::ZERO
+                } else {
+                    d.inputs.walk_direction()
+                };
+                let streamer = &d.streamer;
+                w.step(
+                    wish,
+                    d.inputs.held("foot_run"),
+                    d.origin.origin(),
+                    |p| streamer.ground_height(p),
+                    dt as f32,
+                );
+                let at = w.position();
+                if let Some(h) = streamer.ground_height(at.plane())
+                    && at.up < h - 0.6
+                {
+                    let yaw = w.yaw;
+                    let back = WorldPos::new(at.east, at.north, h + 0.1);
+                    w.place(back, yaw, d.origin.origin());
+                }
+            }
+            return;
         }
 
         let ground = d.streamer.ground_height(position.plane());
@@ -215,6 +250,10 @@ impl INode3D for DriveWorld {
             None => {
                 let mut input = d.inputs.read();
                 d.parked &= input.throttle < 0.05 && !input.shift_up && !input.shift_down;
+                if d.outing.menu.is_some() {
+                    input = Default::default();
+                    d.parked = true;
+                }
                 if d.parked {
                     input.brake = 1.0;
                 }
@@ -261,36 +300,32 @@ impl INode3D for DriveWorld {
     fn process(&mut self, dt: f64) {
         let Some(d) = &mut self.drive else { return };
         let origin = d.origin.origin();
+        let mut new_quality = None;
         if d.started {
             if let Some(test) = &mut d.test {
                 test.frame();
             }
-            d.inputs.collect();
-            if d.inputs.pressed("drive_camera") {
-                d.camera.toggle();
+            // Decided before anything changes, so one press does one thing.
+            let driving = d.outing.is_driving() && d.outing.menu.is_none();
+            let free = d.outing.interlude.is_none() && d.outing.menu.is_none();
+            d.live(dt as f32);
+            if free {
+                if d.inputs.pressed("world_weather") {
+                    d.atmosphere.next_weather();
+                }
+                if d.inputs.pressed("world_later") {
+                    d.atmosphere.pass(1.0);
+                }
+                if d.inputs.pressed("graphics_quality") {
+                    d.quality = d.quality.next();
+                    d.scenery.rebuild();
+                    new_quality = Some(d.quality);
+                }
             }
-            if d.inputs.pressed("drive_reset") {
-                d.put_on_road();
-            }
-            if d.inputs.pressed("drive_shift_mode") {
-                let mode = match d.car.vehicle.telemetry().mode {
-                    ShiftMode::Automatic => ShiftMode::Manual,
-                    ShiftMode::Manual => ShiftMode::Automatic,
-                };
-                d.car.vehicle.set_mode(mode);
+            if driving {
+                d.drive_buttons();
             }
         }
-        if d.inputs.pressed("world_weather") {
-            d.atmosphere.next_weather();
-        }
-        if d.inputs.pressed("world_later") {
-            d.atmosphere.hour += 1.0;
-        }
-        let new_quality = d.inputs.pressed("graphics_quality").then(|| {
-            d.quality = d.quality.next();
-            d.scenery.rebuild();
-            d.quality
-        });
         let t = if d.started {
             Engine::singleton().get_physics_interpolation_fraction() as f32
         } else {
@@ -301,10 +336,7 @@ impl INode3D for DriveWorld {
         } else {
             BUDGET_LOADING_MS
         };
-        d.streamer.update(d.car.pose().position, origin, budget);
-        if d.inputs.pressed("drive_lights") {
-            d.lights = d.lights.next();
-        }
+        d.streamer.update(d.player_position(), origin, budget);
         let head = match d.lights {
             Switch::Auto => d.atmosphere.needs_lights(),
             Switch::On => true,
@@ -327,10 +359,15 @@ impl INode3D for DriveWorld {
             |p| streamer.ground_height(p),
             dt as f32,
         );
+        let posed = argument("at").and_then(|a| view_at(&d.streamer, position, &a));
+        if let Some(shot) = posed.or_else(|| d.free_shot(t)) {
+            d.camera.show(&shot, origin);
+        }
         let view = WorldPos::from_local(to_glam(d.camera.position()), origin);
         d.atmosphere.update(view, dt);
         let senses = d.car.senses();
-        let inside = d.camera.view == View::Cabin;
+        let inside = d.is_inside();
+        let engine_on = d.car.vehicle.ignition;
         let motion = if d.started && dt > 0.0 {
             let moved = view.to_local(d.last_view.plane());
             let up = (view.up - d.last_view.up) as f32;
@@ -359,8 +396,22 @@ impl INode3D for DriveWorld {
                 ((senses.sliding - 0.85) * 2.0).clamp(0.0, 0.6) * pace,
                 ((senses.shaking - 0.10) * 1.3).clamp(0.0, 0.8) + 0.22 * d.off_road * pace,
             );
+            let (steps, soft) = d.outing.walker.as_ref().map_or((0, 0.0), |w| {
+                let feet = w.position();
+                let ground = d.streamer.ground_height(feet.plane());
+                // Floors and pavement lie above the ground.
+                let hard = ground.is_none_or(|h| feet.up > h + 0.05);
+                (w.steps, f32::from(u8::from(!hard)))
+            });
             d.sound.update(&Scene {
-                rpm: d.car.vehicle.telemetry().rpm,
+                steps,
+                soft,
+                water: d.outing.has_water(),
+                rpm: if engine_on {
+                    d.car.vehicle.telemetry().rpm
+                } else {
+                    0.0
+                },
                 load: senses.throttle,
                 speed: speed.abs(),
                 squeal: senses.sliding,
@@ -374,8 +425,11 @@ impl INode3D for DriveWorld {
                 shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
             });
         }
+        let active = [position, d.player_position()];
         d.scenery
-            .update(&d.streamer, view, position, origin, d.quality);
+            .update(&d.streamer, view, active, origin, d.quality);
+        let lit = d.atmosphere.night().max(d.atmosphere.rain() * 0.3);
+        d.scenery.show_lamps(lit);
         // The sea is one large sheet that follows the view in steps.
         let eye = d.camera.position();
         let step = |v: f32| (v / 64.0).round() * 64.0;
@@ -459,6 +513,26 @@ impl DriveWorld {
         if d.test.is_none() {
             d.put_on_road();
         }
+        // --park=KIND:RIGHT:FRONT parks beside a building, for tests.
+        if let Some(place) = argument("park") {
+            d.park_at(&format!("{place}:0:90:0"));
+        }
+        // --walk=KIND:RIGHT:FRONT:HEIGHT:TURN:PITCH begins on foot there.
+        if let Some(place) = argument("walk") {
+            d.begin_on_foot(&place);
+        }
+        // For screenshots: --sleep=HOURS:SHARE begins in the middle of a night.
+        if let Some((hours, share)) = argument("sleep").as_deref().and_then(|a| {
+            let (hours, share) = a.split_once(':')?;
+            Some((hours.parse::<f64>().ok()?, share.parse::<f32>().ok()?))
+        }) {
+            let car = d.car.pose().position;
+            let night = Sleep::new(d.atmosphere.hour, hours, car, car.up, |p| {
+                d.streamer.ground_height(p)
+            })
+            .at(share);
+            d.outing.interlude = Some(Interlude::Sleep(night));
+        }
     }
 
     /// For clean screenshots.
@@ -479,7 +553,36 @@ impl DriveWorld {
             .drive
             .as_ref()
             .map_or(Device::Keyboard, |d| d.inputs.device());
-        GString::from(&help(device))
+        let on_foot = self
+            .drive
+            .as_ref()
+            .is_some_and(|d| d.outing.walker.is_some());
+        GString::from(&help(device, on_foot))
+    }
+
+    /// Ground or floor below the player. For tests.
+    #[func]
+    fn floor_height(&self) -> f64 {
+        let drive = self.drive.as_ref();
+        drive
+            .and_then(|d| d.streamer.ground_height(d.player_position().plane()))
+            .unwrap_or(f64::NAN)
+    }
+
+    /// Puts the walker beside the nearest building of a kind. For tests.
+    #[func]
+    fn stand_at(&mut self, kind: GString, right: f32, front: f32) {
+        if let Some(d) = &mut self.drive {
+            d.stand_at(&format!("{kind}:{right}:{front}:0:180:0"));
+        }
+    }
+
+    /// Turns the walker towards the back of the nearest building. For tests.
+    #[func]
+    fn face_back(&mut self, kind: GString) {
+        if let Some(d) = &mut self.drive {
+            d.face(&format!("{kind}:0:0:0:180:0"));
+        }
     }
 
     /// Values for the HUD. Empty before the drive starts.
@@ -489,7 +592,7 @@ impl DriveWorld {
             return VarDictionary::new();
         };
         let t = d.car.vehicle.telemetry();
-        let p = d.car.pose().position;
+        let p = d.player_position();
         let at = d.projection.inverse(p.plane());
         let gear = match (t.gear, t.mode) {
             (Gear::Reverse, _) => "R".to_owned(),
@@ -497,7 +600,9 @@ impl DriveWorld {
             (Gear::Forward(n), ShiftMode::Automatic) => format!("D{n}"),
             (Gear::Forward(n), ShiftMode::Manual) => format!("M{n}"),
         };
-        vdict! {
+        let mut out = vdict! {
+            "fuel_l" => t.fuel_l,
+            "tank_l" => d.car.vehicle.params().fuel.tank_l,
             "speed_kmh" => t.speed.abs() * 3.6,
             "rpm" => t.rpm,
             "gear" => &GString::from(&gear),
@@ -510,7 +615,9 @@ impl DriveWorld {
             "weather" => &GString::from(d.atmosphere.weather.name()),
             "quality" => &GString::from(d.quality.name()),
             "lights" => &GString::from(d.lights.name()),
-        }
+        };
+        d.describe(&mut out);
+        out
     }
 }
 
@@ -629,6 +736,8 @@ impl DriveWorld {
             reset_test: argument("reset-test").map(|_| ResetTest::default()),
             started: false,
             parked: false,
+            outing: Outing::default(),
+            parent,
         })
     }
 
@@ -676,6 +785,26 @@ impl DriveWorld {
 }
 
 impl Drive {
+    fn drive_buttons(&mut self) {
+        self.inputs.collect();
+        if self.inputs.pressed("drive_camera") {
+            self.camera.toggle();
+        }
+        if self.inputs.pressed("drive_reset") {
+            self.put_on_road();
+        }
+        if self.inputs.pressed("drive_lights") {
+            self.lights = self.lights.next();
+        }
+        if self.inputs.pressed("drive_shift_mode") {
+            let mode = match self.car.vehicle.telemetry().mode {
+                ShiftMode::Automatic => ShiftMode::Manual,
+                ShiftMode::Manual => ShiftMode::Automatic,
+            };
+            self.car.vehicle.set_mode(mode);
+        }
+    }
+
     /// Puts the car on the nearest loaded road, at rest.
     fn put_on_road(&mut self) {
         let here = self.car.pose().position.plane();

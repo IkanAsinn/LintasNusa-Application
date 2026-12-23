@@ -148,6 +148,22 @@ void fragment() {
 		roughness = l.roughness;
 		occlusion = l.occlusion;
 		height = l.height;
+		if (a.y > 0.6) {
+			// Weathered cement: greyer, with tyre dirt, oil drips and the
+			// joints between cast slabs.
+			float grey = dot(albedo, vec3(0.3, 0.55, 0.15));
+			albedo = mix(albedo, vec3(grey) * vec3(1.02, 1.0, 0.95), 0.75);
+			albedo *= 0.82 + 0.36 * texture(surface_noise, metres / 7.3).g;
+			float drip = smoothstep(0.70, 0.82, small.r * 0.6 + big.g * 0.5);
+			albedo *= 1.0 - 0.45 * drip;
+			roughness -= 0.15 * drip;
+			vec2 joint = abs(fract(metres / 4.0) - 0.5) * 4.0;
+			vec2 wide = max(fwidth(metres), vec2(0.001));
+			vec2 gap = clamp((0.012 + wide * 0.5 - (2.0 - joint)) / wide, 0.0, 1.0) * min(vec2(1.0), 0.024 / wide);
+			float seam = max(gap.x, gap.y);
+			albedo *= 1.0 - 0.65 * seam;
+			pool = smoothstep(0.6, 1.0, wetness) * smoothstep(0.60, 0.75, big.b * 0.6 + small.r * 0.4);
+		}
 	} else {
 		// Verge: earth with loose stones near the pavement.
 		float near = smoothstep(UV2.x + 0.7, UV2.x, across + (small.r - 0.5) * 0.7) * step(0.01, UV2.x);

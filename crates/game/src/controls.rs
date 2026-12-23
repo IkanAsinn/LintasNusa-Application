@@ -3,9 +3,10 @@
 //! Godot names buttons by place, so one set of bindings fits every pad: "A" is
 //! the lowest of the four, which is a cross on a PlayStation controller.
 
+use godot::classes::input::MouseMode;
 use godot::classes::{
-    Input, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey, InputMap,
-    ProjectSettings,
+    Input, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey,
+    InputEventMouseButton, InputEventMouseMotion, InputMap, ProjectSettings,
 };
 use godot::global::{JoyAxis, JoyButton, Key};
 use godot::prelude::*;
@@ -64,85 +65,183 @@ impl Device {
     }
 }
 
+/// When a binding is listened to. The same button may do another thing on foot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum When {
+    Car,
+    Foot,
+    Menu,
+    /// In the car and on foot.
+    World,
+}
+
 struct Binding {
+    /// Only the test needs it: a button may repeat in another situation.
+    #[cfg_attr(not(test), expect(dead_code))]
+    when: When,
     action: &'static str,
     keys: &'static [Key],
     button: Option<JoyButton>,
 }
 
-const fn bind(action: &'static str, keys: &'static [Key], button: Option<JoyButton>) -> Binding {
+const fn bind(
+    when: When,
+    action: &'static str,
+    keys: &'static [Key],
+    button: Option<JoyButton>,
+) -> Binding {
     Binding {
+        when,
         action,
         keys,
         button,
     }
 }
 
-const BINDINGS: &[Binding] = &[
-    bind("drive_throttle", &[Key::W, Key::UP], None),
-    bind("drive_brake", &[Key::S, Key::DOWN], None),
-    bind("drive_left", &[Key::A, Key::LEFT], None),
-    bind("drive_right", &[Key::D, Key::RIGHT], None),
-    bind("drive_handbrake", &[Key::SPACE], Some(JoyButton::A)),
-    bind("drive_shift_up", &[Key::E], Some(JoyButton::RIGHT_SHOULDER)),
-    bind(
-        "drive_shift_down",
-        &[Key::Q],
-        Some(JoyButton::LEFT_SHOULDER),
-    ),
-    bind("drive_shift_mode", &[Key::M], Some(JoyButton::X)),
-    bind("drive_camera", &[Key::C], Some(JoyButton::Y)),
-    bind("drive_look_back", &[Key::B], Some(JoyButton::RIGHT_STICK)),
-    bind("drive_lights", &[Key::L], Some(JoyButton::B)),
-    bind("drive_horn", &[Key::H], Some(JoyButton::LEFT_STICK)),
-    bind("drive_reset", &[Key::R], Some(JoyButton::BACK)),
-    bind("world_weather", &[Key::V], Some(JoyButton::DPAD_LEFT)),
-    bind("world_later", &[Key::T], Some(JoyButton::DPAD_RIGHT)),
-    bind("graphics_quality", &[Key::F4], Some(JoyButton::DPAD_DOWN)),
-    bind("show_help", &[Key::F1], Some(JoyButton::START)),
-];
+const BINDINGS: &[Binding] = {
+    use When::*;
+    &[
+        bind(Car, "drive_throttle", &[Key::W, Key::UP], None),
+        bind(Car, "drive_brake", &[Key::S, Key::DOWN], None),
+        bind(Car, "drive_left", &[Key::A, Key::LEFT], None),
+        bind(Car, "drive_right", &[Key::D, Key::RIGHT], None),
+        bind(Car, "drive_handbrake", &[Key::SPACE], Some(JoyButton::A)),
+        bind(
+            Car,
+            "drive_shift_up",
+            &[Key::E],
+            Some(JoyButton::RIGHT_SHOULDER),
+        ),
+        bind(
+            Car,
+            "drive_shift_down",
+            &[Key::Q],
+            Some(JoyButton::LEFT_SHOULDER),
+        ),
+        bind(Car, "drive_shift_mode", &[Key::M], Some(JoyButton::X)),
+        bind(Car, "drive_camera", &[Key::C], Some(JoyButton::Y)),
+        bind(
+            Car,
+            "drive_look_back",
+            &[Key::B],
+            Some(JoyButton::RIGHT_STICK),
+        ),
+        bind(Car, "drive_lights", &[Key::L], Some(JoyButton::B)),
+        bind(Car, "drive_horn", &[Key::H], Some(JoyButton::LEFT_STICK)),
+        bind(Car, "drive_reset", &[Key::R], Some(JoyButton::BACK)),
+        bind(Car, "car_menu", &[Key::F], Some(JoyButton::DPAD_UP)),
+        bind(Foot, "foot_forward", &[Key::W, Key::UP], None),
+        bind(Foot, "foot_back", &[Key::S, Key::DOWN], None),
+        bind(Foot, "foot_left", &[Key::A, Key::LEFT], None),
+        bind(Foot, "foot_right", &[Key::D, Key::RIGHT], None),
+        bind(Foot, "foot_run", &[Key::SHIFT], Some(JoyButton::LEFT_STICK)),
+        bind(Foot, "foot_use", &[Key::F, Key::E], Some(JoyButton::A)),
+        bind(Foot, "foot_to_car", &[Key::R], Some(JoyButton::BACK)),
+        bind(
+            Menu,
+            "menu_up",
+            &[Key::W, Key::UP],
+            Some(JoyButton::DPAD_UP),
+        ),
+        bind(
+            Menu,
+            "menu_down",
+            &[Key::S, Key::DOWN],
+            Some(JoyButton::DPAD_DOWN),
+        ),
+        bind(
+            Menu,
+            "menu_ok",
+            &[Key::F, Key::ENTER, Key::SPACE],
+            Some(JoyButton::A),
+        ),
+        bind(
+            Menu,
+            "menu_back",
+            &[Key::ESCAPE, Key::Q],
+            Some(JoyButton::B),
+        ),
+        bind(
+            World,
+            "world_weather",
+            &[Key::V],
+            Some(JoyButton::DPAD_LEFT),
+        ),
+        bind(World, "world_later", &[Key::T], Some(JoyButton::DPAD_RIGHT)),
+        bind(
+            World,
+            "graphics_quality",
+            &[Key::F4],
+            Some(JoyButton::DPAD_DOWN),
+        ),
+        bind(World, "show_help", &[Key::F1], Some(JoyButton::START)),
+    ]
+};
 const PEDAL_AXES: &[(&str, JoyAxis)] = &[
     ("drive_throttle", JoyAxis::TRIGGER_RIGHT),
     ("drive_brake", JoyAxis::TRIGGER_LEFT),
 ];
 
+type HelpLine = (&'static str, &'static str, &'static str);
+
 /// Lines of the help: what it does, the keys, and the button's action.
-const HELP: &[(&str, &str, &str)] = &[
+const HELP_CAR: &[HelpLine] = &[
     ("gas, rem", "W, S", "pedals"),
     ("setir", "A, D", "stick"),
     ("rem tangan", "Spasi", "drive_handbrake"),
     ("gigi turun", "Q", "drive_shift_down"),
     ("gigi naik", "E", "drive_shift_up"),
     ("otomatis atau manual", "M", "drive_shift_mode"),
+    ("keluar, tidur, istirahat", "F", "car_menu"),
     ("kamera", "C", "drive_camera"),
     ("menoleh", "B: ke belakang", "look"),
     ("lampu: otomatis, nyala, mati", "L", "drive_lights"),
     ("klakson", "H", "drive_horn"),
     ("kembali ke jalan", "R", "drive_reset"),
+];
+const HELP_FOOT: &[HelpLine] = &[
+    ("jalan", "W, A, S, D", "stick"),
+    ("melihat", "Mouse", "look"),
+    ("lari", "Shift", "foot_run"),
+    ("pakai, masuk mobil", "F", "foot_use"),
+    ("kembali ke mobil", "R", "foot_to_car"),
+];
+const HELP_WORLD: &[HelpLine] = &[
     ("ganti cuaca", "V", "world_weather"),
     ("maju satu jam", "T", "world_later"),
     ("kualitas grafis", "F4", "graphics_quality"),
     ("bantuan", "F1", "show_help"),
 ];
 
-pub fn help(device: Device) -> String {
+pub fn help(device: Device, on_foot: bool) -> String {
     let pedals = ["RT, LT", "R2, L2"][usize::from(device == Device::PlayStation)];
     let mut out = String::new();
-    for &(what, keys, action) in HELP {
+    let own = if on_foot { HELP_FOOT } else { HELP_CAR };
+    for &(what, keys, action) in own.iter().chain(HELP_WORLD) {
         let touch = match action {
             _ if device == Device::Keyboard => keys,
             "pedals" => pedals,
             "stick" => "Stik kiri",
             "look" => "Stik kanan",
-            _ => BINDINGS
-                .iter()
-                .find(|b| b.action == action)
-                .and_then(|b| b.button)
-                .map_or("", |b| device.button(b)),
+            _ => button_of(device, action),
         };
         out += &format!("{touch}  {what}\n");
     }
-    out + "Otomatis: berhenti dulu, lalu gigi turun untuk mundur dan gigi naik untuk maju."
+    out + if !on_foot {
+        "Otomatis: berhenti dulu, lalu gigi turun untuk mundur dan gigi naik untuk maju."
+    } else if device == Device::Keyboard {
+        "Esc melepas mouse, klik untuk memakainya lagi."
+    } else {
+        ""
+    }
+}
+
+fn button_of(device: Device, action: &str) -> &'static str {
+    BINDINGS
+        .iter()
+        .find(|b| b.action == action)
+        .and_then(|b| b.button)
+        .map_or("", |b| device.button(b))
 }
 
 /// Moves the stick's dead zone out of the way without a jump at its edge.
@@ -161,6 +260,10 @@ pub struct Inputs {
     pad: i32,
     shift_up: bool,
     shift_down: bool,
+    /// Movement of the mouse since the last frame, in pixels.
+    mouse: Vector2,
+    on_foot: bool,
+    mouse_speed: f32,
 }
 
 impl Inputs {
@@ -207,6 +310,11 @@ impl Inputs {
             pad: 0,
             shift_up: false,
             shift_down: false,
+            mouse: Vector2::ZERO,
+            on_foot: false,
+            mouse_speed: setting("lintas_nusa/input/mouse_speed", 1.0.to_variant())
+                .try_to()
+                .unwrap_or(1.0),
         };
         if let Some(pad) = pads.iter_shared().next() {
             inputs.use_pad(pad as i32);
@@ -225,8 +333,23 @@ impl Inputs {
     /// Call for every event, to follow the driver from keyboard to pad and
     /// between pads. Pads may come and go while driving.
     pub fn notice(&mut self, event: &Gd<InputEvent>) {
-        if event.clone().try_cast::<InputEventKey>().is_ok() {
+        if let Ok(key) = event.clone().try_cast::<InputEventKey>() {
             self.device = Device::Keyboard;
+            if self.on_foot && key.is_pressed() && key.get_physical_keycode() == Key::ESCAPE {
+                self.input.set_mouse_mode(MouseMode::VISIBLE);
+            }
+            return;
+        }
+        if let Ok(motion) = event.clone().try_cast::<InputEventMouseMotion>() {
+            if self.input.get_mouse_mode() == MouseMode::CAPTURED {
+                self.mouse += motion.get_relative();
+            }
+            return;
+        }
+        if event.clone().try_cast::<InputEventMouseButton>().is_ok() {
+            if self.on_foot {
+                self.input.set_mouse_mode(MouseMode::CAPTURED);
+            }
             return;
         }
         let on_pad = if let Ok(motion) = event.clone().try_cast::<InputEventJoypadMotion>() {
@@ -237,6 +360,46 @@ impl Inputs {
         };
         if on_pad && (self.device == Device::Keyboard || self.pad != event.get_device()) {
             self.use_pad(event.get_device());
+        }
+    }
+
+    /// On foot the mouse turns the head and has no pointer.
+    pub fn walk(&mut self, on_foot: bool) {
+        self.on_foot = on_foot;
+        self.mouse = Vector2::ZERO;
+        self.input.set_mouse_mode(if on_foot {
+            MouseMode::CAPTURED
+        } else {
+            MouseMode::VISIBLE
+        });
+    }
+
+    /// Turn of the head in this frame, right and up, in radians.
+    pub fn look_on_foot(&mut self, dt: f32) -> [f32; 2] {
+        let mouse = std::mem::take(&mut self.mouse) * 0.0022 * self.mouse_speed;
+        // Fine near the middle, quick at the edge.
+        let curve = |v: f32| v * (0.35 + 0.65 * v.abs());
+        let [right, up] = self.look().map(curve);
+        [mouse.x + right * 2.9 * dt, -mouse.y + up * 2.0 * dt]
+    }
+
+    /// Where to walk: right and forward.
+    pub fn walk_direction(&self) -> glam::Vec2 {
+        let strength = |action: &str| self.input.get_action_strength(action);
+        let keys = glam::Vec2::new(
+            strength("foot_right") - strength("foot_left"),
+            strength("foot_forward") - strength("foot_back"),
+        );
+        let axis = |a: JoyAxis| past_deadzone(self.input.get_joy_axis(self.pad, a));
+        let stick = glam::Vec2::new(axis(JoyAxis::LEFT_X), -axis(JoyAxis::LEFT_Y));
+        (keys + stick).clamp_length_max(1.0)
+    }
+
+    /// The key or button to show in a prompt.
+    pub fn name_of(&self, action: &str) -> &'static str {
+        match self.device {
+            Device::Keyboard => "F",
+            pad => button_of(pad, action),
         }
     }
 
@@ -335,25 +498,49 @@ mod tests {
 
     #[test]
     fn every_action_is_on_a_pad_and_no_button_does_two_things() {
-        let mut used = Vec::new();
+        const BY_STICK: [&str; 6] = [
+            "drive_left",
+            "drive_right",
+            "foot_forward",
+            "foot_back",
+            "foot_left",
+            "foot_right",
+        ];
         for b in BINDINGS {
             let pedal = PEDAL_AXES.iter().any(|p| p.0 == b.action);
-            let steering = matches!(b.action, "drive_left" | "drive_right");
-            assert!(b.button.is_some() || pedal || steering, "{}", b.action);
-            if let Some(button) = b.button {
-                assert!(!used.contains(&button), "{button:?} is used twice");
-                assert_ne!(Device::Xbox.button(button), "?");
-                used.push(button);
+            assert!(
+                b.button.is_some() || pedal || BY_STICK.contains(&b.action),
+                "{}",
+                b.action
+            );
+        }
+        for listening in [
+            &[When::Car, When::World][..],
+            &[When::Foot, When::World],
+            &[When::Menu],
+        ] {
+            let (mut buttons, mut keys) = (Vec::new(), Vec::new());
+            for b in BINDINGS.iter().filter(|b| listening.contains(&b.when)) {
+                if let Some(button) = b.button {
+                    assert!(!buttons.contains(&button), "{button:?} is used twice");
+                    assert_ne!(Device::Xbox.button(button), "?");
+                    buttons.push(button);
+                }
+                for key in b.keys {
+                    assert!(!keys.contains(key), "{key:?} is used twice");
+                    keys.push(*key);
+                }
             }
         }
     }
 
     #[test]
     fn help_names_the_right_buttons() {
-        assert!(help(Device::Keyboard).contains("Spasi  rem tangan"));
-        assert!(help(Device::Xbox).contains("RB  gigi naik"));
-        assert!(help(Device::PlayStation).contains("✕  rem tangan"));
-        assert!(help(Device::PlayStation).contains("R2, L2  gas, rem"));
+        assert!(help(Device::Keyboard, false).contains("Spasi  rem tangan"));
+        assert!(help(Device::Xbox, false).contains("RB  gigi naik"));
+        assert!(help(Device::PlayStation, false).contains("✕  rem tangan"));
+        assert!(help(Device::PlayStation, false).contains("R2, L2  gas, rem"));
+        assert!(help(Device::PlayStation, true).contains("✕  pakai, masuk mobil"));
     }
 
     #[test]

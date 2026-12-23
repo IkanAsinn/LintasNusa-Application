@@ -10,6 +10,8 @@ use std::fmt::Write;
 pub struct OsmData {
     pub nodes: BTreeMap<i64, LatLon>,
     pub ways: Vec<Way>,
+    /// Tags of points of interest. Most nodes have none.
+    pub node_tags: BTreeMap<i64, BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,7 +41,15 @@ pub fn parse_xml(text: &str) -> Result<OsmData> {
         match e.tag_name().name() {
             "node" => {
                 let p = LatLon::new(number(attr(e, "lat")?)?, number(attr(e, "lon")?)?);
-                data.nodes.insert(id(attr(e, "id")?)?, p);
+                let id = id(attr(e, "id")?)?;
+                data.nodes.insert(id, p);
+                let mut tags = BTreeMap::new();
+                for c in e.children().filter(|n| n.has_tag_name("tag")) {
+                    tags.insert(attr(c, "k")?, attr(c, "v")?);
+                }
+                if !tags.is_empty() {
+                    data.node_tags.insert(id, tags);
+                }
             }
             "way" => {
                 let mut way = Way {
@@ -74,11 +84,19 @@ pub fn write_xml(data: &OsmData, comment: &str) -> String {
     let _ = writeln!(out, "<!-- {comment} -->");
     out.push_str("<osm version=\"0.6\" generator=\"map-builder sample\">\n");
     for (id, p) in &data.nodes {
+        let tags = data.node_tags.get(id);
+        let end = if tags.is_some() { "" } else { "/" };
         let _ = writeln!(
             out,
-            "  <node id=\"{id}\" lat=\"{:.7}\" lon=\"{:.7}\"/>",
+            "  <node id=\"{id}\" lat=\"{:.7}\" lon=\"{:.7}\"{end}>",
             p.lat, p.lon
         );
+        if let Some(tags) = tags {
+            for (k, v) in tags {
+                let _ = writeln!(out, "    <tag k=\"{}\" v=\"{}\"/>", escape(k), escape(v));
+            }
+            out.push_str("  </node>\n");
+        }
     }
     for w in &data.ways {
         let _ = writeln!(out, "  <way id=\"{}\">", w.id);
@@ -103,6 +121,8 @@ mod tests {
         let mut data = OsmData::default();
         data.nodes.insert(-2, LatLon::new(-8.5, 105.25));
         data.nodes.insert(-1, LatLon::new(-8.6, 105.5));
+        data.node_tags
+            .insert(-2, [("amenity".to_owned(), "fuel".to_owned())].into());
         data.ways.push(Way {
             id: -7,
             nodes: vec![-1, -2],

@@ -27,6 +27,12 @@ pub struct Scene {
     pub wiper: f32,
     /// Height above the sea shore: waves are only heard close to it.
     pub shore: f32,
+    /// Running tap, from 0 to 1.
+    pub water: f32,
+    /// Goes up with every footstep.
+    pub steps: u32,
+    /// Footsteps on earth and grass instead of a hard floor.
+    pub soft: f32,
 }
 
 /// Second-order filter.
@@ -240,6 +246,11 @@ pub struct Synth {
     birds: [Singer; 3],
     crickets: [Singer; 3],
     clock: f32,
+    tap: [Filter; 2],
+    drip: f32,
+    foot: Filter,
+    heel: Filter,
+    footstep: f32,
     /// Follows the scene without steps.
     now: Scene,
 }
@@ -272,6 +283,11 @@ impl Synth {
                 singer(3900.0, 0.5, 3.0),
             ],
             clock: 0.0,
+            tap: [(900.0, 1.2), (3100.0, 0.8)].map(|(f, q)| Filter::new(Kind::Band, f, q)),
+            drip: 0.0,
+            foot: Filter::new(Kind::Band, 1400.0, 0.8),
+            heel: Filter::new(Kind::Low, 190.0, 1.0),
+            footstep: 0.0,
             now: Scene::default(),
         }
     }
@@ -305,6 +321,14 @@ impl Synth {
         follow(&mut now.night, to.night, 1.0);
         follow(&mut now.inside, to.inside, 0.10);
         follow(&mut now.shore, to.shore, 0.5);
+        follow(&mut now.water, to.water, 0.25);
+        if now.steps != to.steps {
+            now.steps = to.steps;
+            now.soft = to.soft;
+            self.footstep = 0.85 + 0.3 * self.noise.share();
+            let tone = 1500.0 - 950.0 * to.soft + 300.0 * self.noise.next();
+            self.foot.tune(Kind::Band, tone, 0.8);
+        }
         now.horn = to.horn;
         now.wiper = to.wiper;
     }
@@ -347,6 +371,25 @@ impl Synth {
             0.0
         };
 
+        // A tap: hiss with bubbles that come and go.
+        let tap = if s.water > 0.001 {
+            self.drip += (self.noise.share() - self.drip) * 0.004;
+            let n = self.noise.next();
+            let [low, high] = &mut self.tap;
+            (low.run(n) * (0.4 + 1.4 * self.drip) + high.run(n) * 0.35) * 0.22 * s.water
+        } else {
+            0.0
+        };
+        // A footstep: a dull heel and a short scrape.
+        self.footstep *= 1.0 - 26.0 / RATE;
+        let step = if self.footstep > 0.004 {
+            let n = self.noise.next() * self.footstep;
+            let scrape = self.foot.run(n) * (0.16 + 0.10 * s.soft);
+            scrape + self.heel.run(n) * self.footstep * 0.9
+        } else {
+            0.0
+        };
+
         let gust = 0.75 + 0.25 * (self.clock * 0.9).sin() * (self.clock * 0.37).sin();
         let swell = (0.5 + 0.5 * (self.clock * 0.55).sin()).powi(3);
         let [birds, crickets] = self.animals(s);
@@ -376,6 +419,8 @@ impl Synth {
             let waves = side.waves.next() * s.shore * (0.10 + 0.55 * swell) * outside * 0.35;
             out[ear] = engine * 0.62
                 + screech
+                + tap
+                + step
                 + horn
                 + (asphalt + rumble * 0.55) * (1.0 - 0.35 * s.inside)
                 + stones
@@ -504,6 +549,9 @@ mod tests {
             horn: true,
             wiper: 0.3,
             shore: 1.0,
+            water: 1.0,
+            steps: 1,
+            soft: 0.5,
         };
         for scene in [Scene::default(), full] {
             let sound = render(scene, 1.0);

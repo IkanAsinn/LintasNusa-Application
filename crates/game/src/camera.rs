@@ -3,6 +3,7 @@
 
 use crate::car_model::DRIVER_EYES;
 use crate::convert::*;
+use crate::interlude::Shot;
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::Camera3D;
@@ -138,6 +139,17 @@ impl CameraRig {
                 to_godot(basis.z_axis),
             ),
             to_godot(position),
+        ));
+    }
+
+    /// Free view for walking and interludes. Angles as in [`Shot`].
+    pub fn show(&mut self, shot: &Shot, origin: DVec2) {
+        let q = Quat::from_rotation_y(-shot.yaw) * Quat::from_rotation_x(shot.pitch);
+        self.node.set_fov(shot.fov);
+        self.node.set_near(0.06);
+        self.node.set_transform(Transform3D::new(
+            Basis::from_quaternion(quat_to_godot(q)),
+            to_godot(shot.eye.to_local(origin)),
         ));
     }
 

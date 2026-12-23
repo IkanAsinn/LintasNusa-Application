@@ -1,0 +1,750 @@
+//! Everything besides driving: getting out, walking, stops, meals, sleep.
+
+use crate::camera::View;
+use crate::drive_world::Drive;
+use crate::interlude::{Interlude, Shot, Sleep};
+use crate::stops::*;
+use crate::streamer::Streamer;
+use crate::walker::Walker;
+use geo::WorldPos;
+use glam::{DVec2, Quat, Vec3};
+use godot::prelude::*;
+use map_format::ObjectKind;
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use vehicle_core::{ControlFilter, FuelKind};
+
+/// The driver's door, on the right, and where one stands after getting out.
+const DOOR: Vec3 = Vec3::new(1.45, 0.0, 0.05);
+const OTHER_DOOR: Vec3 = Vec3::new(-1.45, 0.0, 0.05);
+const DOOR_REACH: f64 = 1.5;
+/// The hose of a pump reaches a car this near.
+const HOSE: f64 = 5.5;
+const LITRES_PER_SECOND: f32 = 2.0;
+const WAKE_AT: f64 = 5.5;
+const MESSAGE_SECONDS: f32 = 6.0;
+/// Stops within this distance are announced.
+const SIGHT: f64 = 600.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Choice {
+    GetOut,
+    SleepTillMorning,
+    Nap,
+    CallForFuel,
+    FillUp,
+    Fill(f32),
+    Eat(Meal),
+    Nothing,
+}
+
+pub struct Menu {
+    pub title: String,
+    pub items: Vec<(String, Choice)>,
+    pub selected: usize,
+}
+
+impl Menu {
+    fn new(title: &str, items: Vec<(String, Choice)>) -> Self {
+        let mut items = items;
+        items.push(("Batal".into(), Choice::Nothing));
+        Self {
+            title: title.into(),
+            items,
+            selected: 0,
+        }
+    }
+
+    fn step(&mut self, by: isize) {
+        let count = self.items.len() as isize;
+        self.selected = (self.selected as isize + by).rem_euclid(count) as usize;
+    }
+}
+
+/// What a press of "use" does here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Offer {
+    GetIn,
+    At(Spot, WorldPos, f32),
+}
+
+#[derive(Default)]
+pub struct Outing {
+    /// Present while the player is on foot.
+    pub walker: Option<Walker>,
+    pub interlude: Option<Interlude>,
+    pub menu: Option<Menu>,
+    message: String,
+    message_left: f32,
+    /// Litres still to go in.
+    filling: Option<f32>,
+    filled: f32,
+    washed: bool,
+    prayed: Vec<(u32, Prayer)>,
+    offer: Option<Offer>,
+    nearby: String,
+    nearby_age: f32,
+}
+
+impl Outing {
+    pub fn is_driving(&self) -> bool {
+        self.walker.is_none() && self.interlude.is_none()
+    }
+
+    fn say(&mut self, text: impl Into<String>) {
+        self.message = text.into();
+        self.message_left = MESSAGE_SECONDS;
+    }
+
+    pub fn has_water(&self) -> f32 {
+        match &self.interlude {
+            Some(Interlude::Activity { what, .. }) if what.has_water() => 1.0,
+            _ if self.filling.is_some() => 0.25,
+            _ => 0.0,
+        }
+    }
+}
+
+impl Drive {
+    /// The one the world is built around.
+    pub fn player_position(&self) -> WorldPos {
+        match &self.outing.walker {
+            Some(w) => w.position(),
+            None => self.car.pose().position,
+        }
+    }
+
+    /// Menus, walking around and interludes, once per drawn frame.
+    pub fn live(&mut self, dt: f32) {
+        self.outing.message_left -= dt;
+        self.outing.nearby_age -= dt;
+        if self.outing.nearby_age <= 0.0 {
+            self.outing.nearby_age = 1.0;
+            self.outing.nearby = self.stops_in_sight();
+        }
+        if self.outing.interlude.is_some() {
+            self.play_interlude(dt);
+        } else if self.outing.menu.is_some() {
+            self.use_menu();
+        } else if self.outing.walker.is_some() {
+            self.look_around(dt);
+            self.fill_tank(dt);
+        } else if self.inputs.pressed("car_menu") {
+            self.open_car_menu();
+        }
+    }
+
+    fn open_car_menu(&mut self) {
+        if self.car.vehicle.telemetry().speed.abs() > 0.6 {
+            self.outing.say("Berhenti dulu.");
+            return;
+        }
+        let morning = format!("Tidur sampai pagi, bangun {}", clock(WAKE_AT));
+        let mut items = vec![
+            ("Keluar dari mobil".to_owned(), Choice::GetOut),
+            (morning, Choice::SleepTillMorning),
+            ("Istirahat dua jam".to_owned(), Choice::Nap),
+        ];
+        if self.car.vehicle.telemetry().fuel_l < 0.5 {
+            items.push((
+                "Telepon bantuan: minta diantar 10 liter".to_owned(),
+                Choice::CallForFuel,
+            ));
+        }
+        self.outing.menu = Some(Menu::new("Mobil", items));
+    }
+
+    fn use_menu(&mut self) {
+        let Some(menu) = &mut self.outing.menu else {
+            return;
+        };
+        if self.inputs.pressed("menu_up") {
+            menu.step(-1);
+        }
+        if self.inputs.pressed("menu_down") {
+            menu.step(1);
+        }
+        if self.inputs.pressed("menu_back") {
+            self.outing.menu = None;
+        } else if self.inputs.pressed("menu_ok") {
+            let choice = menu.items[menu.selected].1;
+            self.outing.menu = None;
+            self.choose(choice);
+        }
+    }
+
+    pub fn choose(&mut self, choice: Choice) {
+        match choice {
+            Choice::Nothing => {}
+            Choice::GetOut => self.get_out(),
+            Choice::SleepTillMorning => {
+                let hours = (WAKE_AT - self.atmosphere.hour).rem_euclid(24.0);
+                self.sleep(if hours < 1.0 { hours + 24.0 } else { hours });
+            }
+            Choice::Nap => self.sleep(2.0),
+            Choice::CallForFuel => {
+                self.atmosphere.pass(0.75);
+                self.car.vehicle.refuel(10.0);
+                self.outing
+                    .say("Bantuan datang setelah 45 menit: 10 liter solar.");
+            }
+            Choice::FillUp => self.start_filling(f32::INFINITY),
+            Choice::Fill(litres) => self.start_filling(litres),
+            Choice::Eat(meal) => self.start(Activity::Eat(meal)),
+        }
+    }
+
+    /// Standing room beside a door that nothing blocks.
+    fn get_out(&mut self) {
+        let origin = self.origin.origin();
+        let q = self.car.pose().orientation;
+        let doors = [DOOR, OTHER_DOOR, Vec3::new(0.0, 0.0, 3.1)];
+        let spot = doors
+            .map(|door| self.car.beside(door))
+            .into_iter()
+            .find(|p| self.is_free(*p));
+        let Some(mut at) = spot else {
+            self.outing.say("Tidak ada ruang untuk keluar di sini.");
+            return;
+        };
+        self.car.leave(true);
+        self.filter = ControlFilter::default();
+        self.inputs.vibrate(0.0, 0.0);
+        at.up = self.streamer.ground_height(at.plane()).unwrap_or(at.up) + 0.05;
+        // Look over the bonnet, a little away from the car.
+        let f = q * Vec3::NEG_Z;
+        let yaw = f.x.atan2(-f.z);
+        let mut walker = Walker::new(&mut self.parent);
+        walker.place(at, yaw + 0.25, origin);
+        self.outing.walker = Some(walker);
+        self.outing.offer = None;
+        self.scenery.refresh();
+        self.inputs.walk(true);
+    }
+
+    fn is_free(&mut self, p: WorldPos) -> bool {
+        use godot::classes::{PhysicsShapeQueryParameters3D, SphereShape3D};
+        let Some(world) = self.parent.get_world_3d() else {
+            return false;
+        };
+        let mut ball = SphereShape3D::new_gd();
+        ball.set_radius(0.32);
+        let mut query = PhysicsShapeQueryParameters3D::new_gd();
+        query.set_shape(&ball);
+        query.set_collision_mask(crate::streamer::OBSTACLE_LAYER | crate::car::CAR_LAYER);
+        let at = p.to_local(self.origin.origin()) + Vec3::Y * 0.35;
+        query.set_transform(Transform3D::new(
+            Basis::IDENTITY,
+            crate::convert::to_godot(at),
+        ));
+        world
+            .get_direct_space_state()
+            .is_some_and(|mut space| space.intersect_shape(&query).is_empty())
+    }
+
+    fn get_in(&mut self) {
+        self.outing.walker = None;
+        self.outing.filling = None;
+        self.outing.offer = None;
+        self.car.leave(false);
+        self.filter = ControlFilter::default();
+        self.parked = true;
+        self.camera.snap(self.car.pose().orientation);
+        self.scenery.refresh();
+        self.inputs.walk(false);
+    }
+
+    /// Beside the car again, for whoever got lost or stuck.
+    fn return_to_car(&mut self) {
+        let mut at = self.car.beside(DOOR);
+        at.up = self.streamer.ground_height(at.plane()).unwrap_or(at.up) + 0.05;
+        let origin = self.origin.origin();
+        if let Some(w) = &mut self.outing.walker {
+            let to = self.car.pose().position.plane() - at.plane();
+            w.place(at, to.x.atan2(to.y) as f32, origin);
+        }
+    }
+
+    /// For tests: a view as in [`view_at`], with the feet on the floor there.
+    pub fn stand_at(&mut self, place: &str) {
+        let Some(shot) = view_at(&self.streamer, self.player_position(), place) else {
+            return;
+        };
+        let origin = self.origin.origin();
+        if let Some(w) = &mut self.outing.walker {
+            let mut at = shot.eye;
+            at.up += 0.45;
+            w.place(at, shot.yaw, origin);
+        }
+        self.scenery.refresh();
+    }
+
+    /// For screenshots: begins on foot at a place.
+    pub fn begin_on_foot(&mut self, place: &str) {
+        self.get_out();
+        self.stand_at(place);
+    }
+
+    pub fn face(&mut self, place: &str) {
+        let shot = view_at(&self.streamer, self.player_position(), place);
+        if let (Some(shot), Some(w)) = (shot, &mut self.outing.walker) {
+            w.yaw = shot.yaw;
+        }
+    }
+
+    pub fn park_at(&mut self, place: &str) {
+        let Some(shot) = view_at(&self.streamer, self.player_position(), place) else {
+            return;
+        };
+        let forward = Quat::from_rotation_y(-shot.yaw) * Vec3::NEG_Z;
+        let mut at = shot.eye;
+        // The concrete lies above the ground.
+        at.up = self.streamer.ground_height(at.plane()).unwrap_or(at.up) + 0.2;
+        self.car.place(at, forward, Vec3::Y, self.origin.origin());
+        self.parked = true;
+        self.camera.snap(self.car.pose().orientation);
+        self.scenery.refresh();
+    }
+
+    fn look_around(&mut self, dt: f32) {
+        let [right, up] = self.inputs.look_on_foot(dt);
+        if let Some(w) = &mut self.outing.walker {
+            w.turn(right, up);
+        }
+        if self.inputs.pressed("foot_to_car") {
+            self.return_to_car();
+        }
+        self.outing.offer = self.find_offer();
+        if self.inputs.pressed("foot_use")
+            && let Some(offer) = self.outing.offer
+        {
+            self.accept(offer);
+        }
+    }
+
+    /// The thing in reach that the player looks at most directly.
+    fn find_offer(&self) -> Option<Offer> {
+        let w = self.outing.walker.as_ref()?;
+        let here = w.position();
+        let looking = DVec2::new(f64::from(w.yaw.sin()), f64::from(w.yaw.cos()));
+        let mut best: Option<(f64, Offer)> = None;
+        let mut consider = |distance: f64, reach: f64, middle: DVec2, offer: Offer| {
+            if distance >= reach {
+                return;
+            }
+            let to = middle - here.plane();
+            // Standing on it, any direction will do.
+            let aside = 1.0 - to.normalize_or(looking).dot(looking);
+            let score = distance / reach + aside * (to.length() / 0.5).min(1.0);
+            if best.is_none_or(|b| score < b.0) {
+                best = Some((score, offer));
+            }
+        };
+        let car = self.car.pose().position.plane();
+        for door in [DOOR, OTHER_DOOR] {
+            let p = self.car.beside(door).plane();
+            consider(p.distance(here.plane()), DOOR_REACH, car, Offer::GetIn);
+        }
+        for (spot, at, yaw, reach) in spots_near(&self.streamer, here, 40.0) {
+            if (at.up - here.up).abs() < 1.6 {
+                let p = at.plane();
+                consider(
+                    p.distance(here.plane()),
+                    f64::from(reach),
+                    p,
+                    Offer::At(spot, at, yaw),
+                );
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    fn accept(&mut self, offer: Offer) {
+        let (spot, at, _) = match offer {
+            Offer::GetIn => return self.get_in(),
+            Offer::At(spot, at, yaw) => (spot, at, yaw),
+        };
+        let hour = self.atmosphere.hour;
+        match spot {
+            Spot::Pump(kind) => {
+                let car = self.car.pose().position.plane();
+                let t = self.car.vehicle.telemetry();
+                let room = self.car.vehicle.params().fuel.tank_l - t.fuel_l;
+                let wanted = match self.car.vehicle.params().fuel.name {
+                    FuelKind::Diesel => Pump::Diesel,
+                    FuelKind::Petrol => Pump::Petrol,
+                };
+                if self.outing.filling.take().is_some() {
+                    self.outing.say("Pengisian dihentikan.");
+                } else if kind != wanted {
+                    let right = pump_name(wanted);
+                    self.outing
+                        .say(format!("Mobil ini memakai {right}. Pakai pompa {right}."));
+                } else if car.distance(at.plane()) > HOSE {
+                    self.outing
+                        .say("Selang tidak sampai. Dekatkan mobil ke pompa.");
+                } else if room < 0.5 {
+                    self.outing.say("Tangki sudah penuh.");
+                } else {
+                    let mut items = vec![(format!("Isi penuh, {room:.0} liter"), Choice::FillUp)];
+                    if room > 20.0 {
+                        items.push(("Isi 20 liter".into(), Choice::Fill(20.0)));
+                    }
+                    let title = format!("Pompa {}", pump_name(kind));
+                    self.outing.menu = Some(Menu::new(&title, items));
+                }
+            }
+            Spot::Toilet => self.start(Activity::UseToilet),
+            Spot::Sink => self.start(Activity::WashHands),
+            Spot::Wudu => self.start(Activity::Wudu),
+            Spot::Air => self.start(Activity::CheckTyres),
+            Spot::Prayer => {
+                let times = self.atmosphere.prayer_times();
+                let (next, start) = times.next(hour);
+                let next = format!("{} pukul {}", next.name(), clock(start));
+                match times.current(hour) {
+                    None => self.outing.say(format!("Belum masuk waktu. {next}.")),
+                    Some(p) if self.outing.prayed.contains(&(self.prayer_day(p), p)) => self
+                        .outing
+                        .say(format!("Sudah sholat {}. Berikutnya {next}.", p.name())),
+                    Some(_) if !self.outing.washed => self
+                        .outing
+                        .say("Belum berwudu. Tempat wudu ada di samping musholla."),
+                    Some(p) => self.start(Activity::Pray(p)),
+                }
+            }
+            Spot::Stall => {
+                let items = Meal::STALL.map(|m| (m.name().to_owned(), Choice::Eat(m)));
+                self.outing.menu = Some(Menu::new("Warung", items.into()));
+            }
+            Spot::Shop => {
+                let items = Meal::SHOP.map(|m| (m.name().to_owned(), Choice::Eat(m)));
+                self.outing.menu = Some(Menu::new("Toko", items.into()));
+            }
+        }
+    }
+
+    /// Isya lasts past midnight and still belongs to the day before.
+    fn prayer_day(&self, p: Prayer) -> u32 {
+        let late = p == Prayer::Isya && self.atmosphere.hour < 12.0;
+        self.atmosphere.day - u32::from(late)
+    }
+
+    fn start(&mut self, what: Activity) {
+        let Some(w) = &self.outing.walker else {
+            return;
+        };
+        let mut at = w.position();
+        let mut yaw = w.yaw;
+        if let Some(Offer::At(spot, place, front)) = self.outing.offer {
+            match spot {
+                // Behind the niche's end of the room, facing Mecca.
+                Spot::Prayer => {
+                    at = place;
+                    at.up = w.position().up;
+                    yaw = front + PI;
+                }
+                Spot::Wudu | Spot::Sink => yaw = front + FRAC_PI_2,
+                // On the bench, looking at the road.
+                Spot::Stall => yaw = front,
+                _ => {}
+            }
+        }
+        self.outing.interlude = Some(Interlude::Activity {
+            what,
+            at,
+            yaw,
+            time: 0.0,
+        });
+    }
+
+    fn sleep(&mut self, hours: f64) {
+        let car = self.car.pose().position;
+        let ground = self.streamer.ground_height(car.plane()).unwrap_or(car.up);
+        self.car.leave(true);
+        self.inputs.vibrate(0.0, 0.0);
+        self.outing.interlude = Some(Interlude::Sleep(Sleep::new(
+            self.atmosphere.hour,
+            hours,
+            car,
+            ground,
+            |p| self.streamer.ground_height(p),
+        )));
+    }
+
+    fn play_interlude(&mut self, dt: f32) {
+        let skip = self.inputs.pressed("menu_ok") || self.inputs.pressed("menu_back");
+        let Some(interlude) = &mut self.outing.interlude else {
+            return;
+        };
+        if let (Interlude::Sleep(s), true) = (&mut *interlude, skip) {
+            s.skip();
+        }
+        let over = interlude.advance(dt);
+        match interlude {
+            Interlude::Sleep(s) => {
+                let day = self.atmosphere.day;
+                let so_far = (s.hour() - self.atmosphere.hour).rem_euclid(24.0);
+                // Rounding must not turn standing still into a whole day.
+                if so_far < 23.5 {
+                    self.atmosphere.pass(so_far);
+                }
+                self.atmosphere.rush = s.rush().max(1.001);
+                if self.atmosphere.day != day {
+                    self.atmosphere.new_day();
+                }
+                if over {
+                    self.wake_up();
+                }
+            }
+            &mut Interlude::Activity { what, .. } => {
+                let (seconds, minutes) = what.duration();
+                self.atmosphere
+                    .pass(minutes / 60.0 * f64::from(dt / seconds));
+                if over {
+                    self.finish(what);
+                }
+            }
+        }
+    }
+
+    fn wake_up(&mut self) {
+        self.outing.interlude = None;
+        self.outing.washed = false;
+        self.atmosphere.rush = 1.0;
+        self.car.leave(false);
+        self.parked = true;
+        self.camera.snap(self.car.pose().orientation);
+        let hour = self.atmosphere.hour;
+        let greeting = match hour {
+            h if h < 10.5 => "Selamat pagi",
+            h if h < 15.0 => "Selamat siang",
+            h if h < 18.3 => "Selamat sore",
+            _ => "Selamat malam",
+        };
+        self.outing.say(format!(
+            "{greeting}. Hari ke-{}, pukul {}. {}.",
+            self.atmosphere.day,
+            clock(hour),
+            self.atmosphere.weather.name()
+        ));
+    }
+
+    fn finish(&mut self, what: Activity) {
+        self.outing.interlude = None;
+        let text = match what {
+            Activity::UseToilet => {
+                self.outing.washed = false;
+                "Lega. Wastafel ada di ujung.".to_owned()
+            }
+            Activity::WashHands => "Tangan bersih.".to_owned(),
+            Activity::Wudu => {
+                self.outing.washed = true;
+                "Wudu selesai.".to_owned()
+            }
+            Activity::Pray(p) => {
+                let day = self.prayer_day(p);
+                self.outing.prayed.push((day, p));
+                format!("Sholat {} selesai.", p.name())
+            }
+            Activity::Eat(m) => format!("{} habis. Siap jalan lagi.", m.name()),
+            Activity::CheckTyres => "Angin keempat ban sudah pas.".to_owned(),
+        };
+        self.outing.say(text);
+    }
+
+    fn start_filling(&mut self, litres: f32) {
+        let t = self.car.vehicle.telemetry();
+        let room = self.car.vehicle.params().fuel.tank_l - t.fuel_l;
+        self.outing.filling = Some(litres.min(room));
+        self.outing.filled = 0.0;
+    }
+
+    fn fill_tank(&mut self, dt: f32) {
+        let Some(left) = self.outing.filling else {
+            return;
+        };
+        let added = self.car.vehicle.refuel((LITRES_PER_SECOND * dt).min(left));
+        self.outing.filled += added;
+        let left = left - added;
+        self.outing.filling = (left > 0.001 && added > 0.0).then_some(left);
+        let filled = self.outing.filled;
+        let text = if self.outing.filling.is_some() {
+            format!("Mengisi solar: {filled:.1} liter")
+        } else {
+            format!("Selesai: {filled:.1} liter solar.")
+        };
+        self.outing.say(text);
+    }
+
+    /// The camera when it does not follow the car.
+    pub fn free_shot(&self, t: f32) -> Option<Shot> {
+        if let Some(shot) = self.outing.interlude.as_ref().and_then(Interlude::shot) {
+            return Some(shot);
+        }
+        let w = self.outing.walker.as_ref()?;
+        Some(Shot {
+            eye: w.eyes(t),
+            yaw: w.yaw,
+            pitch: w.pitch,
+            fov: 70.0,
+        })
+    }
+
+    /// Ears in the cabin, for the sound.
+    pub fn is_inside(&self) -> bool {
+        self.camera.view == View::Cabin && self.outing.is_driving()
+    }
+
+    fn stops_in_sight(&self) -> String {
+        let here = self.player_position();
+        let mut found: Vec<(f64, &str)> = Vec::new();
+        for (chunk, o) in self.streamer.objects_near(here.plane(), SIGHT) {
+            let name = match o.kind {
+                ObjectKind::FuelStation => "SPBU",
+                ObjectKind::PrayerRoom => "Musholla",
+                ObjectKind::Restroom => "Toilet",
+                _ => continue,
+            };
+            let at = o.position.to_world(chunk.origin());
+            let distance = at.plane().distance(here.plane());
+            match found.iter_mut().find(|f| f.1 == name) {
+                Some(f) => f.0 = f.0.min(distance),
+                None => found.push((distance, name)),
+            }
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found
+            .iter()
+            .map(|(d, name)| format!("{name} {:.0} m", (d / 10.0).round() * 10.0))
+            .collect::<Vec<_>>()
+            .join("  |  ")
+    }
+
+    fn prompt(&self) -> String {
+        if self.outing.menu.is_some() || self.outing.interlude.is_some() {
+            return String::new();
+        }
+        let action = match self.outing.offer {
+            Some(Offer::GetIn) => "Masuk mobil",
+            Some(Offer::At(spot, ..)) => match spot {
+                Spot::Pump(_) if self.outing.filling.is_some() => "Hentikan pengisian",
+                Spot::Pump(Pump::Diesel) => "Pompa solar",
+                Spot::Pump(Pump::Petrol) => "Pompa bensin",
+                Spot::Toilet => "Pakai toilet",
+                Spot::Sink => "Cuci tangan",
+                Spot::Wudu => "Berwudu",
+                Spot::Prayer => "Sholat",
+                Spot::Stall => "Pesan makan atau minum",
+                Spot::Shop => "Beli minum dan camilan",
+                Spot::Air => "Periksa angin ban",
+            },
+            None => return String::new(),
+        };
+        format!("{}  {action}", self.inputs.name_of("foot_use"))
+    }
+
+    /// Adds what the HUD shows besides driving.
+    pub fn describe(&self, out: &mut VarDictionary) {
+        let o = &self.outing;
+        let text = |s: &str| GString::from(s).to_variant();
+        let mut set = |key: &str, value: Variant| out.set(key, &value);
+        let mode = match (&o.interlude, &o.walker) {
+            (Some(_), _) => "film",
+            (None, Some(_)) => "foot",
+            _ => "car",
+        };
+        set("mode", text(mode));
+        set("prompt", text(&self.prompt()));
+        let message = if o.message_left > 0.0 {
+            o.message.as_str()
+        } else {
+            ""
+        };
+        set("message", text(message));
+        set("nearby", text(&o.nearby));
+        let dark = o.interlude.as_ref().map_or(0.0, Interlude::dark);
+        set("dark", dark.to_variant());
+        let caption = match &o.interlude {
+            Some(Interlude::Sleep(_)) => format!("{}  lewati", self.inputs.name_of("menu_ok")),
+            Some(Interlude::Activity { what, .. }) => what.doing(),
+            None => String::new(),
+        };
+        set("caption", text(&caption));
+        let sleeping = matches!(o.interlude, Some(Interlude::Sleep(_)));
+        set("sleeping", sleeping.to_variant());
+        set("day", i64::from(self.atmosphere.day).to_variant());
+        let (title, items, selected) = match &o.menu {
+            Some(m) => (
+                m.title.as_str(),
+                m.items.iter().map(|i| GString::from(&i.0)).collect(),
+                m.selected as i64,
+            ),
+            None => ("", PackedStringArray::new(), 0),
+        };
+        set("menu_title", text(title));
+        set("menu_items", items.to_variant());
+        set("menu_selected", selected.to_variant());
+        let times = self.atmosphere.prayer_times();
+        let (next, start) = times.next(self.atmosphere.hour);
+        set("prayer", text(&format!("{} {}", next.name(), clock(start))));
+    }
+}
+
+fn pump_name(p: Pump) -> &'static str {
+    match p {
+        Pump::Diesel => "solar",
+        Pump::Petrol => "bensin",
+    }
+}
+
+fn beside(base: WorldPos, yaw: f32, right: f32, front: f32, up: f32) -> WorldPos {
+    let p = Quat::from_rotation_y(-yaw) * Vec3::new(right, up, -front);
+    WorldPos::new(
+        base.east + f64::from(p.x),
+        base.north - f64::from(p.z),
+        base.up + f64::from(p.y),
+    )
+}
+
+/// For screenshots: a view placed at the nearest building of a kind, written
+/// as KIND:RIGHT:FRONT:HEIGHT:TURN:PITCH in metres and degrees. A turn of 0
+/// looks out of the front of the building.
+pub fn view_at(streamer: &Streamer, here: WorldPos, text: &str) -> Option<Shot> {
+    let (kind, numbers) = text.split_once(':')?;
+    let n: Vec<f32> = numbers.split(':').flat_map(str::parse).collect();
+    let [right, front, up, turn, pitch] = n[..] else {
+        return None;
+    };
+    let (chunk, o) = streamer
+        .objects_near(here.plane(), 3000.0)
+        .filter(|(_, o)| format!("{:?}", o.kind) == kind)
+        .min_by(|a, b| {
+            let distance = |x: &(geo::ChunkId, &map_format::ObjectPlacement)| {
+                let p = x.1.position.to_world(x.0.origin());
+                p.plane().distance(here.plane())
+            };
+            distance(a).total_cmp(&distance(b))
+        })?;
+    let yaw = f32::from(o.yaw) / 65536.0 * TAU;
+    let base = o.position.to_world(chunk.origin());
+    Some(Shot {
+        eye: beside(base, yaw, right, front, up),
+        yaw: yaw + turn.to_radians(),
+        pitch: pitch.to_radians(),
+        fov: 70.0,
+    })
+}
+
+/// Spots of buildings around: what, where, the building's yaw and the reach.
+fn spots_near(streamer: &Streamer, here: WorldPos, radius: f64) -> Vec<(Spot, WorldPos, f32, f32)> {
+    let mut out = Vec::new();
+    for (chunk, o) in streamer.objects_near(here.plane(), radius) {
+        let base = o.position.to_world(chunk.origin());
+        let yaw = f32::from(o.yaw) / 65536.0 * TAU;
+        for &([right, front], reach, spot) in spots(o.kind) {
+            let at = beside(base, yaw, right, front, 0.0);
+            out.push((spot, at, yaw, reach));
+        }
+    }
+    out
+}

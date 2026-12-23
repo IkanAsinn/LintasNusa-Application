@@ -1,6 +1,7 @@
 //! Time of day and weather: sun, moon, sky, fog, clouds and wet surfaces.
 
 use crate::convert::to_godot;
+use crate::stops::PrayerTimes;
 use geo::WorldPos;
 use glam::Vec3;
 use godot::classes::{
@@ -93,6 +94,10 @@ pub struct Atmosphere {
     pub wetness: f32,
     clock: f64,
     latitude: f64,
+    /// Counts midnights, from 1.
+    pub day: u32,
+    /// Clouds race while a night passes; 1 is their usual pace.
+    pub rush: f64,
 }
 
 impl Atmosphere {
@@ -120,6 +125,8 @@ impl Atmosphere {
             wetness: now.rain,
             clock: 0.0,
             latitude,
+            day: 1,
+            rush: 1.0,
         })
     }
 
@@ -129,6 +136,29 @@ impl Atmosphere {
             .position(|&w| w == self.weather)
             .unwrap_or(0);
         self.weather = Weather::ALL[(i + 1) % Weather::ALL.len()];
+    }
+
+    pub fn prayer_times(&self) -> PrayerTimes {
+        PrayerTimes::new(self.latitude, DECLINATION)
+    }
+
+    /// Moves the clock on, over midnight if need be.
+    pub fn pass(&mut self, hours: f64) {
+        let hour = self.hour + hours;
+        self.day += (hour / 24.0).floor().max(0.0) as u32;
+        self.hour = hour.rem_euclid(24.0);
+    }
+
+    /// Weather of a new day. The same for everyone on that day.
+    pub fn new_day(&mut self) {
+        let dice = (u64::from(self.day).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57) as f32 / 128.0;
+        self.weather = match dice {
+            d if d < 0.48 => Weather::Clear,
+            d if d < 0.72 => Weather::Cloudy,
+            d if d < 0.82 => Weather::Overcast,
+            d if d < 0.90 => Weather::Rain,
+            _ => Weather::Mist,
+        };
     }
 
     pub fn rain(&self) -> f32 {
@@ -147,8 +177,12 @@ impl Atmosphere {
     }
 
     pub fn update(&mut self, camera: WorldPos, dt: f64) {
-        self.hour = (self.hour + dt * self.speed / 3600.0).rem_euclid(24.0);
-        self.clock += dt * (self.speed.min(10.0) / 5.0);
+        // The rush of a night sets the hour itself.
+        if self.rush == 1.0 {
+            self.pass(dt * self.speed / 3600.0);
+        }
+        self.clock += dt * (self.speed.min(10.0) / 5.0) * self.rush;
+        let dt = dt * self.rush.min(6.0);
         let to = self.weather.target();
         let ease = (1.0 - (-dt / 6.0).exp()) as f32;
         let follow = |a: &mut f32, b: f32| *a += (b - *a) * ease;
@@ -230,7 +264,9 @@ impl Atmosphere {
         e.set_fog_sun_scatter(0.15 * grey * cloud_shade);
         // Eyes adapt to the dark, up to a point.
         let exposure = 0.95 + 2.6 * night + 0.35 * self.now.dark;
-        e.set_tonemap_exposure(exposure);
+        // A racing night is shown as a long exposure.
+        let long = ((self.rush - 1.0) / 34.0).clamp(0.0, 1.0) as f32;
+        e.set_tonemap_exposure(exposure * (1.0 + 1.9 * night * long));
 
         let mut server = RenderingServer::singleton();
         server.global_shader_parameter_set("wetness", &self.wetness.to_variant());

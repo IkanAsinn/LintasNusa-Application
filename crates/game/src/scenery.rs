@@ -10,12 +10,13 @@ use crate::streamer::{OBSTACLE_LAYER, Streamer};
 use geo::{CHUNK_SIZE, WorldPos};
 use glam::{DVec2, Vec2, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::light_3d::Param;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::physics_server_3d::{BodyMode, BodyState};
 use godot::classes::{
-    ArrayMesh, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node, PackedScene,
-    PhysicsServer3D, RenderingServer, ResourceLoader,
+    ArrayMesh, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node, OmniLight3D,
+    PackedScene, PhysicsServer3D, RenderingServer, ResourceLoader, Shape3D,
 };
 use godot::prelude::*;
 use map_format::*;
@@ -27,9 +28,13 @@ const STRIDE: usize = 16;
 /// Near models are collected again after the camera moved this far.
 const REFRESH: f64 = 6.0;
 const GRASS_CELL: f64 = 16.0;
-/// Shapes for things to bump into around the car.
-const OBSTACLES: usize = 40;
+/// Shapes for things to bump into around the car and the walker.
+const OBSTACLES: usize = 60;
 const OBSTACLE_RADIUS: f64 = 30.0;
+/// How far the largest model reaches from its middle.
+const LARGEST: f64 = 31.0;
+/// Lamps of buildings are lit within this distance.
+const LAMP_REACH: f64 = 140.0;
 
 pub fn load_material(path: &str) -> Option<Gd<Material>> {
     ResourceLoader::singleton()
@@ -46,6 +51,9 @@ fn mesh_name(kind: ObjectKind) -> &'static str {
         ObjectKind::HouseGable => "HouseGable",
         ObjectKind::HouseHip => "HouseHip",
         ObjectKind::Warung => "Warung",
+        ObjectKind::FuelStation => "FuelStation",
+        ObjectKind::PrayerRoom => "PrayerRoom",
+        ObjectKind::Restroom => "Restroom",
         ObjectKind::Coconut => "coconut",
         ObjectKind::CoconutYoung => "coconut_young",
         ObjectKind::Banana => "banana",
@@ -88,9 +96,11 @@ impl Models {
         let bark = load_material("res://materials/bark_tree.tres");
         let palm = load_material("res://materials/bark_palm.tres");
         let building = load_material("res://materials/building.tres");
+        let sign = load_material("res://materials/sign.tres");
         for path in [
             "res://assets/plants/plants.glb",
             "res://assets/buildings/buildings.glb",
+            "res://assets/buildings/places.glb",
         ] {
             let scene = ResourceLoader::singleton()
                 .load(path)
@@ -114,6 +124,7 @@ impl Models {
                         "leaf" => &leaf,
                         "bark" if is_palm => &palm,
                         "bark" => &bark,
+                        "sign" => &sign,
                         _ => &building,
                     };
                     if let Some(m) = material {
@@ -244,6 +255,18 @@ fn hash(x: i64, y: i64, salt: u64) -> f32 {
     h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     ((h ^ (h >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// How far a building reaches from its middle, or 0 for everything else.
+fn footprint(kind: ObjectKind) -> f64 {
+    match kind {
+        ObjectKind::HouseGable | ObjectKind::HouseHip => 7.0,
+        ObjectKind::Warung => 3.5,
+        ObjectKind::PrayerRoom => 7.0,
+        ObjectKind::Restroom => 5.0,
+        ObjectKind::FuelStation => LARGEST,
+        _ => 0.0,
+    }
 }
 
 fn object_random(o: &ObjectPlacement) -> f32 {
@@ -397,6 +420,8 @@ impl Covered {
             let radius = match o.kind {
                 ObjectKind::HouseGable | ObjectKind::HouseHip => 5.6,
                 ObjectKind::Warung => 2.8,
+                ObjectKind::PrayerRoom => 5.4,
+                ObjectKind::Restroom => 4.4,
                 _ => continue,
             };
             let p = o.position.to_local();
@@ -469,8 +494,10 @@ pub struct NearScenery {
     grass_material: Option<Gd<Material>>,
     obstacles: Vec<Obstacle>,
     cylinder: Rid,
-    house: Rid,
-    stall: Rid,
+    /// The exact shape of each building, so people can walk into them.
+    buildings: HashMap<ObjectKind, Gd<Shape3D>>,
+    lamps: Vec<Gd<OmniLight3D>>,
+    lit: f32,
 }
 
 impl NearScenery {
@@ -490,13 +517,14 @@ impl NearScenery {
             cylinder,
             &vdict! { "radius" => 0.24, "height" => 6.0 }.to_variant(),
         );
-        let mut block = |x: f32, y: f32, z: f32| {
-            let shape = server.box_shape_create();
-            server.shape_set_data(shape, &Vector3::new(x, y, z).to_variant());
-            shape
-        };
-        let house = block(4.7, 2.0, 4.1);
-        let stall = block(2.3, 1.5, 1.7);
+        let buildings = ObjectKind::ALL
+            .into_iter()
+            .filter(|&kind| footprint(kind) > 0.0)
+            .filter_map(|kind| {
+                let shape = models.meshes.get(&kind)?.create_trimesh_shape()?;
+                Some((kind, shape.upcast()))
+            })
+            .collect();
         let obstacles = (0..OBSTACLES)
             .map(|_| {
                 let body = server.body_create();
@@ -520,17 +548,19 @@ impl NearScenery {
             grass_material: load_material("res://materials/grass.tres"),
             obstacles,
             cylinder,
-            house,
-            stall,
+            buildings,
+            lamps: Vec::new(),
+            lit: 0.0,
         }
     }
 
-    /// Call once per frame. `car` is where things have to be solid.
+    /// Call once per frame. Things are solid around `active`: the car and the
+    /// walker.
     pub fn update(
         &mut self,
         streamer: &Streamer,
         eye: WorldPos,
-        car: WorldPos,
+        active: [WorldPos; 2],
         origin: DVec2,
         quality: Quality,
     ) {
@@ -551,7 +581,8 @@ impl NearScenery {
             self.center = Some(here);
             self.chunks = streamer.loaded();
             self.collect_plants(streamer, here, origin, quality);
-            self.place_obstacles(streamer, car, origin);
+            self.place_obstacles(streamer, active, origin);
+            self.light_lamps(streamer, here, origin);
         }
         self.grow_grass(streamer, eye, origin, quality);
     }
@@ -588,36 +619,41 @@ impl NearScenery {
         }
     }
 
-    fn place_obstacles(&mut self, streamer: &Streamer, car: WorldPos, origin: DVec2) {
-        let mut near: Vec<_> = streamer
-            .objects_near(car.plane(), OBSTACLE_RADIUS)
+    fn place_obstacles(&mut self, streamer: &Streamer, active: [WorldPos; 2], origin: DVec2) {
+        let [car, walker] = active.map(WorldPos::plane);
+        let reach = OBSTACLE_RADIUS + LARGEST;
+        let mut near: Vec<(f64, WorldPos, &ObjectPlacement)> = streamer
+            .objects_near((car + walker) / 2.0, reach + car.distance(walker) / 2.0)
             .filter(|(_, o)| {
                 !matches!(
                     o.kind,
                     ObjectKind::Bush | ObjectKind::GuidePost | ObjectKind::BridgePier
                 )
             })
-            .map(|(chunk, o)| (o.position.to_world(chunk.origin()), o))
+            .map(|(chunk, o)| {
+                let at = o.position.to_world(chunk.origin());
+                let p = at.plane();
+                let distance = p.distance(car).min(p.distance(walker)) - footprint(o.kind);
+                (distance, at, o)
+            })
+            .filter(|n| n.0 < OBSTACLE_RADIUS)
             .collect();
-        let distance = |p: &WorldPos| p.plane().distance_squared(car.plane());
-        near.sort_by(|a, b| distance(&a.0).total_cmp(&distance(&b.0)));
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut server = PhysicsServer3D::singleton();
         for (i, slot) in self.obstacles.iter_mut().enumerate() {
             if slot.in_use {
                 server.body_clear_shapes(slot.body);
                 slot.in_use = false;
             }
-            let Some((world, o)) = near.get(i) else {
+            let Some((_, world, o)) = near.get(i) else {
                 continue;
             };
-            let (shape, lift, forward) = match o.kind {
-                ObjectKind::HouseGable | ObjectKind::HouseHip => (self.house, 1.6, 0.3),
-                ObjectKind::Warung => (self.stall, 1.2, 0.3),
-                _ => (self.cylinder, 2.6, 0.0),
+            let (shape, lift) = match self.buildings.get(&o.kind) {
+                Some(shape) => (shape.get_rid(), 0.0),
+                None => (self.cylinder, 2.6),
             };
             let turn = yaw_angle(o.yaw);
-            let ahead = Vec3::new(turn.sin(), 0.0, -turn.cos()) * forward;
-            let p = world.to_local(origin) + Vec3::Y * lift + ahead;
+            let p = world.to_local(origin) + Vec3::Y * lift;
             let basis = Basis::from_axis_angle(Vector3::UP, -turn);
             server.body_add_shape(slot.body, shape);
             server.body_set_state(
@@ -626,6 +662,66 @@ impl NearScenery {
                 &Transform3D::new(basis, to_godot(p)).to_variant(),
             );
             slot.in_use = true;
+        }
+    }
+
+    /// Real light from the lamps modelled in buildings nearby.
+    fn light_lamps(&mut self, streamer: &Streamer, here: DVec2, origin: DVec2) {
+        for mut lamp in self.lamps.drain(..) {
+            lamp.queue_free();
+        }
+        for (chunk, o) in streamer.objects_near(here, LAMP_REACH) {
+            let spots: &[([f32; 3], f32, f32)] = match o.kind {
+                ObjectKind::FuelStation => &[
+                    ([-5.0, 4.6, 2.8], 17.0, 5.0),
+                    ([5.0, 4.6, 2.8], 17.0, 5.0),
+                    ([0.0, 3.0, -9.6], 9.0, 1.6),
+                ],
+                ObjectKind::PrayerRoom => &[
+                    ([0.0, 2.8, -0.6], 7.5, 1.5),
+                    ([0.0, 2.7, 3.0], 6.0, 0.8),
+                    ([4.0, 2.2, -0.4], 5.0, 0.7),
+                ],
+                ObjectKind::Restroom => &[
+                    ([-2.0, 2.65, 1.3], 6.0, 0.8),
+                    ([2.0, 2.65, 1.3], 6.0, 0.8),
+                    ([-1.0, 2.6, -1.2], 4.5, 0.6),
+                    ([1.0, 2.6, -1.2], 4.5, 0.6),
+                ],
+                ObjectKind::Warung => &[([0.0, 2.1, 1.0], 6.0, 0.7)],
+                _ => continue,
+            };
+            for &(at, range, energy) in spots {
+                let mut lamp = OmniLight3D::new_alloc();
+                // Written with y towards the front; the engine has it at -Z.
+                let local = Vec3::new(at[0], at[1], -at[2]);
+                let p = o.position.to_world(chunk.origin()).to_local(origin)
+                    + glam::Quat::from_rotation_y(-yaw_angle(o.yaw)) * local;
+                lamp.set_position(to_godot(p));
+                lamp.set_param(Param::RANGE, range);
+                lamp.set_param(Param::ENERGY, energy);
+                lamp.set_param(Param::SPECULAR, 0.3);
+                lamp.set_color(if o.kind == ObjectKind::Warung {
+                    Color::from_rgb(1.0, 0.78, 0.50)
+                } else {
+                    Color::from_rgb(0.95, 0.97, 1.0)
+                });
+                lamp.set_enable_distance_fade(true);
+                lamp.set_distance_fade_begin(LAMP_REACH as f32 - 50.0);
+                lamp.set_distance_fade_length(40.0);
+                self.parent.add_child(&lamp);
+                self.lamps.push(lamp);
+            }
+        }
+        self.show_lamps(self.lit);
+    }
+
+    /// Switches all lamps, from 0 to 1.
+    pub fn show_lamps(&mut self, lit: f32) {
+        self.lit = lit;
+        for lamp in &mut self.lamps {
+            // Fades by colour would tint; hiding saves the work by day.
+            lamp.set_visible(lit > 0.25);
         }
     }
 
@@ -704,6 +800,11 @@ impl NearScenery {
         }
     }
 
+    /// Looks again for things to bump into. For when the player moved at once.
+    pub fn refresh(&mut self) {
+        self.chunks = 0;
+    }
+
     /// After a change of quality.
     pub fn rebuild(&mut self) {
         self.center = None;
@@ -719,9 +820,7 @@ impl Drop for NearScenery {
         for slot in &self.obstacles {
             server.free_rid(slot.body);
         }
-        for shape in [self.cylinder, self.house, self.stall] {
-            server.free_rid(shape);
-        }
+        server.free_rid(self.cylinder);
     }
 }
 

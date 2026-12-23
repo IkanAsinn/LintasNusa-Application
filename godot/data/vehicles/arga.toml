@@ -52,6 +52,14 @@ inertia = 0.28
 drag_nm = 25.0
 drag_per_krpm_nm = 18.0
 
+[fuel]
+name = "diesel"
+tank_l = 80.0
+start_l = 34.0
+density_kg_per_l = 0.84
+# Fuel for the work in the cylinders, before friction.
+grams_per_kwh = 185.0
+
 [gearbox]
 forward = [4.10, 2.25, 1.45, 1.00, 0.75, 0.62]
 reverse = 3.80

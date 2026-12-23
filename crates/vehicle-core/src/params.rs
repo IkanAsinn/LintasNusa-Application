@@ -11,6 +11,7 @@ pub struct VehicleParams {
     pub suspension: Suspension,
     pub tires: Tires,
     pub engine: Engine,
+    pub fuel: Fuel,
     pub gearbox: Gearbox,
     pub brakes: Brakes,
     pub assists: Assists,
@@ -97,6 +98,25 @@ pub struct Engine {
     pub inertia: f32,
     pub drag_nm: f32,
     pub drag_per_krpm_nm: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fuel {
+    /// Shown to the player, for example at the pump.
+    pub name: Kind,
+    pub tank_l: f32,
+    pub start_l: f32,
+    pub density_kg_per_l: f32,
+    /// Fuel per work done in the cylinders, before friction.
+    pub grams_per_kwh: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Diesel,
+    Petrol,
 }
 
 impl Engine {

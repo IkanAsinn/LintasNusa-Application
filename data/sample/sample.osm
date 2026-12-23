@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- DATA BUATAN / SYNTHETIC. Not a real place, not from OpenStreetMap. -->
 <osm version="0.6" generator="map-builder sample">
+  <node id="-361" lat="-8.5666900" lon="105.5083061">
+    <tag k="amenity" v="place_of_worship"/>
+    <tag k="name" v="Musholla Contoh"/>
+    <tag k="religion" v="muslim"/>
+    <tag k="synthetic" v="yes"/>
+  </node>
+  <node id="-360" lat="-8.5886385" lon="105.5060692">
+    <tag k="amenity" v="fuel"/>
+    <tag k="name" v="SPBU Contoh"/>
+    <tag k="synthetic" v="yes"/>
+  </node>
   <node id="-359" lat="-8.5845619" lon="105.5058870"/>
   <node id="-358" lat="-8.5845312" lon="105.5061103"/>
   <node id="-357" lat="-8.5844934" lon="105.5063748"/>

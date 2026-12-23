@@ -249,6 +249,9 @@ pub enum ObjectKind {
     HouseGable,
     HouseHip,
     Warung,
+    FuelStation,
+    PrayerRoom,
+    Restroom,
     Coconut,
     CoconutYoung,
     Banana,
@@ -259,13 +262,16 @@ pub enum ObjectKind {
 }
 
 impl ObjectKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 16] = [
         Self::BridgePier,
         Self::GuidePost,
         Self::PowerPole,
         Self::HouseGable,
         Self::HouseHip,
         Self::Warung,
+        Self::FuelStation,
+        Self::PrayerRoom,
+        Self::Restroom,
         Self::Coconut,
         Self::CoconutYoung,
         Self::Banana,

@@ -7,6 +7,7 @@ use crate::lanes::{build_lanes, cut_into_chunks};
 use crate::network::{Network, build_network};
 use crate::road::Road;
 use crate::scenery::{Village, scatter_plants};
+use crate::site::{Forecourts, read_pois};
 use crate::terrain::{Ground, far_position};
 use crate::{Result, in_file, osm};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
@@ -58,18 +59,21 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let network = build_network(&osm, &projection, defaults, &overrides)?;
     let mut roads = crate::road::build_roads(&network, &field);
     let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
+    let pois = read_pois(&osm, &projection);
+    let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
     let ground = Ground::new(
         &field,
         &roads,
         &network.attrs,
         &mouths,
+        &courts,
         defaults.earthwork_reach_m,
     );
 
     let wanted: BTreeSet<ChunkId> = ids.iter().copied().collect();
     let mut lanes = cut_into_chunks(&build_lanes(&network, &roads), island, &wanted);
     let mut strips = cut_strips(island, &network, &roads);
-    let mut objects = place_objects(island, &network, &roads, &ground);
+    let mut objects = place_objects(island, &network, &roads, &ground, &courts);
     let mut patches: BTreeMap<ChunkId, Vec<JunctionPatch>> = BTreeMap::new();
     for m in &mouths {
         let id = ChunkId::containing(island, m.center());
@@ -79,7 +83,21 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             .push(junction_patch(m, id, &network, &roads));
     }
 
-    let village = Village::plan(source.seed, island, &network, &roads, &ground);
+    for court in &courts.list {
+        let id = ChunkId::containing(island, court.center());
+        patches.entry(id).or_default().push(court.patch(id));
+    }
+
+    let village = Village::plan(
+        source.seed,
+        island,
+        &projection,
+        &network,
+        &roads,
+        &ground,
+        &courts,
+        &pois,
+    );
     let mut spans = village.spans();
     let tiles = in_parallel(&ids, |&id| {
         let tile = ground.tile(id);
@@ -125,7 +143,14 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     }
 
     let spawn = find_spawn(&source, &roads)?;
-    let report = write_report(&source, &network, &roads, &field, &chunks, &overrides);
+    let mut report = write_report(&source, &network, &roads, &field, &chunks, &overrides);
+    let _ = writeln!(
+        report,
+        "\nTempat singgah: {} di peta, {} SPBU punya pelataran, {} bangunan ditempatkan",
+        pois.len(),
+        courts.list.len(),
+        village.stops
+    );
     Ok(Built {
         manifest: RegionManifest {
             format_version: FORMAT_VERSION,
@@ -296,6 +321,7 @@ fn place_objects(
     net: &Network,
     roads: &[Road],
     ground: &Ground,
+    courts: &Forecourts,
 ) -> BTreeMap<ChunkId, Vec<ObjectPlacement>> {
     let mut out: BTreeMap<ChunkId, Vec<ObjectPlacement>> = BTreeMap::new();
     let mut place = |kind, p: DVec2, up: f64, yaw: u16, size: [f64; 3]| {
@@ -342,6 +368,9 @@ fn place_objects(
                 next_post = s.along + POST_SPACING;
                 for side in [-1.0, 1.0] {
                     let p = s.offset(side * (s.half_width + s.shoulder + 0.3));
+                    if courts.distance(p) < 1.0 {
+                        continue;
+                    }
                     let up = ground.height(p) - 0.1;
                     let yaw = yaw_units(s.forward());
                     place(ObjectKind::GuidePost, p, up, yaw, [0.14, 1.0, 0.14]);

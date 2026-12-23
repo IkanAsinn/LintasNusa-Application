@@ -6,8 +6,9 @@
 use crate::build::yaw_units;
 use crate::network::Network;
 use crate::road::Road;
+use crate::site::{Forecourts, Poi, PoiKind, qibla};
 use crate::terrain::{Ground, hash01, value_noise};
-use geo::{CHUNK_SIZE, ChunkId, Island, WorldPos};
+use geo::{CHUNK_SIZE, ChunkId, Island, Mercator, WorldPos};
 use glam::DVec2;
 use map_format::*;
 use std::collections::BTreeMap;
@@ -54,16 +55,30 @@ pub struct Village {
     poles: Vec<(DVec2, f64, u16)>,
     /// Indices of neighbouring poles.
     links: Vec<(usize, usize)>,
+    /// Filling stations, prayer rooms and toilets.
+    pub stops: usize,
 }
 
 impl Village {
-    pub fn plan(seed: u64, island: Island, net: &Network, roads: &[Road], ground: &Ground) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub fn plan(
+        seed: u64,
+        island: Island,
+        projection: &Mercator,
+        net: &Network,
+        roads: &[Road],
+        ground: &Ground,
+        courts: &Forecourts,
+        pois: &[Poi],
+    ) -> Self {
         let mut village = Self {
             island,
             houses: BTreeMap::new(),
             poles: Vec::new(),
             links: Vec::new(),
+            stops: 0,
         };
+        village.place_stops(projection, roads, ground, courts, pois);
         for (r, road) in roads.iter().enumerate() {
             village.build_houses(seed, r, road, net, ground);
         }
@@ -71,6 +86,73 @@ impl Village {
             village.raise_poles(road, net, ground);
         }
         village
+    }
+
+    fn add(&mut self, kind: ObjectKind, at: DVec2, up: f64, front: DVec2) {
+        self.houses
+            .entry(ChunkId::containing(self.island, at))
+            .or_default()
+            .push(House {
+                kind,
+                at,
+                up,
+                yaw: yaw_units(front.normalize()),
+            });
+    }
+
+    fn place_stops(
+        &mut self,
+        projection: &Mercator,
+        roads: &[Road],
+        ground: &Ground,
+        courts: &Forecourts,
+        pois: &[Poi],
+    ) {
+        // Prayer rooms have their back to Mecca's side: the niche is there.
+        let front_of_prayer = |p: DVec2| -qibla(projection.inverse(p));
+        for court in &courts.list {
+            let front = -court.away;
+            self.add(ObjectKind::FuelStation, court.center(), court.level, front);
+            // Seen from the road, toilets are at the left end and prayer at the
+            // right one, as long as none are mapped here.
+            let left = court.away.perp();
+            let has = |kind| {
+                pois.iter()
+                    .any(|p| p.kind == kind && p.at.distance(court.center()) < 60.0)
+            };
+            let base = court.point(0.0, 0.0);
+            if !has(PoiKind::Toilet) {
+                let p = base + left * 18.0 + court.away * 28.5;
+                self.add(ObjectKind::Restroom, p, court.level, front);
+            }
+            if !has(PoiKind::PrayerRoom) {
+                let p = base - left * 18.0 + court.away * 27.5;
+                self.add(ObjectKind::PrayerRoom, p, court.level, front_of_prayer(p));
+            }
+        }
+        for poi in pois {
+            let kind = match poi.kind {
+                PoiKind::Fuel => continue,
+                PoiKind::PrayerRoom => ObjectKind::PrayerRoom,
+                PoiKind::Toilet => ObjectKind::Restroom,
+            };
+            let Some(up) = self.building_ground(poi.at, ground) else {
+                continue;
+            };
+            let to_road = || {
+                let nearest = roads
+                    .iter()
+                    .map(|r| (r, r.nearest_in(r.drawn[0]..r.drawn[1], poi.at)))
+                    .min_by(|a, b| a.1.distance.total_cmp(&b.1.distance));
+                nearest.map_or(DVec2::Y, |(r, n)| r.at(n.interval, n.t).pos - poi.at)
+            };
+            let front = match kind {
+                ObjectKind::PrayerRoom => front_of_prayer(poi.at),
+                _ => to_road(),
+            };
+            self.add(kind, poi.at, up, front);
+        }
+        self.stops = self.houses.values().map(Vec::len).sum();
     }
 
     fn build_houses(&mut self, seed: u64, r: usize, road: &Road, net: &Network, ground: &Ground) {
@@ -106,15 +188,7 @@ impl Village {
                 };
                 // The front looks at the road, never quite in line.
                 let front = -s.right * side + s.forward() * (random(4) - 0.5) * 0.10;
-                self.houses
-                    .entry(ChunkId::containing(self.island, at))
-                    .or_default()
-                    .push(House {
-                        kind,
-                        at,
-                        up,
-                        yaw: yaw_units(front.normalize()),
-                    });
+                self.add(kind, at, up, front);
             }
         }
     }

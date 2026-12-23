@@ -17,6 +17,7 @@ pub mod profile;
 pub mod road;
 pub mod sample;
 pub mod scenery;
+pub mod site;
 pub mod terrain;
 
 /// Errors are for a person at a terminal, so plain text is enough.

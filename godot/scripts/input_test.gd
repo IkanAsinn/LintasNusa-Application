@@ -60,6 +60,28 @@ func _ready() -> void:
 	await _hold(KEY_R, 0.1)
 	await _seconds(1.0)
 	_check("R leaves the car at rest", world.hud().speed_kmh < 0.1)
+
+	# The same with a controller, as far as events can stand in for a real one.
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _seconds(4.0)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var fast: float = world.hud().speed_kmh
+	_check("the right trigger drives", fast > 15.0)
+	_check("the help names controller buttons", world.help_text().contains("RT, LT") or world.help_text().contains("R2, L2"))
+	_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await _seconds(1.5)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check("the left trigger brakes", world.hud().speed_kmh < fast - 10.0)
+	var lights: String = world.hud().lights
+	await _press(JOY_BUTTON_B)
+	_check("B or circle changes the lights", world.hud().lights != lights)
+	fov = camera.fov
+	await _press(JOY_BUTTON_Y)
+	await _seconds(0.1)
+	_check("Y or triangle changes the camera", not is_equal_approx(camera.fov, fov))
+	await _press(JOY_BUTTON_BACK)
+	await _seconds(1.0)
+	_check("View or Create leads back to the road", world.hud().speed_kmh < 0.1)
 	print("input test: %s" % ("passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures else 0)
 
@@ -76,6 +98,22 @@ func _key(code: Key, pressed: bool) -> InputEventKey:
 	event.physical_keycode = code
 	event.pressed = pressed
 	return event
+
+
+func _axis(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+
+
+func _press(button: JoyButton) -> void:
+	for pressed in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		await _seconds(0.1)
 
 
 func _hold(code: Key, seconds: float) -> void:

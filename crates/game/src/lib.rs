@@ -14,12 +14,16 @@ mod drive_test;
 mod drive_world;
 mod effects;
 mod graphics;
+mod interlude;
+mod outing;
 mod route;
 mod scenery;
 mod shape;
 mod sound;
+mod stops;
 mod streamer;
 mod synth;
+mod walker;
 
 struct LintasNusaExtension;
 

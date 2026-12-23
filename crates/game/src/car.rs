@@ -11,7 +11,7 @@ use godot::prelude::*;
 use map_format::station_flags;
 use vehicle_core::*;
 
-const CAR_LAYER: u32 = 2;
+pub const CAR_LAYER: u32 = 2;
 
 /// Pose at one physics step, in world coordinates. Drawing blends two of them,
 /// so a shift of the origin between the two cannot be seen.
@@ -46,6 +46,8 @@ pub struct Car {
     before: Pose,
     now: Pose,
     pub grounded_wheels: usize,
+    /// While nobody drives, the car stands still like a building.
+    left: Option<ChassisState>,
 }
 
 impl Car {
@@ -81,7 +83,7 @@ impl Car {
         server.body_set_omit_force_integration(body, false);
 
         let mut ray = PhysicsRayQueryParameters3D::new_gd();
-        ray.set_collision_mask(GROUND_LAYER);
+        ray.set_collision_mask(GROUND_LAYER | OBSTACLE_LAYER);
         let pose = Pose {
             position: WorldPos::default(),
             orientation: Quat::IDENTITY,
@@ -102,6 +104,7 @@ impl Car {
             before: pose,
             now: pose,
             grounded_wheels: 0,
+            left: None,
         }
     }
 
@@ -152,7 +155,41 @@ impl Car {
         );
     }
 
+    /// The driver gets out, or in again.
+    pub fn leave(&mut self, out: bool) {
+        let state = ChassisState {
+            velocity: Vec3::ZERO,
+            angular_velocity: Vec3::ZERO,
+            ..self.state()
+        };
+        let mode = if out {
+            BodyMode::STATIC
+        } else {
+            BodyMode::RIGID
+        };
+        PhysicsServer3D::singleton().body_set_mode(self.body, mode);
+        self.left = out.then_some(state);
+        self.write(&state);
+        self.vehicle.ignition = !out;
+        self.brake = 0.0;
+        self.before = self.now;
+    }
+
+    /// Point beside the car in world coordinates; right, up, back.
+    pub fn beside(&self, offset: Vec3) -> WorldPos {
+        let p = self.now.orientation * offset;
+        let at = self.now.position;
+        WorldPos::new(
+            at.east + f64::from(p.x),
+            at.north - f64::from(p.z),
+            at.up + f64::from(p.y),
+        )
+    }
+
     pub fn state(&self) -> ChassisState {
+        if let Some(state) = self.left {
+            return state;
+        }
         let direct = PhysicsServer3D::singleton()
             .body_get_direct_state(self.body)
             .expect("car body is in the world");
@@ -170,6 +207,9 @@ impl Car {
     pub fn shift(&mut self, by: Vec3) {
         let mut state = self.state();
         state.position += by;
+        if let Some(left) = &mut self.left {
+            left.position += by;
+        }
         let at = Transform3D::new(
             Basis::from_quaternion(quat_to_godot(state.orientation)),
             to_godot(state.position),
@@ -298,10 +338,12 @@ impl Car {
     /// Instruments, lamps and wipers.
     pub fn show(&mut self, head: bool, daylight: bool, raining: bool, dt: f32) {
         let t = self.vehicle.telemetry();
+        let raining = raining && self.vehicle.ignition;
+        let head = head && self.vehicle.ignition;
         let lights = Lights {
             head,
             brake: self.brake > 0.02,
-            reverse: t.gear == Gear::Reverse,
+            reverse: t.gear == Gear::Reverse && self.vehicle.ignition,
         };
         self.model.set_lights(lights, daylight);
         self.model.set_dials(t.speed.abs() * 3.6, t.rpm, head);

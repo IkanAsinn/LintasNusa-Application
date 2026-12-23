@@ -191,7 +191,7 @@ mod tests {
         }
         println!("0-100 km/h: {:.1} s", rig.time);
         assert!((8.5..15.0).contains(&rig.time), "{}", rig.time);
-        rig.run(90.0, gas(1.0));
+        rig.run(130.0, gas(1.0));
         let top = rig.speed() * 3.6;
         println!("top speed: {top:.0} km/h");
         assert!((150.0..200.0).contains(&top), "{top}");
@@ -364,6 +364,50 @@ mod tests {
             let slide = b.velocity.normalize().dot(b.orientation * Vec3::X).abs();
             assert!(slide < 0.05, "sliding at {kmh} km/h");
         }
+    }
+
+    /// Litres per hour and per 100 km while keeping a speed.
+    fn consumption(speed: f32) -> (f32, f32) {
+        let mut rig = Rig::slope(0.0).with_speed(speed);
+        let mut push = 0.2;
+        let mut before = 0.0;
+        for i in 0..120 * 40 {
+            if i == 120 * 10 {
+                before = rig.car.telemetry().fuel_l;
+            }
+            push = (push + (speed - rig.speed()) * 0.004).clamp(0.0, 1.0);
+            let hold = push + (speed - rig.speed()) * 0.3;
+            rig.step(&gas(if speed > 0.0 {
+                hold.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }));
+        }
+        let per_hour = (before - rig.car.telemetry().fuel_l) * 120.0;
+        (per_hour, per_hour / (speed * 3.6) * 100.0)
+    }
+
+    #[test]
+    fn uses_as_much_fuel_as_a_diesel_suv() {
+        let (idle, _) = consumption(0.0);
+        let (_, town) = consumption(60.0 / 3.6);
+        let (_, highway) = consumption(100.0 / 3.6);
+        println!("{idle:.2} l/h, {town:.1} and {highway:.1} l/100 km");
+        assert!((0.4..1.2).contains(&idle), "{idle} l/h");
+        assert!((5.0..9.5).contains(&town), "{town} l/100 km");
+        assert!((7.0..12.0).contains(&highway), "{highway} l/100 km");
+    }
+
+    #[test]
+    fn stops_without_fuel_and_starts_again_with_some() {
+        let mut rig = Rig::slope(0.0).with_speed(15.0);
+        rig.car.fuel_l = 0.0;
+        rig.run(130.0, gas(1.0));
+        assert!(rig.speed().abs() < 0.3, "{}", rig.speed());
+        assert!(rig.car.telemetry().rpm < 50.0);
+        assert_eq!(rig.car.refuel(500.0), 80.0);
+        rig.run(10.0, gas(1.0));
+        assert!(rig.speed() > 10.0, "{}", rig.speed());
     }
 
     #[test]

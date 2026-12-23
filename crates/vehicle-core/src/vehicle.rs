@@ -79,6 +79,7 @@ pub struct Telemetry {
     pub rpm: f32,
     pub gear: Gear,
     pub mode: ShiftMode,
+    pub fuel_l: f32,
 }
 
 pub struct Vehicle {
@@ -88,6 +89,9 @@ pub struct Vehicle {
     tires: [Tire; WHEELS],
     forward_speed: f32,
     acceleration: f32,
+    pub(crate) fuel_l: f64,
+    /// The key: off while nobody drives.
+    pub ignition: bool,
 }
 
 impl Vehicle {
@@ -98,6 +102,8 @@ impl Vehicle {
             tires: Default::default(),
             forward_speed: 0.0,
             acceleration: 0.0,
+            fuel_l: f64::from(params.fuel.start_l),
+            ignition: true,
             params,
         }
     }
@@ -116,6 +122,7 @@ impl Vehicle {
             rpm: self.powertrain.rpm(),
             gear: self.powertrain.gear,
             mode: self.powertrain.mode,
+            fuel_l: self.fuel_l as f32,
         }
     }
 
@@ -123,11 +130,21 @@ impl Vehicle {
         self.powertrain.mode = mode;
     }
 
+    /// Fills up by at most this much and returns what went in.
+    pub fn refuel(&mut self, litres: f32) -> f32 {
+        let room = f64::from(self.params.fuel.tank_l) - self.fuel_l;
+        let added = f64::from(litres).clamp(0.0, room.max(0.0));
+        self.fuel_l += added;
+        added as f32
+    }
+
     /// Forgets all motion. Call after placing the car somewhere else.
     pub fn reset(&mut self) {
-        let mode = self.powertrain.mode;
+        let (mode, fuel, ignition) = (self.powertrain.mode, self.fuel_l, self.ignition);
         *self = Self::new(self.params.clone());
         self.powertrain.mode = mode;
+        self.fuel_l = fuel;
+        self.ignition = ignition;
     }
 
     pub fn max_steer(&self) -> f32 {
@@ -255,7 +272,12 @@ impl Vehicle {
             Some((along, across, v.dot(along), v.dot(across)))
         });
 
+        self.powertrain.running = self.ignition && self.fuel_l > 0.0;
         self.spin_wheels(dt, contacts, &axes, controls);
+        let fuel = &self.params.fuel;
+        let kwh = std::mem::take(&mut self.powertrain.work) / 3.6e6;
+        let litres = kwh * f64::from(fuel.grams_per_kwh / 1000.0 / fuel.density_kg_per_l);
+        self.fuel_l = (self.fuel_l - litres).max(0.0);
 
         let mut out = StepOutput::default();
         for i in 0..WHEELS {

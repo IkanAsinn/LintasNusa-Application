@@ -353,6 +353,28 @@ impl Sample {
                     .collect(),
             });
         }
+        let stops: [(DVec2, &[(&str, &str)]); 2] = [
+            (
+                DVec2::new(918.0, 1650.0),
+                &[("amenity", "fuel"), ("name", "SPBU Contoh")],
+            ),
+            (
+                DVec2::new(1165.0, 4085.0),
+                &[
+                    ("amenity", "place_of_worship"),
+                    ("religion", "muslim"),
+                    ("name", "Musholla Contoh"),
+                ],
+            ),
+        ];
+        for (p, tags) in stops {
+            let id = next_id;
+            next_id -= 1;
+            data.nodes.insert(id, rounded(self.lat_lon(p)));
+            let tags = tags.iter().chain(&[("synthetic", "yes")]);
+            let tags = tags.map(|(k, v)| (k.to_string(), v.to_string()));
+            data.node_tags.insert(id, tags.collect());
+        }
         data
     }
 }

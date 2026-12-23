@@ -1,4 +1,4 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 
@@ -12,6 +12,12 @@ content_margin_left = 18.0
 content_margin_top = 10.0
 content_margin_right = 18.0
 content_margin_bottom = 10.0
+
+[sub_resource type="LabelSettings" id="caption"]
+font_size = 26
+shadow_size = 6
+shadow_color = Color(0, 0, 0, 0.7)
+shadow_offset = Vector2(0, 1)
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1")
@@ -82,3 +88,81 @@ theme_override_styles/panel = SubResource("panel")
 
 [node name="Text" type="Label" parent="Help"]
 theme_override_font_sizes/font_size = 18
+
+[node name="Bottom" type="VBoxContainer" parent="."]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_top = -120.0
+offset_bottom = -60.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 14
+alignment = 2
+
+[node name="Message" type="Label" parent="Bottom"]
+label_settings = SubResource("caption")
+horizontal_alignment = 1
+
+[node name="Prompt" type="PanelContainer" parent="Bottom"]
+size_flags_horizontal = 4
+theme_override_styles/panel = SubResource("panel")
+
+[node name="Text" type="Label" parent="Bottom/Prompt"]
+theme_override_font_sizes/font_size = 24
+
+[node name="Dot" type="ColorRect" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -2.0
+offset_top = -2.0
+offset_right = 2.0
+offset_bottom = 2.0
+mouse_filter = 2
+color = Color(1, 1, 1, 0.55)
+
+[node name="Menu" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+custom_minimum_size = Vector2(520, 0)
+theme_override_styles/panel = SubResource("panel")
+
+[node name="Rows" type="VBoxContainer" parent="Menu"]
+theme_override_constants/separation = 8
+
+[node name="Dark" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="Night" type="VBoxContainer" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -190.0
+offset_bottom = -50.0
+grow_vertical = 0
+alignment = 2
+
+[node name="Clock" type="Label" parent="Night"]
+theme_override_font_sizes/font_size = 72
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
+theme_override_constants/shadow_outline_size = 10
+horizontal_alignment = 1
+
+[node name="Caption" type="Label" parent="Night"]
+label_settings = SubResource("caption")
+horizontal_alignment = 1
