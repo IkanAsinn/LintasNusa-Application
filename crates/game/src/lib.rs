@@ -27,6 +27,7 @@ mod route;
 mod scenery;
 mod shape;
 mod showroom;
+mod signals;
 mod sound;
 mod stops;
 mod streamer;

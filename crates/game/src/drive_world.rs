@@ -16,6 +16,7 @@ use crate::outing::{Outing, fuel_name, view_at};
 use crate::photo;
 use crate::route::Route;
 use crate::scenery::NearScenery;
+use crate::signals::Signals;
 use crate::sound::Sound;
 use crate::streamer::{Streamer, read_atlas, read_chunk, read_manifest};
 use crate::synth::Scene;
@@ -50,6 +51,10 @@ pub struct Drive {
     pub atmosphere: Atmosphere,
     pub quality: Quality,
     pub scenery: NearScenery,
+    pub signals: Signals,
+    /// Seconds the world has been running, at the pace of the physics whatever
+    /// the time of day does. Traffic lights and traffic both go by it.
+    pub clock: f64,
     pub inputs: Inputs,
     pub lights: Switch,
     pub sound: Sound,
@@ -215,6 +220,7 @@ impl INode3D for DriveWorld {
         if d.outing.photo.is_some() {
             return;
         }
+        d.clock += dt;
         let mut state = d.car.state();
         let mut position = WorldPos::from_local(state.position, d.origin.origin());
 
@@ -227,6 +233,7 @@ impl INode3D for DriveWorld {
             }
             d.streamer.move_to_origin(d.origin.origin());
             d.scenery.move_to_origin(d.origin.origin());
+            d.signals.move_to_origin(d.origin.origin());
             state = d.car.state();
             position = WorldPos::from_local(state.position, d.origin.origin());
         }
@@ -494,6 +501,8 @@ impl INode3D for DriveWorld {
             .update(&d.streamer, view, active, origin, d.quality);
         let lit = d.atmosphere.night().max(d.atmosphere.rain() * 0.3);
         d.scenery.show_lamps(lit);
+        d.signals
+            .update(&d.streamer, view, origin, d.clock, d.atmosphere.night());
         // The sea is one large sheet that follows the view in steps.
         let eye = d.camera.position();
         let step = |v: f32| (v / 64.0).round() * 64.0;
@@ -896,6 +905,9 @@ impl DriveWorld {
             atlas,
             quality,
             scenery: NearScenery::new(parent.clone(), streamer.models(), world.get_space()),
+            signals: Signals::new(parent.clone(), world.get_space())?,
+            // --clock=SECONDS to look at a certain moment of the traffic lights.
+            clock: number("clock", 0.0),
             streamer,
             origin,
             projection,
