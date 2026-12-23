@@ -148,6 +148,8 @@ Gantinya, `make_buildings.py` dan `make_places.py` menghitung berapa banyak caha
 
 **Memeriksa gambar tanpa GPU.** Di Vulkan perangkat lunak (lavapipe), SSAO, SSIL, dan SDFGI hilang tanpa pesan kesalahan selama MSAA menyala. Gambar untuk menilai ketiganya harus diambil dengan `--msaa=off`. Apakah GPU sungguhan juga begitu belum diperiksa.
 
+**Awan.** Bentuk awan diambil dari noise 3D kecil (64 x 64 x 64). Sebelumnya noise 2D ditarik ke atas, sehingga awan tampak bergaris tegak seperti tirai. Noise 2D sekarang hanya menentukan di mana awan berada.
+
 **Kampung.** Ada 12 jenis objek baru, jadi versi format naik ke 4 dan map lama harus dibangun ulang. Tiap bangunan terdiri dari badan yang terlihat dari jauh dan barang kecil (teralis, pot, kursi, jemuran) yang hanya digambar di dekat kamera. Pagar, bangku, spanduk, dan lampu jalan juga hanya digambar di sekitar kamera. Semua nama di papan dan spanduk karangan.
 
 ## D32. Motor yang benar-benar miring

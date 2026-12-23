@@ -1,14 +1,16 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Material" path="res://materials/ocean.tres" id="3"]
 [ext_resource type="PackedScene" path="res://ui/hud.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://ui/loading.tscn" id="5"]
 [ext_resource type="Shader" path="res://shaders/sky.gdshader" id="6"]
 [ext_resource type="Texture2D" path="res://assets/textures/noise.png" id="7"]
+[ext_resource type="Texture3D" path="res://assets/textures/cloud_noise.png" id="8"]
 
 [sub_resource type="ShaderMaterial" id="sky_material"]
 shader = ExtResource("6")
 shader_parameter/noise = ExtResource("7")
+shader_parameter/billows = ExtResource("8")
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("sky_material")

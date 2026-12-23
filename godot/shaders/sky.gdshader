@@ -5,6 +5,7 @@ shader_type sky;
 render_mode use_half_res_pass;
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform sampler3D billows : filter_linear_mipmap, repeat_enable;
 uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_direction = vec3(0.0, -1.0, 0.0);
 // Sunlight after passing the air, as it hits the clouds.
@@ -84,20 +85,17 @@ float cloud_shape(vec3 p, bool fine) {
 	vec2 wind = vec2(9.0, 4.0) * cloud_time;
 	float level = (p.y - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW);
 	vec2 q = p.xz + offset + wind;
-	float large = textureLod(noise, q / 21000.0, 1.0).r * 0.62 + textureLod(noise, q / 6100.0 + 0.37, 1.0).g * 0.38;
+	vec3 v = vec3(q.x, p.y * 1.3, q.y);
+	// The flat noise only says where clouds stand. All that is finer comes from
+	// the block, or it would hang down from them like curtains.
+	float large = textureLod(noise, q / 21000.0, 4.0).r * 0.62 + textureLod(billows, v / 5300.0, 0.0).r * 0.38;
 	// Flat bases and round tops.
 	float profile = smoothstep(0.0, 0.12, level) * (1.0 - smoothstep(0.15, 1.0, level));
 	float body = large - (1.0 - cloud_cover) - (1.0 - profile) * 0.32;
 	if (fine && body > -0.12) {
-		// Three slanted projections stand in for a volume of noise. Upright ones
-		// would hang from the clouds like curtains.
-		vec3 v = vec3(q.x, p.y * 1.4, q.y);
-		vec2 a = v.xz + v.y * vec2(0.83, -0.61);
-		vec2 b = v.xy + v.z * vec2(0.37, 0.71);
-		vec2 c = v.zy + v.x * vec2(-0.44, 0.67);
-		float mid = (textureLod(noise, a / 2900.0, 2.0).g + textureLod(noise, b / 2900.0 + 0.3, 2.0).g + textureLod(noise, c / 2900.0 + 0.6, 2.0).g) / 3.0;
-		float small = (textureLod(noise, a / 900.0, 3.0).r + textureLod(noise, b / 900.0 + 0.2, 3.0).r + textureLod(noise, c / 900.0 + 0.7, 3.0).r) / 3.0;
-		body -= abs(mid - 0.5) * 0.45 * (0.5 + level) + small * 0.09;
+		float mid = textureLod(billows, v / 1700.0, 0.0).g;
+		float small = textureLod(billows, v.zxy / 610.0, 0.0).g;
+		body -= (1.0 - mid) * 0.15 * (0.5 + level) + (1.0 - small) * 0.08;
 	}
 	return clamp((body + 0.02) * 5.0, 0.0, 1.0);
 }
