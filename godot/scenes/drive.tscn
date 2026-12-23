@@ -55,6 +55,8 @@ light_energy = 1.25
 shadow_enabled = true
 directional_shadow_max_distance = 320.0
 directional_shadow_blend_splits = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.0
 light_angular_distance = 0.5
 
 [node name="Ocean" type="MeshInstance3D" parent="."]

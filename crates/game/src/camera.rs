@@ -8,12 +8,15 @@ use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::Camera3D;
 use godot::prelude::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum View {
     Chase,
     Cabin,
     /// From high up, for checking the map in screenshots.
     High,
+    /// Around the car, for screenshots: degrees clockwise from behind, height
+    /// of the eye and distance in metres.
+    Around(f32, f32, f32),
 }
 
 pub struct CameraRig {
@@ -56,7 +59,7 @@ impl CameraRig {
     pub fn toggle(&mut self) {
         self.view = match self.view {
             View::Chase => View::Cabin,
-            View::Cabin | View::High => View::Chase,
+            View::Cabin | View::High | View::Around(..) => View::Chase,
         };
     }
 
@@ -92,6 +95,13 @@ impl CameraRig {
                     Mat3::from_quat(orientation * turn),
                     68.0,
                 )
+            }
+            View::Around(turn, height, distance) => {
+                let away = Quat::from_rotation_y(-turn.to_radians()) * -flat;
+                let p = at + away * distance + Vec3::Y * height;
+                let look = (at + Vec3::Y * 0.2 - p).normalize();
+                let right = look.cross(Vec3::Y).normalize();
+                (p, Mat3::from_cols(right, right.cross(look), -look), 40.0)
             }
             View::High => {
                 let p = at - self.heading * 130.0 + Vec3::Y * 90.0;

@@ -593,7 +593,7 @@ fn chunk_position(id: ChunkId, origin: DVec2) -> Vector3 {
 
 /// Unit boxes for things that are stretched to their size.
 fn box_meshes() -> HashMap<ObjectKind, Gd<Mesh>> {
-    use crate::car_model::Shape;
+    use crate::shape::Shape;
     let mut pier = Shape::default();
     pier.block([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5], [0.55, 0.54, 0.51]);
     let mut post = Shape::default();

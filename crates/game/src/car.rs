@@ -1,12 +1,12 @@
 //! The player's car: a Jolt rigid body driven by `vehicle-core`.
 
-use crate::car_model::CarModel;
+use crate::car_model::{CarModel, Lights};
 use crate::convert::*;
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::physics_server_3d::{BodyMode, BodyParameter, BodyState};
-use godot::classes::{Material, PhysicsRayQueryParameters3D, PhysicsServer3D, World3D};
+use godot::classes::{PhysicsRayQueryParameters3D, PhysicsServer3D, World3D};
 use godot::prelude::*;
 use map_format::station_flags;
 use vehicle_core::*;
@@ -25,24 +25,32 @@ pub struct Pose {
     steering_wheel: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Senses {
+    /// Share of the grip in use; the tyres squeal from about 0.8.
+    pub sliding: f32,
+    /// Mean speed of the suspension in m/s.
+    pub shaking: f32,
+    pub throttle: f32,
+}
+
 pub struct Car {
     pub vehicle: Vehicle,
     body: Rid,
     shape: Rid,
     ray: Gd<PhysicsRayQueryParameters3D>,
     model: CarModel,
+    brake: f32,
+    compression: [f32; WHEELS],
+    senses: Senses,
     before: Pose,
     now: Pose,
     pub grounded_wheels: usize,
 }
 
 impl Car {
-    pub fn new(
-        params: VehicleParams,
-        parent: &mut Gd<Node3D>,
-        material: Option<Gd<Material>>,
-    ) -> Self {
-        let model = CarModel::new(&params, material);
+    pub fn new(params: VehicleParams, parent: &mut Gd<Node3D>) -> Self {
+        let model = CarModel::new();
         parent.add_child(&model.root);
 
         let mut server = PhysicsServer3D::singleton();
@@ -88,6 +96,9 @@ impl Car {
             shape,
             ray,
             model,
+            brake: 0.0,
+            compression: [0.0; WHEELS],
+            senses: Senses::default(),
             before: pose,
             now: pose,
             grounded_wheels: 0,
@@ -171,7 +182,15 @@ impl Car {
     }
 
     /// One physics step: cast the wheel rays, run the car, push the body.
-    pub fn step(&mut self, world: &Gd<World3D>, controls: &Controls, origin: DVec2, dt: f32) {
+    /// `grip` is 1 on dry asphalt.
+    pub fn step(
+        &mut self,
+        world: &Gd<World3D>,
+        controls: &Controls,
+        origin: DVec2,
+        grip: f32,
+        dt: f32,
+    ) {
         let state = self.state();
         let mut space = world.get_direct_space_state().expect("world has a space");
         let rays = self.vehicle.wheel_rays(&state);
@@ -187,7 +206,7 @@ impl Car {
                 point: to_glam(point),
                 normal: to_glam(normal),
                 distance: (to_glam(point) - ray.from).dot(ray.direction),
-                grip: 1.0,
+                grip,
             })
         });
         self.grounded_wheels = contacts.iter().flatten().count();
@@ -195,6 +214,8 @@ impl Car {
         let mut server = PhysicsServer3D::singleton();
         server.body_apply_central_force(self.body, to_godot(out.force));
         server.body_apply_torque(self.body, to_godot(out.torque));
+        self.brake = controls.brake;
+        self.feel(controls.throttle, grip, dt);
         self.before = self.now;
         self.record(&state, origin, controls.steer);
     }
@@ -250,6 +271,50 @@ impl Car {
         }
         self.model
             .pose_steering_wheel(a.steering_wheel + (b.steering_wheel - a.steering_wheel) * t);
+    }
+
+    /// What the driver hears and feels of this step.
+    fn feel(&mut self, throttle: f32, grip: f32, dt: f32) {
+        let wheels = self.vehicle.wheels();
+        let mut used = 0.0f32;
+        let mut shaking = 0.0;
+        for (w, before) in wheels.iter().zip(&mut self.compression) {
+            if w.grounded && w.load > 500.0 {
+                used = used.max(w.force[0].hypot(w.force[1]) / (w.load * grip));
+            }
+            shaking += (w.compression - *before).abs() / dt / WHEELS as f32;
+            *before = w.compression;
+        }
+        let ease = |a: &mut f32, b: f32, seconds: f32| *a += (b - *a) * (dt / seconds).min(1.0);
+        ease(&mut self.senses.sliding, used, 0.08);
+        ease(&mut self.senses.shaking, shaking, 0.05);
+        self.senses.throttle = throttle;
+    }
+
+    pub fn senses(&self) -> Senses {
+        self.senses
+    }
+
+    /// Instruments, lamps and wipers.
+    pub fn show(&mut self, head: bool, daylight: bool, raining: bool, dt: f32) {
+        let t = self.vehicle.telemetry();
+        let lights = Lights {
+            head,
+            brake: self.brake > 0.02,
+            reverse: t.gear == Gear::Reverse,
+        };
+        self.model.set_lights(lights, daylight);
+        self.model.set_dials(t.speed.abs() * 3.6, t.rpm, head);
+        self.model.wipe(raining, dt);
+    }
+
+    pub fn node(&mut self) -> &mut Gd<Node3D> {
+        &mut self.model.root
+    }
+
+    /// 0 to 1 over one pass of the wipers.
+    pub fn wiper(&self) -> f32 {
+        self.model.wiper()
     }
 
     pub fn forward(&self) -> Vec3 {

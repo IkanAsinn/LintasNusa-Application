@@ -39,7 +39,7 @@ func _process(delta: float) -> void:
 		"%d fps" % Engine.get_frames_per_second(),
 		"%.5f, %.5f  |  %.0f m dpl" % [v.latitude, v.longitude, v.altitude],
 		"%02d.%02d  |  %s" % [int(v.hour), int(fmod(v.hour, 1.0) * 60.0), v.weather],
-		"%d chunk dimuat  |  grafis: %s" % [v.chunks, v.quality],
+		"%d chunk dimuat  |  grafis: %s  |  lampu: %s" % [v.chunks, v.quality, v.lights],
 	])
 	if v.synthetic:
 		lines.append("Peta buatan, bukan tempat asli")

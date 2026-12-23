@@ -12,10 +12,14 @@ mod controls;
 mod convert;
 mod drive_test;
 mod drive_world;
+mod effects;
 mod graphics;
 mod route;
 mod scenery;
+mod shape;
+mod sound;
 mod streamer;
+mod synth;
 
 struct LintasNusaExtension;
 

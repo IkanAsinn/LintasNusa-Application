@@ -1,154 +1,186 @@
-//! Simple fictional SUV built from flat faces. No real design is copied.
-//!
-//! Faces are drawn from outside only, so the cabin camera looks through the
-//! body and sees just the bonnet, dashboard and pillars.
+//! The car as it is drawn: a fictional SUV from `tools/assets/make_car.py`.
 
-use crate::convert::Surface;
 use glam::Vec3;
-use godot::classes::{Material, MeshInstance3D};
+use godot::classes::{
+    Material, MeshInstance3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
+    Texture2D,
+};
 use godot::prelude::*;
-use map_format::MeshData;
-use vehicle_core::{VehicleParams, WHEELS};
+use std::f32::consts::PI;
+use vehicle_core::WHEELS;
 
-type Rgb = [f32; 3];
+/// Driver's eyes relative to the centre of mass. The driver sits on the right.
+pub const DRIVER_EYES: Vec3 = Vec3::new(0.37, 0.79, 0.16);
 
-const PAINT: Rgb = [0.66, 0.20, 0.14];
-const TRIM: Rgb = [0.16, 0.16, 0.17];
-const GLASS: Rgb = [0.12, 0.17, 0.20];
-const LAMP: Rgb = [0.92, 0.92, 0.85];
-const TAIL: Rgb = [0.55, 0.03, 0.03];
-const RIM: Rgb = [0.55, 0.56, 0.58];
+/// One pass of the wipers, there and back.
+const WIPE_SECONDS: f32 = 1.5;
+/// How far they turn. The glass shader knows the same number.
+const WIPE_ANGLE: f32 = 1.62;
+const WIPERS: [f32; 2] = [0.58, 0.02];
 
-/// Builder for flat-shaded, vertex-coloured shapes. Counter-clockwise fronts.
-#[derive(Default)]
-pub struct Shape {
-    pub mesh: MeshData,
-}
-
-impl Shape {
-    pub fn face(&mut self, corners: &[Vec3], color: Rgb) {
-        let n = (corners[1] - corners[0])
-            .cross(corners[2] - corners[0])
-            .normalize_or(Vec3::Y);
-        let first = self.mesh.positions.len() as u32;
-        for &p in corners {
-            self.mesh.positions.push(p);
-            self.mesh.normals.push(n);
-            self.mesh.colors.push(color);
-            self.mesh.uvs.push([0.0; 2]);
-            self.mesh.uv2s.push([0.0; 2]);
-        }
-        for i in 1..corners.len() as u32 - 1 {
-            self.mesh.indices.extend([first, first + i, first + i + 1]);
-        }
-    }
-
-    pub fn block(&mut self, low: [f32; 3], high: [f32; 3], color: Rgb) {
-        let p = |x: usize, y: usize, z: usize| {
-            let pick = |i: usize, k: usize| if k == 0 { low[i] } else { high[i] };
-            Vec3::new(pick(0, x), pick(1, y), pick(2, z))
-        };
-        for corners in [
-            [p(0, 1, 1), p(1, 1, 1), p(1, 1, 0), p(0, 1, 0)],
-            [p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1)],
-            [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)],
-            [p(1, 0, 0), p(0, 0, 0), p(0, 1, 0), p(1, 1, 0)],
-            [p(1, 0, 1), p(1, 0, 0), p(1, 1, 0), p(1, 1, 1)],
-            [p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0)],
-        ] {
-            self.face(&corners, color);
-        }
-    }
-
-    /// Upright cone or cylinder around the Y axis, open at the bottom.
-    pub fn cone(&mut self, r0: f32, r1: f32, y0: f32, y1: f32, sides: usize, color: Rgb) {
-        let at = |i: usize, r: f32, y: f32| {
-            let a = i as f32 / sides as f32 * std::f32::consts::TAU;
-            Vec3::new(r * a.cos(), y, -r * a.sin())
-        };
-        for i in 0..sides {
-            let (a, b) = (at(i, r0, y0), at(i + 1, r0, y0));
-            if r1 > 0.0 {
-                self.face(&[a, b, at(i + 1, r1, y1), at(i, r1, y1)], color);
-            } else {
-                self.face(&[a, b, Vec3::Y * y1], color);
-            }
-        }
-        if r1 > 0.0 {
-            let top: Vec<Vec3> = (0..sides).map(|i| at(i, r1, y1)).collect();
-            self.face(&top, color);
-        }
-    }
-
-    /// Side outline (z forward-negative, y) pulled across the car's width, with
-    /// a half width per corner. The outline runs counter-clockwise seen from the right.
-    fn hull(&mut self, outline: &[(f32, f32, f32)], colors: &[Rgb], side: Rgb) {
-        let n = outline.len();
-        let point = |i: usize, sign: f32| {
-            let (z, y, half) = outline[i % n];
-            Vec3::new(sign * half, y, z)
-        };
-        for i in 0..n {
-            self.face(
-                &[
-                    point(i, 1.0),
-                    point(i, -1.0),
-                    point(i + 1, -1.0),
-                    point(i + 1, 1.0),
-                ],
-                colors[i],
-            );
-        }
-        let right: Vec<Vec3> = (0..n).map(|i| point(i, 1.0)).collect();
-        let left: Vec<Vec3> = (0..n).rev().map(|i| point(i, -1.0)).collect();
-        self.face(&right, side);
-        self.face(&left, side);
-    }
+/// What the driver and the weather switch on. Brightness from 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lights {
+    pub head: bool,
+    pub brake: bool,
+    pub reverse: bool,
 }
 
 pub struct CarModel {
     pub root: Gd<Node3D>,
     wheels: [Gd<Node3D>; WHEELS],
-    steering_wheel: Gd<Node3D>,
+    steering_rim: Gd<Node3D>,
+    dials: Gd<MeshInstance3D>,
+    glass: Gd<MeshInstance3D>,
+    wipers: [Gd<Node3D>; 2],
+    wipe: f32,
+    lamps: Vec<(&'static str, Gd<MeshInstance3D>)>,
+    beams: Vec<Gd<SpotLight3D>>,
 }
 
-/// Driver's eyes relative to the centre of mass. The driver sits on the right.
-pub const DRIVER_EYES: Vec3 = Vec3::new(0.37, 0.80, 0.18);
+fn load<T: Inherits<godot::classes::Resource>>(path: &str) -> Option<Gd<T>> {
+    ResourceLoader::singleton().load(path)?.try_cast().ok()
+}
+
+fn material(shader: &str) -> Gd<ShaderMaterial> {
+    let mut m = ShaderMaterial::new_gd();
+    if let Some(shader) = load::<Shader>(&format!("res://shaders/{shader}.gdshader")) {
+        m.set_shader(&shader);
+    }
+    m
+}
+
+fn textured(shader: &str, parameter: &str, texture: &str) -> Gd<ShaderMaterial> {
+    let mut m = material(shader);
+    let texture = load::<Texture2D>(&format!("res://assets/car/{texture}.webp"));
+    m.set_shader_parameter(parameter, &texture.to_variant());
+    m
+}
 
 impl CarModel {
-    pub fn new(params: &VehicleParams, material: Option<Gd<Material>>) -> Self {
-        let node = |shape: &Shape| {
-            let mut n = MeshInstance3D::new_alloc();
-            n.set_mesh(&Surface::from(&shape.mesh).to_mesh());
-            n.set_material_override(material.as_ref());
-            n
-        };
+    pub fn new() -> Self {
         let mut root = Node3D::new_alloc();
         root.set_name("Car");
-        root.add_child(&node(&body()));
-        root.add_child(&node(&cabin()));
+        let scene = load::<PackedScene>("res://assets/car/arga.glb")
+            .and_then(|s| s.instantiate())
+            .expect("the car model is part of the project");
+        let part = |name: &str| -> Gd<MeshInstance3D> { scene.get_node_as(name) };
+        let mut place = |name: &str, material: &Gd<ShaderMaterial>| {
+            let mut node = MeshInstance3D::new_alloc();
+            node.set_mesh(&part(name).get_mesh().expect("car parts have a mesh"));
+            node.set_material_override(&material.clone().upcast::<Material>());
+            node.set_name(name);
+            root.add_child(&node);
+            node
+        };
 
+        let paint = textured("car_body", "mask", "mask");
+        place("Body", &paint);
+        let mut plain_paint = textured("car_body", "mask", "mask");
+        plain_paint.set_shader_parameter("masked", &false.to_variant());
+        place("Mirrors", &plain_paint);
+        let mut lining = textured("car_body", "mask", "mask");
+        lining.set_shader_parameter("lining", &true.to_variant());
+        place("Lining", &lining);
+        let parts = material("car_part");
+        for name in ["Outside", "Housings", "Cabin"] {
+            place(name, &parts);
+        }
+        place("Plates", &textured("car_plate", "print", "plate"));
+        let dials = place("Dials", &textured("car_dials", "face", "dials"));
+
+        const LAMPS: [(&str, [f32; 3], [f32; 3]); 7] = [
+            ("LampMain", [1.0, 0.95, 0.86], [0.75, 0.77, 0.80]),
+            ("LampDay", [0.93, 0.97, 1.0], [0.70, 0.71, 0.73]),
+            ("LampTurn", [1.0, 0.45, 0.05], [0.60, 0.40, 0.22]),
+            ("LampTail", [1.0, 0.03, 0.01], [0.42, 0.02, 0.02]),
+            ("LampBrake", [1.0, 0.03, 0.01], [0.42, 0.02, 0.02]),
+            ("LampReverse", [1.0, 0.98, 0.93], [0.72, 0.70, 0.70]),
+            ("LampTurnRear", [1.0, 0.45, 0.05], [0.60, 0.30, 0.15]),
+        ];
+        let lamps = LAMPS
+            .iter()
+            .map(|&(name, color, unlit)| {
+                let mut m = material("car_lamp");
+                let rgb = |c: [f32; 3]| Color::from_rgb(c[0], c[1], c[2]).to_variant();
+                m.set_shader_parameter("color", &rgb(color));
+                m.set_shader_parameter("unlit", &rgb(unlit));
+                (name, place(name, &m))
+            })
+            .collect();
+
+        // The glass is the body once more, drawn where the mask has windows.
+        let mut glass = MeshInstance3D::new_alloc();
+        glass.set_name("Glass");
+        glass.set_mesh(&part("Body").get_mesh().expect("the body has a mesh"));
+        let glass_material = textured("car_glass", "mask", "mask");
+        glass.set_material_override(&glass_material.upcast::<Material>());
+        root.add_child(&glass);
+
+        let under = |parent: &mut Gd<Node3D>, name: &str| {
+            let mut node = MeshInstance3D::new_alloc();
+            node.set_mesh(&part(name).get_mesh().expect("car parts have a mesh"));
+            node.set_material_override(&parts.clone().upcast::<Material>());
+            parent.add_child(&node);
+            node
+        };
         let mut steering_wheel = Node3D::new_alloc();
-        steering_wheel.set_position(Vector3::new(0.37, 0.47, -0.36));
+        steering_wheel.set_position(Vector3::new(0.37, 0.435, -0.395));
         steering_wheel.set_rotation(Vector3::new(-0.42, 0.0, 0.0));
-        steering_wheel.add_child(&node(&steering_wheel_shape()));
+        let steering_rim = under(&mut steering_wheel, "SteeringWheel").upcast();
         root.add_child(&steering_wheel);
 
-        let wheel_shape = wheel(
-            params.geometry.wheel_radius_m,
-            params.geometry.wheel_width_m,
-        );
-        let wheels = std::array::from_fn(|_| {
-            let mut w = Node3D::new_alloc();
-            w.add_child(&node(&wheel_shape));
-            root.add_child(&w);
-            w
+        let wheels = std::array::from_fn(|i| {
+            let mut hub = Node3D::new_alloc();
+            let mut wheel = under(&mut hub, "Wheel");
+            if i % 2 == 0 {
+                // The bright side of the rim is modelled for the right.
+                wheel.set_rotation(Vector3::new(0.0, PI, 0.0));
+            }
+            root.add_child(&hub);
+            hub
         });
-        Self {
+        let wipers = std::array::from_fn(|_| {
+            let mut pivot = Node3D::new_alloc();
+            under(&mut pivot, "Wiper");
+            root.add_child(&pivot);
+            pivot
+        });
+        let beams = [-0.67f32, 0.67]
+            .map(|x| {
+                let mut beam = SpotLight3D::new_alloc();
+                beam.set_position(Vector3::new(x, 0.17, -2.32));
+                beam.set_rotation(Vector3::new(-0.035, 0.0, 0.0));
+                beam.set_color(Color::from_rgb(1.0, 0.93, 0.82));
+                beam.set("spot_range", &95.0.to_variant());
+                beam.set("spot_angle", &36.0.to_variant());
+                beam.set("spot_attenuation", &0.9.to_variant());
+                beam.set("spot_angle_attenuation", &1.6.to_variant());
+                beam.set("light_energy", &26.0.to_variant());
+                beam.set("shadow_enabled", &true.to_variant());
+                beam.set("shadow_bias", &0.05.to_variant());
+                if let Some(cut) = load::<Texture2D>("res://assets/car/beam.webp") {
+                    beam.set_projector(&cut);
+                }
+                beam.set_visible(false);
+                root.add_child(&beam);
+                beam
+            })
+            .to_vec();
+        scene.free();
+        let mut model = Self {
             root,
             wheels,
-            steering_wheel,
-        }
+            steering_rim,
+            dials,
+            glass,
+            wipers,
+            wipe: 0.0,
+            lamps,
+            beams,
+        };
+        model.pose_wipers(0.0);
+        model
     }
 
     pub fn pose_wheel(&mut self, i: usize, hub: Vec3, steer: f32, angle: f32) {
@@ -160,239 +192,101 @@ impl CarModel {
 
     /// `turn` from -1 (left) to 1 (right).
     pub fn pose_steering_wheel(&mut self, turn: f32) {
-        if let Some(mut rim) = self.steering_wheel.get_child(0) {
-            let angle = -turn * 7.5;
-            rim.set("rotation", &Vector3::new(0.0, 0.0, angle).to_variant());
+        self.steering_rim
+            .set_rotation(Vector3::new(0.0, 0.0, -turn * 7.5));
+    }
+
+    pub fn set_dials(&mut self, speed_kmh: f32, rpm: f32, lit: bool) {
+        for (name, value) in [
+            ("speed", speed_kmh),
+            ("rpm", rpm),
+            ("lit", f32::from(u8::from(lit))),
+        ] {
+            self.dials
+                .set_instance_shader_parameter(name, &value.to_variant());
         }
     }
-}
 
-fn body() -> Shape {
-    let mut s = Shape::default();
-    // Lower body, from the front bumper up, back and down.
-    s.hull(
-        &[
-            (-2.24, -0.36, 0.84),
-            (-2.28, 0.02, 0.88),
-            (-2.18, 0.30, 0.88),
-            (-1.02, 0.42, 0.90),
-            (2.20, 0.42, 0.90),
-            (2.26, 0.05, 0.90),
-            (2.20, -0.32, 0.86),
-        ],
-        &[TRIM, PAINT, PAINT, TRIM, PAINT, TRIM, TRIM],
-        PAINT,
-    );
-    // Glasshouse with painted roof.
-    s.hull(
-        &[
-            (-1.02, 0.42, 0.86),
-            (-0.30, 0.97, 0.68),
-            (1.85, 0.97, 0.68),
-            (2.16, 0.42, 0.86),
-        ],
-        &[GLASS, PAINT, GLASS, TRIM],
-        GLASS,
-    );
-    for side in [-1.0f32, 1.0] {
-        let x = |inner: f32, outer: f32| {
-            let (a, b) = (inner * side, outer * side);
-            (a.min(b), a.max(b))
-        };
-        // Pillars.
-        for z in [0.42, 1.42] {
-            let (a, b) = x(0.70, 0.78);
-            s.block([a, 0.42, z], [b, 0.95, z + 0.10], PAINT);
+    pub fn set_lights(&mut self, lights: Lights, daylight: bool) {
+        let on = |on: bool, glow: f32| if on { glow } else { 0.0 };
+        // By day a lamp has to outshine the sun to be seen.
+        let day = if daylight { 1.8 } else { 1.0 };
+        for (name, node) in &mut self.lamps {
+            let glow = match *name {
+                "LampMain" => on(lights.head, 16.0),
+                "LampDay" => 3.0 * day,
+                "LampTail" => on(lights.head, 2.2),
+                "LampBrake" => on(lights.brake, 7.0 * day),
+                "LampReverse" => on(lights.reverse, 4.0 * day),
+                _ => 0.0,
+            };
+            node.set_instance_shader_parameter("glow", &glow.to_variant());
         }
-        let (a, b) = x(0.52, 0.84);
-        s.block([a, 0.05, -2.31], [b, 0.21, -2.20], LAMP);
-        let (a, b) = x(0.66, 0.86);
-        s.block([a, 0.05, 2.20], [b, 0.32, 2.29], TAIL);
-        let (a, b) = x(0.88, 1.06);
-        s.block([a, 0.44, -0.72], [b, 0.57, -0.64], TRIM);
-        // Wheel arches.
-        for z in [-1.32, 1.43] {
-            let (a, b) = x(0.89, 0.93);
-            s.block([a, -0.12, z - 0.50], [b, 0.12, z + 0.50], TRIM);
+        for beam in &mut self.beams {
+            beam.set_visible(lights.head);
         }
-        let (a, b) = x(0.80, 0.96);
-        s.block([a, -0.40, -0.75], [b, -0.32, 0.85], TRIM);
     }
-    s.block([-0.50, -0.05, -2.32], [0.50, 0.24, -2.20], TRIM);
-    s.block(
-        [-0.26, -0.28, -2.33],
-        [0.26, -0.16, -2.22],
-        [0.80, 0.80, 0.78],
-    );
-    s.block([-0.26, 0.10, 2.22], [0.26, 0.22, 2.29], [0.80, 0.80, 0.78]);
-    s
-}
 
-/// Parts seen from the driver's seat.
-fn cabin() -> Shape {
-    let mut s = Shape::default();
-    let dark = [0.26, 0.26, 0.27];
-    s.block([-0.80, 0.18, -0.92], [0.80, 0.47, -0.52], dark);
-    s.block([0.18, 0.46, -0.80], [0.56, 0.55, -0.58], [0.18, 0.18, 0.19]);
-    s.block(
-        [-0.13, 0.20, -0.56],
-        [0.13, 0.44, -0.49],
-        [0.04, 0.05, 0.06],
-    );
-    // Windscreen frame.
-    for side in [-1.0f32, 1.0] {
-        let p = |x: f32, y: f32, z: f32| Vec3::new(x * side, y, z);
-        let mut strip = [
-            p(0.80, 0.42, -0.96),
-            p(0.74, 0.42, -0.96),
-            p(0.60, 0.95, -0.28),
-            p(0.66, 0.95, -0.28),
-        ];
-        if side < 0.0 {
-            strip.reverse();
-        }
-        s.face(&strip, dark);
-        strip.reverse();
-        s.face(&strip, dark);
-    }
-    s.block([-0.10, 0.86, -0.42], [0.10, 0.92, -0.40], TRIM);
-    s
-}
-
-fn steering_wheel_shape() -> Shape {
-    let mut s = Shape::default();
-    let (radius, thick) = (0.19, 0.016);
-    let color = [0.15, 0.15, 0.16];
-    let sides = 20;
-    let at = |i: usize, r: f32, z: f32| {
-        let a = i as f32 / sides as f32 * std::f32::consts::TAU;
-        Vec3::new(r * a.cos(), r * a.sin(), z)
-    };
-    for i in 0..sides {
-        let (o, n) = (radius + thick, radius - thick);
-        let j = i + 1;
-        s.face(
-            &[
-                at(i, n, thick),
-                at(i, o, thick),
-                at(j, o, thick),
-                at(j, n, thick),
-            ],
-            color,
-        );
-        s.face(
-            &[
-                at(i, o, thick),
-                at(i, o, -thick),
-                at(j, o, -thick),
-                at(j, o, thick),
-            ],
-            color,
-        );
-        s.face(
-            &[
-                at(i, n, -thick),
-                at(i, n, thick),
-                at(j, n, thick),
-                at(j, n, -thick),
-            ],
-            color,
-        );
-    }
-    s.block([-0.18, -0.018, -0.01], [0.18, 0.018, 0.008], color);
-    s.block([-0.018, -0.18, -0.01], [0.018, 0.0, 0.008], color);
-    s.block(
-        [-0.05, -0.045, -0.02],
-        [0.05, 0.045, 0.014],
-        [0.09, 0.09, 0.10],
-    );
-    s
-}
-
-/// Wheel around the X axis.
-fn wheel(radius: f32, width: f32) -> Shape {
-    let mut s = Shape::default();
-    let sides = 24;
-    let half = width / 2.0;
-    let at = |i: usize, r: f32, x: f32| {
-        let a = i as f32 / sides as f32 * std::f32::consts::TAU;
-        Vec3::new(x, r * a.cos(), r * a.sin())
-    };
-    let rubber = [0.13, 0.13, 0.13];
-    for i in 0..sides {
-        let j = i + 1;
-        s.face(
-            &[
-                at(i, radius, half),
-                at(i, radius, -half),
-                at(j, radius, -half),
-                at(j, radius, half),
-            ],
-            rubber,
-        );
-        for (x, flip) in [(half, false), (-half, true)] {
-            let spoke = if i % 4 < 2 { RIM } else { [0.12, 0.12, 0.13] };
-            let mut wall = vec![
-                at(i, radius * 0.62, x),
-                at(i, radius, x),
-                at(j, radius, x),
-                at(j, radius * 0.62, x),
-            ];
-            let mut hub = vec![
-                Vec3::new(x, 0.0, 0.0),
-                at(i, radius * 0.62, x),
-                at(j, radius * 0.62, x),
-            ];
-            if flip {
-                wall.reverse();
-                hub.reverse();
+    /// The wipers finish their pass after the rain has stopped.
+    pub fn wipe(&mut self, raining: bool, dt: f32) {
+        if raining || self.wipe > 0.0 {
+            self.wipe += dt / WIPE_SECONDS;
+            if self.wipe >= 1.0 {
+                self.wipe = if raining { self.wipe - 1.0 } else { 0.0 };
             }
-            s.face(&wall, rubber);
-            s.face(&hub, spoke);
+            let angle = WIPE_ANGLE * 0.5 * (1.0 - (self.wipe * 2.0 * PI).cos());
+            self.pose_wipers(angle);
         }
     }
-    s
+
+    pub fn wiper(&self) -> f32 {
+        self.wipe
+    }
+
+    fn pose_wipers(&mut self, angle: f32) {
+        const LENGTH: f32 = 0.55;
+        let at = |p: Vec3| crate::convert::to_godot(p);
+        for (pivot, x) in self.wipers.iter_mut().zip(WIPERS) {
+            // The ends of the blade follow the curve of the glass.
+            let foot = windscreen(x, 0.02);
+            let (sin, cos) = angle.sin_cos();
+            let tip = windscreen(x - LENGTH * cos, 0.02 + LENGTH * sin);
+            let along = (tip - foot).normalize();
+            let inward = Vec3::new(0.0, -0.78, 0.625);
+            let across = along.cross(inward).normalize();
+            let inward = across.cross(along);
+            let basis = Basis::from_cols(at(across), at(along), at(inward));
+            pivot.set_transform(Transform3D::new(basis, at(foot - inward * 0.022)));
+        }
+        let back = if self.wipe > 0.5 { 1.0 } else { 0.0 };
+        for (name, value) in [("wiper_angle", angle), ("wiper_back", back)] {
+            self.glass
+                .set_instance_shader_parameter(name, &value.to_variant());
+        }
+    }
+}
+
+/// Point on the windscreen: metres to the right, and metres up along the glass.
+/// Same curve as in `make_car.py`.
+fn windscreen(x: f32, up: f32) -> Vec3 {
+    let bend = 0.115 * (x / 0.7).powi(2);
+    Vec3::new(x, 0.405 + 0.625 * up, -1.015 + bend + 0.78 * up)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Signed volume: positive when the faces point outwards.
-    fn volume(s: &Shape) -> f32 {
-        let p = &s.mesh.positions;
-        s.mesh
-            .indices
-            .chunks_exact(3)
-            .map(|t| {
-                let [a, b, c] = [t[0], t[1], t[2]].map(|i| p[i as usize]);
-                a.dot(b.cross(c)) / 6.0
-            })
-            .sum()
-    }
-
     #[test]
-    fn shapes_face_outwards() {
-        let mut block = Shape::default();
-        block.block([1.0, 2.0, 3.0], [2.0, 4.0, 6.0], PAINT);
-        assert!((volume(&block) - 6.0).abs() < 1e-4);
-
-        let mut hull = Shape::default();
-        let outline = [
-            (-1.0, 0.0, 0.5),
-            (-1.0, 1.0, 0.5),
-            (1.0, 1.0, 0.5),
-            (1.0, 0.0, 0.5),
-        ];
-        hull.hull(&outline, &[PAINT; 4], PAINT);
-        assert!((volume(&hull) - 2.0).abs() < 1e-4);
-
-        let mut cone = Shape::default();
-        cone.cone(1.0, 0.0, 0.0, 3.0, 64, PAINT);
-        assert!((volume(&cone) - std::f32::consts::PI).abs() < 0.02);
-
-        assert!(volume(&wheel(0.38, 0.25)) > 0.1);
-        // Lower body and glasshouse of a car this size.
-        assert!((4.0..9.0).contains(&volume(&body())));
+    fn wipers_stay_on_the_windscreen() {
+        for x in WIPERS {
+            for step in 0..=10 {
+                let angle = WIPE_ANGLE * step as f32 / 10.0;
+                let tip = windscreen(x - 0.55 * angle.cos(), 0.02 + 0.55 * angle.sin());
+                assert!(tip.x.abs() < 0.70, "{tip}");
+                assert!((0.40..0.86).contains(&tip.y), "{tip}");
+            }
+        }
+        const { assert!(WIPE_ANGLE < 1.7) };
     }
 }

@@ -281,13 +281,12 @@ impl Inputs {
         let strength = |action: &str| self.input.get_action_strength(action);
         let keys = strength("drive_right") - strength("drive_left");
         let axis = self.input.get_joy_axis(self.pad, JoyAxis::LEFT_X);
-        let stick = past_deadzone(axis);
         let steering = if self.wheel {
             Steering::Wheel(axis)
-        } else if keys != 0.0 || stick == 0.0 {
+        } else if keys != 0.0 || axis.abs() < STICK_DEADZONE {
             Steering::Keys(keys)
         } else {
-            Steering::Stick(stick)
+            Steering::Stick(axis)
         };
         let throttle = strength("drive_throttle");
         let brake = strength("drive_brake");

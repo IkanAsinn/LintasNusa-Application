@@ -4,20 +4,23 @@ use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
 use crate::car::{Car, nearest_road_spot};
 use crate::controls::{Device, Inputs, help};
-use crate::convert::to_glam;
+use crate::convert::{to_glam, to_godot};
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
+use crate::effects::Effects;
 use crate::graphics::Quality;
 use crate::route::Route;
 use crate::scenery::NearScenery;
+use crate::sound::Sound;
 use crate::streamer::{Streamer, read_chunk, read_manifest};
+use crate::synth::Scene;
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
 use glam::{DVec2, Vec3};
 use godot::classes::InputEvent;
 use godot::classes::Performance;
 use godot::classes::performance::Monitor;
 use godot::classes::{
-    DirectionalLight3D, DisplayServer, Engine, FileAccess, INode3D, Material, MeshInstance3D, Os,
-    ProjectSettings, ResourceLoader, WorldEnvironment,
+    DirectionalLight3D, DisplayServer, Engine, FileAccess, INode3D, MeshInstance3D, Os,
+    ProjectSettings, WorldEnvironment,
 };
 use godot::prelude::*;
 use std::path::PathBuf;
@@ -39,6 +42,11 @@ struct Drive {
     quality: Quality,
     scenery: NearScenery,
     inputs: Inputs,
+    lights: Switch,
+    sound: Sound,
+    effects: Effects,
+    off_road: f32,
+    last_view: WorldPos,
     filter: ControlFilter,
     test: Option<DriveTest>,
     reset_test: Option<ResetTest>,
@@ -67,6 +75,32 @@ pub struct DriveWorld {
     #[export]
     environment: OnEditor<Gd<WorldEnvironment>>,
     base: Base<Node3D>,
+}
+
+/// Headlamps.
+#[derive(Clone, Copy, PartialEq)]
+enum Switch {
+    Auto,
+    On,
+    Off,
+}
+
+impl Switch {
+    fn next(self) -> Self {
+        match self {
+            Self::Auto => Self::On,
+            Self::On => Self::Off,
+            Self::Off => Self::Auto,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "otomatis",
+            Self::On => "nyala",
+            Self::Off => "mati",
+        }
+    }
 }
 
 fn argument(name: &str) -> Option<String> {
@@ -190,7 +224,17 @@ impl INode3D for DriveWorld {
         let controls = d
             .filter
             .update(&input, speed, wheelbase, max_steer, dt as f32);
-        d.car.step(&world, &controls, d.origin.origin(), dt as f32);
+        // Off the pavement the tyres run on earth and grass.
+        let beside = d
+            .streamer
+            .nearest_station(position.plane())
+            .is_none_or(|(c, s)| c.plane().distance(position.plane()) > s.half_width_m() + 0.4);
+        let ease = (dt as f32 / 0.15).min(1.0);
+        d.off_road += (f32::from(u8::from(beside)) - d.off_road) * ease;
+        let wet = d.atmosphere.wetness;
+        let grip = (1.0 - 0.18 * wet) * (1.0 - 0.28 * d.off_road);
+        d.car
+            .step(&world, &controls, d.origin.origin(), grip, dt as f32);
 
         let solid = d.streamer.is_solid_at(position);
         let Some(test) = &mut d.test else { return };
@@ -258,6 +302,17 @@ impl INode3D for DriveWorld {
             BUDGET_LOADING_MS
         };
         d.streamer.update(d.car.pose().position, origin, budget);
+        if d.inputs.pressed("drive_lights") {
+            d.lights = d.lights.next();
+        }
+        let head = match d.lights {
+            Switch::Auto => d.atmosphere.needs_lights(),
+            Switch::On => true,
+            Switch::Off => false,
+        };
+        let daylight = d.atmosphere.night() < 0.4;
+        d.car
+            .show(head, daylight, d.atmosphere.rain() > 0.05, dt as f32);
         d.car.draw(t, origin);
         let (position, orientation) = d.car.blended(t);
         d.camera.look = d.inputs.look();
@@ -274,6 +329,51 @@ impl INode3D for DriveWorld {
         );
         let view = WorldPos::from_local(to_glam(d.camera.position()), origin);
         d.atmosphere.update(view, dt);
+        let senses = d.car.senses();
+        let inside = d.camera.view == View::Cabin;
+        let motion = if d.started && dt > 0.0 {
+            let moved = view.to_local(d.last_view.plane());
+            let up = (view.up - d.last_view.up) as f32;
+            Vec3::new(moved.x, up, moved.z) / dt as f32
+        } else {
+            Vec3::ZERO
+        };
+        d.last_view = view;
+        // A jump of the camera is not motion.
+        let motion = if motion.length() < 90.0 {
+            motion
+        } else {
+            Vec3::ZERO
+        };
+        d.effects.update(
+            d.atmosphere.rain(),
+            d.atmosphere.wetness,
+            d.off_road,
+            speed.abs(),
+            to_godot(motion),
+            dt as f32,
+        );
+        if d.started {
+            let pace = (speed.abs() / 15.0).min(1.0);
+            d.inputs.vibrate(
+                ((senses.sliding - 0.85) * 2.0).clamp(0.0, 0.6) * pace,
+                ((senses.shaking - 0.10) * 1.3).clamp(0.0, 0.8) + 0.22 * d.off_road * pace,
+            );
+            d.sound.update(&Scene {
+                rpm: d.car.vehicle.telemetry().rpm,
+                load: senses.throttle,
+                speed: speed.abs(),
+                squeal: senses.sliding,
+                off_road: d.off_road,
+                wet: d.atmosphere.wetness,
+                rain: d.atmosphere.rain(),
+                night: d.atmosphere.night(),
+                inside: f32::from(u8::from(inside)),
+                horn: d.inputs.held("drive_horn"),
+                wiper: d.car.wiper(),
+                shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
+            });
+        }
         d.scenery
             .update(&d.streamer, view, position, origin, d.quality);
         // The sea is one large sheet that follows the view in steps.
@@ -409,6 +509,7 @@ impl DriveWorld {
             "hour" => d.atmosphere.hour,
             "weather" => &GString::from(d.atmosphere.weather.name()),
             "quality" => &GString::from(d.quality.name()),
+            "lights" => &GString::from(d.lights.name()),
         }
     }
 }
@@ -472,17 +573,22 @@ impl DriveWorld {
             world.get_space(),
             origin.origin(),
         )?;
-        let material = ResourceLoader::singleton()
-            .load("res://materials/car.tres")
-            .and_then(|r| r.try_cast::<Material>().ok());
-        let mut car = Car::new(params, &mut parent, material);
+        let mut car = Car::new(params, &mut parent);
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
         car.place(start, forward, Vec3::Y, origin.origin());
+        let effects = Effects::new(&mut parent, car.node());
         let mut camera = CameraRig::new(&mut parent);
         camera.snap(car.pose().orientation);
         camera.view = match argument("camera").as_deref() {
             Some("cabin") => View::Cabin,
             Some("high") => View::High,
+            Some(v) if v.starts_with("around") => {
+                let n: Vec<f32> = v.split(':').skip(1).flat_map(str::parse).collect();
+                match n[..] {
+                    [turn, height, distance] => View::Around(turn, height, distance),
+                    _ => View::Chase,
+                }
+            }
             _ => View::Chase,
         };
         let weather = argument("weather")
@@ -513,6 +619,11 @@ impl DriveWorld {
             car,
             camera,
             inputs: Inputs::new(),
+            lights: Switch::Auto,
+            sound: Sound::new(&mut parent),
+            effects,
+            off_road: 0.0,
+            last_view: WorldPos::default(),
             filter: ControlFilter::default(),
             test,
             reset_test: argument("reset-test").map(|_| ResetTest::default()),
@@ -539,8 +650,6 @@ impl DriveWorld {
         }
         if shot.frames_left > 0 {
             shot.frames_left -= 1;
-            let ms = godot::classes::Time::singleton().get_ticks_msec();
-            godot_print!("frame at {ms} ms, {} left", shot.frames_left);
             return;
         }
         let path = shot.path.clone();

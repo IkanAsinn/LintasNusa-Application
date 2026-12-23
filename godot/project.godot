@@ -35,6 +35,14 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
 
 [shader_globals]
 
+rain_fall={
+"type": "float",
+"value": 0.0
+}
+eye_motion={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 surface_noise={
 "type": "sampler2D",
 "value": "res://assets/textures/noise.png"

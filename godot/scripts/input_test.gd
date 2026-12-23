@@ -42,11 +42,15 @@ func _ready() -> void:
 	_check("E shifts up in manual", world.hud().gear == "M2")
 	await _hold(KEY_M, 0.1)
 
+	# Driving straight on has ended against a house or a tree by now.
+	await _hold(KEY_R, 0.1)
 	Input.parse_input_event(_key(KEY_W, true))
+	await _seconds(2.0)
 	var west: float = world.hud().longitude
-	await _hold(KEY_A, 2.0)
+	await _hold(KEY_A, 1.0)
 	Input.parse_input_event(_key(KEY_W, false))
-	_check("A steers left, west from here", world.hud().longitude < west - 0.00005)
+	# Not for long: there are houses and poles beside the road.
+	_check("A steers left, west from here", world.hud().longitude < west - 0.00001)
 
 	var camera := get_viewport().get_camera_3d()
 	var fov := camera.fov
