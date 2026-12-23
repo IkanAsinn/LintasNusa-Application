@@ -11,7 +11,7 @@ hours = [
 appear_m = [260.0, 850.0]
 appear_in_view_m = 520.0
 vanish_m = 950.0
-heavy_min_width_m = 4.4
+long_min_width_m = 6.0
 
 # Pairs are the lowest and highest value among drivers.
 

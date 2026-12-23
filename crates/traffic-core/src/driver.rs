@@ -1,7 +1,7 @@
 //! What one driver sees and decides. Nothing is changed here, so the order in
 //! which drivers think does not matter.
 
-use crate::config::{Class, Kind, Manners};
+use crate::config::{Class, Kind, LONG, Manners};
 use crate::graph::Graph;
 use crate::path::{End, Path};
 use glam::{DVec2, DVec3};
@@ -14,8 +14,6 @@ pub const SIGHT: f64 = 420.0;
 pub const BEHIND: f64 = 60.0;
 /// Part of the shoulder that may be used to let somebody pass.
 const SHOULDER: f64 = 0.6;
-/// Vehicles longer than this cut corners noticeably.
-const LONG: f64 = 7.0;
 const HARDEST_BRAKING: f64 = 6.5;
 /// Metres sideways per metre ahead when going around something slowly.
 pub const SLOPE: f64 = 0.7;
@@ -290,7 +288,11 @@ impl Myself<'_> {
 
         // Place in the lane, further left when somebody comes who needs room.
         let leftmost = half - leg.left_room - SHOULDER;
-        let mut offset = self.place.max(leftmost.min(0.0));
+        // In a bend the tail comes in and the nose swings out, so further left.
+        let bend = self.path.node(self.s).bend.abs();
+        let swing = (self.kind.wheelbase_m.powi(2) * bend / 2.0).min(0.8);
+        let place = self.place - swing;
+        let mut offset = place.max(leftmost.min(0.0));
         for o in seen.iter().filter(ahead).filter(|o| o.comes()) {
             let meeting = o.near.max(0.0) / (self.speed - o.along).max(1.0);
             let free = o.left - 0.45 - half;
@@ -368,6 +370,15 @@ impl Myself<'_> {
                         top = top
                             .max(self.path.node(self.s).limit.min(m.top_speed_kmh / 3.6) * 1.05)
                             .min(self.bend_speed());
+                    }
+                    // Has to be slow enough in time for the one it returns behind.
+                    let moving = last.along > 1.0;
+                    for o in seen.iter().filter(|o| !o.comes() && o.near > last.far) {
+                        if moving && o.within(self.place - half, self.place + half) {
+                            let gap = (o.near - m.standing_gap_m - 2.0).max(0.0);
+                            let along = o.along.max(0.0);
+                            top = top.min((along * along + m.braking * gap).sqrt());
+                        }
                     }
                     let clear = !seen.iter().any(|o| {
                         !o.comes()
@@ -528,10 +539,15 @@ impl Myself<'_> {
         let widest = seen
             .iter()
             .filter(|o| !o.comes() && o.near >= leader.near - 0.1 && o.far <= end.far + 0.1)
-            .map(|o| (o.right, o.body.is_bike))
-            .fold(f64::NEG_INFINITY, |w, (right, bike)| {
-                w.max(right + if bike { 0.5 } else { 0.75 })
-            });
+            .map(|o| {
+                let clearance = match o.body.length {
+                    _ if o.body.is_bike => 0.5,
+                    l if l > LONG => 1.0,
+                    _ => 0.75,
+                };
+                o.right + clearance
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
         let place = (widest + half).max(self.offset);
         let centre = leg.oncoming.map_or(leg.width / 2.0, |d| d / 2.0);
         let over_centre = place + half > centre + 0.1;
@@ -554,6 +570,12 @@ impl Myself<'_> {
         let time = 0.8 + time_for(distance, (self.speed - slow).max(0.0), gain, fast - slow);
         let way = slow * time + distance;
         if time > 16.0 || way > to_stop - 15.0 || way > SIGHT - 40.0 {
+            return None;
+        }
+        // The tail of a long vehicle comes across in a bend.
+        let long = leader.body.length > LONG || end.body.length > LONG;
+        let bends = |n: &crate::path::Node| n.bend.abs() > 0.008;
+        if long && self.path.ahead(self.s, self.s + way).iter().any(bends) {
             return None;
         }
         // No junction in between, and only where the line allows it.

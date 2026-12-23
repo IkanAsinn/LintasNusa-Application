@@ -445,21 +445,21 @@ impl Traffic {
         let road_width = lane
             .oncoming
             .map_or(lane.width, |d| d + 2.0 * lane.left_room);
-        let heavy = road_width >= self.config.heavy_min_width_m;
-        let share = |k: &crate::config::Kind| {
-            if heavy || !k.class.is_heavy() {
-                k.share
+        let config = &self.config;
+        let share = |i: usize| {
+            if road_width >= config.min_width(i) {
+                config.kinds[i].share
             } else {
                 0.0
             }
         };
-        let sum: f64 = self.config.kinds.iter().map(share).sum();
+        let sum: f64 = (0..config.kinds.len()).map(share).sum();
         let mut pick_kind = self.random.unit() * sum;
         let mut kind = 0;
-        for (i, k) in self.config.kinds.iter().enumerate() {
-            if share(k) > 0.0 {
+        for i in 0..config.kinds.len() {
+            if share(i) > 0.0 {
                 kind = i;
-                pick_kind -= share(k);
+                pick_kind -= share(i);
                 if pick_kind < 0.0 {
                     break;
                 }
@@ -477,7 +477,10 @@ impl Traffic {
     /// Puts a vehicle of a kind on a lane, unless there is no room for it.
     pub fn put(&mut self, kind: usize, at: LaneRef, along: f64, actors: &[Actor]) -> Option<u32> {
         let mut random = Random::new(self.random.bits());
-        let (mut path, start) = Path::new(&self.graph, at, BEHIND, &mut random)?;
+        let (mut path, start) = {
+            let min_width = self.config.min_width(kind);
+            Path::new(&self.graph, at, BEHIND, min_width, &mut random)?
+        };
         let s = start + along;
         let limit = self.graph.lane(at)?.limit;
         path.extend(&self.graph, s + SIGHT, &mut random);

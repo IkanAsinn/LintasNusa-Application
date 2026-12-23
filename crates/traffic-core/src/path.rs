@@ -61,6 +61,23 @@ pub struct Path {
     pub nodes: Vec<Node>,
     pub legs: Vec<Leg>,
     pub end: End,
+    /// Turns into narrower roads are avoided.
+    min_width: f64,
+}
+
+/// Paved width of the road that a lane leads to.
+fn road_width(graph: &Graph, mut at: LaneRef) -> f64 {
+    while let Some(lane) = graph.lane(at) {
+        match lane.next.first() {
+            Some(&next) if lane.kind == LaneKind::Connector => at = next,
+            _ => {
+                return lane
+                    .oncoming
+                    .map_or(lane.width, |d| d + 2.0 * lane.left_room);
+            }
+        }
+    }
+    0.0
 }
 
 impl Path {
@@ -70,6 +87,7 @@ impl Path {
         graph: &Graph,
         at: LaneRef,
         behind: f64,
+        min_width: f64,
         random: &mut Random,
     ) -> Option<(Self, f64)> {
         let mut chain = vec![at];
@@ -90,6 +108,7 @@ impl Path {
             nodes: Vec::new(),
             legs: Vec::new(),
             end: End::Open,
+            min_width,
         };
         for &piece in chain.iter().rev() {
             path.add(graph, piece);
@@ -170,7 +189,7 @@ impl Path {
                 self.end = End::Unknown;
                 return;
             };
-            let known: Vec<LaneRef> = lane
+            let mut known: Vec<LaneRef> = lane
                 .next
                 .iter()
                 .copied()
@@ -185,6 +204,12 @@ impl Path {
                 return;
             }
             self.end = End::Open;
+            if known.len() > 1 {
+                let fits = |n: &LaneRef| road_width(graph, *n) >= self.min_width;
+                if known.iter().any(fits) {
+                    known.retain(fits);
+                }
+            }
             self.add(graph, known[random.index(known.len())]);
         }
     }

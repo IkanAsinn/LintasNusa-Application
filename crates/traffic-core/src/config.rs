@@ -2,6 +2,9 @@
 
 use serde::Deserialize;
 
+/// Vehicles longer than this need wide roads and cut corners noticeably.
+pub const LONG: f64 = 7.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
@@ -142,7 +145,7 @@ struct ConfigFile {
     appear_m: [f64; 2],
     appear_in_view_m: f64,
     vanish_m: f64,
-    heavy_min_width_m: f64,
+    long_min_width_m: f64,
     bike: Manners,
     car: Manners,
     truck: Manners,
@@ -162,8 +165,8 @@ pub struct Config {
     pub appear_in_view_m: f64,
     /// Beyond this distance they are taken away.
     pub vanish_m: f64,
-    /// Heavy vehicles stay off roads that are narrower in total.
-    pub heavy_min_width_m: f64,
+    /// Long vehicles stay off roads that are narrower in total.
+    pub long_min_width_m: f64,
     pub bike: Manners,
     pub car: Manners,
     pub truck: Manners,
@@ -187,7 +190,7 @@ impl Config {
             appear_m: file.appear_m,
             appear_in_view_m: file.appear_in_view_m,
             vanish_m: file.vanish_m,
-            heavy_min_width_m: file.heavy_min_width_m,
+            long_min_width_m: file.long_min_width_m,
             bike: file.bike,
             car: file.car,
             truck: file.truck,
@@ -219,6 +222,15 @@ impl Config {
             Class::Car => &self.car,
             Class::Truck => &self.truck,
             Class::Bus => &self.bus,
+        }
+    }
+
+    /// Narrowest road that a kind uses.
+    pub fn min_width(&self, kind: usize) -> f64 {
+        if self.kinds[kind].length_m > LONG {
+            self.long_min_width_m
+        } else {
+            0.0
         }
     }
 
