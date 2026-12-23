@@ -15,7 +15,7 @@ width_m = 1.62
 height_m = 1.775
 
 [body]
-# One advert for a 1994 car says 1220 kg; the generation runs from 1035 to 1540.
+# One advert for a 1994 short version says 1220 kg; the generation runs from 1035 to 1540.
 mass_kg = 1220.0
 inertia = { roll = 500.0, yaw = 1710.0, pitch = 1620.0 }
 drag_area_m2 = 1.08

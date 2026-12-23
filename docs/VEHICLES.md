@@ -6,7 +6,7 @@ Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: 
 
 | Nama dan kelas di game | Acuan | P x L x T (mm) | Sumbu roda (mm) | Berat (kg) | Tenaga | Torsi (Nm) | Ban | Sumber |
 |---|---|---|---|---|---|---|---|---|
-| **Raizan**, SUV diesel sasis tangga | Pajero Sport, Fortuner | 4785 x 1815 x 1805 | 2800 | 2010-2025 | 181 PS | 430 | belum ada | 1, 2 |
+| **Raizan**, SUV diesel sasis tangga | Pajero Sport, Fortuner | 4785 x 1815 x 1805 | 2800 | 2010-2025 | 181 PS | 430 | 265/60 R18 | 1, 2 |
 | **Kazeno**, SUV monokok | CR-V, X-Trail | 4596 x 1855 x 1689 | 2660 | 1595 (sumber lain 1598-1705) | 190 PS | 240 | 235/60 R18 | 3, 4, 19 |
 | **Akari 7**, MPV keluarga | Avanza, Xenia | 4395 x 1730 x 1700 | 2750 | 1140 | 106 PS | 138 | 195/60 R16 | 5, 6, 20 |
 | **Emperion**, SUV mewah | Range Rover D350 | 5052 x 2047 x 1870 | 2997 | 2505 | 350 PS | 700 | 285/45 R22 | 21, 22 |
@@ -15,7 +15,7 @@ Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: 
 | **Tenryu Liner**, bus besar, mesin belakang | Mercedes-Benz OH 1626 dengan bodi karoseri | 12000 x 2500 x 3710 (dengan bodi) | 5950 | sasis 5950, total 16000 | 256 HP (sumber lain 262 PS) | 900 (sumber lain 950) | 11.00 R22.5 | 9, 26, 27 |
 | **Akatsuki RS**, sedan | Civic RS | 4677 x 1802 x 1415 | 2735 | 1348 | 131 kW | 240 | 235/40 R18 | 10 |
 | **Ryusei GT**, coupe sport | GR Supra 3.0 | 4379 x 1854 x 1292 | 2470 | 1495 | 340 PS | 500 | 255/35 R19, 275/35 R19 | 28 |
-| **Tanuki 1500**, mobil jadul | Kijang Super, sasis panjang | 4290 x 1620 x 1775 | 2500 | 1035-1540 (seluruh generasi), 1220 (satu iklan) | 63-72 PS | 115 | 165 R13 | 13, 14, 29, 30 |
+| **Tanuki 1500**, mobil jadul | Kijang Super, sasis panjang | 4290 x 1620 x 1775 | 2500 | 1035-1540 (seluruh generasi), 1220 (satu iklan, sasis pendek) | 63-72 PS | 115 | 165 R13 | 13, 14, 29, 30 |
 | **Suzume 125**, motor bebek | Supra X 125, Revo | 1918 x 709 x 1101 | 1235 (Revo 1227) | 103-106 | 8,7-10 hp | 9,3-11 | 70/90-17, 80/90-17 | 15, 16, 31 |
 | **Raiko 250RR**, motor sport 250 | Ninja ZX-25R | 1980 x 750 x 1110 | 1380 | 183-184 (sumber lain 180) | 48-50 PS | 21-22,9 | 110/70 R17, 150/60 R17 | 17, 32, 33 |
 | **Ryujin 1000RR**, motor sport 1000 | CBR1000RR-R (angka utama), YZF-R1 | 2100 x 740 x 1140; R1 2055 x 690 x 1165 | 1450; 1405 | 200; 202 | 217 hp; 200 PS | 113 | 120/70 ZR17, 200/55 ZR17; R1 190/55 ZR17 | 18, 34, 35, 36 |
@@ -29,12 +29,32 @@ Rasio gigi:
 | Hakobi | 4,313 2,330 1,436 1 0,838 | 4,220 | 3,727 (hanya disebut untuk versi otomatis) | 24, 37 |
 | Tenryu Liner | gigi 1 6,70, gigi 6 0,73; sisanya belum ada | belum ada | 5,22 | 26 |
 | Ryusei GT | 5,25 3,36 2,172 1,72 1,316 1 0,822 0,64 | 3,712 | 3,15 | 28 |
-| Tanuki 1500 | 3,789 2,220 1,435 1 0,865 (girboks K50, belum pasti dipakai mobil ini; sumber lain berbeda) | 4,316 | belum ada | 38 |
+| Tanuki 1500 | 3,789 2,220 1,435 1 0,865 (girboks K50, belum pasti dipakai mobil ini; sumber lain berbeda) | 4,316 (dari daftar lain) | belum ada | 38 |
 | Raiko 250RR | 2,928 2,055 1,619 1,333 1,153 1,037 | tidak punya | primer 2,900, rantai 3,571 | 32, 33 |
 | Ryujin 1000RR | 2,461 1,947 1,650 1,454 1,291 1,160 | tidak punya | primer 1,687, rantai 2,750 | 34 |
 | YZF-R1 (pembanding) | 2,600 2,176 1,842 1,578 1,380 1,250 | tidak punya | primer 1,634, rantai 2,562 | 36 |
 | Kazeno, Akari 7, Akatsuki RS | belum ada. Aslinya CVT, file data memakai gigi buatan yang menirunya | belum ada | belum ada | |
 | Suzume 125 | belum ada, file data memakai perkiraan | tidak punya | belum ada | |
+
+Mesin (`cylinders`, `litres`, dan `turbo` di file data, dipakai untuk suara):
+
+| Kendaraan | Silinder | Isi mesin (cc) | Turbo | Sumber |
+|---|---|---|---|---|
+| Raizan | 4 | 2442 | ya | 1 |
+| Kazeno | 4 | 1,5 liter | ya | 19 |
+| Akari 7 | 4 | 1,5 liter | tidak | 20 |
+| Akatsuki RS | 4 | 1498 | ya | 10 |
+| Yamaneko Trail | 4 | 1995 | ya | 23 |
+| Emperion | 6 | 2997 | ya | 21 |
+| Hakobi | 4 | 2982 | ya | 24 |
+| Tenryu Liner | 6 | 6374 | ya | 26 |
+| Ryusei GT | 6 | 2998 | ya | 28 |
+| Tanuki 1500 | 4 | 1,5 liter | tidak (karburator) | 30 |
+| Suzume 125 | 1 | 124,89 | tidak | 16, hanya terbaca lewat ringkasan hasil pencarian |
+| Raiko 250RR | 4 | 249 | tidak | 33 |
+| Ryujin 1000RR | 4 | 999 | tidak | 34 |
+
+Lembar data Emperion dan Tenryu Liner yang dibaca tidak menyebut turbo secara tertulis. "Ya" di sana disimpulkan dari tenaga dan torsinya. "Tidak" berarti sumbernya tidak menyebut turbo.
 
 Angka dari situs pihak ketiga masih perlu dicocokkan dengan brosur pabrik. Sumber 10, 21, 23, 26, 28, 34 (UK), dan 35 berasal dari pabrik atau lembar data pabrik.
 
