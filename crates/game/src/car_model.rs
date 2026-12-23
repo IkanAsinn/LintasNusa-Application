@@ -1,12 +1,15 @@
 //! The car as it is drawn: a fictional SUV from `tools/assets/make_car.py`.
 
 use crate::custom::{Look, Slot};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use godot::classes::base_material_3d::{CullMode, ShadingMode};
+use godot::classes::decal::DecalTexture;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::image::Format;
 use godot::classes::{
-    BoxMesh, GeometryInstance3D, Label3D, Material, MeshInstance3D, OmniLight3D, PackedScene,
-    ResourceLoader, Shader, ShaderMaterial, SpotLight3D, StandardMaterial3D, Texture2D,
+    BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, MeshInstance3D,
+    OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
+    StandardMaterial3D, Texture2D,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -51,6 +54,7 @@ pub struct CarModel {
     strips: [Gd<MeshInstance3D>; 2],
     strip_paint: Gd<ShaderMaterial>,
     under_lights: Vec<Gd<OmniLight3D>>,
+    ground_shade: Gd<Decal>,
     look: Look,
     clock: f32,
 }
@@ -74,6 +78,8 @@ const EXTRAS: [(Slot, usize, &str); 13] = [
 
 /// Render layer of what the tubes under the car must not light through the floor.
 const SEALED: u32 = 2;
+/// Render layer of the rest of the car, which the shade on the ground leaves out.
+const CAR_PART: u32 = 4;
 
 /// Layer only a camera that looks for nothing but the car sees.
 pub const CAR_ALONE: u32 = 1 << 10;
@@ -100,6 +106,55 @@ fn textured(shader: &str, parameter: &str, texture: &str) -> Gd<ShaderMaterial> 
     m
 }
 
+/// Everything of the car that is drawn.
+fn parts_of(root: &Gd<Node3D>) -> Vec<Gd<GeometryInstance3D>> {
+    root.find_children_ex("*")
+        .type_("GeometryInstance3D")
+        .owned(false)
+        .done()
+        .iter_shared()
+        .map(|n| n.cast())
+        .collect()
+}
+
+/// The dark place under a car, where the light of the sky does not reach.
+/// Shadow maps only know the sun, so in the shade the car would seem to float.
+fn ground_shade() -> Gd<Decal> {
+    const SIDE: i32 = 96;
+    // Half the car, and how far the shade reaches past it, in metres.
+    let (half, reach) = (Vec2::new(0.92, 2.3), 0.55);
+    let whole = half + Vec2::splat(reach);
+    let mut image = Image::create_empty(SIDE, SIDE, false, Format::RGBA8).expect("a small image");
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let at = (Vec2::new(x as f32, y as f32) + Vec2::splat(0.5)) / SIDE as f32;
+            let at = ((at * 2.0 - Vec2::ONE) * whole).abs();
+            // Distance to the outline, positive outside.
+            let past = (at - half + Vec2::splat(0.45)).max(Vec2::ZERO).length() - 0.45;
+            let inside = ((reach - past) / (reach + 0.25)).clamp(0.0, 1.0);
+            let dark = inside * inside * (3.0 - 2.0 * inside);
+            image.set_pixel(x, y, Color::from_rgba(0.0, 0.0, 0.0, 0.9 * dark));
+        }
+    }
+    let mut decal = Decal::new_alloc();
+    decal.set_name("GroundShade");
+    let texture = ImageTexture::create_from_image(&image);
+    decal.set_texture(DecalTexture::ALBEDO, texture.as_ref());
+    // Most of what the ground shows in the shade is the sky it reflects. No
+    // ambient light in red, half rough in green, no metal in blue.
+    let mut covered = Image::create_empty(4, 4, false, Format::RGBA8).expect("a small image");
+    covered.fill(Color::from_rgb(0.0, 0.5, 0.0));
+    let covered = ImageTexture::create_from_image(&covered);
+    decal.set_texture(DecalTexture::ORM, covered.as_ref());
+    decal.set_size(Vector3::new(whole.x * 2.0, 1.1, whole.y * 2.0));
+    // From the sills down to a little below the tyres.
+    decal.set_position(Vector3::new(0.0, -0.70, 0.05));
+    decal.set_upper_fade(0.6);
+    decal.set_lower_fade(0.4);
+    decal.set_cull_mask(1);
+    decal
+}
+
 impl CarModel {
     /// Takes the car out of the picture but leaves its lamps on. A camera for
     /// `CAR_ALONE` sees it as a plain white shape.
@@ -107,10 +162,8 @@ impl CarModel {
         let mut white = StandardMaterial3D::new_gd();
         white.set_shading_mode(ShadingMode::UNSHADED);
         white.set_cull_mode(CullMode::DISABLED);
-        let children = self.root.find_children_ex("*");
-        let children = children.type_("GeometryInstance3D").owned(false).done();
-        for node in children.iter_shared() {
-            let mut node = node.cast::<GeometryInstance3D>();
+        self.ground_shade.clone().set_visible(false);
+        for mut node in parts_of(&self.root) {
             node.set_material_override(&white);
             node.set_layer_mask(CAR_ALONE);
             node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
@@ -310,8 +363,16 @@ impl CarModel {
                 light
             })
             .to_vec();
+        for mut part in parts_of(&root) {
+            if part.get_layer_mask() == 1 {
+                part.set_layer_mask(CAR_PART);
+            }
+        }
+        let ground_shade = ground_shade();
+        root.add_child(&ground_shade);
         let mut model = Self {
             root,
+            ground_shade,
             wheels,
             steering_rim,
             dials,

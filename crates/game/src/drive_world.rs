@@ -5,7 +5,7 @@ use crate::camera::{CameraRig, View};
 use crate::car::{Car, nearest_road_spot};
 use crate::controls::{Device, Inputs, help, help_photo};
 use crate::convert::{to_glam, to_godot};
-use crate::custom::{Look, Slot};
+use crate::custom::{Look, PRESETS, Slot};
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
 use crate::garage::saved_look;
@@ -64,15 +64,24 @@ pub struct Drive {
     pub parent: Gd<Node3D>,
 }
 
+/// What changes before one more picture of the same place.
+enum Then {
+    /// Without the car.
+    Scene,
+    /// Only the shape of the car.
+    Shape,
+    Look(&'static str),
+}
+
 struct Screenshot {
     path: String,
     frames_left: u32,
-    /// What `--layers` still has to save: the empty scene, then the car's shape.
-    layers: Vec<&'static str>,
+    /// Pictures that follow this one, the next one last.
+    more: Vec<Then>,
 }
 
 /// Frames until nothing of the picture before is left in the next one.
-const LAYER_FRAMES: u32 = 10;
+const MORE_FRAMES: u32 = 10;
 
 /// Loads a map and lets the player drive on it. The HUD and loading screen
 /// only read from this node.
@@ -761,9 +770,12 @@ impl DriveWorld {
             self.screenshot = Some(Screenshot {
                 path,
                 frames_left: number("frames", 30.0) as u32,
-                layers: match argument("layers") {
-                    Some(_) => vec!["shape", "scene"],
-                    None => Vec::new(),
+                more: if argument("layers").is_some() {
+                    vec![Then::Shape, Then::Scene]
+                } else if argument("every-look").is_some() {
+                    PRESETS.iter().rev().map(|p| Then::Look(p.0)).collect()
+                } else {
+                    Vec::new()
                 },
             });
         }
@@ -878,7 +890,7 @@ impl DriveWorld {
             // --photo opens photo mode, once the camera has settled. The layers
             // of one picture need a world that stands still.
             let layers = argument("layers").is_some();
-            let still = if layers { LAYER_FRAMES } else { 3 };
+            let still = if layers { MORE_FRAMES } else { 3 };
             if shot.frames_left == still
                 && (layers || argument("photo").is_some())
                 && let Some(d) = &mut self.drive
@@ -889,28 +901,36 @@ impl DriveWorld {
             return;
         }
         let path = shot.path.clone();
-        let next = shot.layers.pop();
+        let next = shot.more.pop();
         let image = self
             .base()
             .get_viewport()
             .and_then(|v| v.get_texture())
             .and_then(|t| t.get_image());
         let saved = image.is_some_and(|i| i.save_png(&path) == godot::global::Error::OK);
-        if let (Some(layer), Some(d)) = (next, &mut self.drive) {
-            match layer {
-                "scene" => {
+        if let (Some(next), Some(d)) = (next, &mut self.drive) {
+            let name = match next {
+                Then::Scene => {
                     d.car.become_shape();
                     d.camera.see_past_the_car();
+                    "scene"
                 }
-                _ => d.camera.see_only_the_car(),
-            }
+                Then::Shape => {
+                    d.camera.see_only_the_car();
+                    "shape"
+                }
+                Then::Look(name) => {
+                    d.car
+                        .set_look(Look::preset(name).unwrap_or_else(Look::stock));
+                    name
+                }
+            };
+            let first = argument("screenshot").unwrap_or_default();
+            let stem = first.trim_end_matches(".png");
             let shot = self.screenshot.as_mut().expect("checked above");
-            let stem = path.trim_end_matches(".png");
-            let stem = stem.trim_end_matches("-scene");
-            shot.path = format!("{stem}-{layer}.png");
-            shot.frames_left = LAYER_FRAMES;
-            // It is past the frame that starts photo mode already.
-            shot.frames_left -= 1;
+            shot.path = format!("{stem}-{}.png", name.replace(' ', "_"));
+            // One less, or the layers would start photo mode again.
+            shot.frames_left = MORE_FRAMES - 1;
             return;
         }
         self.screenshot = None;
