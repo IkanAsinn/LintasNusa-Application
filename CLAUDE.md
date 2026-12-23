@@ -1,0 +1,34 @@
+# Lintas Nusa
+
+Game simulator mengemudi santai, Jawa dan Sumatera skala 1:1. Godot 4.7.2 dan Rust (crate `godot` 0.5.6). Baca `docs/ROADMAP.md` untuk cakupan milestone dan `docs/DECISIONS.md` sebelum mengubah arsitektur.
+
+## Perintah
+
+```bash
+cargo build                                   # ekstensi Rust untuk Godot
+cargo test --workspace
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+godot --headless --path godot --import        # sekali setelah clone atau aset baru
+godot --headless --path godot res://scenes/empty.tscn -- --smoke
+```
+
+## Konvensi
+
+- Dokumentasi dan jawaban dalam Bahasa Indonesia. Nama, file, dan komentar kode dalam Bahasa Inggris.
+- Commit kecil. Jangan push tanpa izin.
+- Keputusan baru dicatat di `docs/DECISIONS.md`. Aset baru dicatat di `ASSETS.md`.
+- GDScript hanya untuk UI dan animasi sederhana.
+
+## Aturan yang tidak boleh dilanggar
+
+- `geo`, `map-format`, `map-builder`, `vehicle-core`, dan `traffic-core` tidak boleh bergantung pada Godot.
+- Posisi dunia `f64`. `f32` hanya setelah dikurangi titik asal lokal. 1 unit = 1 m, utara = -Z, timur = +X.
+- Kendaraan di sisi **kiri**, setir di **kanan**.
+- Build map deterministik. Tepi chunk harus sama persis.
+- Jembatan dan terowongan tidak mengikuti terrain. Persilangan tanpa node bersama bukan persimpangan.
+- Parameter mobil dan nilai baku jalan ada di file data.
+- Jangan mengambil data Google Maps, Earth, atau Street View. Jangan memakai merek atau logo asli.
+- Jangan menaruh data mentah besar di Git, dan jangan mengunduhnya sendiri. Minta ke pemilik proyek.
+- Data buatan harus ditandai buatan. Laporkan hanya angka yang diukur, beserta perangkat dan caranya.
+- Jangan membuat renderer atau engine fisika sendiri. Benda tegar di `vehicle-core::testkit` hanya untuk tes.

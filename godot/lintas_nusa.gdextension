@@ -1,0 +1,12 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.7
+reloadable = true
+
+[libraries]
+linux.debug.x86_64 = "res://../target/debug/liblintas_nusa.so"
+linux.release.x86_64 = "res://../target/release/liblintas_nusa.so"
+windows.debug.x86_64 = "res://../target/debug/lintas_nusa.dll"
+windows.release.x86_64 = "res://../target/release/lintas_nusa.dll"
+macos.debug = "res://../target/debug/liblintas_nusa.dylib"
+macos.release = "res://../target/release/liblintas_nusa.dylib"

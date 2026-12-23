@@ -1,0 +1,16 @@
+[package]
+name = "game"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "lintas_nusa"
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+godot.workspace = true

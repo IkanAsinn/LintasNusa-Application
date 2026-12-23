@@ -1,0 +1,9 @@
+/target/
+/data/raw/*
+!/data/raw/.gitkeep
+/data/build/*
+!/data/build/.gitkeep
+/godot/.godot/
+/godot/android/
+*.tmp
+.DS_Store

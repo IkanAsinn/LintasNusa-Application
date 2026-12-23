@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[workspace.dependencies]
+geo = { path = "crates/geo" }
+map-format = { path = "crates/map-format" }
+vehicle-core = { path = "crates/vehicle-core" }
+# Exact pin: the binding and the engine version are chosen together (docs/DECISIONS.md).
+godot = { version = "=0.5.6", features = ["api-4-7"] }
+glam = "0.34"
+libm = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+flate2 = "1"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# The simulation and mesh code is too slow for real-time play without optimisation.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
