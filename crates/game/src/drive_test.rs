@@ -403,12 +403,14 @@ impl ResetTest {
     const CASES: usize = 24;
     const SECONDS: f64 = 2.5;
 
-    /// `road` is the nearest road centre and half the road width there.
+    /// `road` is the nearest road centre and half the road width there; `ride` is
+    /// how high the centre of mass stands on level ground.
     pub fn step(
         &mut self,
         state: &vehicle_core::ChassisState,
         position: WorldPos,
         road: (WorldPos, f64),
+        ride: f32,
         dt: f64,
     ) -> ResetStep {
         self.time += dt;
@@ -420,7 +422,8 @@ impl ResetTest {
         let height = position.up - road.0.up;
         let aside = position.plane().distance(road.0.plane());
         let speed = state.velocity.length();
-        if !(up > 0.95 && (0.2..1.2).contains(&height) && aside < road.1 + 1.0 && speed < 1.0) {
+        let level = 0.2..f64::from(ride) + 0.35;
+        if !(up > 0.95 && level.contains(&height) && aside < road.1 + 1.0 && speed < 1.0) {
             self.failures.push(format!(
                 "case {}: up {up:.2}, height {height:.2} m, {aside:.1} m from centre, {speed:.2} m/s",
                 self.case
