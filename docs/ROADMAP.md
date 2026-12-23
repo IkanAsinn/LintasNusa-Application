@@ -62,6 +62,22 @@ Diukur 23 Desember 2026 di mesin cloud 4 inti, RAM 15 GB, **tanpa GPU**, build d
 
 **Belum bisa diukur di sini:** 60 fps di 1080p dan hentakan di bawah 33 ms pada laptop gaming.
 
+## Hasil ukur Milestone 4
+
+Diukur 23 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di map contoh.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Kendaraan saling menyentuh | 0 di 24 seed, truk ikut serta, masing-masing 11,6 menit waktu game di seluruh jalan contoh | `cargo test -p traffic-core`, 48 kendaraan, `SEED=1..24` |
+| Menyalip | 8 sampai 27 kali per seed. Yang paling lama berdiri: 39 sampai 53 detik, di lampu merah atau antrean | Sama |
+| Kerja otak lalu lintas | 5,8 sampai 7,2 detik untuk 20.793 langkah, sekitar 0,3 ms per langkah termasuk pemeriksaan tes | Sama, empat tes bersamaan |
+| Mobil pemain parkir di lajur, lalu menabrak kendaraan lain | Lolos di 10 seed | `traffic_test.tscn`, kepadatan Ramai |
+| Selisih tinggi roda dan jalan | Sampai 2,5 cm | Sama |
+| Beban gambar di kampung, Kosong lalu Ramai | 332 lalu 633 draw call, 1,04 lalu 2,07 juta segitiga | 720p, kualitas rendah, satu sudut pandang |
+| Menyiapkan model kendaraan lain saat loading | 3,3 detik untuk 13 jenis | Mesin sedang sibuk; truk belum termasuk |
+
+**Belum diukur:** fps dan hentakan dengan lalu lintas di GPU sungguhan.
+
 ## Batasan yang sudah diketahui
 
 - `.osm.pbf` belum bisa dibaca. Dikerjakan di Milestone 2.
