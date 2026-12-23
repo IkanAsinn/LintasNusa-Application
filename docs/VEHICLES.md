@@ -1,6 +1,6 @@
-# Rencana Kendaraan Lain
+# Kendaraan
 
-Status: **fisika dan file data sudah ada, model 3D dan menu pilihan belum**. Yang bisa dikendarai di game baru SUV "Raizan". Dokumen ini menyimpan daftar permintaan pemilik proyek, angka acuan, dan hasil ukur di bangku uji.
+Status: **ketiga belas kendaraan bisa dipilih di baris pertama garasi dan dikendarai**: sepuluh mobil dan bus, tiga motor. Dokumen ini menyimpan daftar permintaan pemilik proyek, angka acuan, dan hasil ukur di bangku uji.
 
 Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: ukuran, berat, tenaga, dan cara jalannya. Setiap file data wajib mengisi `real_life`, supaya pemain melihat tulisan seperti "Raizan (real life: Pajero Sport, Fortuner)". "Belum ada" berarti angkanya tidak ditemukan pada pencarian 23 Desember 2026 dan harus dicari lagi. Jangan diisi dengan tebakan tanpa tanda.
 
@@ -133,11 +133,10 @@ Sumber:
 37. https://en.wikipedia.org/wiki/Toyota_R_transmission (girboks R351)
 38. https://wiki.riteme.site/wiki/Toyota_K_transmission dan https://www.toymods.org.au/forums/threads/18667 (hanya terbaca lewat ringkasan hasil pencarian)
 
-## Yang harus berubah di kode
+## Yang belum
 
-1. **Pilih kendaraan.** `raizan.toml` dan `raizan.glb` sekarang dimuat dengan nama tetap. Perlu daftar kendaraan dan menu pilihan.
-2. **Mobil empat roda.** File parameter sudah ada. Yang belum: model 3D. Ukuran luar ada di bagian `[size]`.
-3. **Bus.** File parameter sudah ada. Roda belakang ganda dihitung sebagai satu roda, dan rem angin belum dibedakan dari rem biasa.
-4. **Motor.** Fisikanya sudah ada di `vehicle-core::Bike` (lihat D32 di `DECISIONS.md`), tetapi belum disambungkan ke game. Pengendaranya harus terlihat, jadi butuh model manusia.
-
-Urutan yang disarankan: pilih kendaraan dan MPV, lalu SUV monokok, sedan, dan jip, lalu mobil jadul dan minibus, lalu bus, terakhir motor. Model yang sama bisa dipakai untuk lalu lintas di Milestone 4.
+1. **Bus.** Roda belakang ganda dihitung sebagai satu roda, dan rem angin belum dibedakan dari rem biasa.
+2. **Raizan dan mobil lain** belum punya penumpang atau sopir yang terlihat. Motor punya pengendara.
+3. **Kaca spion** menampilkan pantulan langit dan lingkungan, bukan pemandangan di belakang.
+4. **Collision** berupa satu kotak per kendaraan. Bagian tambahan dari garasi tidak ikut.
+5. Rasa menyetir setiap kendaraan perlu dicek manusia.
