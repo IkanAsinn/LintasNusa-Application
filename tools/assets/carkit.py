@@ -902,6 +902,13 @@ def fit(d):
     wing_z, wing_h = d.wing or (roof_end, d.surface(1, 1, 0.0, roof_end))
     key_h = (d.plates[1] + min(back)) / 2 + 0.02
     pipe = d.rear(0.4, d.floor + 0.12)
+    # Clear of the windscreen, and under it on a flat front.
+    foot_z = z[0] + (foot_h - low) * along[1] / along[0]
+    bonnet_z = min(d.nose + 0.28, foot_z - 0.10)
+    if bonnet_z > d.nose + 0.03:
+        bonnet = (d.surface(1, 1, 0.0, bonnet_z), bonnet_z)
+    else:
+        bonnet = (foot_h - 0.22, d.front(0.0, foot_h - 0.22))
     sill = d.flank(d.floor + 0.12, d.base / 2)
     data = {
         "size": [round(2 * d.half, 3), round(d.top, 3), round(d.length, 3)],
@@ -911,7 +918,7 @@ def fit(d):
         "steering_wheel": [round(v, 4) for v in d.place(*d.steer_at)],
         "sheet": [round(d.sheet_z - d.front_axle, 4), round(d.sheet_top + d.ground, 4), round(d.span, 4)],
         "screen": {
-            "foot": at(0, foot_h, z[0] + (foot_h - low) * along[1] / along[0]),
+            "foot": at(0, foot_h, foot_z),
             "up": [round(float(along[0]), 4), round(float(along[1]), 4)],
             "bow": round(side / 0.25, 4),
         },
@@ -928,7 +935,7 @@ def fit(d):
             "roof": at(0, d.surface(1, 1, 0.0, roof_z), roof_z),
             "nose": at(0, d.floor + 0.10, d.nose),
             "tail": at(0, d.floor + 0.10, pipe),
-            "bonnet": at(0, d.surface(1, 1, 0.0, d.nose + 0.28), d.nose + 0.28),
+            "bonnet": at(0, *bonnet),
             "key": at(0, key_h, d.rear(0.0, key_h) - 0.02),
             "wide": round(d.half / 0.90, 3),
         },
