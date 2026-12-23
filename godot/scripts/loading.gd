@@ -160,6 +160,7 @@ func _show_picture(view: ColorRect, index: int) -> void:
 	# "Raizan (real life: ...)" on two lines.
 	var title: PackedStringArray = world.vehicle_title(shown[1]).trim_suffix(")").split(" (", true, 1)
 	_vehicle.text = title[0]
+	bar.vehicle = shown[1]
 	_real_life.text = title[1] if title.size() > 1 else ""
 	# Two pictures are in memory, and the next one is on its way.
 	for layer: String in ["scene", "car"]:
