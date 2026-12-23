@@ -159,7 +159,7 @@ impl Drive {
         format!("{} (real life: {})", p.name, p.real_life.join(", "))
     }
 
-    fn open_car_menu(&mut self) {
+    pub fn open_car_menu(&mut self) {
         if self.car.vehicle.telemetry().speed.abs() > 0.6 {
             self.outing.say(tr("Berhenti dulu."));
             return;

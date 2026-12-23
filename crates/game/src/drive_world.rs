@@ -576,6 +576,11 @@ impl DriveWorld {
         if attended {
             d.ask_before_start();
         }
+        // --menu shows the menu of the car and a message, for screenshots.
+        if argument("menu").is_some() {
+            d.open_car_menu();
+            d.outing.say(tr("Tangki sudah penuh."));
+        }
         // --garage shows the garage, for screenshots.
         if argument("garage").is_some() {
             d.enter_garage();
