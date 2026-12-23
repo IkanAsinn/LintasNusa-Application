@@ -133,3 +133,15 @@ Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel d
 ## D29. Layar loading dari game sendiri
 
 Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Gambar pertama dipilih acak.
+
+## D32. Motor yang benar-benar miring
+
+`Bike` di `vehicle-core` memakai benda tegar yang sungguh miring, bukan mobil sempit yang gambarnya saja dimiringkan. Input setir dianggap sebagai lengkungan jalur yang diinginkan. Pengendara buatan memiringkan motor ke sudut yang seimbang untuk lengkungan dan kecepatan itu, lalu roda depan mengikuti dari sudut miringnya. Ban yang miring ikut mendorong ke samping (camber). Akibatnya, di tikungan tetap ban menahan motor hampir sendirian, dan tes menjaganya.
+
+Kemiringan dibatasi oleh `rider.max_lean_deg` dan oleh grip jalan, jadi di jalan basah motor melebar, bukan jatuh. Torsi penyeimbang tetap ada saat ban tergelincir. Itu sengaja tidak realistis: game ini santai, dan jatuh dari motor bukan bagian darinya. Pengendara juga menahan gas, rem, dan setir supaya roda tidak lama terangkat dan motor tidak berputar.
+
+Alternatifnya, countersteer murni tanpa bantuan, ditolak karena sulit dikendalikan dengan keyboard dan peka pada 60 langkah per detik.
+
+Motor memakai ulang ban, mesin, girboks, dan filter input milik mobil. Girboks mendapat `clutch_rpm`, yaitu kopling yang terbuka saat langsam; nilai 0 tetap konverter seperti sebelumnya. Lintasan Raizan di bangku uji sama persis sampai bit terakhir sebelum dan sesudah perubahan ini. Gigi mundur pada motor berarti pengendara mendorongnya mundur dengan kaki.
+
+Semua ini baru diuji dengan benda tegar di `testkit`, belum dengan Jolt.
