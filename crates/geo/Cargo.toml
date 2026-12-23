@@ -9,3 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+glam.workspace = true
+libm.workspace = true
+serde.workspace = true

@@ -1,0 +1,274 @@
+use crate::{TerrainTile, UNIT};
+use geo::{ChunkId, WorldPos};
+use glam::{DVec2, Vec3};
+
+/// Point relative to the chunk's south-west corner, in [`UNIT`]s.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct QPoint {
+    pub east: i32,
+    pub north: i32,
+    pub up: i32,
+}
+
+impl QPoint {
+    /// Rounds on the island-wide grid first, so every chunk agrees on the result.
+    pub fn from_world(p: WorldPos, chunk_origin: DVec2) -> Self {
+        let global = |v: f64| (v / UNIT).round() as i64;
+        Self {
+            east: (global(p.east) - global(chunk_origin.x)) as i32,
+            north: (global(p.north) - global(chunk_origin.y)) as i32,
+            up: global(p.up) as i32,
+        }
+    }
+
+    pub fn to_world(self, chunk_origin: DVec2) -> WorldPos {
+        WorldPos::new(
+            chunk_origin.x + f64::from(self.east) * UNIT,
+            chunk_origin.y + f64::from(self.north) * UNIT,
+            f64::from(self.up) * UNIT,
+        )
+    }
+
+    /// Chunk-local engine axes: `+X` east, `+Y` up, `-Z` north.
+    pub fn to_local(self) -> Vec3 {
+        let u = UNIT as f32;
+        Vec3::new(
+            self.east as f32 * u,
+            self.up as f32 * u,
+            -(self.north as f32) * u,
+        )
+    }
+}
+
+/// Everything the game needs for one 512 m square.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chunk {
+    pub id: ChunkId,
+    /// Invented data. The game must label it as such.
+    pub synthetic: bool,
+    pub terrain: TerrainTile,
+    pub roads: Vec<RoadStrip>,
+    pub junctions: Vec<JunctionPatch>,
+    pub lanes: Vec<LanePiece>,
+    pub water: Vec<WaterSurface>,
+    pub objects: Vec<ObjectPlacement>,
+}
+
+/// Matches the OSM `highway` hierarchy. Order is importance, highest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum RoadClass {
+    Motorway,
+    Trunk,
+    Primary,
+    Secondary,
+    Tertiary,
+    Residential,
+    Service,
+    Track,
+}
+
+impl RoadClass {
+    pub const ALL: [Self; 8] = [
+        Self::Motorway,
+        Self::Trunk,
+        Self::Primary,
+        Self::Secondary,
+        Self::Tertiary,
+        Self::Residential,
+        Self::Service,
+        Self::Track,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum RoadSurface {
+    Asphalt,
+    Concrete,
+    Gravel,
+    Dirt,
+}
+
+impl RoadSurface {
+    pub const ALL: [Self; 4] = [Self::Asphalt, Self::Concrete, Self::Gravel, Self::Dirt];
+}
+
+/// Which road attributes were guessed because the source had no tag.
+pub mod estimated {
+    pub const LANES: u8 = 1;
+    pub const WIDTH: u8 = 2;
+    pub const SURFACE: u8 = 4;
+    pub const MAXSPEED: u8 = 8;
+}
+
+/// Per-station flags.
+pub mod station_flags {
+    pub const BRIDGE: u8 = 1;
+    pub const TUNNEL: u8 = 2;
+    /// Inside a junction: no edge lines.
+    pub const JUNCTION: u8 = 4;
+    pub const ONEWAY: u8 = 8;
+}
+
+/// Part of a road whose quads belong to this chunk. Quads are never cut at the
+/// chunk edge: each belongs to the chunk that contains its middle.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoadStrip {
+    pub road: u32,
+    pub class: RoadClass,
+    pub surface: RoadSurface,
+    pub lanes: u8,
+    pub estimated: u8,
+    pub first_station: u32,
+    pub stations: Vec<Station>,
+}
+
+/// One cross-section of the road.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Station {
+    pub center: QPoint,
+    /// Unit vector to the right of the road direction (east, north), times 32767.
+    pub right: [i16; 2],
+    /// Half of the paved width, in [`UNIT`]s.
+    pub half_width: u16,
+    pub shoulder: u16,
+    /// Height of the left and right pavement edge relative to the centre, in [`UNIT`]s.
+    pub edge_rise: [i16; 2],
+    pub flags: u8,
+    /// Distance from the start of the road in metres.
+    pub along: f32,
+}
+
+impl Station {
+    pub fn right_vec(&self) -> DVec2 {
+        DVec2::new(f64::from(self.right[0]), f64::from(self.right[1])) / 32767.0
+    }
+
+    /// Road direction (east, north).
+    pub fn forward_vec(&self) -> DVec2 {
+        let r = self.right_vec();
+        DVec2::new(-r.y, r.x)
+    }
+
+    pub fn half_width_m(&self) -> f64 {
+        f64::from(self.half_width) * UNIT
+    }
+
+    pub fn has(&self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum PatchPart {
+    Pavement,
+    Shoulder,
+    Skirt,
+}
+
+impl PatchPart {
+    pub const ALL: [Self; 3] = [Self::Pavement, Self::Shoulder, Self::Skirt];
+}
+
+/// Flared surface where a side road meets a through road. Triangles are
+/// counter-clockwise seen from above.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JunctionPatch {
+    pub road: u32,
+    pub surface: RoadSurface,
+    pub vertices: Vec<(QPoint, PatchPart)>,
+    pub indices: Vec<u16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LaneKind {
+    Drive,
+    /// Path through a junction from one lane to another.
+    Connector,
+}
+
+impl LaneKind {
+    pub const ALL: [Self; 2] = [Self::Drive, Self::Connector];
+}
+
+/// Reference to a lane piece in any chunk of the same island.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LaneRef {
+    pub chunk: (i32, i32),
+    pub lane: u32,
+    pub piece: u16,
+}
+
+/// Part of a lane centre line inside one chunk, ordered in driving direction.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LanePiece {
+    pub lane: u32,
+    pub piece: u16,
+    pub kind: LaneKind,
+    pub road: u32,
+    pub speed_limit_kmh: u8,
+    pub width_cm: u16,
+    pub points: Vec<QPoint>,
+    /// Where traffic can continue. The first point of each target equals the
+    /// last point of this piece.
+    pub next: Vec<LaneRef>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum WaterKind {
+    Sea,
+    River,
+    Lake,
+}
+
+impl WaterKind {
+    pub const ALL: [Self; 3] = [Self::Sea, Self::River, Self::Lake];
+}
+
+/// Flat water covering some of the 64 x 64 base cells.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WaterSurface {
+    pub kind: WaterKind,
+    pub level: i32,
+    /// One `u64` per row from south to north, bit 0 is the western cell.
+    pub cells: Vec<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u16)]
+pub enum ObjectKind {
+    BridgePier,
+    GuidePost,
+    TreePlaceholder,
+}
+
+impl ObjectKind {
+    pub const ALL: [Self; 3] = [Self::BridgePier, Self::GuidePost, Self::TreePlaceholder];
+}
+
+/// Placement of an instanced object. `position` is the bottom centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ObjectPlacement {
+    pub kind: ObjectKind,
+    pub position: QPoint,
+    /// Clockwise from north, in 1/65536 of a turn.
+    pub yaw: u16,
+    /// Width, height and depth in centimetres.
+    pub size_cm: [u16; 3],
+}
+
+/// Land classes stored per terrain vertex.
+pub mod land {
+    pub const SEA_FLOOR: u8 = 0;
+    pub const SAND: u8 = 1;
+    pub const GRASS: u8 = 2;
+    pub const FOREST: u8 = 3;
+    pub const FARMLAND: u8 = 4;
+    pub const ROCK: u8 = 5;
+    pub const VERGE: u8 = 6;
+    pub const COUNT: u8 = 7;
+}

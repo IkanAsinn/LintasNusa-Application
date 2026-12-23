@@ -1,0 +1,148 @@
+use geo::{ChunkId, Island};
+use map_format::*;
+
+fn sample_chunk() -> Chunk {
+    let mut refined = RefinedMask::default();
+    refined.set(3, 4);
+    refined.set(-1, 64);
+    let n = BASE_VERTS * BASE_VERTS;
+    let point = |v: i32| QPoint {
+        east: v,
+        north: -v * 3,
+        up: v + 7,
+    };
+    Chunk {
+        id: ChunkId::new(Island::Sumatra, -12, 7),
+        synthetic: true,
+        terrain: TerrainTile {
+            heights: (0..n as i32)
+                .map(|i| (i * 7919) % 90_000 - 20_000)
+                .collect(),
+            normals: (0..n)
+                .map(|i| [(i % 100) as i8, -((i % 50) as i8)])
+                .collect(),
+            classes: (0..n).map(|i| (i % 7) as u8).collect(),
+            refined,
+            patches: vec![TerrainPatch {
+                cell: [3, 4],
+                heights: std::array::from_fn(|i| i as i32 * 11 - 90),
+                normals: [[1, -1]; 25],
+            }],
+        },
+        roads: vec![RoadStrip {
+            road: 9,
+            class: RoadClass::Trunk,
+            surface: RoadSurface::Concrete,
+            lanes: 2,
+            estimated: estimated::WIDTH | estimated::MAXSPEED,
+            first_station: 41,
+            stations: vec![Station {
+                center: point(1234),
+                right: [-32767, 5],
+                half_width: 3584,
+                shoulder: 1024,
+                edge_rise: [-70, 80],
+                flags: station_flags::BRIDGE,
+                along: 123.5,
+            }],
+        }],
+        junctions: vec![JunctionPatch {
+            road: 9,
+            surface: RoadSurface::Asphalt,
+            vertices: vec![
+                (point(1), PatchPart::Pavement),
+                (point(2), PatchPart::Shoulder),
+                (point(3), PatchPart::Skirt),
+            ],
+            indices: vec![0, 1, 2],
+        }],
+        lanes: vec![LanePiece {
+            lane: 5,
+            piece: 2,
+            kind: LaneKind::Connector,
+            road: 9,
+            speed_limit_kmh: 60,
+            width_cm: 350,
+            points: vec![point(5), point(6)],
+            next: vec![LaneRef {
+                chunk: (-11, 7),
+                lane: 5,
+                piece: 3,
+            }],
+        }],
+        water: vec![WaterSurface {
+            kind: WaterKind::River,
+            level: 512,
+            cells: (0..64).map(|i| 1 << i).collect(),
+        }],
+        objects: vec![ObjectPlacement {
+            kind: ObjectKind::GuidePost,
+            position: point(77),
+            yaw: 16_384,
+            size_cm: [12, 90, 12],
+        }],
+    }
+}
+
+#[test]
+fn chunk_survives_a_round_trip() {
+    let chunk = sample_chunk();
+    let bytes = encode_chunk(&chunk);
+    assert_eq!(decode_chunk(&bytes).unwrap(), chunk);
+    assert_eq!(
+        bytes,
+        encode_chunk(&chunk),
+        "encoding must be deterministic"
+    );
+}
+
+#[test]
+fn damaged_files_are_rejected_without_panicking() {
+    let good = encode_chunk(&sample_chunk());
+    assert_eq!(decode_chunk(b"PNG"), Err(FormatError::NotAMapFile));
+
+    let mut other_version = good.clone();
+    other_version[4] = 99;
+    assert_eq!(
+        decode_chunk(&other_version),
+        Err(FormatError::WrongVersion(99))
+    );
+    for cut in (0..good.len()).step_by(97) {
+        assert!(decode_chunk(&good[..cut]).is_err(), "cut at {cut}");
+    }
+    for at in (0..good.len()).step_by(53) {
+        let mut bad = good.clone();
+        bad[at] ^= 0x55;
+        // The key and flags are not covered by the checksum, so some flips still
+        // decode. The requirement is only that nothing panics.
+        let _ = decode_chunk(&bad);
+    }
+}
+
+#[test]
+fn far_terrain_survives_a_round_trip() {
+    let mut far = FarTerrain {
+        island: Island::Java,
+        synthetic: false,
+        first_chunk: [-5, 3],
+        chunks: [2, 3],
+        heights: vec![],
+        classes: vec![],
+    };
+    let n = far.columns() * far.rows();
+    far.heights = (0..n as i32).map(|i| i * 1000).collect();
+    far.classes = vec![land::FOREST; n];
+    assert_eq!(FarTerrain::decode(&far.encode()).unwrap(), far);
+}
+
+#[test]
+fn shared_world_points_give_identical_vertices() {
+    // The same world point stored in two neighbouring chunks.
+    let west = ChunkId::new(Island::Java, 100, -40);
+    let east = west.offset(1, 0);
+    let p = geo::WorldPos::new(101.0 * 512.0 + 3.337_123, -39.5 * 512.0 + 0.1, 42.424_242);
+    let a = QPoint::from_world(p, west.origin()).to_local();
+    let b = QPoint::from_world(p, east.origin()).to_local();
+    assert_eq!(a.x - 512.0, b.x);
+    assert_eq!((a.y, a.z), (b.y, b.z));
+}

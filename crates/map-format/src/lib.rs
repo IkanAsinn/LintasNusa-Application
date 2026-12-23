@@ -1,1 +1,43 @@
+//! On-disk chunk format and the meshes derived from it.
+//!
+//! The byte layout is documented in `docs/MAP_FORMAT.md`. Bump
+//! [`FORMAT_VERSION`] whenever it changes.
 
+mod chunk;
+mod codec;
+mod far;
+mod mesh;
+mod region;
+mod terrain;
+mod wire;
+
+pub use chunk::*;
+pub use codec::{FormatError, decode_chunk, encode_chunk};
+pub use far::{FAR_CELLS_PER_CHUNK, FAR_SPACING, FarTerrain};
+pub use mesh::{
+    MeshData, SHOULDER_DROP, bridge_sides_mesh, far_tile_mesh, junction_mesh, road_mesh,
+    terrain_mesh,
+};
+pub use region::{MANIFEST_FILE, RegionManifest, Spawn, chunk_file_name};
+pub use terrain::{
+    BASE_CELLS, BASE_SPACING, BASE_VERTS, FINE_PER_CELL, FINE_SPACING, FINE_VERTS, RefinedMask,
+    TerrainPatch, TerrainTile, pack_normal, unpack_normal,
+};
+
+/// Version of the binary chunk and far-terrain files.
+pub const FORMAT_VERSION: u16 = 1;
+
+/// Positions are stored as integers of this many metres (1/1024 m). Both the
+/// step and every coordinate inside a chunk are exact in `f32`, so two chunks
+/// that store the same world point always produce the same vertex.
+pub const UNIT: f64 = 1.0 / 1024.0;
+
+/// Rounds metres to storage units.
+pub fn to_units(metres: f64) -> i32 {
+    (metres / UNIT).round() as i32
+}
+
+/// Storage units to metres.
+pub fn from_units(units: i32) -> f64 {
+    f64::from(units) * UNIT
+}

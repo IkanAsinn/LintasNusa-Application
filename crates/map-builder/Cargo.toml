@@ -9,3 +9,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+geo.workspace = true
+glam.workspace = true
+libm.workspace = true
+map-format.workspace = true
+roxmltree = "0.21"
+serde.workspace = true
+serde_json.workspace = true
+tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
+toml.workspace = true

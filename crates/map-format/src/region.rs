@@ -1,0 +1,35 @@
+use geo::{ChunkId, Island};
+use serde::{Deserialize, Serialize};
+
+pub const MANIFEST_FILE: &str = "region.toml";
+
+/// Human-readable index of one built region.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RegionManifest {
+    pub format_version: u16,
+    pub name: String,
+    /// Invented data, not a real place.
+    pub synthetic: bool,
+    pub island: Island,
+    /// Text the game must show, for example the OpenStreetMap credit.
+    pub attribution: String,
+    pub facts: Vec<String>,
+    pub spawn: Spawn,
+    pub far_terrain: String,
+    /// `[x, y]` of every chunk in the region, sorted.
+    pub chunks: Vec<[i32; 2]>,
+}
+
+/// Where a new drive starts, on the island plane.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spawn {
+    pub east: f64,
+    pub north: f64,
+    /// Clockwise from north.
+    pub heading_deg: f64,
+}
+
+/// Path of a chunk file relative to the manifest.
+pub fn chunk_file_name(id: ChunkId) -> String {
+    format!("chunks/{id}.lnc")
+}

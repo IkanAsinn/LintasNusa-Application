@@ -1,0 +1,583 @@
+//! Turns chunk data into triangles. Used by both the game and the GLB export,
+//! so what you check in Blender is what the game draws.
+//!
+//! Positions are chunk-local engine axes. Triangles are counter-clockwise when
+//! seen from the front (glTF convention; Godot needs them flipped).
+
+use crate::*;
+use glam::{DVec2, Vec3};
+
+/// Outer shoulder edge sits this far below the pavement edge, which buries it
+/// just under the adapted terrain so there is no step to drive over.
+pub const SHOULDER_DROP: f64 = 0.22;
+const SKIRT_DEPTH: f64 = 0.8;
+const BRIDGE_DECK_DEPTH: f64 = 1.1;
+const RAILING_HEIGHT: f64 = 1.0;
+const RAILING_THICKNESS: f64 = 0.25;
+const FAR_SKIRT_DEPTH: f32 = 60.0;
+
+const VERGE_COLOR: [f32; 4] = [0.36, 0.31, 0.20, 1.0];
+const CONCRETE_COLOR: [f32; 4] = [0.60, 0.59, 0.56, 1.0];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MeshData {
+    pub positions: Vec<Vec3>,
+    pub normals: Vec<Vec3>,
+    /// Linear-ish albedo. Alpha 0 marks pavement that carries lane markings.
+    pub colors: Vec<[f32; 4]>,
+    /// Terrain: metres east and north in the chunk. Road: metres right of the
+    /// centre line and metres along the road.
+    pub uvs: Vec<[f32; 2]>,
+    /// Road: half pavement width, and 1.0 where only the centre line is drawn.
+    pub uv2s: Vec<[f32; 2]>,
+    pub indices: Vec<u32>,
+}
+
+impl MeshData {
+    pub fn is_empty(&self) -> bool {
+        self.indices.is_empty()
+    }
+
+    fn push(&mut self, p: Vec3, n: Vec3, color: [f32; 4], uv: [f32; 2], uv2: [f32; 2]) -> u32 {
+        self.positions.push(p);
+        self.normals.push(n);
+        self.colors.push(color);
+        self.uvs.push(uv);
+        self.uv2s.push(uv2);
+        self.positions.len() as u32 - 1
+    }
+
+    /// Two triangles for corners given counter-clockwise.
+    fn quad(&mut self, a: u32, b: u32, c: u32, d: u32) {
+        self.indices.extend([a, b, c, a, c, d]);
+    }
+
+    /// Quad with its own flat normal.
+    fn flat_quad(&mut self, corners: [Vec3; 4], color: [f32; 4]) {
+        let [a, b, c, d] = corners;
+        let n = (c - a).cross(d - b).normalize_or(Vec3::Y);
+        let i = corners.map(|p| self.push(p, n, color, [0.0; 2], [0.0; 2]));
+        self.quad(i[0], i[1], i[2], i[3]);
+    }
+
+    pub fn append(&mut self, other: &MeshData) {
+        let base = self.positions.len() as u32;
+        self.positions.extend(&other.positions);
+        self.normals.extend(&other.normals);
+        self.colors.extend(&other.colors);
+        self.uvs.extend(&other.uvs);
+        self.uv2s.extend(&other.uv2s);
+        self.indices.extend(other.indices.iter().map(|i| i + base));
+    }
+
+    pub fn triangles(&self) -> impl Iterator<Item = [Vec3; 3]> + '_ {
+        self.indices
+            .chunks_exact(3)
+            .map(|t| [t[0], t[1], t[2]].map(|i| self.positions[i as usize]))
+    }
+
+    /// Splits the triangles into `n` x `n` squares of a chunk by centroid, as
+    /// triangle soup. Small collision shapes are cheap to add one at a time.
+    pub fn collision_tiles(&self, n: usize) -> Vec<Vec<Vec3>> {
+        let mut tiles = vec![Vec::new(); n * n];
+        let size = geo::CHUNK_SIZE as f32 / n as f32;
+        for t in self.triangles() {
+            let c = (t[0] + t[1] + t[2]) / 3.0;
+            let cell = |v: f32| ((v / size).max(0.0) as usize).min(n - 1);
+            tiles[cell(-c.z) * n + cell(c.x)].extend(t);
+        }
+        tiles.retain(|t| !t.is_empty());
+        tiles
+    }
+}
+
+fn land_color(class: u8) -> [f32; 4] {
+    match class {
+        land::SEA_FLOOR => [0.55, 0.50, 0.36, 1.0],
+        land::SAND => [0.76, 0.69, 0.50, 1.0],
+        land::GRASS => [0.31, 0.43, 0.17, 1.0],
+        land::FOREST => [0.15, 0.29, 0.11, 1.0],
+        land::FARMLAND => [0.42, 0.52, 0.20, 1.0],
+        land::ROCK => [0.40, 0.37, 0.32, 1.0],
+        _ => VERGE_COLOR,
+    }
+}
+
+fn mix(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+/// Ground of one chunk.
+pub fn terrain_mesh(tile: &TerrainTile) -> MeshData {
+    let mut m = MeshData::default();
+    let vertex = |m: &mut MeshData, e: f64, n: f64, up: f32, normal: Vec3, color: [f32; 4]| {
+        m.push(
+            Vec3::new(e as f32, up, -(n as f32)),
+            normal,
+            color,
+            [e as f32, n as f32],
+            [0.0; 2],
+        )
+    };
+    let unit = UNIT as f32;
+    let color_at = |x: usize, y: usize| land_color(tile.classes[y * BASE_VERTS + x]);
+    let normal_at = |x: usize, y: usize| unpack_normal(tile.normals[y * BASE_VERTS + x]);
+
+    for y in 0..BASE_VERTS {
+        for x in 0..BASE_VERTS {
+            vertex(
+                &mut m,
+                x as f64 * BASE_SPACING,
+                y as f64 * BASE_SPACING,
+                tile.base(x, y) as f32 * unit,
+                normal_at(x, y),
+                color_at(x, y),
+            );
+        }
+    }
+
+    let quarter = unit / FINE_PER_CELL as f32;
+    for y in 0..BASE_CELLS {
+        for x in 0..BASE_CELLS {
+            let corner = [(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)];
+            let index = corner.map(|(x, y)| (y * BASE_VERTS + x) as u32);
+            // Blend across the cell, so colours stay continuous at its edges.
+            let color = |fx: f32, fy: f32| {
+                let c = corner.map(|(x, y)| color_at(x, y));
+                mix(mix(c[0], c[1], fx), mix(c[3], c[2], fx), fy)
+            };
+
+            if let Some(patch) = tile.patch(x, y) {
+                let h = tile.patch_heights_drawn(patch);
+                let first = m.positions.len() as u32;
+                for fy in 0..FINE_VERTS {
+                    for fx in 0..FINE_VERTS {
+                        let i = fy * FINE_VERTS + fx;
+                        vertex(
+                            &mut m,
+                            x as f64 * BASE_SPACING + fx as f64 * FINE_SPACING,
+                            y as f64 * BASE_SPACING + fy as f64 * FINE_SPACING,
+                            h[i] as f32 * quarter,
+                            unpack_normal(patch.normals[i]),
+                            color(
+                                fx as f32 / FINE_PER_CELL as f32,
+                                fy as f32 / FINE_PER_CELL as f32,
+                            ),
+                        );
+                    }
+                }
+                let stride = FINE_VERTS as u32;
+                for fy in 0..FINE_PER_CELL as u32 {
+                    for fx in 0..FINE_PER_CELL as u32 {
+                        let sw = first + fy * stride + fx;
+                        m.quad(sw, sw + 1, sw + stride + 1, sw + stride);
+                    }
+                }
+            } else if tile.is_transition(x, y) {
+                let mut ring = Vec::with_capacity(16);
+                for side in 0..4 {
+                    let (a, b) = (corner[side], corner[(side + 1) % 4]);
+                    ring.push(index[side]);
+                    let (dx, dy) = [(0, -1), (1, 0), (0, 1), (-1, 0)][side];
+                    if !tile.refined.get(x as i32 + dx, y as i32 + dy) {
+                        continue;
+                    }
+                    for i in 1..FINE_PER_CELL {
+                        let t = i as f64 / FINE_PER_CELL as f64;
+                        let along = |p: usize, q: usize| {
+                            (p as f64 + (q as f64 - p as f64) * t) * BASE_SPACING
+                        };
+                        // Same integer arithmetic as `patch_heights_drawn`.
+                        let up = tile.base(a.0, a.1) * (FINE_PER_CELL - i) as i32
+                            + tile.base(b.0, b.1) * i as i32;
+                        let normal = normal_at(a.0, a.1)
+                            .lerp(normal_at(b.0, b.1), t as f32)
+                            .normalize();
+                        let c = mix(color_at(a.0, a.1), color_at(b.0, b.1), t as f32);
+                        ring.push(vertex(
+                            &mut m,
+                            along(a.0, b.0),
+                            along(a.1, b.1),
+                            up as f32 * quarter,
+                            normal,
+                            c,
+                        ));
+                    }
+                }
+                let sum: i32 = corner.iter().map(|&(x, y)| tile.base(x, y)).sum();
+                let normal = corner
+                    .iter()
+                    .map(|&(x, y)| normal_at(x, y))
+                    .sum::<Vec3>()
+                    .normalize();
+                let center = vertex(
+                    &mut m,
+                    (x as f64 + 0.5) * BASE_SPACING,
+                    (y as f64 + 0.5) * BASE_SPACING,
+                    sum as f32 * quarter,
+                    normal,
+                    color(0.5, 0.5),
+                );
+                for i in 0..ring.len() {
+                    m.indices
+                        .extend([center, ring[i], ring[(i + 1) % ring.len()]]);
+                }
+            } else {
+                m.quad(index[0], index[1], index[2], index[3]);
+            }
+        }
+    }
+    m
+}
+
+fn surface_color(surface: RoadSurface, marked: bool) -> [f32; 4] {
+    let [r, g, b] = match surface {
+        RoadSurface::Asphalt => [0.17, 0.17, 0.18],
+        RoadSurface::Concrete => [0.45, 0.45, 0.43],
+        RoadSurface::Gravel => [0.42, 0.38, 0.31],
+        RoadSurface::Dirt => [0.38, 0.27, 0.17],
+    };
+    [r, g, b, if marked { 0.0 } else { 1.0 }]
+}
+
+/// Cross-section points from left to right, as exact unit offsets.
+struct Section {
+    /// Left skirt, left shoulder, left edge, centre, right edge, right shoulder, right skirt.
+    points: [QPoint; 7],
+    lateral: [f64; 7],
+}
+
+fn section(s: &Station) -> Section {
+    let right = s.right_vec();
+    let half = s.half_width_m();
+    let outer = half + f64::from(s.shoulder) * UNIT;
+    let bridge = s.has(station_flags::BRIDGE);
+    let drop = if bridge { 0.0 } else { SHOULDER_DROP };
+    let skirt = drop
+        + if bridge {
+            BRIDGE_DECK_DEPTH
+        } else {
+            SKIRT_DEPTH
+        };
+    let at = |t: f64, up: i32| {
+        // Rounding the offset, not the sum, keeps the result independent of the
+        // chunk the station is stored in.
+        let offset: DVec2 = right * t;
+        QPoint {
+            east: s.center.east + to_units(offset.x),
+            north: s.center.north + to_units(offset.y),
+            up: s.center.up + up,
+        }
+    };
+    let [l, r] = s.edge_rise.map(i32::from);
+    let lateral = [-outer, -outer, -half, 0.0, half, outer, outer];
+    let rise = [
+        l - to_units(skirt),
+        l - to_units(drop),
+        l,
+        0,
+        r,
+        r - to_units(drop),
+        r - to_units(skirt),
+    ];
+    Section {
+        points: std::array::from_fn(|i| at(lateral[i], rise[i])),
+        lateral,
+    }
+}
+
+/// Pavement, shoulders and side skirts of one strip.
+pub fn road_mesh(strip: &RoadStrip) -> MeshData {
+    let mut m = MeshData::default();
+    let sections: Vec<Section> = strip.stations.iter().map(section).collect();
+    let marked = strip.surface == RoadSurface::Asphalt || strip.surface == RoadSurface::Concrete;
+    let pavement = surface_color(strip.surface, marked);
+    // (left point, right point, colour) of each band; bands do not share
+    // vertices, which keeps the edges between materials sharp.
+    let bands = [
+        (0, 1, false),
+        (1, 2, false),
+        (2, 3, true),
+        (3, 4, true),
+        (4, 5, false),
+        (5, 6, false),
+    ];
+    for (i, s) in strip.stations.iter().enumerate() {
+        let sec = &sections[i];
+        let before = &sections[i.saturating_sub(1)];
+        let after = &sections[(i + 1).min(sections.len() - 1)];
+        let forward = after.points[3].to_local() - before.points[3].to_local();
+        let bridge = s.has(station_flags::BRIDGE);
+        let edge = if bridge { CONCRETE_COLOR } else { VERGE_COLOR };
+        let plain = if s.has(station_flags::JUNCTION) {
+            1.0
+        } else {
+            0.0
+        };
+        for (a, b, paved) in bands {
+            let (pa, pb) = (sec.points[a].to_local(), sec.points[b].to_local());
+            let normal = (pb - pa).cross(forward).normalize_or(Vec3::Y);
+            for (k, p) in [(a, pa), (b, pb)] {
+                m.push(
+                    p,
+                    normal,
+                    if paved { pavement } else { edge },
+                    [sec.lateral[k] as f32, s.along],
+                    [s.half_width_m() as f32, plain],
+                );
+            }
+        }
+    }
+    let stride = (bands.len() * 2) as u32;
+    for i in 0..strip.stations.len().saturating_sub(1) as u32 {
+        for band in 0..bands.len() as u32 {
+            let a = i * stride + band * 2;
+            m.quad(a, a + 1, a + stride + 1, a + stride);
+        }
+    }
+    m
+}
+
+/// Underside and railings of the bridge parts of a strip.
+pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
+    let mut m = MeshData::default();
+    for pair in strip.stations.windows(2) {
+        if !pair.iter().all(|s| s.has(station_flags::BRIDGE)) {
+            continue;
+        }
+        let [a, b] = [section(&pair[0]), section(&pair[1])];
+        let p = |s: &Section, i: usize| s.points[i].to_local();
+        m.flat_quad([p(&a, 6), p(&a, 0), p(&b, 0), p(&b, 6)], CONCRETE_COLOR);
+        for (outer, sign) in [(1, 1.0), (5, -1.0)] {
+            let inward = |s: &Station| {
+                let r = s.right_vec() * sign * RAILING_THICKNESS;
+                Vec3::new(r.x as f32, 0.0, -r.y as f32)
+            };
+            let up = Vec3::Y * RAILING_HEIGHT as f32;
+            let (oa, ob) = (p(&a, outer), p(&b, outer));
+            let (ia, ib) = (oa + inward(&pair[0]), ob + inward(&pair[1]));
+            let mut faces = [
+                [oa, oa + up, ob + up, ob],
+                [ib, ib + up, ia + up, ia],
+                [oa + up, ia + up, ib + up, ob + up],
+            ];
+            if sign < 0.0 {
+                faces.iter_mut().for_each(|f| f.reverse());
+            }
+            for f in faces {
+                m.flat_quad(f, CONCRETE_COLOR);
+            }
+        }
+    }
+    m
+}
+
+/// Flared mouth of a side road.
+pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
+    let mut m = MeshData::default();
+    for &(p, part) in &patch.vertices {
+        let color = match part {
+            PatchPart::Pavement => surface_color(patch.surface, false),
+            _ => VERGE_COLOR,
+        };
+        let p = p.to_local();
+        m.push(p, Vec3::ZERO, color, [p.x, -p.z], [0.0; 2]);
+    }
+    m.indices = patch.indices.iter().map(|&i| u32::from(i)).collect();
+    for t in m.indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.positions[i as usize]);
+        let n = (b - a).cross(c - a);
+        for &i in t {
+            m.normals[i as usize] += n;
+        }
+    }
+    for n in &mut m.normals {
+        *n = n.normalize_or(Vec3::Y);
+    }
+    m
+}
+
+/// Coarse ground for one chunk square, with skirts that hide the seam against
+/// detailed neighbours. `x` and `y` count chunks from the region's corner.
+pub fn far_tile_mesh(far: &FarTerrain, x: usize, y: usize) -> MeshData {
+    const N: usize = FAR_CELLS_PER_CHUNK;
+    let mut m = MeshData::default();
+    let (c0, r0) = (x * N, y * N);
+    let height = |c: i64, r: i64| {
+        let c = c.clamp(0, far.columns() as i64 - 1) as usize;
+        let r = r.clamp(0, far.rows() as i64 - 1) as usize;
+        far.height(c, r) as f32
+    };
+    let mut vertex = |i: usize, j: usize, drop: f32| {
+        let (c, r) = ((c0 + i) as i64, (r0 + j) as i64);
+        let span = 2.0 * FAR_SPACING as f32;
+        let normal = Vec3::new(
+            height(c - 1, r) - height(c + 1, r),
+            span,
+            height(c, r + 1) - height(c, r - 1),
+        );
+        let (e, n) = (i as f32 * FAR_SPACING as f32, j as f32 * FAR_SPACING as f32);
+        let class = far.classes[(r0 + j) * far.columns() + c0 + i];
+        m.push(
+            Vec3::new(e, height(c, r) - drop, -n),
+            normal.normalize(),
+            land_color(class),
+            [e, n],
+            [0.0; 2],
+        )
+    };
+    let mut top = [[0; N + 1]; N + 1];
+    for (j, row) in top.iter_mut().enumerate() {
+        for (i, v) in row.iter_mut().enumerate() {
+            *v = vertex(i, j, 0.0);
+        }
+    }
+    // Perimeter counter-clockwise from the south-west corner.
+    let mut ring: Vec<(usize, usize)> = Vec::with_capacity(4 * N);
+    ring.extend((0..N).map(|i| (i, 0)));
+    ring.extend((0..N).map(|j| (N, j)));
+    ring.extend((0..N).map(|i| (N - i, N)));
+    ring.extend((0..N).map(|j| (0, N - j)));
+    let low: Vec<u32> = ring
+        .iter()
+        .map(|&(i, j)| vertex(i, j, FAR_SKIRT_DEPTH))
+        .collect();
+    for j in 0..N {
+        for i in 0..N {
+            m.quad(top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]);
+        }
+    }
+    for k in 0..ring.len() {
+        let next = (k + 1) % ring.len();
+        let (a, b) = (ring[k], ring[next]);
+        m.quad(low[k], low[next], top[b.1][b.0], top[a.1][a.0]);
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    pub fn wavy_tile(refined: &[(i32, i32)]) -> TerrainTile {
+        let height = |e: f64, n: f64| to_units(20.0 + 6.0 * (e / 40.0).sin() * (n / 55.0).cos());
+        let mut mask = RefinedMask::default();
+        refined.iter().for_each(|&(x, y)| mask.set(x, y));
+        let mut patches = Vec::new();
+        for y in 0..BASE_CELLS {
+            for x in 0..BASE_CELLS {
+                if mask.get(x as i32, y as i32) {
+                    patches.push(TerrainPatch {
+                        cell: [x as u8, y as u8],
+                        heights: std::array::from_fn(|i| {
+                            height(
+                                x as f64 * 8.0 + (i % 5) as f64 * 2.0,
+                                y as f64 * 8.0 + (i / 5) as f64 * 2.0,
+                            )
+                        }),
+                        normals: [[0, 0]; 25],
+                    });
+                }
+            }
+        }
+        TerrainTile {
+            heights: (0..BASE_VERTS * BASE_VERTS)
+                .map(|i| height((i % BASE_VERTS) as f64 * 8.0, (i / BASE_VERTS) as f64 * 8.0))
+                .collect(),
+            normals: vec![[0, 0]; BASE_VERTS * BASE_VERTS],
+            classes: vec![land::GRASS; BASE_VERTS * BASE_VERTS],
+            refined: mask,
+            patches,
+        }
+    }
+
+    type Key = [u32; 3];
+    fn key(p: Vec3) -> Key {
+        [p.x + 0.0, p.y + 0.0, p.z + 0.0].map(f32::to_bits)
+    }
+
+    #[test]
+    fn terrain_is_watertight_inside_a_chunk() {
+        let cells = [
+            (5, 5),
+            (6, 5),
+            (6, 6),
+            (20, 0),
+            (0, 30),
+            (63, 63),
+            (64, 40),
+            (-1, 9),
+        ];
+        let mesh = terrain_mesh(&wavy_tile(&cells));
+        // Every directed edge must be matched by its reverse, except on the border.
+        let mut edges: HashMap<(Key, Key), i32> = HashMap::new();
+        for t in mesh.triangles() {
+            for i in 0..3 {
+                *edges.entry((key(t[i]), key(t[(i + 1) % 3]))).or_default() += 1;
+            }
+        }
+        let on_border = |a: Key, b: Key| {
+            let v = |k: Key, i: usize| f32::from_bits(k[i]);
+            [(0, 0.0), (0, 512.0), (2, 0.0), (2, -512.0)]
+                .iter()
+                .any(|&(axis, at)| v(a, axis) == at && v(b, axis) == at)
+        };
+        for (&(a, b), &count) in &edges {
+            assert_eq!(count, 1);
+            assert!(edges.contains_key(&(b, a)) || on_border(a, b), "open edge");
+        }
+    }
+
+    #[test]
+    fn terrain_faces_up_and_matches_height_lookup() {
+        let tile = wavy_tile(&[(5, 5), (6, 5), (20, 0)]);
+        for t in terrain_mesh(&tile).triangles() {
+            assert!((t[1] - t[0]).cross(t[2] - t[0]).y > 0.0);
+            let c = (t[0] + t[1] + t[2]) / 3.0;
+            let h = tile.height_at(f64::from(c.x), f64::from(-c.z));
+            assert!((h - f64::from(c.y)).abs() < 1e-3, "{h} vs {}", c.y);
+        }
+    }
+
+    #[test]
+    fn collision_tiles_keep_every_triangle() {
+        let mesh = terrain_mesh(&wavy_tile(&[(5, 5)]));
+        let total: usize = mesh.collision_tiles(4).iter().map(Vec::len).sum();
+        assert_eq!(total, mesh.indices.len());
+    }
+
+    #[test]
+    fn road_pavement_and_shoulders_face_up() {
+        let station = |north: i32| Station {
+            center: QPoint {
+                east: 100 * 1024,
+                north,
+                up: 5 * 1024,
+            },
+            right: [32767, 0],
+            half_width: 3 * 1024,
+            shoulder: 1024,
+            edge_rise: [-60, -60],
+            flags: 0,
+            along: 0.0,
+        };
+        let strip = RoadStrip {
+            road: 1,
+            class: RoadClass::Primary,
+            surface: RoadSurface::Asphalt,
+            lanes: 2,
+            estimated: 0,
+            first_station: 0,
+            stations: vec![station(1000), station(4000)],
+        };
+        let mesh = road_mesh(&strip);
+        let up = mesh
+            .triangles()
+            .filter(|t| (t[1] - t[0]).cross(t[2] - t[0]).y > 1e-6)
+            .count();
+        // Four of the six bands are walkable; skirts are vertical.
+        assert_eq!(up, 8);
+        assert!(mesh.normals.iter().all(|n| n.y >= -1e-6));
+    }
+}
