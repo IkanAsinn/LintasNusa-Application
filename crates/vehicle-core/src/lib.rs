@@ -15,7 +15,7 @@ mod tire;
 mod vehicle;
 
 pub use input::{ControlFilter, DriverInput, Steering};
-pub use params::{Kind as FuelKind, VehicleParams};
+pub use params::{Axle, Kind as FuelKind, VehicleParams};
 pub use powertrain::{Gear, ShiftMode};
 pub use vehicle::{
     ChassisState, Controls, StepOutput, Telemetry, Vehicle, WheelContact, WheelRay, WheelState,

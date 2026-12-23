@@ -26,6 +26,7 @@ pub struct Built {
     pub manifest: RegionManifest,
     pub chunks: Vec<Chunk>,
     pub far: FarTerrain,
+    pub atlas: Atlas,
     pub report: String,
     pub roads: Vec<Road>,
     pub network: Network,
@@ -163,12 +164,59 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             far_terrain: FAR_FILE.into(),
             chunks: ids.iter().map(|id| [id.x, id.y]).collect(),
         },
+        atlas: draw_atlas(&osm, &network, &roads, &chunks),
         chunks,
         far,
         report,
         roads,
         network,
     })
+}
+
+/// Centre lines of whole roads, split where the name changes, and places.
+fn draw_atlas(osm: &osm::OsmData, net: &Network, roads: &[Road], chunks: &[Chunk]) -> Atlas {
+    let names: BTreeMap<i64, &str> = osm
+        .ways
+        .iter()
+        .filter_map(|w| Some((w.id, w.tag("name")?)))
+        .collect();
+    let whole = |p: DVec2| [p.x.round() as i32, p.y.round() as i32];
+    let mut atlas = Atlas::default();
+    for road in roads {
+        let name = |i: usize| {
+            let way = road.attrs(i, &net.attrs).way;
+            names.get(&way).copied().unwrap_or_default()
+        };
+        let mut start = 0;
+        for i in 0..road.intervals.len() {
+            if i + 1 < road.intervals.len() && name(i + 1) == name(start) {
+                continue;
+            }
+            let piece = &road.stations[start..=i + 1];
+            let line: Vec<DVec2> = piece.iter().map(|s| s.pos).collect();
+            let width: f64 = piece.iter().map(|s| s.half_width * 2.0).sum();
+            atlas.roads.push(AtlasRoad {
+                name: name(start).to_owned(),
+                width_m: ((width / piece.len() as f64) * 10.0).round() as f32 / 10.0,
+                points: simplify(&line, 1.0).into_iter().map(whole).collect(),
+            });
+            start = i + 1;
+        }
+    }
+    for chunk in chunks {
+        for o in &chunk.objects {
+            let kind = match o.kind {
+                ObjectKind::FuelStation => PlaceKind::Fuel,
+                ObjectKind::PrayerRoom => PlaceKind::Prayer,
+                ObjectKind::Restroom => PlaceKind::Toilet,
+                _ => continue,
+            };
+            let at = whole(o.position.to_world(chunk.id.origin()).plane());
+            atlas.places.push(AtlasPlace { kind, at });
+        }
+    }
+    atlas.places.sort_by_key(|p| (p.kind, p.at));
+    atlas
 }
 
 /// Chunks whose centre lies in the bounds, sorted.
@@ -554,6 +602,8 @@ pub fn write_region(built: &Built, out: &Path) -> Result<()> {
         write(&chunk_file_name(chunk.id), &encode_chunk(chunk))?;
     }
     write(FAR_FILE, &built.far.encode())?;
+    let atlas = toml::to_string(&built.atlas).map_err(|e| e.to_string())?;
+    write(ATLAS_FILE, atlas.as_bytes())?;
     write(REPORT_FILE, built.report.as_bytes())?;
     let manifest = toml::to_string(&built.manifest).map_err(|e| e.to_string())?;
     // Last, so an interrupted build is not mistaken for a complete one.

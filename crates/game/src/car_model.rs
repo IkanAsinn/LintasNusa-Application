@@ -1,9 +1,10 @@
 //! The car as it is drawn: a fictional SUV from `tools/assets/make_car.py`.
 
+use crate::custom::{Look, Slot};
 use glam::Vec3;
 use godot::classes::{
-    Material, MeshInstance3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
-    Texture2D,
+    BoxMesh, Label3D, Material, MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader,
+    ShaderMaterial, SpotLight3D, Texture2D,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -36,7 +37,44 @@ pub struct CarModel {
     wipe: f32,
     lamps: Vec<(&'static str, Gd<MeshInstance3D>)>,
     beams: Vec<Gd<SpotLight3D>>,
+    /// Everything that takes the paint, and the wheels with their own colour.
+    coats: Vec<Gd<ShaderMaterial>>,
+    rims: Gd<ShaderMaterial>,
+    /// Slot, option and what it adds to the car.
+    extras: Vec<(Slot, usize, Gd<MeshInstance3D>)>,
+    roof_lamps: Gd<MeshInstance3D>,
+    roof_beam: Gd<SpotLight3D>,
+    key: Gd<MeshInstance3D>,
+    sticker: Gd<Label3D>,
+    strips: [Gd<MeshInstance3D>; 2],
+    strip_paint: Gd<ShaderMaterial>,
+    under_lights: Vec<Gd<OmniLight3D>>,
+    look: Look,
+    clock: f32,
 }
+
+/// Extras of the garage: slot, option and part of `parts.glb`.
+const EXTRAS: [(Slot, usize, &str); 13] = [
+    (Slot::Wing, 1, "WingLip"),
+    (Slot::Wing, 2, "WingGt"),
+    (Slot::Wing, 3, "WingHuge"),
+    (Slot::Pipes, 1, "PipesTwin"),
+    (Slot::Pipes, 2, "PipesTall"),
+    (Slot::Roof, 1, "RoofBox"),
+    (Slot::Roof, 2, "RoofBar"),
+    (Slot::Roof, 3, "RoofToa"),
+    (Slot::Bumper, 1, "BumperLip"),
+    (Slot::Bumper, 2, "BumperBull"),
+    (Slot::Ornament, 1, "OrnamentEars"),
+    (Slot::Ornament, 2, "OrnamentHorns"),
+    (Slot::Ornament, 3, "OrnamentKey"),
+];
+
+/// Render layer of what the tubes under the car must not light through the floor.
+const SEALED: u32 = 2;
+
+/// Where the clockwork key is stuck into the tailgate.
+const KEYHOLE: Vec3 = Vec3::new(0.0, 0.37, 2.15);
 
 fn load<T: Inherits<godot::classes::Resource>>(path: &str) -> Option<Gd<T>> {
     ResourceLoader::singleton().load(path)?.try_cast().ok()
@@ -70,6 +108,9 @@ impl CarModel {
             node.set_mesh(&part(name).get_mesh().expect("car parts have a mesh"));
             node.set_material_override(&material.clone().upcast::<Material>());
             node.set_name(name);
+            if ["Body", "Lining", "Housings", "Cabin", "Plates", "Dials"].contains(&name) {
+                node.set_layer_mask(SEALED);
+            }
             root.add_child(&node);
             node
         };
@@ -112,6 +153,7 @@ impl CarModel {
         // The glass is the body once more, drawn where the mask has windows.
         let mut glass = MeshInstance3D::new_alloc();
         glass.set_name("Glass");
+        glass.set_layer_mask(SEALED);
         glass.set_mesh(&part("Body").get_mesh().expect("the body has a mesh"));
         let glass_material = textured("car_glass", "mask", "mask");
         glass.set_material_override(&glass_material.upcast::<Material>());
@@ -130,9 +172,11 @@ impl CarModel {
         let steering_rim = under(&mut steering_wheel, "SteeringWheel").upcast();
         root.add_child(&steering_wheel);
 
+        let rims = material("car_part");
         let wheels = std::array::from_fn(|i| {
             let mut hub = Node3D::new_alloc();
             let mut wheel = under(&mut hub, "Wheel");
+            wheel.set_material_override(&rims.clone().upcast::<Material>());
             if i % 2 == 0 {
                 // The bright side of the rim is modelled for the right.
                 wheel.set_rotation(Vector3::new(0.0, PI, 0.0));
@@ -168,6 +212,83 @@ impl CarModel {
             })
             .to_vec();
         scene.free();
+
+        let extra = load::<PackedScene>("res://assets/car/parts.glb")
+            .and_then(|s| s.instantiate())
+            .expect("the extras are part of the project");
+        let mut fit = |name: &str, material: &Gd<ShaderMaterial>| {
+            let mut node = MeshInstance3D::new_alloc();
+            let mesh = extra.get_node_as::<MeshInstance3D>(name).get_mesh();
+            node.set_mesh(&mesh.expect("extras have a mesh"));
+            node.set_material_override(&material.clone().upcast::<Material>());
+            node.set_visible(false);
+            root.add_child(&node);
+            node
+        };
+        let dress = material("car_part");
+        let mut extras: Vec<_> = EXTRAS
+            .iter()
+            .map(|&(slot, option, name)| (slot, option, fit(name, &dress)))
+            .collect();
+        let mut key = extras[EXTRAS.len() - 1].2.clone();
+        key.set_position(crate::convert::to_godot(KEYHOLE));
+        let mut white = material("car_lamp");
+        white.set_shader_parameter("color", &Color::from_rgb(1.0, 0.95, 0.86).to_variant());
+        white.set_shader_parameter("unlit", &Color::from_rgb(0.75, 0.77, 0.80).to_variant());
+        let roof_lamps = fit("RoofLamps", &white);
+        extras.push((Slot::Roof, 2, roof_lamps.clone()));
+        extra.free();
+        let mut roof_beam = SpotLight3D::new_alloc();
+        roof_beam.set_position(Vector3::new(0.0, 1.17, -0.25));
+        roof_beam.set_rotation(Vector3::new(-0.09, 0.0, 0.0));
+        roof_beam.set("spot_range", &120.0.to_variant());
+        roof_beam.set("spot_angle", &42.0.to_variant());
+        roof_beam.set("light_energy", &16.0.to_variant());
+        roof_beam.set_visible(false);
+        root.add_child(&roof_beam);
+
+        // Letters on the rear window, which leans forward.
+        let mut sticker = Label3D::new_alloc();
+        sticker.set_position(Vector3::new(0.0, 0.515, 2.086));
+        sticker.set_rotation(Vector3::new(-0.27, 0.0, 0.0));
+        sticker.set_pixel_size(0.0015);
+        sticker.set_font_size(64);
+        sticker.set_outline_size(14);
+        sticker.set_width(700.0);
+        sticker.set("vertical_alignment", &2.to_variant());
+        sticker.set("autowrap_mode", &2.to_variant());
+        sticker.set("shaded", &true.to_variant());
+        sticker.set("double_sided", &false.to_variant());
+        sticker.set_render_priority(2);
+        sticker.set_outline_render_priority(1);
+        root.add_child(&sticker);
+
+        // Tubes under the sills, and what they throw on the road.
+        let strip_paint = material("car_lamp");
+        let strips = [-0.78f32, 0.78].map(|x| {
+            let mut tube = BoxMesh::new_gd();
+            tube.set_size(Vector3::new(0.018, 0.018, 1.75));
+            let mut node = MeshInstance3D::new_alloc();
+            node.set_mesh(&tube);
+            node.set_material_override(&strip_paint.clone().upcast::<Material>());
+            node.set_position(Vector3::new(x, -0.375, 0.05));
+            node.set_visible(false);
+            root.add_child(&node);
+            node
+        });
+        let under_lights = [(-0.55f32, -0.9f32), (0.55, -0.9), (-0.55, 1.0), (0.55, 1.0)]
+            .map(|(x, z)| {
+                let mut light = OmniLight3D::new_alloc();
+                light.set_position(Vector3::new(x, -0.28, z));
+                light.set("omni_range", &2.1.to_variant());
+                light.set("omni_attenuation", &0.9.to_variant());
+                light.set("light_specular", &0.2.to_variant());
+                light.set("light_cull_mask", &i64::from(!SEALED).to_variant());
+                light.set_visible(false);
+                root.add_child(&light);
+                light
+            })
+            .to_vec();
         let mut model = Self {
             root,
             wheels,
@@ -178,6 +299,18 @@ impl CarModel {
             wipe: 0.0,
             lamps,
             beams,
+            coats: vec![paint, plain_paint, dress],
+            rims,
+            extras,
+            roof_lamps,
+            roof_beam,
+            key,
+            sticker,
+            strips,
+            strip_paint,
+            under_lights,
+            look: Look::stock(),
+            clock: 0.0,
         };
         model.pose_wipers(0.0);
         model
@@ -185,9 +318,77 @@ impl CarModel {
 
     pub fn pose_wheel(&mut self, i: usize, hub: Vec3, steer: f32, angle: f32) {
         // Steering is clockwise from above, rolling forward is about -X.
+        let lean = self.look.camber() * if i.is_multiple_of(2) { -1.0 } else { 1.0 };
         let basis = Basis::from_axis_angle(Vector3::UP, -steer)
+            * Basis::from_axis_angle(Vector3::BACK, lean)
             * Basis::from_axis_angle(Vector3::RIGHT, -angle);
         self.wheels[i].set_transform(Transform3D::new(basis, crate::convert::to_godot(hub)));
+    }
+
+    pub fn set_look(&mut self, look: &Look) {
+        self.look = *look;
+        let rgb = |slot: Slot| {
+            let [r, g, b] = look.color(slot);
+            Color::from_rgb(r, g, b).to_variant()
+        };
+        let number = |slot: Slot| (look.get(slot) as i64).to_variant();
+        for m in &mut self.coats {
+            m.set_shader_parameter("paint", &rgb(Slot::Paint));
+            m.set_shader_parameter("accent", &rgb(Slot::Accent));
+            m.set_shader_parameter("finish", &number(Slot::Finish));
+            m.set_shader_parameter("pattern", &number(Slot::Pattern));
+        }
+        self.rims.set_shader_parameter("rims", &rgb(Slot::Rims));
+        for (slot, option, node) in &mut self.extras {
+            node.set_visible(look.get(*slot) == *option);
+        }
+        let words = match look.get(Slot::Sticker) {
+            0 => "",
+            _ => look.option(Slot::Sticker),
+        };
+        self.sticker.set_text(words);
+        for strip in &mut self.strips {
+            strip.set_visible(look.get(Slot::Glow) > 0);
+        }
+    }
+
+    /// Lamps and toys that move by themselves. `night` from 0 to 1.
+    pub fn animate(&mut self, dt: f32, head: bool, night: f32) {
+        self.clock = (self.clock + dt) % 600.0;
+        if self.key.is_visible() {
+            self.key
+                .set_rotation(Vector3::new(0.0, 0.0, self.clock * 1.6 % (2.0 * PI)));
+        }
+        let bar = head && self.look.get(Slot::Roof) == 2;
+        let glow = if bar { 12.0f32 } else { 0.0 };
+        self.roof_lamps
+            .set_instance_shader_parameter("glow", &glow.to_variant());
+        self.roof_beam.set_visible(bar);
+
+        let glow = self.look.get(Slot::Glow);
+        let color = match glow {
+            1 => Color::from_rgb(0.85, 0.92, 1.0),
+            2 => Color::from_rgb(0.05, 0.25, 1.0),
+            3 => Color::from_rgb(0.50, 0.05, 1.0),
+            4 => Color::from_rgb(1.0, 0.08, 0.50),
+            5 => Color::from_rgb(0.10, 1.0, 0.15),
+            _ => Color::from_hsv(f64::from(self.clock * 0.35).fract(), 0.95, 1.0),
+        };
+        if glow > 0 {
+            self.strip_paint
+                .set_shader_parameter("color", &color.to_variant());
+            self.strip_paint
+                .set_shader_parameter("unlit", &color.to_variant());
+            for strip in &mut self.strips {
+                strip.set_instance_shader_parameter("glow", &(2.0 + 3.0 * night).to_variant());
+            }
+        }
+        for light in &mut self.under_lights {
+            // By day nobody would see them on the road.
+            light.set_visible(glow > 0 && night > 0.02);
+            light.set_color(color);
+            light.set("light_energy", &(2.0 * night).to_variant());
+        }
     }
 
     /// `turn` from -1 (left) to 1 (right).

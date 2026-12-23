@@ -3,8 +3,8 @@
 shader_type spatial;
 
 #include "car.gdshaderinc"
+#include "coat.gdshaderinc"
 
-uniform vec3 paint : source_color = vec3(0.52, 0.055, 0.045);
 uniform bool masked = true;
 uniform bool lining = false;
 uniform float dirt = 0.35;
@@ -43,13 +43,14 @@ void fragment() {
 		float mud = clamp(low * (0.55 + 0.6 * fine.g), 0.0, 1.0) * dirt;
 		mud = max(mud, 0.10 * dirt * fine.b) * (1.0 - 0.55 * wetness);
 		vec3 n = normalize(facing);
-		float edge = 1.0 - abs(dot(normalize(VIEW), NORMAL));
-		vec3 color = paint * mix(1.12, 0.62, edge * edge);
+		float metal, rough, lacquer;
+		vec3 color;
+		coat(place, n, abs(dot(normalize(VIEW), NORMAL)), surface_noise, color, metal, rough, lacquer);
 		ALBEDO = mix(color, vec3(0.022), trim);
-		METALLIC = 0.45 * (1.0 - trim) * (1.0 - mud);
-		ROUGHNESS = mix(0.34, 0.52, trim);
+		METALLIC = metal * (1.0 - trim) * (1.0 - mud);
+		ROUGHNESS = mix(rough, 0.52, trim);
 		SPECULAR = 0.5;
-		CLEARCOAT = (1.0 - trim) * (1.0 - mud);
+		CLEARCOAT = lacquer * (1.0 - trim) * (1.0 - mud);
 		CLEARCOAT_ROUGHNESS = 0.03 + 0.25 * mud;
 		ALBEDO = mix(ALBEDO, vec3(0.23, 0.165, 0.105) * (0.7 + 0.5 * fine.r), mud * 0.65);
 		ROUGHNESS = mix(ROUGHNESS, 0.92, mud);

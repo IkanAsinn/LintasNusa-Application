@@ -3,6 +3,7 @@
 //! The byte layout is documented in `docs/MAP_FORMAT.md`. Bump
 //! [`FORMAT_VERSION`] whenever it changes.
 
+mod atlas;
 mod chunk;
 mod codec;
 mod far;
@@ -11,6 +12,7 @@ mod region;
 mod terrain;
 mod wire;
 
+pub use atlas::{ATLAS_FILE, Atlas, AtlasPlace, AtlasRoad, PlaceKind, simplify};
 pub use chunk::*;
 pub use codec::{FormatError, decode_chunk, encode_chunk};
 pub use far::{FAR_CELLS_PER_CHUNK, FAR_SPACING, FarTerrain};

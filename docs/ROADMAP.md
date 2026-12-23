@@ -7,8 +7,9 @@ Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dikerjakan lebih dulu di area
 | 0. Fondasi | Workspace Rust, proyek Godot, dokumen | Selesai |
 | 1. Mobil di jalan contoh | Map buatan 5 x 5 km, streaming chunk, SUV, kamera, HUD, loading | Selesai, menunggu cek manusia |
 | 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan DEMNAS, divalidasi terhadap sumber | Menunggu file sumber |
-| 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, Menara Siger | Sebagian besar selesai di area contoh. Menara Siger dan rumah khas daerah menunggu map asli |
+| 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, garasi, peta, mode foto, Menara Siger | Sebagian besar selesai di area contoh. Menara Siger dan rumah khas daerah menunggu map asli |
 | 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Rencana di `VEHICLES.md` | Belum |
+| 3c. Sitinjau Lauik | Tanjakan Padang-Solok sebagai area pilihan pertama setelah ruas asli pertama jadi | Menunggu file sumber |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Belum |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Belum |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
@@ -22,6 +23,16 @@ Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dikerjakan lebih dulu di area
 5. `vehicle-core`: suspensi, ban, mesin, gearbox, input. Dites dengan benda tegar kecil khusus tes.
 6. `game`: streaming, mobil Jolt, kamera, HUD, reset, loading.
 7. Autopilot headless menempuh seluruh jalan contoh di Godot asli, lalu melaporkan angkanya.
+
+## Sitinjau Lauik
+
+Diminta pemilik proyek. **Belum ada di game.** Peta contoh hanya punya tikungan jepit buatan dengan tanjakan 18,1%, dan itu bukan Sitinjau Lauik.
+
+- Letak: jalan Padang-Solok, Sumatera Barat, sekitar 0,952° LS 100,504° BT ([Wikipedia](https://id.wikipedia.org/wiki/Sitinjau_Lauik)). Area DEMNAS yang disarankan: 0,90° sampai 1,00° LS dan 100,42° sampai 100,60° BT.
+- Acuan: tanjakan sampai sekitar 26% dan radius tikungan 15 sampai 16 m menurut [Antara](https://sumbar.antaranews.com/berita/725921/fly-over-sitinjau-lauik-akan-atasi-masalah-gradien-dan-radius-tikungan). Banyak media menulis 45 derajat, tetapi itu sama dengan 100% dan tidak cocok dengan angka tadi.
+- Sudah siap: batas tanjakan bisa dinaikkan per ruas lewat `max_grade` di override. Raizan bisa berhenti dan jalan lagi di tanjakan 26% (tes `vehicle-core`, jalan kering).
+- Dibutuhkan: OSM Sumatera (file yang sama dengan Milestone 2) dan lembar DEMNAS untuk ruas itu. Jarak titik DEMNAS sekitar 8 m, jadi tinggi di tikungan sempit perlu dicocokkan dengan sumber kedua.
+- Risiko: jalan sedang direncanakan berubah (flyover atau pelebaran). Versi yang dibuat harus menyebut tahun datanya.
 
 ## Risiko terbesar
 

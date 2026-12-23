@@ -3,17 +3,20 @@
 use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
 use crate::car::{Car, nearest_road_spot};
-use crate::controls::{Device, Inputs, help};
+use crate::controls::{Device, Inputs, help, help_photo};
 use crate::convert::{to_glam, to_godot};
+use crate::custom::{Look, Slot};
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
+use crate::garage::saved_look;
 use crate::graphics::Quality;
 use crate::interlude::{Interlude, Sleep};
-use crate::outing::{Outing, view_at};
+use crate::outing::{Outing, fuel_name, view_at};
+use crate::photo;
 use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::sound::Sound;
-use crate::streamer::{Streamer, read_chunk, read_manifest};
+use crate::streamer::{Streamer, read_atlas, read_chunk, read_manifest};
 use crate::synth::Scene;
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
 use glam::{DVec2, Vec3};
@@ -36,6 +39,7 @@ const DROWNED: f64 = -1.0;
 
 pub struct Drive {
     pub streamer: Streamer,
+    pub atlas: map_format::Atlas,
     pub origin: FloatingOrigin,
     pub projection: Mercator,
     pub car: Car,
@@ -169,6 +173,9 @@ impl INode3D for DriveWorld {
         let Some(d) = self.drive.as_mut().filter(|d| d.started) else {
             return;
         };
+        if d.outing.photo.is_some() {
+            return;
+        }
         let mut state = d.car.state();
         let mut position = WorldPos::from_local(state.position, d.origin.origin());
 
@@ -185,7 +192,7 @@ impl INode3D for DriveWorld {
             position = WorldPos::from_local(state.position, d.origin.origin());
         }
 
-        if !d.outing.is_driving() {
+        if d.outing.walker.is_some() || d.outing.interlude.is_some() {
             if let (Some(w), None) = (&mut d.outing.walker, &d.outing.interlude) {
                 let busy = d.outing.menu.is_some();
                 let wish = if busy {
@@ -250,7 +257,7 @@ impl INode3D for DriveWorld {
             None => {
                 let mut input = d.inputs.read();
                 d.parked &= input.throttle < 0.05 && !input.shift_up && !input.shift_down;
-                if d.outing.menu.is_some() {
+                if d.outing.menu.is_some() || d.outing.garage.is_some() {
                     input = Default::default();
                     d.parked = true;
                 }
@@ -298,16 +305,23 @@ impl INode3D for DriveWorld {
     }
 
     fn process(&mut self, dt: f64) {
+        let viewport = self.base().get_viewport();
         let Some(d) = &mut self.drive else { return };
+        // Photo mode keeps this moment.
+        let still = d.outing.photo.is_some();
+        d.use_photo(viewport, dt as f32);
+        let dt = if still { 0.0 } else { dt };
         let origin = d.origin.origin();
         let mut new_quality = None;
-        if d.started {
+        if d.started && !still {
             if let Some(test) = &mut d.test {
                 test.frame();
             }
             // Decided before anything changes, so one press does one thing.
             let driving = d.outing.is_driving() && d.outing.menu.is_none();
-            let free = d.outing.interlude.is_none() && d.outing.menu.is_none();
+            let free = d.outing.interlude.is_none()
+                && d.outing.menu.is_none()
+                && d.outing.garage.is_none();
             d.live(dt as f32);
             if free {
                 if d.inputs.pressed("world_weather") {
@@ -326,7 +340,7 @@ impl INode3D for DriveWorld {
                 d.drive_buttons();
             }
         }
-        let t = if d.started {
+        let t = if d.started && !still {
             Engine::singleton().get_physics_interpolation_fraction() as f32
         } else {
             1.0
@@ -345,6 +359,7 @@ impl INode3D for DriveWorld {
         let daylight = d.atmosphere.night() < 0.4;
         d.car
             .show(head, daylight, d.atmosphere.rain() > 0.05, dt as f32);
+        d.car.animate(dt as f32, head, d.atmosphere.night());
         d.car.draw(t, origin);
         let (position, orientation) = d.car.blended(t);
         d.camera.look = d.inputs.look();
@@ -390,7 +405,7 @@ impl INode3D for DriveWorld {
             to_godot(motion),
             dt as f32,
         );
-        if d.started {
+        if d.started && !still {
             let pace = (speed.abs() / 15.0).min(1.0);
             d.inputs.vibrate(
                 ((senses.sliding - 0.85) * 2.0).clamp(0.0, 0.6) * pace,
@@ -420,7 +435,10 @@ impl INode3D for DriveWorld {
                 rain: d.atmosphere.rain(),
                 night: d.atmosphere.night(),
                 inside: f32::from(u8::from(inside)),
-                horn: d.inputs.held("drive_horn"),
+                horn: (d.outing.is_driving() && d.inputs.held("drive_horn"))
+                    || d.outing.garage.as_ref().is_some_and(|g| g.honk > 0.0),
+                horn_kind: d.car.look.get(Slot::Horn) as u8,
+                loud: d.car.look.loudness(),
                 wiper: d.car.wiper(),
                 shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
             });
@@ -436,6 +454,11 @@ impl INode3D for DriveWorld {
         self.ocean
             .set_position(Vector3::new(step(eye.x), 0.0, step(eye.z)));
 
+        let grading = d
+            .outing
+            .photo
+            .as_ref()
+            .map_or(photo::PLAIN, |p| p.grading());
         let started = d.started;
         // Nobody sees the world until it is complete. From then on it is drawn
         // behind the loading picture, so shaders are ready before the start.
@@ -444,6 +467,11 @@ impl INode3D for DriveWorld {
             && viewport.is_3d_disabled() != hidden
         {
             viewport.set_disable_3d(hidden);
+        }
+        if let Some(mut e) = self.environment.get_environment() {
+            e.set_adjustment_brightness(grading[0]);
+            e.set_adjustment_contrast(grading[1]);
+            e.set_adjustment_saturation(grading[2]);
         }
         if let Some(quality) = new_quality {
             self.apply_quality(quality);
@@ -503,6 +531,7 @@ impl DriveWorld {
         let Some(world) = self.base().get_world_3d() else {
             return;
         };
+        let attended = !self.is_unattended();
         let Some(d) = self.drive.as_mut().filter(|d| !d.started) else {
             return;
         };
@@ -513,6 +542,15 @@ impl DriveWorld {
         if d.test.is_none() {
             d.put_on_road();
         }
+        if attended {
+            d.ask_before_start();
+        }
+        // --garage shows the garage, for screenshots.
+        if argument("garage").is_some() {
+            d.enter_garage();
+        }
+        // --big-map opens it, for screenshots.
+        d.outing.big_map = argument("big-map").is_some();
         // --park=KIND:RIGHT:FRONT parks beside a building, for tests.
         if let Some(place) = argument("park") {
             d.park_at(&format!("{place}:0:90:0"));
@@ -557,7 +595,24 @@ impl DriveWorld {
             .drive
             .as_ref()
             .is_some_and(|d| d.outing.walker.is_some());
-        GString::from(&help(device, on_foot))
+        let photo = self
+            .drive
+            .as_ref()
+            .is_some_and(|d| d.outing.photo.is_some());
+        GString::from(&if photo {
+            help_photo(device)
+        } else {
+            help(device, on_foot)
+        })
+    }
+
+    /// Roads and stops for the map, whenever `map_version` changes.
+    #[func]
+    fn map_lines(&self) -> VarDictionary {
+        self.drive
+            .as_ref()
+            .map(Drive::map_lines)
+            .unwrap_or_default()
     }
 
     /// Ground or floor below the player. For tests.
@@ -602,6 +657,7 @@ impl DriveWorld {
         };
         let mut out = vdict! {
             "car" => &GString::from(&d.car_title()),
+            "fuel" => fuel_name(d.car.vehicle.params().fuel.name),
             "fuel_l" => t.fuel_l,
             "tank_l" => d.car.vehicle.params().fuel.tank_l,
             "speed_kmh" => t.speed.abs() * 3.6,
@@ -618,6 +674,7 @@ impl DriveWorld {
             "lights" => &GString::from(d.lights.name()),
         };
         d.describe(&mut out);
+        d.describe_map(&mut out);
         out
     }
 }
@@ -625,9 +682,13 @@ impl DriveWorld {
 impl DriveWorld {
     fn start(&mut self) -> Result<Drive, String> {
         let folder = map_folder();
-        let manifest = read_manifest(&folder).map_err(|e| {
-            format!("Map belum bisa dibuka.\n{e}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build")
-        })?;
+        let rebuild = |e: String| {
+            format!(
+                "Map belum bisa dibuka.\n{e}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build"
+            )
+        };
+        let manifest = read_manifest(&folder).map_err(rebuild)?;
+        let atlas = read_atlas(&folder).map_err(rebuild)?;
         let params_path = "res://data/vehicles/raizan.toml";
         let text = FileAccess::get_file_as_string(params_path).to_string();
         let params = VehicleParams::from_toml(&text).map_err(|e| format!("{params_path}: {e}"))?;
@@ -682,6 +743,10 @@ impl DriveWorld {
             origin.origin(),
         )?;
         let mut car = Car::new(params, &mut parent);
+        // --look=PRESET, as in the garage, with _ for spaces.
+        let preset = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
+        let own = saved_look().filter(|_| !self.is_unattended());
+        car.set_look(preset.or(own).unwrap_or_else(Look::stock));
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
         car.place(start, forward, Vec3::Y, origin.origin());
         let effects = Effects::new(&mut parent, car.node());
@@ -719,6 +784,7 @@ impl DriveWorld {
         self.apply_quality(quality);
         Ok(Drive {
             atmosphere,
+            atlas,
             quality,
             scenery: NearScenery::new(parent.clone(), streamer.models(), world.get_space()),
             streamer,
@@ -760,6 +826,13 @@ impl DriveWorld {
         }
         if shot.frames_left > 0 {
             shot.frames_left -= 1;
+            // --photo opens photo mode, once the camera has settled.
+            if shot.frames_left == 3
+                && argument("photo").is_some()
+                && let Some(d) = &mut self.drive
+            {
+                d.start_photo();
+            }
             return;
         }
         let path = shot.path.clone();
@@ -790,6 +863,9 @@ impl Drive {
         self.inputs.collect();
         if self.inputs.pressed("drive_camera") {
             self.camera.toggle();
+        }
+        if self.inputs.pressed("map_big") {
+            self.outing.big_map = !self.outing.big_map;
         }
         if self.inputs.pressed("drive_reset") {
             self.put_on_road();

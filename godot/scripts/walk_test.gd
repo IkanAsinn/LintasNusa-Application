@@ -11,7 +11,10 @@ var _failures := 0
 func _ready() -> void:
 	while not world.has_begun():
 		await get_tree().process_frame
-	await _seconds(2.0)
+	await _seconds(1.0)
+	_check("the game asks whether to change the car first", world.hud().menu_items.size() == 2)
+	await _tap(KEY_F)
+	await _seconds(1.0)
 	var v := world.hud()
 	_check("the drive starts in the car", v.mode == "car" and v.menu_title == "")
 	var fuel: float = v.fuel_l

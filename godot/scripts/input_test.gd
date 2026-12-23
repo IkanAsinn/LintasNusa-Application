@@ -10,7 +10,9 @@ var _failures := 0
 func _ready() -> void:
 	while not world.has_begun():
 		await get_tree().process_frame
-	await _seconds(3.0)
+	await _seconds(1.0)
+	await _hold(KEY_F, 0.1)
+	await _seconds(2.0)
 	_check("parked until the first input", world.hud().speed_kmh < 0.1)
 
 	var start: float = world.hud().latitude

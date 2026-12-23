@@ -2,6 +2,7 @@
 
 use crate::car_model::{CarModel, Lights};
 use crate::convert::*;
+use crate::custom::Look;
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
@@ -48,6 +49,11 @@ pub struct Car {
     pub grounded_wheels: usize,
     /// While nobody drives, the car stands still like a building.
     left: Option<ChassisState>,
+    /// Motion to go on with after a photo.
+    frozen: Option<ChassisState>,
+    /// As it leaves the factory.
+    stock: VehicleParams,
+    pub look: Look,
 }
 
 impl Car {
@@ -93,6 +99,9 @@ impl Car {
             steering_wheel: 0.0,
         };
         Self {
+            frozen: None,
+            stock: params.clone(),
+            look: Look::stock(),
             vehicle: Vehicle::new(params),
             body,
             shape,
@@ -106,6 +115,17 @@ impl Car {
             grounded_wheels: 0,
             left: None,
         }
+    }
+
+    pub fn set_look(&mut self, look: Look) {
+        self.look = look;
+        self.vehicle.refit(look.tuned(&self.stock));
+        self.model.set_look(&look);
+    }
+
+    /// Lamps and toys that move by themselves.
+    pub fn animate(&mut self, dt: f32, head: bool, night: f32) {
+        self.model.animate(dt, head && self.vehicle.ignition, night);
     }
 
     /// Adds the car to the simulation. Until then it only exists as a model.
@@ -173,6 +193,22 @@ impl Car {
         self.vehicle.ignition = !out;
         self.brake = 0.0;
         self.before = self.now;
+    }
+
+    /// Holds the car in the middle of its motion, and lets it go on.
+    pub fn freeze(&mut self, still: bool) {
+        if self.left.is_some() {
+            return;
+        }
+        if still {
+            let state = self.state();
+            self.frozen = Some(state);
+            self.before = self.now;
+            PhysicsServer3D::singleton().body_set_mode(self.body, BodyMode::STATIC);
+        } else if let Some(state) = self.frozen.take() {
+            PhysicsServer3D::singleton().body_set_mode(self.body, BodyMode::RIGID);
+            self.write(&state);
+        }
     }
 
     /// Point beside the car in world coordinates; right, up, back.

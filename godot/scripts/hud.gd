@@ -11,6 +11,8 @@ const PLAIN := Color(0.88, 0.90, 0.92)
 @onready var speed: Label = $Drive/Rows/Line/Speed
 @onready var gear: Label = $Drive/Rows/Line/Gear
 @onready var rpm: ProgressBar = $Drive/Rows/Rpm
+@onready var map: Control = $Map
+@onready var map_lines: Control = $Map/Lines
 @onready var info: Label = $Info/Text
 @onready var help: Control = $Help
 @onready var help_text: Label = $Help/Text
@@ -35,6 +37,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	visible = world.has_begun() and not world.hides_hud()
+	# A photo shows no writing.
+	offset.x = 0.0
 	if world.has_begun() and Input.is_action_just_pressed("show_help"):
 		_shown_for = HELP_SECONDS
 		help.visible = not help.visible
@@ -43,7 +47,7 @@ func _process(delta: float) -> void:
 	var v := world.hud()
 	if v.mode != _mode:
 		# Other buttons count now, so name them again for a while.
-		if v.mode == "foot" and _mode == "car":
+		if (v.mode == "foot" and _mode == "car") or v.mode == "photo":
 			_shown_for = 0.0
 			help.visible = true
 		_mode = v.mode
@@ -55,8 +59,15 @@ func _process(delta: float) -> void:
 		help_text.text = world.help_text()
 	var film: bool = v.mode == "film"
 	drive.visible = v.mode == "car"
-	$Info.visible = not film
-	$Help.modulate.a = 0.0 if film else 1.0
+	var garage: bool = v.mode in ["garage", "photo"]
+	if v.shooting:
+		offset.x = 100000.0
+	$Info.visible = not film and not garage
+	$Help.modulate.a = 0.0 if film or v.mode == "garage" else 1.0
+	map.visible = not film and not garage
+	if map.visible:
+		_lay_out_map(v.map_big)
+		map_lines.show_map(world, v)
 	dot.visible = v.mode == "foot" and v.menu_title == ""
 	car.text = v.car
 	car.visible = help.visible
@@ -84,7 +95,7 @@ func _clock(hour: float) -> String:
 func _facts(v: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray([
 		"Hari ke-%d, %s  |  %s" % [v.day, _clock(v.hour), v.weather],
-		"Solar %d dari %d liter  |  lampu: %s" % [roundi(v.fuel_l), roundi(v.tank_l), v.lights],
+		"%s %d dari %d liter  |  lampu: %s" % [v.fuel.capitalize(), roundi(v.fuel_l), roundi(v.tank_l), v.lights],
 	])
 	if v.nearby != "":
 		lines.append(v.nearby)
@@ -115,3 +126,15 @@ func _show_menu(v: Dictionary) -> void:
 			row.text = ("›  " if chosen else "    ") + items[i - 1]
 			row.add_theme_color_override("font_color", CHOSEN if chosen else PLAIN)
 	menu.reset_size()
+	# In the garage the list leaves room for the car.
+	var middle := 0.5 if v.mode != "garage" else 0.18
+	menu.position = (get_viewport().get_visible_rect().size * Vector2(middle, 0.5)) - menu.size / 2.0
+
+
+func _lay_out_map(big: bool) -> void:
+	var screen := get_viewport().get_visible_rect().size
+	var side := minf(screen.x, screen.y) * (0.8 if big else 0.28)
+	map.size = Vector2(side, side)
+	map.self_modulate.a = 1.15 if big else 1.0
+	help.visible = help.visible and not big
+	map.position = (screen - map.size) / 2.0 if big else Vector2(screen.x - side - 30.0, 30.0)

@@ -105,3 +105,19 @@ Satu tombol boleh berbeda arti di mobil, saat jalan kaki, dan di menu, tetapi ti
 ## D22. Pembanding "real life" pada kendaraan
 
 Atas permintaan pemilik proyek, nama model asli boleh tampil sebagai teks pembanding, supaya pemain tahu kelas mobilnya. Logo, bentuk, dan nama kendaraan di game tetap fiktif. Kalau game dirilis ke publik, pemakaian nama ini perlu ditinjau lagi.
+
+## D23. Garasi dari pilihan, bukan editor bebas
+
+Kustomisasi adalah 15 daftar pilihan ditambah sepuluh paket jadi. Alasannya: mudah dipakai dengan controller, dan setiap kombinasi pasti jalan. Motif cat dihitung di shader, jadi tidak perlu tekstur per motif. Bagian tambahan ada di satu file model dan hanya ditampilkan atau disembunyikan. Ceper, angkat, dan roda miring mengubah parameter fisika di memori, bukan `raizan.toml`. Bagian tambahan belum punya collision sendiri. Pilihan disimpan sebagai teks di `user://raizan.txt` dengan nama, bukan nomor, supaya tetap terbaca kalau pilihannya bertambah.
+
+## D24. Peta pemain dari file sendiri
+
+Peta besar harus melihat lebih jauh dari chunk yang sedang dimuat, jadi `map-builder` menulis `atlas.toml` berisi seluruh jalan region. Format chunk tidak berubah. Untuk pulau penuh, file teks ini mungkin terlalu besar dan perlu dibagi. Belum ada penunjuk rute.
+
+## D25. Mode foto
+
+Waktu dan mobil berhenti, lalu melanjutkan gerakannya setelah foto. Hujan yang sedang jatuh tetap bergerak. Foto diambil langsung dari layar, jadi resolusinya sama dengan resolusi game.
+
+## D26. Bahan bakar
+
+Dua jenis: solar dan bensin 92. "Pertamax" hanya muncul sebagai teks "real life", sama seperti D22.

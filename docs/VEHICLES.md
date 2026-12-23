@@ -22,6 +22,8 @@ Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: 
 
 Nama memakai gaya Inggris atau Jepang sesuai permintaan pemilik proyek. Baru "Raizan", "Tenryu", dan "Ryujin" yang dicari, dan tidak ditemukan mobil atau motor bernama sama. Nama lain wajib dicek sebelum dipakai. "Kurogane" dan "Shiden" dihindari karena sudah pernah dipakai.
 
+Bahan bakar diisi di `fuel.name`: `diesel` memakai pompa solar, `petrol` memakai pompa bensin 92.
+
 Rasio gigi tidak ditemukan untuk satu pun kendaraan. Angka dari situs pihak ketiga perlu dicocokkan dengan brosur pabrik.
 
 Sumber:

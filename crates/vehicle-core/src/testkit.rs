@@ -149,7 +149,8 @@ mod tests {
 
     #[test]
     fn stays_put_on_a_steep_slope_with_the_brake_or_handbrake() {
-        for grade in [-0.2, 0.12, 0.2] {
+        // The last is what Sitinjau Lauik is said to reach.
+        for grade in [-0.2, 0.12, 0.2, -0.26, 0.26] {
             for hold in [
                 brake(1.0),
                 Controls {
@@ -169,17 +170,23 @@ mod tests {
 
     #[test]
     fn can_stop_on_a_climb_and_pull_away_again() {
-        let mut rig = Rig::slope(0.18).with_speed(12.0);
-        while rig.speed() > 0.05 {
-            rig.step(&brake(0.8));
-            assert!(rig.time < 5.0);
+        for grade in [0.18, 0.26] {
+            let mut rig = Rig::slope(grade).with_speed(12.0);
+            while rig.speed() > 0.05 {
+                rig.step(&brake(0.8));
+                assert!(rig.time < 5.0);
+            }
+            rig.run(5.0, brake(0.8));
+            assert!(rig.speed().abs() < 0.01);
+            let stopped = rig.body.position;
+            rig.run(8.0, gas(1.0));
+            assert!(
+                rig.speed() > 5.0,
+                "only reached {} m/s on {grade}",
+                rig.speed()
+            );
+            assert!(rig.body.position.z < stopped.z - 15.0);
         }
-        rig.run(5.0, brake(0.8));
-        assert!(rig.speed().abs() < 0.01);
-        let stopped = rig.body.position;
-        rig.run(8.0, gas(1.0));
-        assert!(rig.speed() > 5.0, "only reached {} m/s", rig.speed());
-        assert!(rig.body.position.z < stopped.z - 15.0);
     }
 
     #[test]

@@ -71,6 +71,7 @@ enum When {
     Car,
     Foot,
     Menu,
+    Photo,
     /// In the car and on foot.
     World,
 }
@@ -151,6 +152,18 @@ const BINDINGS: &[Binding] = {
         ),
         bind(
             Menu,
+            "menu_left",
+            &[Key::A, Key::LEFT],
+            Some(JoyButton::DPAD_LEFT),
+        ),
+        bind(
+            Menu,
+            "menu_right",
+            &[Key::D, Key::RIGHT],
+            Some(JoyButton::DPAD_RIGHT),
+        ),
+        bind(
+            Menu,
             "menu_ok",
             &[Key::F, Key::ENTER, Key::SPACE],
             Some(JoyButton::A),
@@ -161,6 +174,48 @@ const BINDINGS: &[Binding] = {
             &[Key::ESCAPE, Key::Q],
             Some(JoyButton::B),
         ),
+        bind(Car, "map_big", &[Key::N], None),
+        bind(Car, "car_photo", &[Key::P], None),
+        bind(Foot, "foot_photo", &[Key::P], Some(JoyButton::Y)),
+        bind(
+            Photo,
+            "photo_shoot",
+            &[Key::SPACE, Key::ENTER],
+            Some(JoyButton::A),
+        ),
+        bind(
+            Photo,
+            "photo_close",
+            &[Key::P, Key::ESCAPE],
+            Some(JoyButton::B),
+        ),
+        bind(Photo, "photo_filter", &[Key::F], Some(JoyButton::X)),
+        bind(Photo, "photo_blur", &[Key::B], Some(JoyButton::Y)),
+        bind(Photo, "photo_forward", &[Key::W, Key::UP], None),
+        bind(Photo, "photo_back", &[Key::S, Key::DOWN], None),
+        bind(Photo, "photo_left", &[Key::A, Key::LEFT], None),
+        bind(Photo, "photo_right", &[Key::D, Key::RIGHT], None),
+        bind(
+            Photo,
+            "photo_up",
+            &[Key::E],
+            Some(JoyButton::RIGHT_SHOULDER),
+        ),
+        bind(
+            Photo,
+            "photo_down",
+            &[Key::Q],
+            Some(JoyButton::LEFT_SHOULDER),
+        ),
+        bind(
+            Photo,
+            "photo_fast",
+            &[Key::SHIFT],
+            Some(JoyButton::LEFT_STICK),
+        ),
+        bind(Photo, "photo_closer", &[Key::Z], Some(JoyButton::DPAD_UP)),
+        bind(Photo, "photo_wider", &[Key::X], Some(JoyButton::DPAD_DOWN)),
+        bind(Foot, "foot_map", &[Key::N], Some(JoyButton::DPAD_UP)),
         bind(
             World,
             "world_weather",
@@ -192,7 +247,9 @@ const HELP_CAR: &[HelpLine] = &[
     ("gigi turun", "Q", "drive_shift_down"),
     ("gigi naik", "E", "drive_shift_up"),
     ("otomatis atau manual", "M", "drive_shift_mode"),
-    ("keluar, tidur, istirahat", "F", "car_menu"),
+    ("keluar, tidur, kustom, foto, peta", "F", "car_menu"),
+    ("peta besar", "N", "map_big"),
+    ("mode foto", "P", "car_photo"),
     ("kamera", "C", "drive_camera"),
     ("menoleh", "B: ke belakang", "look"),
     ("lampu: otomatis, nyala, mati", "L", "drive_lights"),
@@ -205,6 +262,21 @@ const HELP_FOOT: &[HelpLine] = &[
     ("lari", "Shift", "foot_run"),
     ("pakai, masuk mobil", "F", "foot_use"),
     ("kembali ke mobil", "R", "foot_to_car"),
+    ("peta besar", "N", "foot_map"),
+    ("mode foto", "P", "foot_photo"),
+];
+const HELP_PHOTO: &[HelpLine] = &[
+    ("ambil foto", "Spasi", "photo_shoot"),
+    ("arah kamera", "Mouse", "look"),
+    ("geser kamera", "W, A, S, D", "stick"),
+    ("naik", "E", "photo_up"),
+    ("turun", "Q", "photo_down"),
+    ("lebih cepat", "Shift", "photo_fast"),
+    ("perbesar", "Z", "photo_closer"),
+    ("lebih lebar", "X", "photo_wider"),
+    ("filter warna", "F", "photo_filter"),
+    ("latar buram", "B", "photo_blur"),
+    ("selesai", "P", "photo_close"),
 ];
 const HELP_WORLD: &[HelpLine] = &[
     ("ganti cuaca", "V", "world_weather"),
@@ -213,11 +285,14 @@ const HELP_WORLD: &[HelpLine] = &[
     ("bantuan", "F1", "show_help"),
 ];
 
-pub fn help(device: Device, on_foot: bool) -> String {
+pub fn help_photo(device: Device) -> String {
+    help_lines(device, HELP_PHOTO.iter()).trim_end().to_owned()
+}
+
+fn help_lines<'a>(device: Device, lines: impl Iterator<Item = &'a HelpLine>) -> String {
     let pedals = ["RT, LT", "R2, L2"][usize::from(device == Device::PlayStation)];
     let mut out = String::new();
-    let own = if on_foot { HELP_FOOT } else { HELP_CAR };
-    for &(what, keys, action) in own.iter().chain(HELP_WORLD) {
+    for &(what, keys, action) in lines {
         let touch = match action {
             _ if device == Device::Keyboard => keys,
             "pedals" => pedals,
@@ -225,15 +300,25 @@ pub fn help(device: Device, on_foot: bool) -> String {
             "look" => "Stik kanan",
             _ => button_of(device, action),
         };
+        // Through the menu instead.
+        if touch.is_empty() {
+            continue;
+        }
         out += &format!("{touch}  {what}\n");
     }
-    out + if !on_foot {
-        "Otomatis: berhenti dulu, lalu gigi turun untuk mundur dan gigi naik untuk maju."
-    } else if device == Device::Keyboard {
-        "Esc melepas mouse, klik untuk memakainya lagi."
-    } else {
-        ""
-    }
+    out
+}
+
+pub fn help(device: Device, on_foot: bool) -> String {
+    let own = if on_foot { HELP_FOOT } else { HELP_CAR };
+    help_lines(device, own.iter().chain(HELP_WORLD))
+        + if !on_foot {
+            "Otomatis: berhenti dulu, lalu gigi turun untuk mundur dan gigi naik untuk maju."
+        } else if device == Device::Keyboard {
+            "Esc melepas mouse, klik untuk memakainya lagi."
+        } else {
+            ""
+        }
 }
 
 fn button_of(device: Device, action: &str) -> &'static str {
@@ -383,6 +468,13 @@ impl Inputs {
         [mouse.x + right * 2.9 * dt, -mouse.y + up * 2.0 * dt]
     }
 
+    /// Drag of the mouse or the right stick, in the garage.
+    pub fn look_around_car(&mut self, dt: f32) -> [f32; 2] {
+        let mouse = std::mem::take(&mut self.mouse) * 0.004 * self.mouse_speed;
+        let [right, up] = self.look();
+        [mouse.x + right * 2.2 * dt, mouse.y + up * 1.6 * dt]
+    }
+
     /// Where to walk: right and forward.
     pub fn walk_direction(&self) -> glam::Vec2 {
         let strength = |action: &str| self.input.get_action_strength(action);
@@ -393,6 +485,23 @@ impl Inputs {
         let axis = |a: JoyAxis| past_deadzone(self.input.get_joy_axis(self.pad, a));
         let stick = glam::Vec2::new(axis(JoyAxis::LEFT_X), -axis(JoyAxis::LEFT_Y));
         (keys + stick).clamp_length_max(1.0)
+    }
+
+    /// Where the photo camera goes: right, forward and up.
+    pub fn fly(&self) -> [f32; 3] {
+        let strength = |action: &str| self.input.get_action_strength(action);
+        let axis = |a: JoyAxis| past_deadzone(self.input.get_joy_axis(self.pad, a));
+        [
+            strength("photo_right") - strength("photo_left") + axis(JoyAxis::LEFT_X),
+            strength("photo_forward") - strength("photo_back") - axis(JoyAxis::LEFT_Y),
+            strength("photo_up") - strength("photo_down"),
+        ]
+    }
+
+    /// Share to zoom in by.
+    pub fn zoom(&self, dt: f32) -> f32 {
+        let strength = |action: &str| self.input.get_action_strength(action);
+        (strength("photo_closer") - strength("photo_wider")) * dt
     }
 
     /// The key or button to show in a prompt.
@@ -498,7 +607,11 @@ mod tests {
 
     #[test]
     fn every_action_is_on_a_pad_and_no_button_does_two_things() {
-        const BY_STICK: [&str; 6] = [
+        const BY_STICK: [&str; 10] = [
+            "photo_forward",
+            "photo_back",
+            "photo_left",
+            "photo_right",
             "drive_left",
             "drive_right",
             "foot_forward",
@@ -509,7 +622,11 @@ mod tests {
         for b in BINDINGS {
             let pedal = PEDAL_AXES.iter().any(|p| p.0 == b.action);
             assert!(
-                b.button.is_some() || pedal || BY_STICK.contains(&b.action),
+                // The map and photo mode are in the menu of the car.
+                b.button.is_some()
+                    || pedal
+                    || ["map_big", "car_photo"].contains(&b.action)
+                    || BY_STICK.contains(&b.action),
                 "{}",
                 b.action
             );
@@ -518,6 +635,7 @@ mod tests {
             &[When::Car, When::World][..],
             &[When::Foot, When::World],
             &[When::Menu],
+            &[When::Photo],
         ] {
             let (mut buttons, mut keys) = (Vec::new(), Vec::new());
             for b in BINDINGS.iter().filter(|b| listening.contains(&b.when)) {
@@ -537,6 +655,8 @@ mod tests {
     #[test]
     fn help_names_the_right_buttons() {
         assert!(help(Device::Keyboard, false).contains("Spasi  rem tangan"));
+        assert!(!help(Device::Xbox, false).contains("peta besar"));
+        assert!(help(Device::Xbox, true).contains("D-pad atas  peta besar"));
         assert!(help(Device::Xbox, false).contains("RB  gigi naik"));
         assert!(help(Device::PlayStation, false).contains("✕  rem tangan"));
         assert!(help(Device::PlayStation, false).contains("R2, L2  gas, rem"));

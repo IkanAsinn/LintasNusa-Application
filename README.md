@@ -52,7 +52,9 @@ Di mobil:
 | L | B | ○ | Lampu |
 | H | Tekan stik kiri | L3 | Klakson |
 | R | View | Create/Share | Kembali ke jalan terdekat |
-| **F** | **D-pad atas** | **D-pad atas** | **Menu mobil: keluar, tidur sampai pagi, istirahat dua jam** |
+| **F** | **D-pad atas** | **D-pad atas** | **Menu mobil: keluar, tidur sampai pagi, istirahat dua jam, kustom mobil, mode foto, peta besar** |
+| N | lewat menu mobil | lewat menu mobil | Peta besar |
+| P | lewat menu mobil | lewat menu mobil | Mode foto |
 
 Jalan kaki:
 
@@ -62,10 +64,18 @@ Jalan kaki:
 | Shift | Tekan stik kiri | L3 | Lari |
 | F | A | ✕ | Pakai pompa, toilet, tempat wudu, warung, atau masuk mobil |
 | R | View | Create/Share | Kembali ke samping mobil |
+| N | D-pad atas | D-pad atas | Peta besar |
+| P | Y | △ | Mode foto |
 
 Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 atau D-pad bawah mengganti kualitas grafis, F1 atau Start menampilkan bantuan.
 
-SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Mobil ini memakai solar.
+SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan memakai solar.
+
+**Garasi.** Sebelum jalan, game bertanya apakah mobil mau dikustom dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
+
+**Peta.** Peta kecil di pojok kanan atas berputar mengikuti arahmu, huruf U menunjuk utara. Peta besar menampilkan jalan, namanya, SPBU, musholla, dan toilet.
+
+**Mode foto.** Waktu berhenti dan kamera bisa terbang sampai 45 m dari pemain. Ada zoom, enam filter warna, dan latar buram. Foto disimpan ke folder "Lintas Nusa" di Pictures. Tempatnya ditulis di layar setelah foto diambil.
 
 Controller dan setir USB belum pernah dicoba dengan alat asli, hanya dengan event tiruan. Untuk setir, ubah `lintas_nusa/input/steering_device` menjadi `wheel` di Project Settings.
 
@@ -107,10 +117,16 @@ Jalan kaki, isi solar, toilet, wudu, sholat, dan tidur:
 godot --headless --path godot --fixed-fps 60 res://scenes/walk_test.tscn -- --hour=12.5 --park=FuelStation:-3:7.7
 ```
 
+Garasi, peta, dan mode foto:
+
+```bash
+godot --headless --path godot --fixed-fps 60 res://scenes/garage_test.tscn
+```
+
 Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan menulis `frame_ms` ke `hasil.json`:
 
 ```bash
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--garage`, `--big-map`, `--photo`.

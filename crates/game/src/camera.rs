@@ -4,6 +4,7 @@
 use crate::car_model::DRIVER_EYES;
 use crate::convert::*;
 use crate::interlude::Shot;
+use crate::photo::Photo;
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::Camera3D;
@@ -151,6 +152,26 @@ impl CameraRig {
             Basis::from_quaternion(quat_to_godot(q)),
             to_godot(shot.eye.to_local(origin)),
         ));
+    }
+
+    /// The present view, to start photo mode from.
+    pub fn shot(&self, origin: DVec2) -> Shot {
+        let at = self.node.get_transform();
+        let forward = -at.basis.col_c();
+        Shot {
+            eye: WorldPos::from_local(to_glam(at.origin), origin),
+            yaw: forward.x.atan2(-forward.z),
+            pitch: forward.y.clamp(-1.0, 1.0).asin(),
+            fov: self.node.get_fov(),
+        }
+    }
+
+    pub fn focus(&mut self, photo: &Photo) {
+        photo.focus(&mut self.node);
+    }
+
+    pub fn clear_lens(&mut self) {
+        self.node.set_attributes(Gd::null_arg());
     }
 
     pub fn position(&self) -> Vector3 {

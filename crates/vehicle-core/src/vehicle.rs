@@ -108,6 +108,11 @@ impl Vehicle {
         }
     }
 
+    /// Other parts on the same car; speed, fuel and gear stay.
+    pub fn refit(&mut self, params: VehicleParams) {
+        self.params = params;
+    }
+
     pub fn params(&self) -> &VehicleParams {
         &self.params
     }

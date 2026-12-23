@@ -7,10 +7,13 @@ Versi format: **3**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan
 ```text
 data/build/<region>/
 ├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk
+├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah
 ├── far.lnf            # medan jauh untuk seluruh region
 ├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
 └── chunks/<pulau>_<x>_<y>.lnc
 ```
+
+`atlas.toml` hanya untuk peta yang dilihat pemain. Posisinya meter bulat di bidang pulau (timur, utara), dan garisnya disederhanakan dengan simpangan paling besar 1 m.
 
 `region.toml` ditulis paling akhir, jadi build yang terputus tidak terlihat seperti build yang lengkap.
 

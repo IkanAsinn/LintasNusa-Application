@@ -174,6 +174,12 @@ pub fn read_manifest(dir: &Path) -> Result<RegionManifest, String> {
     Ok(manifest)
 }
 
+pub fn read_atlas(dir: &Path) -> Result<Atlas, String> {
+    let path = dir.join(ATLAS_FILE);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk, String> {
     let path = dir.join(chunk_file_name(id));
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;

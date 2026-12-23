@@ -23,6 +23,10 @@ pub struct Scene {
     /// 1 in the cabin, 0 behind the car.
     pub inside: f32,
     pub horn: bool,
+    /// 0 standard, 1 a tune, 2 a ship, 3 a duck.
+    pub horn_kind: u8,
+    /// Open exhaust pipes, from 0 to 1.
+    pub loud: f32,
     /// 0 to 1 over one pass of the wipers.
     pub wiper: f32,
     /// Height above the sea shore: waves are only heard close to it.
@@ -160,7 +164,9 @@ impl Engine {
         self.muffle
             .tune(Kind::Low, 2600.0 - 1900.0 * s.inside + 500.0 * s.load, 0.7);
         let loud = 0.42 + 0.34 * s.load + 0.10 * (s.rpm / 4000.0);
-        (self.muffle.run(body + clatter + shake) + whistle) * loud * (1.0 - 0.45 * s.inside)
+        let open = 1.0 + 0.55 * s.loud * (0.4 + 0.6 * s.load);
+        let bark = body * (1.0 + 0.9 * s.loud);
+        (self.muffle.run(bark + clatter + shake) + whistle) * loud * open * (1.0 - 0.45 * s.inside)
     }
 }
 
@@ -197,6 +203,8 @@ struct Side {
     waves: Rush,
     stones: Filter,
     leaves: Rush,
+    /// Slow mean of the output.
+    rest: f32,
 }
 
 impl Side {
@@ -211,6 +219,7 @@ impl Side {
             waves: Rush::new(seed + 67, Kind::Low),
             stones: Filter::new(Kind::Band, 1500.0, 1.4),
             leaves: Rush::new(seed + 83, Kind::Band),
+            rest: 0.0,
         }
     }
 
@@ -241,8 +250,10 @@ pub struct Synth {
     sides: [Side; 2],
     squeal: Filter,
     squeal_phase: f32,
-    horn: [f32; 2],
+    horn: [f32; 3],
     horn_level: f32,
+    horn_clock: f32,
+    horn_chord: [f32; 3],
     birds: [Singer; 3],
     crickets: [Singer; 3],
     clock: f32,
@@ -270,8 +281,10 @@ impl Synth {
             sides: [Side::new(0x1234_5678), Side::new(0x0BAD_CAFE)],
             squeal: Filter::new(Kind::Band, 950.0, 6.0),
             squeal_phase: 0.0,
-            horn: [0.0; 2],
+            horn: [0.0; 3],
             horn_level: 0.0,
+            horn_clock: 0.0,
+            horn_chord: [0.0; 3],
             birds: [
                 singer(2900.0, 0.25, 1.0),
                 singer(3700.0, 0.80, 2.0),
@@ -330,6 +343,8 @@ impl Synth {
             self.foot.tune(Kind::Band, tone, 0.8);
         }
         now.horn = to.horn;
+        now.horn_kind = to.horn_kind;
+        now.loud = to.loud;
         now.wiper = to.wiper;
     }
 
@@ -353,15 +368,16 @@ impl Synth {
 
         let blow = if s.horn { 1.0 } else { 0.0 };
         self.horn_level += (blow - self.horn_level) * (1.0 / (0.012 * RATE));
-        let mut horn = 0.0;
-        if self.horn_level > 0.001 {
-            for (phase, frequency) in self.horn.iter_mut().zip([415.0, 510.0]) {
-                *phase = (*phase + frequency / RATE).fract();
-                let a = *phase * TAU;
-                horn += (a.sin() + 0.6 * (2.0 * a).sin() + 0.45 * (3.0 * a).sin()).tanh();
-            }
-            horn *= 0.22 * self.horn_level * (1.0 - 0.4 * s.inside);
-        }
+        self.horn_clock = if self.horn_level > 0.002 {
+            self.horn_clock + 1.0 / RATE
+        } else {
+            0.0
+        };
+        let horn = if self.horn_level > 0.001 {
+            self.sound_horn(s) * self.horn_level * (1.0 - 0.4 * s.inside)
+        } else {
+            0.0
+        };
 
         // Blades rub hardest in the middle of each stroke.
         let stroke = (s.wiper * 2.0 * PI).sin().abs();
@@ -432,9 +448,75 @@ impl Synth {
                 + waves
                 + wiper * side.rain.noise.next()
                 + (birds[ear] + crickets[ear]) * outside * (1.0 - s.rain);
-            out[ear] = (out[ear] * 0.8).tanh();
+            // An engine pushes more than it pulls; the ear wants the middle at rest.
+            let v = (out[ear] * 0.8).tanh() * 0.90;
+            side.rest += (v - side.rest) * (TAU * 12.0 / RATE);
+            out[ear] = v - side.rest;
         }
         out
+    }
+
+    fn sound_horn(&mut self, s: &Scene) -> f32 {
+        // Our own tune: root of the chord in semitones above A, and beats.
+        const TUNE: [(f32, f32); 12] = [
+            (0.0, 1.0),
+            (4.0, 1.0),
+            (7.0, 1.0),
+            (12.0, 2.0),
+            (7.0, 1.0),
+            (9.0, 1.0),
+            (7.0, 2.0),
+            (4.0, 1.0),
+            (5.0, 1.0),
+            (2.0, 1.0),
+            (0.0, 3.0),
+            (-100.0, 1.0),
+        ];
+        let t = self.horn_clock;
+        let (chord, level) = match s.horn_kind {
+            1 => {
+                let beats: f32 = TUNE.iter().map(|n| n.1).sum();
+                let mut at = (t * 7.5) % beats;
+                let mut note = (0.0, 0.0);
+                for (tone, length) in TUNE {
+                    if at < length {
+                        let gap = (length - at).min(at * 6.0 + 0.2).min(0.25) * 4.0;
+                        note = (tone, gap.clamp(0.0, 1.0));
+                        break;
+                    }
+                    at -= length;
+                }
+                if note.0 < -50.0 {
+                    (self.horn_chord, 0.0)
+                } else {
+                    let root = 440.0 * 2f32.powf(note.0 / 12.0);
+                    ([root, root * 1.26, root * 1.5], note.1 * 0.13)
+                }
+            }
+            2 => ([87.0, 110.0, 131.0], 0.24),
+            3 => {
+                // Quack: the tone falls within each of three calls a second.
+                let call = (t * 3.0).fract();
+                let tone = 620.0 - 260.0 * call;
+                let open = (call * 14.0).min(1.0) * ((0.62 - call) * 9.0).clamp(0.0, 1.0);
+                ([tone, tone * 1.02, tone * 2.01], 0.18 * open)
+            }
+            _ => ([415.0, 510.0, 0.0], 0.22),
+        };
+        // Pipes cannot change their note at once.
+        for (now, to) in self.horn_chord.iter_mut().zip(chord) {
+            *now += (to - *now) * if s.horn_kind == 1 { 0.02 } else { 0.2 };
+        }
+        let mut out = 0.0;
+        for (phase, frequency) in self.horn.iter_mut().zip(self.horn_chord) {
+            if frequency < 20.0 {
+                continue;
+            }
+            *phase = (*phase + frequency / RATE).fract();
+            let a = *phase * TAU;
+            out += (a.sin() + 0.6 * (2.0 * a).sin() + 0.45 * (3.0 * a).sin()).tanh();
+        }
+        out * level
     }
 
     /// Birds by day and crickets at night, for the left and right ear.
@@ -547,6 +629,8 @@ mod tests {
             night: 1.0,
             inside: 0.0,
             horn: true,
+            horn_kind: 1,
+            loud: 1.0,
             wiper: 0.3,
             shore: 1.0,
             water: 1.0,

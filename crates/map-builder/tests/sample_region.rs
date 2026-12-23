@@ -341,9 +341,34 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
 }
 
 #[test]
+fn the_atlas_follows_every_road() {
+    let atlas = &region().0.atlas;
+    let at = |p: [i32; 2]| DVec2::new(f64::from(p[0]), f64::from(p[1]));
+    let segments: Vec<[DVec2; 2]> = atlas
+        .roads
+        .iter()
+        .flat_map(|r| r.points.windows(2).map(|w| [at(w[0]), at(w[1])]))
+        .collect();
+    for chunk in chunks().values() {
+        for s in chunk.roads.iter().flat_map(|r| &r.stations) {
+            let p = s.center.to_world(chunk.id.origin()).plane();
+            let near = segments.iter().any(|[a, b]| {
+                let t = ((p - *a).dot(*b - *a) / (*b - *a).length_squared()).clamp(0.0, 1.0);
+                // One metre from simplifying, and less than one from rounding.
+                (p - *a - (*b - *a) * t).length() < 2.0
+            });
+            assert!(near, "{p} is not on the atlas");
+        }
+    }
+    assert!(atlas.roads.iter().all(|r| !r.name.is_empty()));
+    assert_eq!(atlas.places.len(), 4);
+}
+
+#[test]
 fn building_twice_gives_identical_files() {
     let (first, second) = (&region().0, build());
     assert_eq!(first.report, second.report);
+    assert_eq!(first.atlas, second.atlas);
     assert_eq!(first.far.encode(), second.far.encode());
     for (a, b) in first.chunks.iter().zip(&second.chunks) {
         assert_eq!(encode_chunk(a), encode_chunk(b), "chunk {}", a.id);
