@@ -148,6 +148,9 @@ const WORDS: &[(&str, &str)] = &[
     ),
     ("Mode foto", "Photo mode"),
     ("Peta besar", "Big map"),
+    ("Lalu lintas: {}", "Traffic: {}"),
+    ("Sepi", "Quiet"),
+    ("Ramai", "Busy"),
     (
         "Telepon bantuan: minta diantar 10 liter",
         "Call for help: have 10 litres brought",

@@ -32,7 +32,7 @@ pub struct Lights {
 
 pub struct CarModel {
     pub root: Gd<Node3D>,
-    wheels: [Gd<Node3D>; WHEELS],
+    pub wheels: [Gd<Node3D>; WHEELS],
     steering_rim: Gd<Node3D>,
     dials: Gd<MeshInstance3D>,
     glass: Gd<MeshInstance3D>,
@@ -45,8 +45,8 @@ pub struct CarModel {
     lamps: Vec<(&'static str, Gd<MeshInstance3D>)>,
     beams: Vec<Gd<SpotLight3D>>,
     /// Everything that takes the paint, and the wheels with their own colour.
-    coats: Vec<Gd<ShaderMaterial>>,
-    rims: Gd<ShaderMaterial>,
+    pub coats: Vec<Gd<ShaderMaterial>>,
+    pub rims: Gd<ShaderMaterial>,
     /// Slot, option and what it adds to the car.
     extras: Vec<(Slot, usize, Gd<MeshInstance3D>)>,
     roof_lamps: Gd<MeshInstance3D>,
@@ -376,6 +376,7 @@ impl CarModel {
             let mut node = MeshInstance3D::new_alloc();
             node.set_mesh(&part(name).get_mesh().expect("car parts have a mesh"));
             node.set_material_override(&parts.clone().upcast::<Material>());
+            node.set_name(name);
             parent.add_child(&node);
             node
         };

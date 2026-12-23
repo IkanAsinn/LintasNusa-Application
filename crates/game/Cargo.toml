@@ -20,4 +20,5 @@ map-format.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+traffic-core.workspace = true
 vehicle-core.workspace = true

@@ -10,8 +10,6 @@ use map_format::{LaneControl, LaneKind, LaneRef, Light, NO_JUNCTION};
 
 /// Drivers think ten times a second, not all in the same frame.
 const THINK_S: f64 = 0.1;
-/// Seconds that somebody stays put after a collision.
-const SHOCK_S: f64 = 8.0;
 /// Free road needed around a new vehicle.
 const ROOM: f64 = 32.0;
 
@@ -45,7 +43,6 @@ pub enum Blinker {
     Off,
     Left,
     Right,
-    Both,
 }
 
 pub struct Vehicle {
@@ -83,7 +80,6 @@ pub struct Vehicle {
     waited: f64,
     blocked: f64,
     horn_left: f64,
-    shock: f64,
 }
 
 impl Vehicle {
@@ -170,11 +166,41 @@ impl Traffic {
         self.vehicles.retain(|v| v.front_axle.distance(at) > radius);
     }
 
-    /// The vehicle was hit: it stops and switches its hazard lights on.
-    pub fn shock(&mut self, id: u32) {
-        if let Some(v) = self.vehicles.iter_mut().find(|v| v.id == id) {
-            v.shock = SHOCK_S;
+    /// Takes a vehicle off the road, for when it was hit and only physics moves
+    /// it. Until it is back it has to be one of the actors.
+    pub fn take(&mut self, id: u32) -> Option<Vehicle> {
+        let i = self.vehicles.iter().position(|v| v.id == id)?;
+        Some(self.vehicles.remove(i))
+    }
+
+    /// Drives on from where the vehicle stands now, if that is close enough to
+    /// its way and roughly in line with it.
+    pub fn put_back(
+        &mut self,
+        mut v: Vehicle,
+        front_axle: DVec3,
+        rear_axle: DVec3,
+    ) -> Result<(), Vehicle> {
+        let kind = &self.config.kinds[v.kind];
+        let (from, to) = (v.s - BEHIND, v.s + SIGHT);
+        let Some(on) = v.path.project(front_axle, from, to, 2.5) else {
+            return Err(v);
+        };
+        let forward = (front_axle - rear_axle).truncate().normalize_or_zero();
+        if forward.dot(on.direction) < 0.9 {
+            return Err(v);
         }
+        v.s = on.s + kind.front_overhang_m;
+        v.offset = on.right;
+        (v.front_axle, v.rear_axle) = (front_axle, rear_axle);
+        (v.speed, v.acceleration, v.drift) = (0.0, 0.0, 0.0);
+        (v.waited, v.blocked, v.think_in) = (0.0, 0.0, 0.0);
+        v.decision = Decision {
+            offset: v.offset,
+            ..Decision::default()
+        };
+        self.vehicles.push(v);
+        Ok(())
     }
 
     pub fn update(&mut self, dt: f64, eye: Eye, hour: f64, actors: &[Actor]) {
@@ -223,15 +249,7 @@ impl Traffic {
                 .is_none_or(|p| p.light(group, clock) == Light::Green)
         };
         let d = me.decide(bodies, graph, &green);
-        if v.shock > 0.0 {
-            v.decision = Decision {
-                acceleration: -5.0,
-                offset: v.offset,
-                ..Decision::default()
-            };
-        } else {
-            v.decision = d;
-        }
+        v.decision = d;
         v.think_in = THINK_S;
         // Trucks and buses greet whom they overtake; everybody asks for room.
         if d.starts_pass && kind.class.is_heavy() && v.random.unit() < 0.4 {
@@ -246,11 +264,7 @@ impl Traffic {
         } else if !d.blocked {
             v.blocked = 0.0;
         }
-        v.blinker = if v.shock > 0.0 {
-            Blinker::Both
-        } else {
-            blinker(v, d.pass)
-        };
+        v.blinker = blinker(v, d.pass);
     }
 
     fn bodies(&self, actors: &[Actor]) -> Vec<Body> {
@@ -551,7 +565,6 @@ impl Traffic {
             waited: 0.0,
             blocked: 0.0,
             horn_left: 0.0,
-            shock: 0.0,
         };
         // Already at its place in the lane.
         let room = model.width_m / 2.0 - v.path.leg(s).left_room;
@@ -598,7 +611,6 @@ fn blinker(v: &Vehicle, pass: Option<Pass>) -> Blinker {
 }
 
 fn step(v: &mut Vehicle, dt: f64, wheelbase: f64, overhang: f64, class: Class) {
-    v.shock = (v.shock - dt).max(0.0);
     v.horn_left = (v.horn_left - dt).max(0.0);
     v.horn = v.horn_left > 0.0;
     // Feet move the pedals in time, faster on the brake.

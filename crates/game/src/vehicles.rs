@@ -163,6 +163,12 @@ fn read<T>(path: &str, parse: impl Fn(&str) -> Result<T, String>) -> Result<T, S
     parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The data file of a vehicle as text.
+pub fn sheet(id: &str) -> Option<String> {
+    let text = FileAccess::get_file_as_string(&format!("res://data/vehicles/{id}.toml"));
+    (!text.is_empty()).then(|| text.to_string())
+}
+
 pub fn params(id: &str) -> Result<Params, String> {
     read(&format!("res://data/vehicles/{id}.toml"), Params::from_toml)
 }

@@ -231,3 +231,27 @@ fn nobody_appears_or_vanishes_in_plain_sight() {
     }
     assert!(known.len() > 10);
 }
+
+#[test]
+fn a_vehicle_that_was_pushed_drives_on() {
+    let mut t = traffic(&[straight(3000.0, true)], &[]);
+    only(&mut t, 1);
+    let eye = eye(DVec3::new(0.0, 300.0, 0.0));
+    let id = t.put(kind("akari_7"), lane(0), 200.0, &[]).unwrap();
+    t.update(STEP, eye, 0.0, &[]);
+    let v = t.take(id).expect("it was there");
+    assert!(t.vehicles.is_empty());
+    // Across the road nobody can drive on, a little to the side they can.
+    let (front, rear) = (v.front_axle, v.rear_axle);
+    let middle = (front + rear) / 2.0;
+    let across = DVec3::X * front.distance(rear) / 2.0;
+    let v = t.put_back(v, middle + across, middle - across);
+    let v = v.err().expect("it stands across the road");
+    let aside = DVec3::X * 0.8;
+    assert!(t.put_back(v, front + aside, rear + aside).is_ok());
+    for _ in 0..MINUTE / 6 {
+        t.update(STEP, eye, 0.0, &[]);
+    }
+    assert!(t.vehicles[0].speed > 8.0, "{}", t.vehicles[0].speed);
+    assert!(t.vehicles[0].offset().abs() < 0.3);
+}

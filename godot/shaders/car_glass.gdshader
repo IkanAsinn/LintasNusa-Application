@@ -12,6 +12,8 @@ instance uniform float wiper_back = 0.0;
 uniform vec4 lamps = vec4(-1.9, 1.95, 0.42, 0.42);
 // Windows behind this are dark.
 uniform float tint_from = 0.41;
+// Dark film on the windows of others, from 0 to 1.
+uniform float film = 0.0;
 // Foot of the windscreen, its rise per metre of glass, and the wipers.
 uniform float screen_foot = 0.405;
 uniform float screen_rise = 0.625;
@@ -47,6 +49,9 @@ void fragment() {
 	float facing_eye = abs(dot(normalize(VIEW), NORMAL));
 	float opacity = lamp ? 0.04 : (front ? 0.16 : 0.58);
 	vec3 tint = lamp && place.z > 0.0 ? vec3(0.16, 0.004, 0.004) : vec3(0.004, 0.006, 0.006);
+	if (!lamp) {
+		opacity = mix(opacity, front ? 0.80 : 0.96, film);
+	}
 	if (lamp && place.z > 0.0) {
 		opacity = 0.42;
 	}

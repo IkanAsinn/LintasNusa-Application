@@ -29,6 +29,28 @@ impl Default for Motor {
     }
 }
 
+/// Others that can be heard at the same time.
+pub const PASSING: usize = 3;
+
+/// Somebody else on the road.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Passing {
+    /// 0 for nobody.
+    pub id: u32,
+    pub motor: Motor,
+    pub rpm: f32,
+    pub load: f32,
+    pub speed: f32,
+    /// How loud the distance leaves it.
+    pub gain: f32,
+    /// From -1, left, to 1, right.
+    pub pan: f32,
+    /// Metres per second towards the listener.
+    pub approach: f32,
+    pub horn: bool,
+    pub heavy: bool,
+}
+
 /// What can be heard right now. Shares run from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scene {
@@ -61,6 +83,7 @@ pub struct Scene {
     pub steps: u32,
     /// Footsteps on earth and grass instead of a hard floor.
     pub soft: f32,
+    pub others: [Passing; PASSING],
 }
 
 /// Second-order filter.
@@ -289,9 +312,94 @@ struct Singer {
     song: [f32; 4],
 }
 
+/// Engine, tyres and horn of somebody else.
+struct Passer {
+    now: Passing,
+    engine: Engine,
+    tyres: Rush,
+    horn: [f32; 2],
+    horn_level: f32,
+}
+
+impl Passer {
+    fn new(seed: u32) -> Self {
+        Self {
+            now: Passing::default(),
+            engine: Engine::new(Motor::default()),
+            tyres: Rush::new(seed, Kind::Band),
+            horn: [0.0; 2],
+            horn_level: 0.0,
+        }
+    }
+
+    /// `to` is where the same vehicle is now, or nothing when it has left.
+    fn approach(&mut self, to: Option<&Passing>, dt: f32) {
+        let now = &mut self.now;
+        let follow = |a: &mut f32, b: f32, seconds: f32| {
+            *a += (b - *a) * (1.0 - (-dt / seconds).exp());
+        };
+        let Some(to) = to else {
+            follow(&mut now.gain, 0.0, 0.08);
+            now.horn = false;
+            return;
+        };
+        follow(&mut now.gain, to.gain, 0.06);
+        follow(&mut now.pan, to.pan, 0.05);
+        follow(&mut now.rpm, to.rpm, 0.12);
+        follow(&mut now.load, to.load, 0.2);
+        follow(&mut now.speed, to.speed, 0.1);
+        follow(&mut now.approach, to.approach.clamp(-60.0, 60.0), 0.08);
+        now.horn = to.horn;
+        let pitch = 343.0 / (343.0 - now.approach);
+        let low = if now.heavy { 330.0 } else { 520.0 };
+        let tone = (low + 11.0 * now.speed) * pitch;
+        self.tyres.filter.tune(Kind::Band, tone, 0.55);
+    }
+
+    fn sample(&mut self, s: &Scene, noise: &mut Noise) -> [f32; 2] {
+        let now = self.now;
+        if now.gain < 0.003 {
+            return [0.0; 2];
+        }
+        // Higher while it comes, lower once it has passed.
+        let pitch = 343.0 / (343.0 - now.approach);
+        let scene = Scene {
+            motor: now.motor,
+            rpm: now.rpm * pitch,
+            load: now.load,
+            inside: s.inside,
+            ..Scene::default()
+        };
+        let engine = self.engine.next(&scene, noise) * if now.heavy { 0.85 } else { 0.42 };
+        let pace = (now.speed / 25.0).min(1.4);
+        let weight = if now.heavy { 1.5 } else { 1.0 };
+        let tyres = self.tyres.next() * pace.powf(1.4) * weight * (0.62 + 0.5 * s.wet);
+        let blow = if now.horn { 1.0 } else { 0.0 };
+        self.horn_level += (blow - self.horn_level) / (0.012 * RATE);
+        let mut horn = 0.0;
+        if self.horn_level > 0.002 {
+            let notes = if now.heavy {
+                [233.0, 294.0]
+            } else {
+                [392.0, 494.0]
+            };
+            for (phase, tone) in self.horn.iter_mut().zip(notes) {
+                *phase = (*phase + tone * pitch / RATE).fract();
+                horn += ((*phase * TAU).sin() * 2.6).tanh() * 0.30;
+            }
+        }
+        let sum = (engine + tyres + horn * self.horn_level) * now.gain * (1.0 - 0.62 * s.inside);
+        [
+            sum * (0.5 - 0.42 * now.pan).sqrt(),
+            sum * (0.5 + 0.42 * now.pan).sqrt(),
+        ]
+    }
+}
+
 pub struct Synth {
     noise: Noise,
     engine: Engine,
+    passers: [Passer; PASSING],
     sides: [Side; 2],
     squeal: Filter,
     squeal_phase: f32,
@@ -323,6 +431,7 @@ impl Synth {
         Self {
             noise: Noise(0x9E37_79B9),
             engine: Engine::new(Motor::default()),
+            passers: [31, 57, 83].map(Passer::new),
             sides: [Side::new(0x1234_5678), Side::new(0x0BAD_CAFE)],
             squeal: Filter::new(Kind::Band, 950.0, 6.0),
             squeal_phase: 0.0,
@@ -387,6 +496,22 @@ impl Synth {
             let tone = 1500.0 - 950.0 * to.soft + 300.0 * self.noise.next();
             self.foot.tune(Kind::Band, tone, 0.8);
         }
+        for i in 0..PASSING {
+            let here = |id: u32| to.others.iter().find(|o| o.id == id && id > 0);
+            let id = self.passers[i].now.id;
+            if here(id).is_none() && self.passers[i].now.gain < 0.004 {
+                // Free again: takes somebody nobody else plays.
+                let played = self.passers.each_ref().map(|p| p.now.id);
+                let new = to
+                    .others
+                    .iter()
+                    .find(|o| o.id > 0 && !played.contains(&o.id));
+                self.passers[i].now =
+                    new.map_or(Passing::default(), |o| Passing { gain: 0.004, ..*o });
+            }
+            let to = here(self.passers[i].now.id);
+            self.passers[i].approach(to, dt);
+        }
         now.motor = to.motor;
         now.horn = to.horn;
         now.horn_kind = to.horn_kind;
@@ -400,6 +525,12 @@ impl Synth {
         let pace = (s.speed / 28.0).min(1.4);
 
         let engine = self.engine.next(s, &mut self.noise);
+        let mut passing = [0.0; 2];
+        for p in &mut self.passers {
+            let [left, right] = p.sample(s, &mut self.noise);
+            passing[0] += left;
+            passing[1] += right;
+        }
 
         let sliding = ((s.squeal - 0.80) / 0.25).clamp(0.0, 1.0) * (s.speed / 6.0).min(1.0);
         let screech = if sliding > 0.001 {
@@ -480,6 +611,7 @@ impl Synth {
             let leaves = side.leaves.next() * 0.008 * gust * outside * (1.0 - pace.min(1.0));
             let waves = side.waves.next() * s.shore * (0.10 + 0.55 * swell) * outside * 0.35;
             out[ear] = engine * 0.62
+                + passing[ear]
                 + screech
                 + tap
                 + step

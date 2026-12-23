@@ -31,6 +31,8 @@ mod sound;
 mod stops;
 mod streamer;
 mod synth;
+mod traffic;
+mod traffic_model;
 mod vehicles;
 mod walker;
 

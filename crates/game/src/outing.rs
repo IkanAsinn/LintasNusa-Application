@@ -11,6 +11,7 @@ use crate::lang::{self, fill, is_english, tr};
 use crate::photo::Photo;
 use crate::stops::*;
 use crate::streamer::Streamer;
+use crate::traffic::{LEVELS, save_level};
 use crate::walker::Walker;
 use geo::WorldPos;
 use glam::{DVec2, Quat, Vec3};
@@ -35,6 +36,8 @@ pub enum Choice {
     Garage,
     Map,
     Photo,
+    /// More or fewer other vehicles.
+    Traffic,
     SleepTillMorning,
     Nap,
     CallForFuel,
@@ -181,6 +184,10 @@ impl Drive {
             (tr("Mode foto").to_owned(), Choice::Photo),
             (tr("Peta besar").to_owned(), Choice::Map),
             (
+                fill("Lalu lintas: {}", &[&tr(LEVELS[self.others.level()])]),
+                Choice::Traffic,
+            ),
+            (
                 OTHER_LANGUAGE[usize::from(is_english())].to_owned(),
                 Choice::Language,
             ),
@@ -243,6 +250,17 @@ impl Drive {
             Choice::Garage => self.enter_garage(),
             Choice::Photo => self.start_photo(),
             Choice::Map => self.outing.big_map = !self.outing.big_map,
+            Choice::Traffic => {
+                let level = (self.others.level() + 1) % LEVELS.len();
+                self.others.set_level(level);
+                save_level(level);
+                // Stays open, to try the next one.
+                self.open_car_menu();
+                if let Some(menu) = &mut self.outing.menu {
+                    let here = |i: &(String, Choice)| matches!(i.1, Choice::Traffic);
+                    menu.selected = menu.items.iter().position(here).unwrap_or(0);
+                }
+            }
             Choice::SleepTillMorning => {
                 let hours = (WAKE_AT - self.atmosphere.hour).rem_euclid(24.0);
                 self.sleep(if hours < 1.0 { hours + 24.0 } else { hours });

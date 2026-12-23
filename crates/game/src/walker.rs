@@ -6,6 +6,7 @@
 use crate::car::CAR_LAYER;
 use crate::convert::*;
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER};
+use crate::traffic::TRAFFIC_LAYER;
 use geo::WorldPos;
 use glam::{DVec2, Quat, Vec2, Vec3};
 use godot::classes::character_body_3d::MotionMode;
@@ -54,7 +55,7 @@ impl Walker {
         body.add_child(&shape);
         body.set_motion_mode(MotionMode::FLOATING);
         body.set_collision_layer(0);
-        body.set_collision_mask(GROUND_LAYER | OBSTACLE_LAYER | CAR_LAYER);
+        body.set_collision_mask(GROUND_LAYER | OBSTACLE_LAYER | CAR_LAYER | TRAFFIC_LAYER);
         parent.add_child(&body);
         let mut ray = PhysicsRayQueryParameters3D::new_gd();
         ray.set_collision_mask(GROUND_LAYER | OBSTACLE_LAYER | CAR_LAYER);

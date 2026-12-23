@@ -7,6 +7,7 @@ use crate::custom::Look;
 use crate::machine::{Machine, Params};
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use crate::synth::Motor;
+use crate::traffic::TRAFFIC_LAYER;
 use crate::vehicles::{self, BikeFit, Fit, Shape};
 use geo::WorldPos;
 use glam::{DVec2, Mat3, Quat, Vec3};
@@ -164,7 +165,7 @@ impl Car {
             .transform(offset)
             .done();
         server.body_set_collision_layer(body, CAR_LAYER);
-        server.body_set_collision_mask(body, GROUND_LAYER | OBSTACLE_LAYER);
+        server.body_set_collision_mask(body, GROUND_LAYER | OBSTACLE_LAYER | TRAFFIC_LAYER);
         let inertia = to_godot(params.body().inertia.diagonal());
         for (param, value) in [
             (BodyParameter::MASS, params.body().mass_kg.to_variant()),
@@ -266,6 +267,15 @@ impl Car {
             BodyState::ANGULAR_VELOCITY,
             &to_godot(s.angular_velocity).to_variant(),
         );
+    }
+
+    /// Rolls with this velocity. For tests.
+    pub fn push(&mut self, velocity: Vec3) {
+        let state = ChassisState {
+            velocity,
+            ..self.state()
+        };
+        self.write(&state);
     }
 
     /// The driver gets out, or in again.
@@ -505,14 +515,12 @@ impl Car {
 
     /// The engine as the ear knows it.
     pub fn motor(&self) -> Motor {
-        let engine = self.params.engine();
-        Motor {
-            cylinders: engine.cylinders,
-            diesel: self.params.fuel().name == FuelKind::Diesel,
-            turbo: engine.turbo,
-            litres: engine.litres,
-            max_rpm: engine.max_rpm,
-        }
+        self.params.motor()
+    }
+
+    /// The body in the physics.
+    pub fn rid(&self) -> Rid {
+        self.body
     }
 
     pub fn senses(&self) -> Senses {

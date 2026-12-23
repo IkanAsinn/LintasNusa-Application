@@ -1,6 +1,7 @@
 //! What the player drives: a car or a motorcycle, behind one face.
 
 use crate::custom::Look;
+use crate::synth::Motor;
 use glam::Vec3;
 use vehicle_core::*;
 
@@ -47,6 +48,18 @@ impl Params {
 
     pub fn fuel(&self) -> &Fuel {
         of!(self, fuel)
+    }
+
+    /// The engine as the ear knows it.
+    pub fn motor(&self) -> Motor {
+        let engine = self.engine();
+        Motor {
+            cylinders: engine.cylinders,
+            diesel: self.fuel().name == FuelKind::Diesel,
+            turbo: engine.turbo,
+            litres: engine.litres,
+            max_rpm: engine.max_rpm,
+        }
     }
 
     pub fn is_bike(&self) -> bool {

@@ -503,6 +503,11 @@ impl Streamer {
         self.live.values().filter(|l| l.is_drawn()).count()
     }
 
+    /// Data of all loaded chunks.
+    pub fn chunks(&self) -> impl Iterator<Item = &Chunk> {
+        self.live.values().map(|l| &l.data.chunk)
+    }
+
     /// Ground height below roads and bridges, if that chunk is loaded.
     pub fn ground_height(&self, p: DVec2) -> Option<f64> {
         let id = ChunkId::containing(self.manifest.island, p);

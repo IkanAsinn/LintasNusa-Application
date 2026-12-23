@@ -19,9 +19,10 @@ use crate::scenery::NearScenery;
 use crate::sound::Sound;
 use crate::streamer::{Streamer, read_atlas, read_chunk, read_manifest};
 use crate::synth::Scene;
+use crate::traffic::{Others, Player, saved_level};
 use crate::vehicles::{self, VEHICLES};
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
-use glam::{DVec2, Vec3};
+use glam::{DVec2, DVec3, Vec3};
 use godot::classes::InputEvent;
 use godot::classes::Performance;
 use godot::classes::performance::Monitor;
@@ -32,6 +33,7 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use std::path::PathBuf;
+use traffic_core::{Actor, Eye};
 use vehicle_core::*;
 
 /// Main-thread time for new chunks per frame.
@@ -50,6 +52,7 @@ pub struct Drive {
     pub atmosphere: Atmosphere,
     pub quality: Quality,
     pub scenery: NearScenery,
+    pub others: Others,
     pub inputs: Inputs,
     pub lights: Switch,
     pub sound: Sound,
@@ -100,6 +103,11 @@ pub struct DriveWorld {
     #[export]
     environment: OnEditor<Gd<WorldEnvironment>>,
     base: Base<Node3D>,
+}
+
+/// Without a screen, as in most tests.
+fn is_headless() -> bool {
+    DisplayServer::singleton().get_name().to_string() == "headless"
 }
 
 /// Headlamps.
@@ -227,9 +235,14 @@ impl INode3D for DriveWorld {
             }
             d.streamer.move_to_origin(d.origin.origin());
             d.scenery.move_to_origin(d.origin.origin());
+            d.others.shift(by);
             state = d.car.state();
             position = WorldPos::from_local(state.position, d.origin.origin());
         }
+
+        let (player, hour) = (d.as_player(), d.atmosphere.hour);
+        d.others
+            .step(&d.streamer, &world, d.origin.origin(), &player, hour, dt);
 
         if d.outing.walker.is_some() || d.outing.interlude.is_some() {
             if let (Some(w), None) = (&mut d.outing.walker, &d.outing.interlude) {
@@ -391,6 +404,12 @@ impl INode3D for DriveWorld {
             BUDGET_LOADING_MS
         };
         d.streamer.update(d.player_position(), origin, budget);
+        if !d.started
+            && let Err(e) = d.others.prepare()
+        {
+            godot_error!("{e}");
+            d.others.set_level(0);
+        }
         let head = match d.lights {
             Switch::Auto => d.atmosphere.needs_lights(),
             Switch::On => true,
@@ -422,6 +441,15 @@ impl INode3D for DriveWorld {
         }
         let view = WorldPos::from_local(to_glam(d.camera.position()), origin);
         d.atmosphere.update(view, dt);
+        let eye = d.camera.shot(origin);
+        let lamps = d.atmosphere.needs_lights();
+        d.others.draw(
+            t,
+            origin,
+            eye.eye.to_local(origin),
+            lamps,
+            d.atmosphere.night(),
+        );
         let senses = d.car.senses();
         let inside = d.is_inside();
         d.car.first_person(inside);
@@ -451,6 +479,8 @@ impl INode3D for DriveWorld {
             dt as f32,
         );
         if d.started && !still {
+            let (sin, cos) = eye.yaw.sin_cos();
+            let right = Vec3::new(cos, 0.0, sin);
             let pace = (speed.abs() / 15.0).min(1.0);
             d.inputs.vibrate(
                 ((senses.sliding - 0.85) * 2.0).clamp(0.0, 0.6) * pace,
@@ -486,6 +516,7 @@ impl INode3D for DriveWorld {
                 horn_kind: d.car.look.get(Slot::Horn) as u8,
                 loud: d.car.look.loudness(),
                 wiper: d.car.wiper(),
+                others: d.others.heard(origin, eye.eye.to_local(origin), right),
                 shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
             });
         }
@@ -531,9 +562,10 @@ impl DriveWorld {
     /// Share of the start area that is ready, from 0 to 1.
     #[func]
     fn loading_progress(&self) -> f32 {
-        self.drive
-            .as_ref()
-            .map_or(0.0, |d| d.streamer.progress(d.car.pose().position))
+        self.drive.as_ref().map_or(0.0, |d| {
+            let map = d.streamer.progress(d.car.pose().position);
+            map * 0.8 + d.others.ready() * 0.2
+        })
     }
 
     /// Empty unless the map could not be loaded.
@@ -648,6 +680,8 @@ impl DriveWorld {
         if let Some(place) = argument("walk") {
             d.begin_on_foot(&place);
         }
+        let (player, hour) = (d.as_player(), d.atmosphere.hour);
+        d.others.fill(&d.streamer, &player, hour);
         // For screenshots: --sleep=HOURS:SHARE begins in the middle of a night.
         if let Some((hours, share)) = argument("sleep").as_deref().and_then(|a| {
             let (hours, share) = a.split_once(':')?;
@@ -727,6 +761,46 @@ impl DriveWorld {
         if let Some(d) = &mut self.drive {
             d.face(&format!("{kind}:0:0:0:180:0"));
         }
+    }
+
+    /// How the others are doing. For tests.
+    #[func]
+    fn traffic(&self) -> VarDictionary {
+        let Some(d) = &self.drive else {
+            return VarDictionary::new();
+        };
+        let r = d.others.report(d.as_player().eye.position);
+        vdict! {
+            "count" => r.count as i64,
+            "hits" => r.hits as i64,
+            "adrift" => r.adrift as i64,
+            "near" => r.near as i64,
+            "off_lane" => r.off_lane,
+            "fastest" => r.fastest,
+        }
+    }
+
+    /// Drives into the nearest one from behind, this much faster. For tests.
+    #[func]
+    fn ram(&mut self, faster: f64) -> bool {
+        let Some(d) = &mut self.drive else {
+            return false;
+        };
+        let at = d.as_player().eye.position;
+        let Some((rear, velocity)) = d.others.target(at) else {
+            return false;
+        };
+        let along = velocity.normalize();
+        let from = rear.truncate() - along * 14.0;
+        let forward = Vec3::new(along.x as f32, 0.0, -along.y as f32);
+        let Some((spot, _, normal)) = nearest_road_spot(&d.streamer, from, forward) else {
+            return false;
+        };
+        let spot = WorldPos::new(from.x, from.y, spot.up);
+        d.car.place(spot, forward, normal, d.origin.origin());
+        d.car.push(forward * (velocity.length() + faster) as f32);
+        d.parked = false;
+        true
     }
 
     /// Values for the HUD. Empty before the drive starts.
@@ -842,6 +916,13 @@ impl DriveWorld {
         let mut parent = self.to_gd().upcast::<Node3D>();
         let world = parent.get_world_3d().ok_or("node is not in a world")?;
         let projection = manifest.island.projection();
+        // --traffic=0 to 3. Tests are alone on the road unless they ask.
+        let level = match argument("traffic") {
+            Some(level) => level.parse().unwrap_or(0).min(3),
+            None if self.is_unattended() || is_headless() => 0,
+            None => saved_level(),
+        };
+        let others = Others::new(parent.clone(), level, number("traffic-seed", 1.0) as u64)?;
         let streamer = Streamer::new(
             folder,
             manifest,
@@ -897,6 +978,7 @@ impl DriveWorld {
             quality,
             scenery: NearScenery::new(parent.clone(), streamer.models(), world.get_space()),
             streamer,
+            others,
             origin,
             projection,
             car,
@@ -1030,6 +1112,43 @@ impl Drive {
         }
     }
 
+    /// What the drivers around can see of the player.
+    fn as_player(&self) -> Player {
+        let pose = self.car.pose();
+        let forward = pose.orientation * Vec3::NEG_Z;
+        let forward = DVec3::new(forward.x.into(), (-forward.z).into(), forward.y.into());
+        let at = DVec3::new(pose.position.east, pose.position.north, pose.position.up);
+        let half = f64::from(self.car.shape.size[2]) / 2.0;
+        let velocity = self.car.state().velocity;
+        let walker = self.outing.walker.as_ref().map(|w| {
+            let p = w.position();
+            let p = DVec3::new(p.east, p.north, p.up);
+            Actor {
+                front: p + DVec3::Y * 0.3,
+                rear: p - DVec3::Y * 0.3,
+                velocity: DVec2::ZERO,
+                width: 0.7,
+            }
+        });
+        let shot = self.camera.shot(self.origin.origin());
+        let (sin, cos) = f64::from(shot.yaw).sin_cos();
+        let here = self.player_position();
+        Player {
+            body: self.car.rid(),
+            car: Actor {
+                front: at + forward * half,
+                rear: at - forward * half,
+                velocity: DVec2::new(velocity.x.into(), (-velocity.z).into()),
+                width: self.car.shape.size[0].into(),
+            },
+            walker,
+            eye: Eye {
+                position: DVec3::new(here.east, here.north, here.up),
+                direction: DVec2::new(sin, cos),
+            },
+        }
+    }
+
     /// Puts the car on the nearest loaded road, at rest.
     fn put_on_road(&mut self) {
         let here = self.car.pose().position.plane();
@@ -1039,6 +1158,8 @@ impl Drive {
             godot_warn!("no loaded road near the car");
             return;
         };
+        let at = DVec3::new(spot.east, spot.north, spot.up);
+        self.others.clear_around(at, 25.0);
         self.car.place(spot, forward, normal, self.origin.origin());
         self.filter = ControlFilter::default();
         self.parked = true;
