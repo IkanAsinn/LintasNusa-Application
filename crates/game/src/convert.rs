@@ -37,11 +37,18 @@ impl From<&MeshData> for Surface {
         Self {
             positions: m.positions.iter().map(|&p| to_godot(p)).collect(),
             normals: m.normals.iter().map(|&n| to_godot(n)).collect(),
-            colors: m
-                .colors
-                .iter()
-                .map(|c| Color::from_rgba(c[0], c[1], c[2], c[3]))
-                .collect(),
+            // The shaders read texture weights where a mesh has them.
+            colors: if m.blend.len() == m.positions.len() {
+                m.blend
+                    .iter()
+                    .map(|c| Color::from_rgba(c[0], c[1], c[2], c[3]))
+                    .collect()
+            } else {
+                m.colors
+                    .iter()
+                    .map(|c| Color::from_rgb(c[0], c[1], c[2]))
+                    .collect()
+            },
             uvs: m.uvs.iter().map(pair).collect(),
             uv2s: m.uv2s.iter().map(pair).collect(),
             // Godot's front faces are clockwise.

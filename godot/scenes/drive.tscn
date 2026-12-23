@@ -1,32 +1,44 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Material" path="res://materials/ocean.tres" id="3"]
 [ext_resource type="PackedScene" path="res://ui/hud.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://ui/loading.tscn" id="5"]
+[ext_resource type="Shader" path="res://shaders/sky.gdshader" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/noise.png" id="7"]
 
-[sub_resource type="ProceduralSkyMaterial" id="sky_material"]
-sky_top_color = Color(0.2, 0.42, 0.72, 1)
-sky_horizon_color = Color(0.72, 0.8, 0.86, 1)
-ground_bottom_color = Color(0.3, 0.42, 0.48, 1)
-ground_horizon_color = Color(0.72, 0.8, 0.86, 1)
-sun_angle_max = 12.0
+[sub_resource type="ShaderMaterial" id="sky_material"]
+shader = ExtResource("6")
+shader_parameter/noise = ExtResource("7")
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("sky_material")
+process_mode = 3
+radiance_size = 3
 
 [sub_resource type="Environment" id="environment"]
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
-ambient_light_color = Color(0.82, 0.84, 0.86, 1)
-ambient_light_sky_contribution = 0.35
-ambient_light_energy = 0.75
-tonemap_mode = 3
-tonemap_white = 4.0
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_white = 12.0
+ssao_enabled = true
+ssao_radius = 1.6
+ssao_intensity = 2.2
+ssao_light_affect = 0.15
+ssil_radius = 4.0
+ssr_max_steps = 48
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.02
+glow_blend_mode = 1
+glow_hdr_threshold = 1.4
 fog_enabled = true
-fog_light_color = Color(0.7, 0.78, 0.85, 1)
-fog_density = 0.00012
-fog_sky_affect = 0.0
+fog_density = 0.0001
+fog_aerial_perspective = 0.45
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 1.08
 
 [sub_resource type="PlaneMesh" id="sea"]
 size = Vector2(40000, 40000)
@@ -41,7 +53,9 @@ rotation_degrees = Vector3(-48, 35, 0)
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.25
 shadow_enabled = true
-directional_shadow_max_distance = 260.0
+directional_shadow_max_distance = 320.0
+directional_shadow_blend_splits = true
+light_angular_distance = 0.5
 
 [node name="Ocean" type="MeshInstance3D" parent="."]
 mesh = SubResource("sea")
@@ -49,8 +63,10 @@ material_override = ExtResource("3")
 cast_shadow = 0
 custom_aabb = AABB(-20000, -1, -20000, 40000, 2, 40000)
 
-[node name="World" type="DriveWorld" parent="." node_paths=PackedStringArray("ocean")]
+[node name="World" type="DriveWorld" parent="." node_paths=PackedStringArray("ocean", "sun", "environment")]
 ocean = NodePath("../Ocean")
+sun = NodePath("../Sun")
+environment = NodePath("../Environment")
 
 [node name="Hud" parent="." instance=ExtResource("4")]
 

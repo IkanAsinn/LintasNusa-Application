@@ -67,6 +67,21 @@ const BINDINGS: &[Binding] = &[
         keys: &[Key::R],
         button: Some(JoyButton::BACK),
     },
+    Binding {
+        action: "world_weather",
+        keys: &[Key::V],
+        button: None,
+    },
+    Binding {
+        action: "world_later",
+        keys: &[Key::T],
+        button: None,
+    },
+    Binding {
+        action: "graphics_quality",
+        keys: &[Key::F4],
+        button: None,
+    },
 ];
 const PEDAL_AXES: &[(&str, JoyAxis)] = &[
     ("drive_throttle", JoyAxis::TRIGGER_RIGHT),

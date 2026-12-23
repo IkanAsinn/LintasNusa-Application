@@ -34,7 +34,7 @@ impl Shape {
         for &p in corners {
             self.mesh.positions.push(p);
             self.mesh.normals.push(n);
-            self.mesh.colors.push([color[0], color[1], color[2], 1.0]);
+            self.mesh.colors.push(color);
             self.mesh.uvs.push([0.0; 2]);
             self.mesh.uv2s.push([0.0; 2]);
         }

@@ -1,23 +1,33 @@
-// Pavement with painted lines. UV is metres right of the centre line and metres
-// along the road. UV2.x is half the road width; UV2.y is 1 where edge lines stop.
-// Vertex alpha is 0 on marked pavement and 1 everywhere else.
+// Asphalt with wear, repairs and painted lines; also concrete and the verge.
+// UV is metres right of the centre line and metres along the road. UV2.x is half
+// the road width; UV2.y is 1 where edge lines stop. The vertex colour holds the
+// weights of asphalt, concrete, gravel and painted lines.
 shader_type spatial;
 
+#include "surface.gdshaderinc"
+
+uniform sampler2DArray color_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray ground_color_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray ground_detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float line_width = 0.12;
-uniform float edge_inset = 0.25;
+uniform float edge_inset = 0.22;
 uniform float dash_length = 3.0;
 uniform float dash_period = 8.0;
-uniform vec3 paint : source_color = vec3(0.86, 0.86, 0.82);
+uniform vec3 paint : source_color = vec3(0.80, 0.80, 0.76);
 
-// Vertex colours are stored as sRGB.
-vec3 linear(vec3 c) {
-	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
-}
+const float SMOOTH_ASPHALT = 0.0;
+const float CRACKED_ASPHALT = 1.0;
+const float GRAVEL = 2.0;
+const float CONCRETE = 3.0;
+const float EARTH = 5.0;
 
-float hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
+varying vec3 place;
+varying vec3 up;
+
+void vertex() {
+	place = VERTEX;
+	up = NORMAL;
 }
 
 // Share of a pixel covered by a band, so thin lines do not flicker far away.
@@ -28,21 +38,124 @@ float band(float x, float center, float width, float pixel) {
 }
 
 void fragment() {
-	vec2 pixel = max(fwidth(UV), vec2(0.001));
-	float along = mod(UV.y, dash_period);
-	float dash = mix(
-		band(along, dash_length * 0.5, dash_length, pixel.y),
-		dash_length / dash_period,
-		smoothstep(0.3, 0.9, pixel.y / dash_period));
-	float lines = band(UV.x, 0.0, line_width, pixel.x) * dash;
-	float edge = band(abs(UV.x), UV2.x - edge_inset, line_width, pixel.x);
-	lines = max(lines, edge * (1.0 - UV2.y));
-	lines *= 1.0 - smoothstep(0.0, 0.5, COLOR.a);
+	vec3 n = normalize(up);
+	vec2 metres = vec2(place.x, -place.z);
+	vec2 dx = dFdx(metres);
+	vec2 dy = dFdy(metres);
+	vec4 big = texture(surface_noise, metres / 128.0);
+	vec4 small = texture(surface_noise, metres / 16.0);
+	vec4 along_noise = texture(surface_noise, vec2(UV.x / 24.0, UV.y / 256.0));
 
-	float fade = smoothstep(8.0, 40.0, length(VERTEX));
-	float grain = mix(hash(floor(UV * 40.0)), 0.5, fade);
-	vec3 surface = linear(COLOR.rgb) * (0.94 + grain * 0.12);
-	ALBEDO = mix(surface, paint * (0.9 + grain * 0.1), lines * 0.9);
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.3;
+	vec3 albedo;
+	vec2 slope;
+	float roughness;
+	float occlusion;
+	float height;
+	float pool = 0.0;
+	float is_asphalt = COLOR.r;
+	float across = abs(UV.x);
+
+	if (is_asphalt > 0.5) {
+		// Old and new stretches, and cracks mostly towards the edges.
+		float age = smoothstep(0.35, 0.75, big.r * 0.7 + across / max(UV2.x, 1.0) * 0.3);
+		float cracked = smoothstep(0.35, 0.65, age * 0.8 + (small.r - 0.5) * 0.6);
+		Layer smooth_part = read_layer(color_map, detail_map, SMOOTH_ASPHALT, metres, 256.0, dx, dy);
+		Layer old_part = read_layer(color_map, detail_map, CRACKED_ASPHALT, metres, 160.0, dx, dy);
+		albedo = mix(smooth_part.albedo, old_part.albedo, cracked);
+		slope = mix(smooth_part.slope, old_part.slope, cracked);
+		roughness = mix(smooth_part.roughness, old_part.roughness, cracked);
+		occlusion = mix(smooth_part.occlusion, old_part.occlusion, cracked);
+		height = mix(smooth_part.height, old_part.height, cracked);
+		albedo *= 0.85 + 0.35 * big.g;
+
+		// Polished wheel tracks with a dark oily strip between them.
+		float lane = UV2.x * 0.5;
+		float in_lane = across - lane;
+		float tracks = smoothstep(0.42, 0.10, abs(abs(in_lane) - 0.78));
+		float oil = smoothstep(0.45, 0.0, abs(in_lane)) * (0.4 + 0.6 * along_noise.g);
+		albedo *= 1.0 + 0.10 * tracks - 0.16 * oil;
+		roughness -= 0.10 * tracks + 0.12 * oil;
+
+		// Rectangular repairs in fresher asphalt with a tar seam.
+		vec2 patch_cell = vec2(floor(UV.y / 23.0), sign(UV.x));
+		vec3 r = fract(sin(vec3(dot(patch_cell, vec2(12.99, 78.23)), dot(patch_cell, vec2(39.35, 11.14)), dot(patch_cell, vec2(73.16, 52.24)))) * 43758.5453);
+		if (r.x > 0.72 && COLOR.a > 0.5) {
+			vec2 half_size = vec2(0.5 + r.y * 0.9, 1.0 + r.z * 5.0);
+			vec2 center = vec2(patch_cell.y * lane, (patch_cell.x + 0.5) * 23.0);
+			vec2 inside = half_size - abs(UV - center) + (small.rg - 0.5) * 0.10;
+			float edge = min(inside.x, inside.y);
+			float is_patch = smoothstep(-0.02, 0.02, edge);
+			albedo = mix(albedo, smooth_part.albedo * vec3(0.62, 0.62, 0.64), is_patch * 0.85);
+			float seam = smoothstep(0.05, 0.02, abs(edge));
+			albedo = mix(albedo, vec3(0.012), seam * 0.8);
+			roughness = mix(roughness, 0.45, seam * 0.8);
+		}
+
+		// Dust and soil creep in from the edge.
+		float dust = smoothstep(UV2.x - 0.75, UV2.x + 0.05, across + (small.g - 0.5) * 0.9);
+		dust = max(dust, smoothstep(0.0, 0.5, small.g - 0.62) * 0.35) * (0.45 + 0.55 * big.b);
+
+		vec2 pixel = max(fwidth(UV), vec2(0.001));
+		float along = mod(UV.y, dash_period);
+		float dash = mix(
+			band(along, dash_length * 0.5, dash_length, pixel.y),
+			dash_length / dash_period,
+			smoothstep(0.3, 0.9, pixel.y / dash_period));
+		float lines = band(UV.x, 0.0, line_width, pixel.x) * dash;
+		float side = band(across, UV2.x - edge_inset, line_width, pixel.x);
+		lines = max(lines, side * (1.0 - UV2.y)) * COLOR.a;
+		// Paint wears off the high stones first and in the wheel tracks.
+		float worn = smoothstep(0.55, 1.0, height * 0.45 + small.r * 0.45 + big.b * 0.35);
+		lines *= 1.0 - worn * 0.85;
+		albedo = mix(albedo, paint * (0.72 + 0.28 * small.g), lines);
+		roughness = mix(roughness, 0.55, lines);
+		slope *= 1.0 - 0.5 * lines;
+
+		vec3 soil = vec3(0.20, 0.145, 0.095);
+		albedo = mix(albedo, soil, dust * 0.5);
+		roughness = mix(roughness, 0.95, dust * 0.6);
+
+		// Water collects in the wheel tracks and hollows.
+		float hollow = big.b * 0.35 + small.r * 0.35 + tracks * 0.22 + (1.0 - height) * 0.18;
+		pool = smoothstep(0.5, 1.0, wetness) * smoothstep(0.58, 0.72, hollow);
+	} else if (COLOR.g > 0.5) {
+		// Railings and decks: project along the flattest axis.
+		vec3 a = abs(n);
+		vec2 face = a.y > 0.6 ? metres : (a.x > a.z ? vec2(place.z, place.y) : vec2(place.x, place.y));
+		Layer l = read_layer(color_map, detail_map, CONCRETE, face, 200.0, dFdx(face), dFdy(face));
+		albedo = l.albedo * (0.75 + 0.4 * big.r);
+		// Streaks of dirt and algae running down.
+		float streak = texture(surface_noise, vec2((place.x + place.z) / 8.0, place.y / 64.0)).r;
+		albedo *= mix(vec3(1.0), vec3(0.50, 0.52, 0.44), smoothstep(0.5, 0.95, streak) * (1.0 - a.y));
+		slope = a.y > 0.6 ? l.slope : vec2(0.0);
+		roughness = l.roughness;
+		occlusion = l.occlusion;
+		height = l.height;
+	} else {
+		// Verge: earth with loose stones near the pavement.
+		float near = smoothstep(UV2.x + 0.7, UV2.x, across + (small.r - 0.5) * 0.7) * step(0.01, UV2.x);
+		near = max(near, COLOR.b);
+		Layer soil = read_layer(ground_color_map, ground_detail_map, EARTH, metres, 200.0, dx, dy);
+		Layer stones = read_layer(color_map, detail_map, GRAVEL, metres, 256.0, dx, dy);
+		float t = clamp(near * 0.8 + (stones.height - soil.height) * 0.4 * near, 0.0, 1.0);
+		albedo = mix(soil.albedo * (0.75 + 0.4 * big.g), stones.albedo * vec3(1.5, 1.35, 1.15), t);
+		// Weeds.
+		vec3 weed = vec3(0.10, 0.14, 0.035);
+		albedo = mix(albedo, weed * (0.6 + soil.height), smoothstep(0.52, 0.72, small.g) * (1.0 - near) * 0.85);
+		slope = mix(soil.slope, stones.slope, t);
+		roughness = mix(soil.roughness, stones.roughness, t);
+		occlusion = mix(soil.occlusion, stones.occlusion, t);
+		height = soil.height;
+	}
+
+	apply_water(albedo, roughness, slope, 0.9, pool);
+	slope += rain_rings(metres, TIME) * pool;
+	slope *= mix(1.0, 0.3, smoothstep(20.0, 120.0, length(VERTEX)));
+	vec3 bumped = normalize(n + vec3(slope.x, 0.0, -slope.y) * 0.8);
+	NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
+	ALBEDO = albedo;
+	ROUGHNESS = clamp(roughness, 0.04, 1.0);
+	AO = occlusion;
+	AO_LIGHT_AFFECT = 0.4;
+	SPECULAR = 0.5;
 }

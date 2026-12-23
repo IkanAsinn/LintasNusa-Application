@@ -48,7 +48,7 @@ fn water_mesh(chunk: &Chunk) -> MeshData {
                     m.positions
                         .push(Vec3::new((x + dx) as f32 * s, up, -((y + dy) as f32) * s));
                     m.normals.push(Vec3::Y);
-                    m.colors.push([0.10, 0.32, 0.42, 1.0]);
+                    m.colors.push([0.10, 0.32, 0.42]);
                 }
                 m.indices.extend([0, 1, 2, 0, 2, 3].map(|i| base + i));
             }

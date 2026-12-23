@@ -136,6 +136,7 @@ pub struct StepTimes {
 struct Look {
     terrain: Option<Gd<Material>>,
     road: Option<Gd<Material>>,
+    plain: Option<Gd<Material>>,
     meshes: HashMap<ObjectKind, Gd<ArrayMesh>>,
 }
 
@@ -208,6 +209,7 @@ impl Streamer {
         let look = Look {
             terrain: material("res://materials/terrain.tres"),
             road: material("res://materials/road.tres"),
+            plain: material("res://materials/car.tres"),
             meshes: object_meshes(),
         };
         let known = manifest
@@ -387,7 +389,7 @@ impl Streamer {
                 multi.set_buffer(&PackedFloat32Array::from(transforms.as_slice()));
                 let mut node = MultiMeshInstance3D::new_alloc();
                 node.set_multimesh(&multi);
-                node.set_material_override(self.look.terrain.as_ref());
+                node.set_material_override(self.look.plain.as_ref());
                 live.root.add_child(&node);
                 &mut self.times.objects
             }

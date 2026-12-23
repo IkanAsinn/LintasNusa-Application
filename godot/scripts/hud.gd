@@ -18,7 +18,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	visible = world.has_begun()
+	visible = world.has_begun() and not world.hides_hud()
 	if not visible:
 		return
 	if _shown_for < HELP_SECONDS:
@@ -32,7 +32,8 @@ func _process(delta: float) -> void:
 	var lines := PackedStringArray([
 		"%d fps" % Engine.get_frames_per_second(),
 		"%.5f, %.5f  |  %.0f m dpl" % [v.latitude, v.longitude, v.altitude],
-		"%d chunk dimuat" % v.chunks,
+		"%02d.%02d  |  %s" % [int(v.hour), int(fmod(v.hour, 1.0) * 60.0), v.weather],
+		"%d chunk dimuat  |  grafis: %s" % [v.chunks, v.quality],
 	])
 	if v.synthetic:
 		lines.append("Peta buatan, bukan tempat asli")

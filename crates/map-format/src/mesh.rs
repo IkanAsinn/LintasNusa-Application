@@ -16,20 +16,42 @@ const RAILING_HEIGHT: f64 = 1.0;
 const RAILING_THICKNESS: f64 = 0.25;
 const FAR_SKIRT_DEPTH: f32 = 60.0;
 
-const VERGE_COLOR: [f32; 4] = [0.47, 0.42, 0.31, 1.0];
-const CONCRETE_COLOR: [f32; 4] = [0.60, 0.59, 0.56, 1.0];
+/// Plain colour for viewers without our shaders, and texture weights for the
+/// game. Weights are listed at [`MeshData::blend`].
+#[derive(Clone, Copy)]
+struct Paint {
+    color: [f32; 3],
+    blend: [f32; 5],
+}
+
+const VERGE: Paint = Paint {
+    color: [0.47, 0.42, 0.31],
+    blend: [0.0, 0.0, 0.0, 0.0, 1.0],
+};
+const ROAD_VERGE: Paint = Paint {
+    color: VERGE.color,
+    blend: [0.0; 5],
+};
+const CONCRETE: Paint = Paint {
+    color: [0.60, 0.59, 0.56],
+    blend: [0.0, 1.0, 0.0, 0.0, 0.0],
+};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MeshData {
     pub positions: Vec<Vec3>,
     pub normals: Vec<Vec3>,
-    /// Linear-ish albedo. Alpha 0 marks pavement that carries lane markings.
-    /// sRGB. Alpha is 0 on pavement that carries painted lines.
-    pub colors: Vec<[f32; 4]>,
+    /// Plain sRGB colour.
+    pub colors: Vec<[f32; 3]>,
+    /// Texture weights. Terrain: farmland, forest, sand, rock; what is missing
+    /// to 1 is grass. Road: asphalt, concrete, gravel, painted lines; all zero
+    /// is the verge.
+    pub blend: Vec<[f32; 4]>,
     /// Terrain: metres east and north in the chunk. Road: metres right of the
     /// centre line and metres along the road.
     pub uvs: Vec<[f32; 2]>,
-    /// Road: half pavement width, and 1.0 where only the centre line is drawn.
+    /// Terrain: weight of bare earth, unused. Road: half pavement width, and
+    /// 1.0 where only the centre line is drawn.
     pub uv2s: Vec<[f32; 2]>,
     pub indices: Vec<u32>,
 }
@@ -39,10 +61,12 @@ impl MeshData {
         self.indices.is_empty()
     }
 
-    fn push(&mut self, p: Vec3, n: Vec3, color: [f32; 4], uv: [f32; 2], uv2: [f32; 2]) -> u32 {
+    fn push(&mut self, p: Vec3, n: Vec3, paint: Paint, uv: [f32; 2], uv2: [f32; 2]) -> u32 {
         self.positions.push(p);
         self.normals.push(n);
-        self.colors.push(color);
+        let [a, b, c, d, _] = paint.blend;
+        self.colors.push(paint.color);
+        self.blend.push([a, b, c, d]);
         self.uvs.push(uv);
         self.uv2s.push(uv2);
         self.positions.len() as u32 - 1
@@ -54,10 +78,10 @@ impl MeshData {
     }
 
     /// Quad with its own flat normal.
-    fn flat_quad(&mut self, corners: [Vec3; 4], color: [f32; 4]) {
+    fn flat_quad(&mut self, corners: [Vec3; 4], paint: Paint) {
         let [a, b, c, d] = corners;
         let n = (c - a).cross(d - b).normalize_or(Vec3::Y);
-        let i = corners.map(|p| self.push(p, n, color, [0.0; 2], [0.0; 2]));
+        let i = corners.map(|p| self.push(p, n, paint, [0.0; 2], [0.0; 2]));
         self.quad(i[0], i[1], i[2], i[3]);
     }
 
@@ -66,6 +90,7 @@ impl MeshData {
         self.positions.extend(&other.positions);
         self.normals.extend(&other.normals);
         self.colors.extend(&other.colors);
+        self.blend.extend(&other.blend);
         self.uvs.extend(&other.uvs);
         self.uv2s.extend(&other.uv2s);
         self.indices.extend(other.indices.iter().map(|i| i + base));
@@ -92,36 +117,46 @@ impl MeshData {
     }
 }
 
-fn land_color(class: u8) -> [f32; 4] {
+fn land_paint(class: u8) -> Paint {
+    let paint = |color, weight: usize| {
+        let mut blend = [0.0; 5];
+        if let Some(w) = blend.get_mut(weight) {
+            *w = 1.0;
+        }
+        Paint { color, blend }
+    };
     match class {
-        land::SEA_FLOOR => [0.55, 0.50, 0.36, 1.0],
-        land::SAND => [0.76, 0.69, 0.50, 1.0],
-        land::GRASS => [0.40, 0.47, 0.25, 1.0],
-        land::FOREST => [0.25, 0.36, 0.19, 1.0],
-        land::FARMLAND => [0.50, 0.55, 0.30, 1.0],
-        land::ROCK => [0.40, 0.37, 0.32, 1.0],
-        _ => VERGE_COLOR,
+        land::SEA_FLOOR => paint([0.55, 0.50, 0.36], 2),
+        land::SAND => paint([0.76, 0.69, 0.50], 2),
+        land::GRASS => paint([0.40, 0.47, 0.25], usize::MAX),
+        land::FOREST => paint([0.25, 0.36, 0.19], 1),
+        land::FARMLAND => paint([0.50, 0.55, 0.30], 0),
+        land::ROCK => paint([0.40, 0.37, 0.32], 3),
+        _ => VERGE,
     }
 }
 
-fn mix(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
-    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+fn mix(a: Paint, b: Paint, t: f32) -> Paint {
+    Paint {
+        color: std::array::from_fn(|i| a.color[i] + (b.color[i] - a.color[i]) * t),
+        blend: std::array::from_fn(|i| a.blend[i] + (b.blend[i] - a.blend[i]) * t),
+    }
 }
 
 /// Ground of one chunk.
 pub fn terrain_mesh(tile: &TerrainTile) -> MeshData {
     let mut m = MeshData::default();
-    let vertex = |m: &mut MeshData, e: f64, n: f64, up: f32, normal: Vec3, color: [f32; 4]| {
+    let vertex = |m: &mut MeshData, e: f64, n: f64, up: f32, normal: Vec3, paint: Paint| {
         m.push(
             Vec3::new(e as f32, up, -(n as f32)),
             normal,
-            color,
+            paint,
             [e as f32, n as f32],
-            [0.0; 2],
+            [paint.blend[4], 0.0],
         )
     };
     let unit = UNIT as f32;
-    let color_at = |x: usize, y: usize| land_color(tile.classes[y * BASE_VERTS + x]);
+    let color_at = |x: usize, y: usize| land_paint(tile.classes[y * BASE_VERTS + x]);
     let normal_at = |x: usize, y: usize| unpack_normal(tile.normals[y * BASE_VERTS + x]);
 
     for y in 0..BASE_VERTS {
@@ -231,14 +266,23 @@ pub fn terrain_mesh(tile: &TerrainTile) -> MeshData {
     m
 }
 
-fn surface_color(surface: RoadSurface, marked: bool) -> [f32; 4] {
-    let [r, g, b] = match surface {
-        RoadSurface::Asphalt => [0.33, 0.33, 0.33],
-        RoadSurface::Concrete => [0.45, 0.45, 0.43],
-        RoadSurface::Gravel => [0.42, 0.38, 0.31],
-        RoadSurface::Dirt => [0.38, 0.27, 0.17],
-    };
-    [r, g, b, if marked { 0.0 } else { 1.0 }]
+fn surface_paint(surface: RoadSurface, marked: bool) -> Paint {
+    let lines = if marked { 1.0 } else { 0.0 };
+    match surface {
+        RoadSurface::Asphalt => Paint {
+            color: [0.33, 0.33, 0.33],
+            blend: [1.0, 0.0, 0.0, lines, 0.0],
+        },
+        RoadSurface::Concrete => Paint {
+            color: [0.45, 0.45, 0.43],
+            blend: [0.0, 1.0, 0.0, lines, 0.0],
+        },
+        RoadSurface::Gravel => Paint {
+            color: [0.42, 0.38, 0.31],
+            blend: [0.0, 0.0, 1.0, 0.0, 0.0],
+        },
+        RoadSurface::Dirt => ROAD_VERGE,
+    }
 }
 
 /// Cross-section points from left to right, as exact unit offsets.
@@ -292,7 +336,7 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
     let mut m = MeshData::default();
     let sections: Vec<Section> = strip.stations.iter().map(section).collect();
     let marked = strip.surface == RoadSurface::Asphalt || strip.surface == RoadSurface::Concrete;
-    let pavement = surface_color(strip.surface, marked);
+    let pavement = surface_paint(strip.surface, marked);
     // (left point, right point, colour) of each band; bands do not share
     // vertices, which keeps the edges between materials sharp.
     let bands = [
@@ -309,7 +353,7 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
         let after = &sections[(i + 1).min(sections.len() - 1)];
         let forward = after.points[3].to_local() - before.points[3].to_local();
         let bridge = s.has(station_flags::BRIDGE);
-        let edge = if bridge { CONCRETE_COLOR } else { VERGE_COLOR };
+        let edge = if bridge { CONCRETE } else { ROAD_VERGE };
         let plain = if s.has(station_flags::JUNCTION) {
             1.0
         } else {
@@ -348,7 +392,7 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
         }
         let [a, b] = [section(&pair[0]), section(&pair[1])];
         let p = |s: &Section, i: usize| s.points[i].to_local();
-        m.flat_quad([p(&a, 6), p(&a, 0), p(&b, 0), p(&b, 6)], CONCRETE_COLOR);
+        m.flat_quad([p(&a, 6), p(&a, 0), p(&b, 0), p(&b, 6)], CONCRETE);
         for (outer, sign) in [(1, 1.0), (5, -1.0)] {
             let inward = |s: &Station| {
                 let r = s.right_vec() * sign * RAILING_THICKNESS;
@@ -366,7 +410,7 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
                 faces.iter_mut().for_each(|f| f.reverse());
             }
             for f in faces {
-                m.flat_quad(f, CONCRETE_COLOR);
+                m.flat_quad(f, CONCRETE);
             }
         }
     }
@@ -378,8 +422,8 @@ pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
     let mut m = MeshData::default();
     for &(p, part) in &patch.vertices {
         let color = match part {
-            PatchPart::Pavement => surface_color(patch.surface, false),
-            _ => VERGE_COLOR,
+            PatchPart::Pavement => surface_paint(patch.surface, false),
+            _ => ROAD_VERGE,
         };
         let p = p.to_local();
         m.push(p, Vec3::ZERO, color, [p.x, -p.z], [0.0; 2]);
@@ -418,13 +462,13 @@ pub fn far_tile_mesh(far: &FarTerrain, x: usize, y: usize) -> MeshData {
             height(c, r + 1) - height(c, r - 1),
         );
         let (e, n) = (i as f32 * FAR_SPACING as f32, j as f32 * FAR_SPACING as f32);
-        let class = far.classes[(r0 + j) * far.columns() + c0 + i];
+        let paint = land_paint(far.classes[(r0 + j) * far.columns() + c0 + i]);
         m.push(
             Vec3::new(e, height(c, r) - drop, -n),
             normal.normalize(),
-            land_color(class),
+            paint,
             [e, n],
-            [0.0; 2],
+            [paint.blend[4], 0.0],
         )
     };
     let mut top = [[0; N + 1]; N + 1];

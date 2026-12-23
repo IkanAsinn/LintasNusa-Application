@@ -3,6 +3,7 @@
 
 use godot::prelude::*;
 
+mod atmosphere;
 mod build_info;
 mod camera;
 mod car;
@@ -11,6 +12,7 @@ mod controls;
 mod convert;
 mod drive_test;
 mod drive_world;
+mod graphics;
 mod route;
 mod streamer;
 

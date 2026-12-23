@@ -1,16 +1,19 @@
 //! Root of a drive: map, car, camera, and the order they run in.
 
+use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
 use crate::car::{Car, nearest_road_spot};
 use crate::controls::Inputs;
+use crate::convert::to_glam;
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
+use crate::graphics::Quality;
 use crate::route::Route;
 use crate::streamer::{Streamer, read_chunk, read_manifest};
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
 use glam::{DVec2, Vec3};
 use godot::classes::{
-    DisplayServer, Engine, FileAccess, INode3D, Material, MeshInstance3D, Os, ProjectSettings,
-    ResourceLoader,
+    DirectionalLight3D, DisplayServer, Engine, FileAccess, INode3D, Material, MeshInstance3D, Os,
+    ProjectSettings, ResourceLoader, WorldEnvironment,
 };
 use godot::prelude::*;
 use std::path::PathBuf;
@@ -28,6 +31,8 @@ struct Drive {
     projection: Mercator,
     car: Car,
     camera: CameraRig,
+    atmosphere: Atmosphere,
+    quality: Quality,
     inputs: Inputs,
     filter: ControlFilter,
     test: Option<DriveTest>,
@@ -52,6 +57,10 @@ pub struct DriveWorld {
     screenshot: Option<Screenshot>,
     #[export]
     ocean: OnEditor<Gd<MeshInstance3D>>,
+    #[export]
+    sun: OnEditor<Gd<DirectionalLight3D>>,
+    #[export]
+    environment: OnEditor<Gd<WorldEnvironment>>,
     base: Base<Node3D>,
 }
 
@@ -215,6 +224,16 @@ impl INode3D for DriveWorld {
                 d.car.vehicle.set_mode(mode);
             }
         }
+        if d.inputs.pressed("world_weather") {
+            d.atmosphere.next_weather();
+        }
+        if d.inputs.pressed("world_later") {
+            d.atmosphere.hour += 1.0;
+        }
+        let new_quality = d.inputs.pressed("graphics_quality").then(|| {
+            d.quality = d.quality.next();
+            d.quality
+        });
         let t = if d.started {
             Engine::singleton().get_physics_interpolation_fraction() as f32
         } else {
@@ -239,6 +258,8 @@ impl INode3D for DriveWorld {
             |p| streamer.ground_height(p),
             dt as f32,
         );
+        let view = WorldPos::from_local(to_glam(d.camera.position()), origin);
+        d.atmosphere.update(view, dt);
         // The sea is one large sheet that follows the view in steps.
         let eye = d.camera.position();
         let step = |v: f32| (v / 64.0).round() * 64.0;
@@ -246,6 +267,9 @@ impl INode3D for DriveWorld {
             .set_position(Vector3::new(step(eye.x), 0.0, step(eye.z)));
 
         let started = d.started;
+        if let Some(quality) = new_quality {
+            self.apply_quality(quality);
+        }
         self.take_screenshot(started);
     }
 }
@@ -313,6 +337,12 @@ impl DriveWorld {
         }
     }
 
+    /// For clean screenshots.
+    #[func]
+    fn hides_hud(&self) -> bool {
+        argument("no-hud").is_some()
+    }
+
     #[func]
     fn has_begun(&self) -> bool {
         self.drive.as_ref().is_some_and(|d| d.started)
@@ -342,6 +372,9 @@ impl DriveWorld {
             "altitude" => p.up,
             "chunks" => d.streamer.loaded() as i64,
             "synthetic" => d.streamer.manifest.synthetic,
+            "hour" => d.atmosphere.hour,
+            "weather" => &GString::from(d.atmosphere.weather.name()),
+            "quality" => &GString::from(d.quality.name()),
         }
     }
 }
@@ -418,7 +451,27 @@ impl DriveWorld {
             Some("high") => View::High,
             _ => View::Chase,
         };
+        let weather = argument("weather")
+            .and_then(|w| Weather::from_key(&w))
+            .unwrap_or(Weather::Clear);
+        let latitude = projection.inverse(start.plane()).lat;
+        let hour = number("hour", 7.5);
+        let mut atmosphere =
+            Atmosphere::new(self.sun.clone(), &self.environment, hour, weather, latitude)
+                .ok_or("scene has no environment")?;
+        atmosphere.speed = number("time-speed", atmosphere.speed);
+        let settings = ProjectSettings::singleton();
+        let configured = settings
+            .get_setting_ex("lintas_nusa/graphics/quality")
+            .default_value(&"medium".to_variant())
+            .done()
+            .to_string();
+        let quality = Quality::from_key(&argument("quality").unwrap_or(configured))
+            .unwrap_or(Quality::Medium);
+        self.apply_quality(quality);
         Ok(Drive {
+            atmosphere,
+            quality,
             streamer,
             origin,
             projection,
@@ -431,6 +484,15 @@ impl DriveWorld {
             started: false,
             parked: false,
         })
+    }
+
+    fn apply_quality(&mut self, quality: Quality) {
+        let viewport = self.base().get_viewport();
+        if let (Some(mut viewport), Some(mut environment)) =
+            (viewport, self.environment.get_environment())
+        {
+            quality.apply(&mut viewport, &mut environment);
+        }
     }
 
     fn take_screenshot(&mut self, started: bool) {
