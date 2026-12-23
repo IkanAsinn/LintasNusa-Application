@@ -1,6 +1,9 @@
 // Asphalt with wear, repairs and painted lines; also concrete and the verge.
 // UV is metres right of the centre line and metres along the road. UV2.x is half
-// the road width; UV2.y is 1 where edge lines stop. The vertex colour holds the
+// the road width; UV2.y is 1 inside a junction, where lines stop. CUSTOM0 holds
+// the metres past the nearest stop line, 1 where the centre line is solid for
+// drivers with and against the stations, and which of them stop (1, -1, or 0
+// for no stop line). The vertex colour holds the
 // weights of asphalt, concrete and gravel, and in alpha the lanes: count / 32,
 // plus a half on one-way roads, or 0 for a road without lines. On the shoulder
 // alpha falls from 1 at the pavement to a half at the outer edge.
@@ -26,8 +29,10 @@ const float EARTH = 5.0;
 
 varying vec3 place;
 varying vec3 up;
+varying vec4 rules;
 
 void vertex() {
+	rules = CUSTOM0;
 	place = VERTEX;
 	up = NORMAL;
 }
@@ -133,11 +138,30 @@ void fragment() {
 			float x = UV.x + UV2.x - boundary * lane_width;
 			if (middle) {
 				lines = band(abs(x), 0.14, line_width, pixel.x);
+			} else if (inside && lanes == 2 && !one_way) {
+				// Solid on the side of the drivers who may not overtake.
+				vec2 solid = step(0.5, rules.yz);
+				if (abs(solid.x - solid.y) > 0.5) {
+					lines = max(
+						band(x, -0.11, line_width, pixel.x) * max(dash, solid.x),
+						band(x, 0.11, line_width, pixel.x) * max(dash, solid.y));
+				} else {
+					lines = band(x, 0.0, line_width, pixel.x) * max(dash, solid.x);
+				}
 			} else if (inside) {
 				lines = band(x, 0.0, line_width, pixel.x) * dash;
 			}
 			float side = band(across, UV2.x - edge_inset, line_width, pixel.x);
-			lines = max(lines, side * (1.0 - UV2.y));
+			lines = max(lines, side) * step(UV2.y, 0.99);
+		}
+		if (abs(rules.w) > 0.5) {
+			// A line to stop at on their half, and behind it a crossing.
+			float own = step(0.0, -UV.x * rules.w) * step(0.12, across) * step(across, UV2.x - 0.30);
+			lines = max(lines, band(rules.x, -0.25, 0.30, pixel.y) * own);
+			float stripe = abs(fract(UV.x / 0.8 + 0.25) - 0.5) * 0.8;
+			float stripes = clamp((stripe - 0.2) / max(pixel.x, 0.004) + 0.5, 0.0, 1.0);
+			stripes = mix(stripes, 0.5, smoothstep(0.25, 0.6, pixel.x));
+			lines = max(lines, band(rules.x, 1.65, 2.1, pixel.y) * stripes * step(across, UV2.x - 0.15));
 		}
 		// Paint wears off the high stones first and in the wheel tracks.
 		float worn = smoothstep(0.55, 1.0, height * 0.45 + small.r * 0.45 + big.b * 0.35);

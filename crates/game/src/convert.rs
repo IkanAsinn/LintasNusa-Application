@@ -1,5 +1,5 @@
 use godot::classes::ArrayMesh;
-use godot::classes::mesh::{ArrayType, PrimitiveType};
+use godot::classes::mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
 use godot::prelude::*;
 use map_format::MeshData;
 
@@ -28,6 +28,8 @@ pub struct Surface {
     colors: Vec<Color>,
     uvs: Vec<Vector2>,
     uv2s: Vec<Vector2>,
+    /// Four numbers per vertex for the road shader, or nothing.
+    rules: Vec<f32>,
     indices: Vec<i32>,
 }
 
@@ -51,6 +53,11 @@ impl From<&MeshData> for Surface {
             },
             uvs: m.uvs.iter().map(pair).collect(),
             uv2s: m.uv2s.iter().map(pair).collect(),
+            rules: if m.rules.iter().any(|r| *r != [0.0; 4]) {
+                m.rules.as_flattened().to_vec()
+            } else {
+                Vec::new()
+            },
             // Godot's front faces are clockwise.
             indices: m
                 .indices
@@ -94,8 +101,17 @@ impl Surface {
             ArrayType::INDEX,
             PackedInt32Array::from(self.indices.as_slice()).to_variant(),
         );
+        let mut flags = ArrayFormat::default();
+        if !self.rules.is_empty() {
+            let data = PackedFloat32Array::from(self.rules.as_slice());
+            arrays.set(ArrayType::CUSTOM0.ord() as usize, &data.to_variant());
+            let four = ArrayCustomFormat::RGBA_FLOAT.ord() as u64;
+            flags = ArrayFormat::from_ord(four << ArrayFormat::CUSTOM0_SHIFT.ord());
+        }
         let mut mesh = ArrayMesh::new_gd();
-        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays)
+            .flags(flags)
+            .done();
         mesh
     }
 }

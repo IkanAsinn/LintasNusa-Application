@@ -51,8 +51,12 @@ pub struct MeshData {
     /// centre line and metres along the road.
     pub uvs: Vec<[f32; 2]>,
     /// Terrain: weight of bare earth, unused. Road: half pavement width, and
-    /// 1.0 where only the centre line is drawn.
+    /// 1.0 inside a junction, where no lines are drawn.
     pub uv2s: Vec<[f32; 2]>,
+    /// Road only: metres past the nearest stop line in driving direction, 1.0
+    /// where the centre line is solid for drivers with and against the stations,
+    /// and which of them stop there (1.0 with, -1.0 against, 0.0 nobody).
+    pub rules: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
 }
 
@@ -69,6 +73,7 @@ impl MeshData {
         self.blend.push([a, b, c, d]);
         self.uvs.push(uv);
         self.uv2s.push(uv2);
+        self.rules.push([0.0; 4]);
         self.positions.len() as u32 - 1
     }
 
@@ -93,6 +98,7 @@ impl MeshData {
         self.blend.extend(&other.blend);
         self.uvs.extend(&other.uvs);
         self.uv2s.extend(&other.uv2s);
+        self.rules.extend(&other.rules);
         self.indices.extend(other.indices.iter().map(|i| i + base));
     }
 
@@ -358,6 +364,47 @@ fn section(s: &Station) -> Section {
     }
 }
 
+/// Far from any stop line, in metres.
+const NO_STOP: f32 = 1000.0;
+
+/// Values of [`MeshData::rules`] for every station. Only the two intervals that
+/// touch a stop line know about it, so it does not matter where a strip is cut.
+fn road_rules(strip: &RoadStrip) -> Vec<[f32; 4]> {
+    let all = &strip.stations;
+    let inside = |i: usize| all[i].has(station_flags::JUNCTION);
+    let mut out: Vec<[f32; 4]> = all
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let solid = |open: u8| f32::from(s.has(station_flags::NO_PASSING) && !s.has(open));
+            [
+                if inside(i) { NO_STOP } else { -NO_STOP },
+                solid(station_flags::PASSING_WITH),
+                solid(station_flags::PASSING_AGAINST),
+                0.0,
+            ]
+        })
+        .collect();
+    for i in 0..all.len() {
+        if !all[i].has(station_flags::STOP_LINE) {
+            continue;
+        }
+        // Drivers come from the side that is not in the junction. The end of a
+        // side road has no junction stations at all.
+        let into_junction = |k: usize| inside(i) && inside(k);
+        let with = match i.checked_sub(1) {
+            Some(before) => !into_junction(before),
+            None => all.len() > 1 && into_junction(1),
+        };
+        let sense = if with { 1.0 } else { -1.0 };
+        for k in i.saturating_sub(1)..(i + 2).min(all.len()) {
+            out[k][0] = (all[k].along - all[i].along) * sense;
+            out[k][3] = sense;
+        }
+    }
+    out
+}
+
 /// Pavement, shoulders and side skirts of one strip.
 pub fn road_mesh(strip: &RoadStrip) -> MeshData {
     let mut m = MeshData::default();
@@ -373,6 +420,7 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
         (4, 5, false),
         (5, 6, false),
     ];
+    let rules = road_rules(strip);
     for (i, s) in strip.stations.iter().enumerate() {
         let sec = &sections[i];
         let before = &sections[i.saturating_sub(1)];
@@ -401,6 +449,7 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
                     [sec.lateral[k] as f32, s.along],
                     [s.half_width_m() as f32, plain],
                 );
+                *m.rules.last_mut().expect("just pushed") = rules[i];
             }
         }
     }
@@ -628,31 +677,85 @@ mod tests {
         assert_eq!(total, mesh.indices.len());
     }
 
-    #[test]
-    fn road_pavement_and_shoulders_face_up() {
-        let station = |north: i32| Station {
+    /// A road straight north with 3 m between its stations.
+    fn strip(flags: &[u8]) -> RoadStrip {
+        let station = |(i, &flags): (usize, &u8)| Station {
             center: QPoint {
                 east: 100 * 1024,
-                north,
+                north: 1000 + 3072 * i as i32,
                 up: 5 * 1024,
             },
             right: [32767, 0],
             half_width: 3 * 1024,
             shoulder: 1024,
             edge_rise: [-60, -60],
-            flags: 0,
-            along: 0.0,
+            flags,
+            along: 3.0 * i as f32,
         };
-        let strip = RoadStrip {
+        RoadStrip {
             road: 1,
             class: RoadClass::Primary,
             surface: RoadSurface::Asphalt,
             lanes: 2,
             estimated: 0,
             first_station: 0,
-            stations: vec![station(1000), station(4000)],
-        };
-        let mesh = road_mesh(&strip);
+            stations: flags.iter().enumerate().map(station).collect(),
+        }
+    }
+
+    #[test]
+    fn stop_lines_do_not_depend_on_where_a_strip_is_cut() {
+        const J: u8 = station_flags::JUNCTION;
+        const S: u8 = station_flags::JUNCTION | station_flags::STOP_LINE;
+        // Through a junction: drivers with the stations stop at 2, others at 6.
+        let whole = strip(&[0, 0, S, J, J, J, S, 0, 0]);
+        let rules = road_rules(&whole);
+        assert_eq!([1, 2, 3].map(|i| rules[i][0]), [-3.0, 0.0, 3.0]);
+        assert_eq!([5, 6, 7].map(|i| rules[i][0]), [3.0, 0.0, -3.0]);
+        assert_eq!(
+            [1, 2, 3, 4, 5, 6].map(|i| rules[i][3]),
+            [1.0, 1.0, 1.0, 0.0, -1.0, -1.0]
+        );
+        for cut in 1..whole.stations.len() - 1 {
+            let part = |range: std::ops::RangeInclusive<usize>| {
+                road_rules(&RoadStrip {
+                    stations: whole.stations[range].to_vec(),
+                    ..whole.clone()
+                })
+            };
+            let (a, b) = (part(0..=cut), part(cut..=whole.stations.len() - 1));
+            // Paint lies between the stop line and the stations next to it.
+            for i in 0..whole.stations.len() - 1 {
+                let near = |r: &[f32; 4]| r[0].abs() <= 3.0;
+                if near(&rules[i]) && near(&rules[i + 1]) {
+                    let own = if i < cut { &a[i..] } else { &b[i - cut..] };
+                    assert_eq!(own[..2], rules[i..i + 2], "cut {cut}, interval {i}");
+                }
+            }
+        }
+        // A side road that ends or begins at the lights.
+        let stop = station_flags::STOP_LINE;
+        assert_eq!(road_rules(&strip(&[0, 0, stop]))[2][3], 1.0);
+        assert_eq!(road_rules(&strip(&[stop, 0, 0]))[0][3], -1.0);
+    }
+
+    #[test]
+    fn centre_line_is_solid_for_those_who_may_not_overtake() {
+        use station_flags::*;
+        let flags = [
+            0,
+            NO_PASSING,
+            NO_PASSING | PASSING_WITH,
+            NO_PASSING | PASSING_AGAINST,
+        ];
+        let rules = road_rules(&strip(&flags));
+        let solid: Vec<_> = rules.iter().map(|r| (r[1], r[2])).collect();
+        assert_eq!(solid, [(0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)]);
+    }
+
+    #[test]
+    fn road_pavement_and_shoulders_face_up() {
+        let mesh = road_mesh(&strip(&[0, 0]));
         let up = mesh
             .triangles()
             .filter(|t| (t[1] - t[0]).cross(t[2] - t[0]).y > 1e-6)
