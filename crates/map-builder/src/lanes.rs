@@ -22,6 +22,17 @@ pub struct Lane {
     pub width: f64,
     pub points: Vec<WorldPos>,
     pub next: Vec<usize>,
+    /// Number of the junction a connector lies in or that this lane leads up to.
+    pub junction: Option<u32>,
+    /// How a drive lane reaches that junction: 0 and 1 on a road that goes
+    /// through, with and against its stations; 2 and 3 at the start and end of
+    /// a road that stops there.
+    pub arm: u8,
+    /// First and last station of a drive lane, in driving direction.
+    pub stations: [usize; 2],
+    pub control: LaneControl,
+    /// See [`LanePiece::passing`].
+    pub passing: Vec<bool>,
 }
 
 /// Lanes of one direction on one stretch, from the centre of the road outward.
@@ -43,6 +54,17 @@ struct Break {
     low: usize,
     high: usize,
     joint: Joint,
+}
+
+impl Break {
+    fn junction(road: &Road, node: i64, at: usize) -> Self {
+        let [low, high] = road.mouth_around(at);
+        Self {
+            low,
+            high,
+            joint: Joint::Junction(node),
+        }
+    }
 }
 
 /// Traffic direction (1 with the stations, -1 against, 0 both) of an interval.
@@ -70,6 +92,11 @@ fn lateral(k: usize, count: u8, oneway: i8, dir: i8, half_width: f64) -> f64 {
 }
 
 pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
+    let numbers: BTreeMap<i64, u32> = net.junctions.keys().copied().zip(0..).collect();
+    let number = |joint: Joint| match joint {
+        Joint::Junction(node) => Some(numbers[&node]),
+        Joint::Change(..) => None,
+    };
     let mut lanes: Vec<Lane> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     for (r, road) in roads.iter().enumerate() {
@@ -82,14 +109,7 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
         let mut breaks: Vec<Break> = road
             .passes
             .iter()
-            .map(|(&node, &at)| {
-                let mouths = road.mouths.iter().filter(|m| m[0] <= at && at <= m[1]);
-                Break {
-                    low: mouths.clone().map(|m| m[0]).min().unwrap_or(at),
-                    high: mouths.map(|m| m[1]).max().unwrap_or(at),
-                    joint: Joint::Junction(node),
-                }
-            })
+            .map(|(&node, &at)| Break::junction(road, node, at))
             .collect();
         for i in road.drawn[0] + 1..road.drawn[1] {
             let free = |b: &Break| i + TAPER < b.low || i > b.high + TAPER;
@@ -130,9 +150,18 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
                         let mut points: Vec<WorldPos> = (start..=low)
                             .map(|i| lane_point(road, i, k, count, oneway, dir))
                             .collect();
+                        let side = usize::from(dir < 0);
+                        let mut passing: Vec<bool> = road.passing[start..=low]
+                            .windows(2)
+                            .map(|w| per_direction == 1 && w[0][side] && w[1][side])
+                            .collect();
+                        let mut stations = [start, low];
                         if dir < 0 {
                             points.reverse();
+                            passing.reverse();
+                            stations.reverse();
                         }
+                        let to = group.to.filter(|(j, _)| number(*j).is_some());
                         let middle = road.stations[(start + low) / 2];
                         group.lanes.push(lanes.len());
                         lanes.push(Lane {
@@ -142,6 +171,11 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
                             width: 2.0 * middle.half_width / f64::from(count),
                             points,
                             next: Vec::new(),
+                            junction: to.and_then(|(j, _)| number(j)),
+                            arm: to.map_or(0, |(_, arm)| arm),
+                            stations,
+                            control: LaneControl::Free,
+                            passing,
                         });
                     }
                     groups.push(group);
@@ -169,7 +203,8 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
                     continue; // U-turn
                 }
                 for (x, y) in lane_pairs(a, b, &lanes) {
-                    let connector = connect(&lanes[x], &lanes[y], joint);
+                    let mut connector = connect(&lanes[x], &lanes[y], joint);
+                    connector.junction = number(joint);
                     let id = lanes.len();
                     lanes.push(connector);
                     lanes[id].next.push(y);
@@ -247,8 +282,13 @@ fn connect(a: &Lane, b: &Lane, joint: Joint) -> Lane {
             _ => limit,
         },
         width: a.width.min(b.width),
-        points,
         next: Vec::new(),
+        junction: None,
+        arm: 0,
+        stations: [0; 2],
+        control: LaneControl::Free,
+        passing: vec![false; count],
+        points,
     }
 }
 
@@ -287,7 +327,8 @@ pub fn cut_into_chunks(
             if !chunks.contains(id) {
                 continue;
             }
-            let next = if p + 1 < parts[l].len() {
+            let last = p + 1 == parts[l].len();
+            let next = if !last {
                 reference(l, p + 1).into_iter().collect()
             } else {
                 lane.next.iter().filter_map(|&n| reference(n, 0)).collect()
@@ -299,9 +340,16 @@ pub fn cut_into_chunks(
                 road: lane.road as u32,
                 speed_limit_kmh: lane.speed_kmh,
                 width_cm: (lane.width * 100.0).round() as u16,
-                junction: NO_JUNCTION,
-                control: LaneControl::Free,
-                passing: vec![false; range.end() - range.start()],
+                junction: lane
+                    .junction
+                    .filter(|_| last || lane.kind == LaneKind::Connector)
+                    .unwrap_or(NO_JUNCTION),
+                control: if last {
+                    lane.control
+                } else {
+                    LaneControl::Free
+                },
+                passing: lane.passing[*range.start()..*range.end()].to_vec(),
                 points: lane.points[range.clone()]
                     .iter()
                     .map(|&p| QPoint::from_world(p, id.origin()))

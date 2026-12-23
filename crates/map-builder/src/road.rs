@@ -60,6 +60,11 @@ pub struct Road {
     pub grade_excess: f64,
     /// Natural ground per station, kept for the report.
     pub ground: Vec<f64>,
+    /// May drivers going with and against the stations overtake here? Filled
+    /// by [`crate::passing::mark_passing`].
+    pub passing: Vec<[bool; 2]>,
+    /// Stations where lanes end at traffic lights.
+    pub stops: Vec<usize>,
 }
 
 /// Closest place on a road's centre line.
@@ -141,6 +146,12 @@ impl Road {
         } else {
             s.right_slope
         }
+    }
+
+    /// First and last station of the junction around a station on a through road.
+    pub fn mouth_around(&self, at: usize) -> [usize; 2] {
+        let around = self.mouths.iter().filter(|m| m[0] <= at && at <= m[1]);
+        around.fold([at; 2], |[low, high], m| [low.min(m[0]), high.max(m[1])])
     }
 
     pub fn is_drawn(&self, interval: usize) -> bool {
@@ -354,6 +365,8 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], attrs: &[WayAttrs]) -> Road {
         mouths: Vec::new(),
         grade_excess: draft.grade_excess,
         ground: draft.ground,
+        passing: vec![[false; 2]; n],
+        stops: Vec::new(),
     }
 }
 

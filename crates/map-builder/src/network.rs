@@ -29,6 +29,7 @@ pub struct WayAttrs {
     pub tunnel: bool,
     /// Traffic only in node order (1), only against it (-1), or both ways (0).
     pub oneway: i8,
+    pub roundabout: bool,
     /// Bits from [`map_format::estimated`].
     pub estimated: u8,
 }
@@ -185,6 +186,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         bridge: is_set(way, "bridge"),
         tunnel: is_set(way, "tunnel"),
         oneway,
+        roundabout: way.tag("junction") == Some("roundabout"),
         estimated: guessed,
     })
 }

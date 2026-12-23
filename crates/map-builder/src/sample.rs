@@ -91,6 +91,18 @@ const DESCENT: &[[f64; 3]] = &[
     [880.0, 2100.0, 8.0],
 ];
 
+/// To the beach, starting at the node of the coast road nearest to its first
+/// point.
+const BEACH: &[[f64; 2]] = &[
+    [845.0, 2450.0],
+    [805.0, 2441.0],
+    [762.0, 2436.0],
+    [720.0, 2441.0],
+    [676.0, 2455.0],
+    [634.0, 2462.0],
+    [596.0, 2458.0],
+];
+
 /// Control points, tags, and whether the part is a bridge.
 type Part<'a> = (&'a [[f64; 3]], &'a [(&'a str, &'a str)], bool);
 
@@ -190,7 +202,7 @@ pub fn write_sample(dir: &Path) -> Result<()> {
         std::fs::write(
             &path,
             "# Manual corrections per OSM way. Negative ids are synthetic ways.\n\
-             [ways.\"-6\"]\nmax_grade = 0.19\n\
+             [ways.\"-7\"]\nmax_grade = 0.19\n\
              note = \"Contoh tanjakan ekstrem yang sengaja tidak diratakan\"\n",
         ),
         &path,
@@ -354,7 +366,7 @@ impl Sample {
             previous = nodes.last().copied();
             let extra = if is_bridge { &bridge[..] } else { &[] };
             data.ways.push(Way {
-                id: -(index as i64 + 1),
+                id: -(index as i64 + 2),
                 nodes,
                 tags: tags
                     .iter()
@@ -386,6 +398,41 @@ impl Sample {
             let tags = tags.map(|(k, v)| (k.to_string(), v.to_string()));
             data.node_tags.insert(id, tags.collect());
         }
+        let tagged = |tags: &[(&str, &str)]| {
+            let tags = tags.iter().chain(&[("synthetic", "yes")]);
+            tags.map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        };
+        let lights = junction_id.expect("the loop meets itself");
+        let tags = tagged(&[("highway", "traffic_signals")]);
+        data.node_tags.insert(lights, tags);
+
+        let start = self.lat_lon(DVec2::from(BEACH[0]));
+        let away = |id: &i64| {
+            let p = data.nodes[id];
+            (p.lat - start.lat).hypot(p.lon - start.lon)
+        };
+        let coast_nodes = data.ways[1].nodes.iter().copied();
+        let mut nodes: Vec<i64> = coast_nodes
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .into_iter()
+            .collect();
+        for &p in &BEACH[1..] {
+            data.nodes
+                .insert(next_id, rounded(self.lat_lon(DVec2::from(p))));
+            nodes.push(next_id);
+            next_id -= 1;
+        }
+        // The last way of all, so the roads above keep their numbers.
+        data.ways.push(Way {
+            id: -1,
+            nodes,
+            tags: tagged(&[
+                ("highway", "residential"),
+                ("width", "3.5"),
+                ("surface", "asphalt"),
+                ("name", "Jalan Contoh Pantai"),
+            ]),
+        });
         data
     }
 }

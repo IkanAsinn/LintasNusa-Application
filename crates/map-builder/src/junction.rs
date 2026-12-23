@@ -10,6 +10,13 @@ const COLUMNS: usize = 8;
 /// The patch reaches under the main road by this much, so no gap can open.
 const OVERLAP: f64 = 0.4;
 const SKIRT: f64 = 0.8;
+/// Ground is given every 2 m and runs straight in between.
+const FLOOR_MARGIN: f64 = 2.5;
+
+/// Share of the side road's height at `u` from the main road to the side road.
+fn ease(u: f64) -> f64 {
+    u * u * (3.0 - 2.0 * u)
+}
 
 /// Mouth of one side road, in world coordinates.
 #[derive(Clone, Debug)]
@@ -20,6 +27,11 @@ pub struct Mouth {
     pub vertices: Vec<(DVec2, f64, PatchPart)>,
     pub indices: Vec<u16>,
     outline: Vec<DVec2>,
+    /// End of the mouth on the side road, the way out of the junction there,
+    /// and the distance back to the edge of the main road.
+    stop: DVec2,
+    out: DVec2,
+    depth: f64,
     main_intervals: std::ops::Range<usize>,
     arm_intervals: std::ops::Range<usize>,
 }
@@ -116,8 +128,8 @@ fn build_mouth(
     let main_height = |p: DVec2| m.surface(&m.nearest_in(main_intervals.clone(), p));
     let arm_height = |p: DVec2| a.surface(&a.nearest_in(arm_intervals.clone(), p));
     let height = |p: DVec2, u: f64| {
-        let ease = u * u * (3.0 - 2.0 * u);
-        main_height(p) * (1.0 - ease) + arm_height(p) * ease
+        let share = ease(u);
+        main_height(p) * (1.0 - share) + arm_height(p) * share
     };
 
     let mut vertices = Vec::new();
@@ -183,6 +195,7 @@ fn build_mouth(
         }
     }
 
+    let depth = (c.pos - main_point(ms.along, 0.0)).dot(out).max(1.0);
     let (low, high) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
     let mouth_stations = [
         m.locate(low).0,
@@ -197,6 +210,9 @@ fn build_mouth(
         vertices,
         indices,
         outline,
+        stop: c.pos,
+        out,
+        depth,
         main_intervals,
         arm_intervals,
     }
@@ -219,12 +235,19 @@ impl Mouth {
         if inside { 0.0 } else { nearest }
     }
 
-    /// A height that the patch never goes below.
+    /// A height that the patch never goes below within [`FLOOR_MARGIN`].
     pub fn floor(&self, roads: &[Road], p: DVec2) -> f64 {
         let (m, a) = (&roads[self.main], &roads[self.arm]);
         let main = m.surface(&m.nearest_in(self.main_intervals.clone(), p));
         let arm = a.surface(&a.nearest_in(self.arm_intervals.clone(), p));
-        main.min(arm)
+        // Along the patch the distance from the main road grows with the
+        // square of `u`, see the curves above.
+        let from_main = self.depth + (p - self.stop).dot(self.out);
+        let at = |distance: f64| {
+            let share = ease((distance / self.depth).clamp(0.0, 1.0).sqrt());
+            main + (arm - main) * share
+        };
+        at(from_main - FLOOR_MARGIN).min(at(from_main + FLOOR_MARGIN))
     }
 
     pub fn center(&self) -> DVec2 {

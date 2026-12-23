@@ -19,9 +19,10 @@ pub struct Route {
 type Pieces<'a> = BTreeMap<LaneRef, (ChunkId, &'a LanePiece)>;
 
 impl Route {
-    /// Starts at a dead end and only takes lanes not driven yet, so the route
-    /// covers the whole sample road and comes back to where it began. `other_way` picks the last choice instead
-    /// of the first at each junction, which turns the loop around.
+    /// Starts at the dead end of the road with the lowest number and only takes
+    /// lanes not driven yet, so the route covers the whole loop of the sample
+    /// and comes back to where it began. `other_way` picks the last choice
+    /// instead of the first at each junction, which turns the loop around.
     pub fn cover(chunks: &[Chunk], other_way: bool) -> Option<Self> {
         let mut pieces: Pieces = BTreeMap::new();
         for chunk in chunks {
@@ -39,7 +40,8 @@ impl Route {
             .flat_map(|(_, l)| &l.next)
             .copied()
             .collect();
-        let mut at = *pieces.keys().find(|k| !targets.contains(k))?;
+        let ends = pieces.iter().filter(|(k, _)| !targets.contains(k));
+        let mut at = *ends.min_by_key(|(k, (_, l))| (l.road, **k))?.0;
         let mut driven: HashSet<u32> = HashSet::new();
         let mut points: Vec<WorldPos> = Vec::new();
         loop {

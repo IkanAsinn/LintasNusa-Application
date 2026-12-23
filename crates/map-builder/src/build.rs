@@ -7,6 +7,7 @@ use crate::lanes::{build_lanes, cut_into_chunks};
 use crate::network::{Network, build_network};
 use crate::road::Road;
 use crate::scenery::{Village, scatter_plants};
+use crate::signals::{Pole, control_junctions, place_poles, read_signs};
 use crate::site::{Forecourts, read_pois};
 use crate::terrain::{Ground, far_position};
 use crate::{Result, in_file, osm};
@@ -60,6 +61,10 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let network = build_network(&osm, &projection, defaults, &overrides)?;
     let mut roads = crate::road::build_roads(&network, &field);
     let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
+    crate::passing::mark_passing(&network, &mut roads);
+    let mut graph = build_lanes(&network, &roads);
+    let signs = read_signs(&osm, &projection, &network);
+    let (lights, too_big) = control_junctions(&network, &mut roads, &mut graph, &signs);
     let pois = read_pois(&osm, &projection);
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
     let ground = Ground::new(
@@ -71,10 +76,19 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         defaults.earthwork_reach_m,
     );
 
+    let mut signals: BTreeMap<ChunkId, Vec<SignalPlan>> = BTreeMap::new();
+    let mut poles: Vec<Pole> = Vec::new();
+    for l in &lights {
+        let new = place_poles(l, &network, &roads, &graph, &ground, &courts);
+        let (id, plan) = crate::signals::finish(l, &new, &network, &roads, island);
+        signals.entry(id).or_default().push(plan);
+        poles.extend(new);
+    }
+
     let wanted: BTreeSet<ChunkId> = ids.iter().copied().collect();
-    let mut lanes = cut_into_chunks(&build_lanes(&network, &roads), island, &wanted);
+    let mut lanes = cut_into_chunks(&graph, island, &wanted);
     let mut strips = cut_strips(island, &network, &roads);
-    let mut objects = place_objects(island, &network, &roads, &ground, &courts);
+    let mut objects = place_objects(island, &network, &roads, &ground, &courts, &poles);
     let mut patches: BTreeMap<ChunkId, Vec<JunctionPatch>> = BTreeMap::new();
     for m in &mouths {
         let id = ChunkId::containing(island, m.center());
@@ -98,6 +112,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &ground,
         &courts,
         &pois,
+        &poles,
     );
     let mut spans = village.spans();
     let tiles = in_parallel(&ids, |&id| {
@@ -123,7 +138,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
                 lanes: lanes.remove(&id).unwrap_or_default(),
                 objects: placed,
                 power_spans: spans.remove(&id).unwrap_or_default(),
-                signals: Vec::new(),
+                signals: signals.remove(&id).unwrap_or_default(),
             }
         })
         .collect();
@@ -153,6 +168,24 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         courts.list.len(),
         village.stops
     );
+    let passing = roads.iter().flat_map(|r| r.stations.iter().zip(&r.passing));
+    let share = passing.fold([0.0, 0.0], |[open, all], (_, p)| {
+        let ways = p.iter().filter(|&&p| p).count() as f64;
+        [open + ways / 2.0, all + 1.0]
+    });
+    let _ = writeln!(
+        report,
+        "Lampu lalu lintas: {} simpangan, {} tiang. Boleh menyalip di {:.0}% panjang jalan",
+        lights.len(),
+        poles.len(),
+        100.0 * share[0] / share[1]
+    );
+    for node in too_big {
+        let _ = writeln!(
+            report,
+            "PERINGATAN: simpangan {node} punya terlalu banyak lengan untuk lampu"
+        );
+    }
     Ok(Built {
         manifest: RegionManifest {
             format_version: FORMAT_VERSION,
@@ -330,6 +363,17 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
     if road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i)) {
         flags |= station_flags::JUNCTION;
     }
+    if road.stops.contains(&i) {
+        flags |= station_flags::STOP_LINE;
+    }
+    if !touching().any(|(a, _)| a.oneway != 0) {
+        flags |= match road.passing[i] {
+            [true, true] => 0,
+            [false, false] => station_flags::NO_PASSING,
+            [true, false] => station_flags::NO_PASSING | station_flags::PASSING_WITH,
+            [false, true] => station_flags::NO_PASSING | station_flags::PASSING_AGAINST,
+        };
+    }
     let units = |m: f64| to_units(m).clamp(0, i32::from(u16::MAX)) as u16;
     Station {
         center: QPoint::from_world(WorldPos::new(s.pos.x, s.pos.y, s.up), id.origin()),
@@ -372,6 +416,7 @@ fn place_objects(
     roads: &[Road],
     ground: &Ground,
     courts: &Forecourts,
+    signals: &[Pole],
 ) -> BTreeMap<ChunkId, Vec<ObjectPlacement>> {
     let mut out: BTreeMap<ChunkId, Vec<ObjectPlacement>> = BTreeMap::new();
     let mut place = |kind, p: DVec2, up: f64, yaw: u16, size: [f64; 3]| {
@@ -418,7 +463,8 @@ fn place_objects(
                 next_post = s.along + POST_SPACING;
                 for side in [-1.0, 1.0] {
                     let p = s.offset(side * (s.half_width + s.shoulder + 0.3));
-                    if courts.distance(p) < 1.0 {
+                    let at_lights = signals.iter().any(|s| s.at.plane().distance(p) < 1.5);
+                    if courts.distance(p) < 1.0 || at_lights {
                         continue;
                     }
                     let up = ground.height(p) - 0.1;

@@ -6,6 +6,7 @@
 use crate::build::yaw_units;
 use crate::network::Network;
 use crate::road::Road;
+use crate::signals::Pole;
 use crate::site::{Forecourts, Poi, PoiKind, qibla};
 use crate::terrain::{Ground, hash01, value_noise};
 use geo::{CHUNK_SIZE, ChunkId, Island, Mercator, WorldPos};
@@ -119,6 +120,7 @@ impl Village {
         ground: &Ground,
         courts: &Forecourts,
         pois: &[Poi],
+        signals: &[Pole],
     ) -> Self {
         let mut village = Self {
             island,
@@ -129,6 +131,9 @@ impl Village {
             links: Vec::new(),
             stops: 0,
         };
+        for pole in signals {
+            village.take(pole.at.plane(), 2.5);
+        }
         village.place_stops(projection, roads, ground, courts, pois);
         for (r, road) in roads.iter().enumerate() {
             village.build_houses(seed, r, road, net, ground);

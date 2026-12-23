@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- DATA BUATAN / SYNTHETIC. Not a real place, not from OpenStreetMap. -->
 <osm version="0.6" generator="map-builder sample">
+  <node id="-367" lat="-8.5813555" lon="105.5031532"/>
+  <node id="-366" lat="-8.5813195" lon="105.5034973"/>
+  <node id="-365" lat="-8.5813826" lon="105.5038777"/>
+  <node id="-364" lat="-8.5815088" lon="105.5042761"/>
+  <node id="-363" lat="-8.5815538" lon="105.5046565"/>
+  <node id="-362" lat="-8.5815088" lon="105.5050459"/>
   <node id="-361" lat="-8.5666900" lon="105.5083061">
     <tag k="amenity" v="place_of_worship"/>
     <tag k="name" v="Musholla Contoh"/>
@@ -314,7 +320,10 @@
   <node id="-60" lat="-8.5839455" lon="105.5056720"/>
   <node id="-59" lat="-8.5842008" lon="105.5056990"/>
   <node id="-58" lat="-8.5844138" lon="105.5057079"/>
-  <node id="-57" lat="-8.5845824" lon="105.5057251"/>
+  <node id="-57" lat="-8.5845824" lon="105.5057251">
+    <tag k="highway" v="traffic_signals"/>
+    <tag k="synthetic" v="yes"/>
+  </node>
   <node id="-56" lat="-8.5847389" lon="105.5057333"/>
   <node id="-55" lat="-8.5849430" lon="105.5057420"/>
   <node id="-54" lat="-8.5851770" lon="105.5057574"/>
@@ -371,7 +380,7 @@
   <node id="-3" lat="-8.5970236" lon="105.5130028"/>
   <node id="-2" lat="-8.5971214" lon="105.5131837"/>
   <node id="-1" lat="-8.5972029" lon="105.5133361"/>
-  <way id="-1">
+  <way id="-2">
     <nd ref="-1"/>
     <nd ref="-2"/>
     <nd ref="-3"/>
@@ -437,7 +446,7 @@
     <tag k="synthetic" v="yes"/>
     <tag k="width" v="7"/>
   </way>
-  <way id="-2">
+  <way id="-3">
     <nd ref="-57"/>
     <nd ref="-58"/>
     <nd ref="-59"/>
@@ -485,7 +494,7 @@
     <tag k="synthetic" v="yes"/>
     <tag k="width" v="7"/>
   </way>
-  <way id="-3">
+  <way id="-4">
     <nd ref="-95"/>
     <nd ref="-96"/>
     <nd ref="-97"/>
@@ -501,7 +510,7 @@
     <tag k="synthetic" v="yes"/>
     <tag k="width" v="7"/>
   </way>
-  <way id="-4">
+  <way id="-5">
     <nd ref="-99"/>
     <nd ref="-100"/>
     <nd ref="-101"/>
@@ -570,7 +579,7 @@
     <tag k="synthetic" v="yes"/>
     <tag k="width" v="7"/>
   </way>
-  <way id="-5">
+  <way id="-6">
     <nd ref="-158"/>
     <nd ref="-159"/>
     <nd ref="-160"/>
@@ -714,7 +723,7 @@
     <tag k="surface" v="asphalt"/>
     <tag k="synthetic" v="yes"/>
   </way>
-  <way id="-6">
+  <way id="-7">
     <nd ref="-295"/>
     <nd ref="-296"/>
     <nd ref="-297"/>
@@ -742,7 +751,7 @@
     <tag k="surface" v="asphalt"/>
     <tag k="synthetic" v="yes"/>
   </way>
-  <way id="-7">
+  <way id="-8">
     <nd ref="-316"/>
     <nd ref="-317"/>
     <nd ref="-318"/>
@@ -793,5 +802,19 @@
     <tag k="surface" v="asphalt"/>
     <tag k="synthetic" v="yes"/>
     <tag k="width" v="4.5"/>
+  </way>
+  <way id="-1">
+    <nd ref="-68"/>
+    <nd ref="-362"/>
+    <nd ref="-363"/>
+    <nd ref="-364"/>
+    <nd ref="-365"/>
+    <nd ref="-366"/>
+    <nd ref="-367"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Jalan Contoh Pantai"/>
+    <tag k="surface" v="asphalt"/>
+    <tag k="synthetic" v="yes"/>
+    <tag k="width" v="3.5"/>
   </way>
 </osm>
