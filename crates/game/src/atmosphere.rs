@@ -16,6 +16,8 @@ const DECLINATION: f64 = -9.0;
 const RAYLEIGH: [f64; 3] = [5.8e-6, 13.5e-6, 33.1e-6];
 const OZONE: [f64; 3] = [0.65e-6, 1.88e-6, 0.085e-6];
 const MIE: f64 = 6.0e-6;
+/// Strength of the sun at noon, chosen by eye against the light of the sky.
+const SUN: f32 = 4.7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weather {
@@ -223,7 +225,7 @@ impl Atmosphere {
         ));
         let strength = light.max_element().max(1e-4);
         let (color, energy) = if day {
-            (light / strength, strength * 3.7 * cloud_shade)
+            (light / strength, strength * SUN * cloud_shade)
         } else {
             let above = smooth(0.0, 0.15, moon.y);
             (Vec3::new(0.62, 0.72, 1.0), 0.035 * above * cloud_shade)
@@ -264,7 +266,7 @@ impl Atmosphere {
         e.set_fog_light_color(Color::from_rgb(fog.x, fog.y, fog.z));
         e.set_fog_sun_scatter(0.15 * grey * cloud_shade);
         // Eyes adapt to the dark, up to a point.
-        let exposure = 0.95 + 2.6 * night + 0.35 * self.now.dark;
+        let exposure = 0.82 + 2.73 * night + 0.35 * self.now.dark;
         // A racing night is shown as a long exposure.
         let long = ((self.rush - 1.0) / 34.0).clamp(0.0, 1.0) as f32;
         e.set_tonemap_exposure(exposure * (1.0 + 1.9 * night * long));

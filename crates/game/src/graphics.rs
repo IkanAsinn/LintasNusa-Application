@@ -2,9 +2,14 @@
 //! been timed on a real graphics card yet.
 
 use crate::lang::tr;
-use godot::classes::rendering_server::ShadowQuality;
+use godot::classes::environment::SdfgiYScale;
+use godot::classes::geometry_instance_3d::GiMode;
+use godot::classes::rendering_server::{
+    EnvironmentSdfgiFramesToConverge, EnvironmentSdfgiFramesToUpdateLight,
+    EnvironmentSdfgiRayCount, ShadowQuality,
+};
 use godot::classes::viewport::{AnisotropicFiltering, Msaa, ScreenSpaceAa};
-use godot::classes::{Environment, RenderingServer, Viewport};
+use godot::classes::{Environment, GeometryInstance3D, Node, RenderingServer, Viewport};
 use godot::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,6 +54,16 @@ impl Quality {
         [45.0, 75.0, 110.0, 170.0][self as usize]
     }
 
+    /// Bars, pots and chairs of buildings closer than this are drawn.
+    pub fn detail_distance(self) -> f32 {
+        [45.0, 75.0, 110.0, 160.0][self as usize]
+    }
+
+    /// Fences, benches, banners and street lamps.
+    pub fn prop_distance(self) -> f32 {
+        [140.0, 200.0, 300.0, 420.0][self as usize]
+    }
+
     pub fn grass_distance(self) -> f32 {
         [22.0, 40.0, 60.0, 80.0][self as usize]
     }
@@ -80,5 +95,39 @@ impl Quality {
             Self::High => ShadowQuality::SOFT_HIGH,
             Self::Ultra => ShadowQuality::SOFT_ULTRA,
         });
+    }
+
+    /// SDFGI, for trials with --bounce=on only. No level uses it: thin walls and
+    /// roofs come out nearly black, see D31 in docs/DECISIONS.md.
+    pub fn bounce_light(self, on: bool, environment: &mut Gd<Environment>) {
+        environment.set_sdfgi_enabled(on);
+        environment.set_sdfgi_cascades(4);
+        environment.set_sdfgi_min_cell_size(0.5);
+        environment.set_sdfgi_y_scale(SdfgiYScale::SCALE_75_PERCENT);
+        environment.set_sdfgi_use_occlusion(true);
+        environment.set_sdfgi_read_sky_light(true);
+        environment.set_sdfgi_bounce_feedback(0.45);
+        environment.set_sdfgi_energy(1.0);
+        let mut server = RenderingServer::singleton();
+        server.gi_set_use_half_resolution(self != Self::Ultra);
+        server.environment_set_sdfgi_ray_count(EnvironmentSdfgiRayCount::COUNT_16);
+        server.environment_set_sdfgi_frames_to_converge(
+            EnvironmentSdfgiFramesToConverge::IN_30_FRAMES,
+        );
+        server.environment_set_sdfgi_frames_to_update_light(
+            EnvironmentSdfgiFramesToUpdateLight::IN_4_FRAMES,
+        );
+    }
+}
+
+/// Moving things take bounced light but must not leave their shape in it.
+pub fn keep_out_of_bounce(node: &Gd<Node>) {
+    if let Ok(mut shape) = node.clone().try_cast::<GeometryInstance3D>()
+        && shape.get_gi_mode() == GiMode::STATIC
+    {
+        shape.set_gi_mode(GiMode::DYNAMIC);
+    }
+    for child in node.get_children().iter_shared() {
+        keep_out_of_bounce(&child);
     }
 }

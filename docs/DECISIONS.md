@@ -138,6 +138,16 @@ Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain m
 
 Unreal Engine punya cahaya pantul dan geometri rapat yang lebih matang, tetapi pindah sekarang berarti menulis ulang streaming, posisi `f64`, fisika, dan semua UI sebelum ada satu ruas jalan asli. Yang paling membatasi kesan nyata saat ini adalah data tanah dan jalan asli serta detail model, bukan mesinnya. `geo`, `map-format`, `map-builder`, dan `vehicle-core` tidak bergantung pada Godot, jadi pilihan ini masih bisa dibalik. Dinilai lagi setelah ruas Bakauheni-Kalianda asli bisa dikendarai dan fps di RTX 2060 sudah diukur.
 
+## D31. Cahaya tidak langsung dan kampung di tepi jalan
+
+**SDFGI dicoba dan tidak dipakai.** Dinding dan atap bangunan tipis, sedangkan sel SDFGI 0,2 sampai 0,5 m. Di enam pengaturan yang dicoba (oklusi hidup dan mati, dua ukuran sel, energi sampai 1,8), isi bengkel dan musholla menjadi hampir hitam, dan game tidak punya adaptasi mata untuk mengimbanginya. Kodenya tersisa hanya untuk percobaan lewat `--bounce=on`. High dan Ultra tetap memakai SSIL seperti sebelumnya.
+
+Gantinya, `make_buildings.py` dan `make_places.py` menghitung berapa banyak cahaya langit yang sampai ke tiap sudut bangunan dan menyimpannya di alpha warna vertex. Ini tidak menambah kerja saat game berjalan. Batasnya: hanya bangunan yang punya, bangunan tidak menggelapkan tanah atau bangunan di sebelahnya, dan pantulan warnanya cuma perkiraan.
+
+**Memeriksa gambar tanpa GPU.** Di Vulkan perangkat lunak (lavapipe), SSAO, SSIL, dan SDFGI hilang tanpa pesan kesalahan selama MSAA menyala. Gambar untuk menilai ketiganya harus diambil dengan `--msaa=off`. Apakah GPU sungguhan juga begitu belum diperiksa.
+
+**Kampung.** Ada 12 jenis objek baru, jadi versi format naik ke 4 dan map lama harus dibangun ulang. Tiap bangunan terdiri dari badan yang terlihat dari jauh dan barang kecil (teralis, pot, kursi, jemuran) yang hanya digambar di dekat kamera. Pagar, bangku, spanduk, dan lampu jalan juga hanya digambar di sekitar kamera. Semua nama di papan dan spanduk karangan.
+
 ## D32. Motor yang benar-benar miring
 
 `Bike` di `vehicle-core` memakai benda tegar yang sungguh miring, bukan mobil sempit yang gambarnya saja dimiringkan. Input setir dianggap sebagai lengkungan jalur yang diinginkan. Pengendara buatan memiringkan motor ke sudut yang seimbang untuk lengkungan dan kecepatan itu, lalu roda depan mengikuti dari sudut miringnya. Ban yang miring ikut mendorong ke samping (camber). Akibatnya, di tikungan tetap ban menahan motor hampir sendirian, dan tes menjaganya.

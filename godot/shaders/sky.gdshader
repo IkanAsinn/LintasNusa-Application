@@ -84,15 +84,19 @@ float cloud_shape(vec3 p, bool fine) {
 	vec2 wind = vec2(9.0, 4.0) * cloud_time;
 	float level = (p.y - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW);
 	vec2 q = p.xz + offset + wind;
-	float large = texture(noise, q / 21000.0).r * 0.62 + texture(noise, q / 6100.0 + 0.37).g * 0.38;
+	float large = textureLod(noise, q / 21000.0, 1.0).r * 0.62 + textureLod(noise, q / 6100.0 + 0.37, 1.0).g * 0.38;
 	// Flat bases and round tops.
 	float profile = smoothstep(0.0, 0.12, level) * (1.0 - smoothstep(0.15, 1.0, level));
 	float body = large - (1.0 - cloud_cover) - (1.0 - profile) * 0.32;
 	if (fine && body > -0.12) {
-		// Three flat projections stand in for a volume of noise.
+		// Three slanted projections stand in for a volume of noise. Upright ones
+		// would hang from the clouds like curtains.
 		vec3 v = vec3(q.x, p.y * 1.4, q.y);
-		float mid = (texture(noise, v.xz / 2900.0).g + texture(noise, v.xy / 2900.0 + 0.3).g + texture(noise, v.zy / 2900.0 + 0.6).g) / 3.0;
-		float small = (texture(noise, v.xz / 900.0).r + texture(noise, v.xy / 900.0 + 0.2).r + texture(noise, v.zy / 900.0 + 0.7).r) / 3.0;
+		vec2 a = v.xz + v.y * vec2(0.83, -0.61);
+		vec2 b = v.xy + v.z * vec2(0.37, 0.71);
+		vec2 c = v.zy + v.x * vec2(-0.44, 0.67);
+		float mid = (textureLod(noise, a / 2900.0, 2.0).g + textureLod(noise, b / 2900.0 + 0.3, 2.0).g + textureLod(noise, c / 2900.0 + 0.6, 2.0).g) / 3.0;
+		float small = (textureLod(noise, a / 900.0, 3.0).r + textureLod(noise, b / 900.0 + 0.2, 3.0).r + textureLod(noise, c / 900.0 + 0.7, 3.0).r) / 3.0;
 		body -= abs(mid - 0.5) * 0.45 * (0.5 + level) + small * 0.09;
 	}
 	return clamp((body + 0.02) * 5.0, 0.0, 1.0);
@@ -110,12 +114,31 @@ vec4 clouds(vec3 dir, vec3 to_sun, int steps, vec3 ambient, float jitter) {
 	float phase = mix(0.12, 0.9, pow(max(mu, 0.0), 10.0)) + 0.55;
 	float clear = 1.0;
 	vec3 sum = vec3(0.0);
-	for (int i = 0; i < steps; i++) {
-		vec3 p = dir * (start + ds * (float(i) + jitter));
+	// Long strides through clear air, short ones inside a cloud.
+	float t = start + ds * jitter;
+	float end = start + ds * float(steps);
+	float stride = ds;
+	int empty = 1;
+	for (int i = 0; i < steps + 24 && t < end; i++) {
+		vec3 p = dir * t;
 		if (cloud_shape(p, false) <= 0.0) {
+			empty++;
+			if (empty > 3) {
+				stride = ds;
+			}
+			t += stride;
 			continue;
 		}
+		if (stride == ds && empty > 0) {
+			// Back to where the cloud may have begun.
+			stride = ds * 0.3;
+			t -= ds * 0.7;
+			empty = 0;
+			continue;
+		}
+		empty = 0;
 		float d = cloud_shape(p, true);
+		t += stride;
 		if (d <= 0.0) {
 			continue;
 		}
@@ -128,7 +151,7 @@ vec4 clouds(vec3 dir, vec3 to_sun, int steps, vec3 ambient, float jitter) {
 		float level = (p.y - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW);
 		vec3 lit = sun_color * light * phase * powder + ambient * (0.55 + 0.7 * level);
 		lit *= 1.0 - cloud_dark * (0.80 - 0.3 * level);
-		float seen = exp(-d * ds * 0.011);
+		float seen = exp(-d * stride * 0.011);
 		sum += clear * (1.0 - seen) * lit;
 		clear *= seen;
 		if (clear < 0.02) {
@@ -157,7 +180,7 @@ void sky() {
 
 	if (AT_HALF_RES_PASS || AT_CUBEMAP_PASS) {
 		vec3 ambient = air(vec3(0.3, 0.8, 0.5), sun_direction, 6) * 1.5 + glow * 2.0 + moonlight;
-		float jitter = AT_CUBEMAP_PASS ? 0.5 : 0.25 + 0.5 * fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
+		float jitter = AT_CUBEMAP_PASS ? 0.5 : fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
 		vec4 c = clouds(dir, sun_direction.y > -0.06 ? sun_direction : moon_direction, AT_CUBEMAP_PASS ? 8 : 40, ambient, jitter);
 		if (AT_CUBEMAP_PASS) {
 			color = color * (1.0 - c.a) + c.rgb;

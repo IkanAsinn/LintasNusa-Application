@@ -55,7 +55,7 @@ void fragment() {
 		if (above < 0.012 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
 			discard;
 		}
-		thin = smoothstep(0.045, 0.0, above);
+		thin = smoothstep(0.13, 0.015, above);
 	}
 	vec4 along_noise = texture(surface_noise, vec2(UV.x / 24.0, UV.y / 256.0));
 
@@ -183,10 +183,10 @@ void fragment() {
 		Layer soil = read_layer(ground_color_map, ground_detail_map, EARTH, metres, 200.0, dx, dy);
 		Layer stones = read_layer(color_map, detail_map, GRAVEL, metres, 256.0, dx, dy);
 		float t = clamp(near * 0.8 + (stones.height - soil.height) * 0.4 * near, 0.0, 1.0);
-		albedo = mix(soil.albedo * (0.75 + 0.4 * big.g), stones.albedo * vec3(1.5, 1.35, 1.15), t);
+		albedo = mix(soil.albedo * (0.75 + 0.4 * big.g), stones.albedo * vec3(1.22, 1.08, 0.90), t);
 		// Weeds.
 		vec3 weed = vec3(0.10, 0.14, 0.035);
-		albedo = mix(albedo, weed * (0.6 + soil.height), smoothstep(0.52, 0.72, small.g) * (1.0 - near) * 0.85);
+		albedo = mix(albedo, weed * (0.6 + soil.height), smoothstep(0.52, 0.72, small.g) * (1.0 - near) * (1.0 - thin) * 0.85);
 		// Soil from beside the road lies over the end of the shoulder.
 		albedo = mix(albedo, soil.albedo * (0.55 + 0.35 * big.g), thin * 0.75);
 		slope = mix(soil.slope, stones.slope, t);

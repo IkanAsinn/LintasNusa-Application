@@ -1,7 +1,7 @@
 //! Falling rain around the camera, and what the tyres throw up.
 
 use crate::car::Car;
-use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::geometry_instance_3d::{GiMode, ShadowCastingSetting};
 use godot::classes::{
     Curve, CurveTexture, GpuParticles3D, Gradient, GradientTexture1D, Material, MultiMesh,
     MultiMeshInstance3D, ParticleProcessMaterial, QuadMesh, RenderingServer, ResourceLoader,
@@ -45,6 +45,7 @@ impl Effects {
         rain.set_multimesh(&multi);
         rain.set_material_override(load_material("res://materials/rain.tres").as_ref());
         rain.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+        rain.set_gi_mode(GiMode::DISABLED);
         rain.set_custom_aabb(Aabb::new(
             Vector3::new(-9e4, -9e4, -9e4),
             Vector3::new(18e4, 18e4, 18e4),
@@ -63,6 +64,7 @@ impl Effects {
                 p.set_draw_pass_mesh(0, &quad);
                 p.set_material_override(load_material("res://materials/dust.tres").as_ref());
                 p.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+                p.set_gi_mode(GiMode::DISABLED);
                 p.set_visibility_aabb(Aabb::new(
                     Vector3::new(-20.0, -4.0, -20.0),
                     Vector3::new(40.0, 12.0, 40.0),

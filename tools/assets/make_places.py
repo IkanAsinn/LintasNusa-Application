@@ -13,7 +13,7 @@ import bpy
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from make_buildings import BAMBOO, CLAY, CONCRETE, METAL, OLD_PLASTER, OUT, PLASTER, WOOD, Model, ridge
+from make_buildings import BAMBOO, CLAY, CONCRETE, METAL, OLD_PLASTER, OUT, PLASTER, WOOD, Model, ridge, sky_seen
 
 DRY, TILE, CARPET, WALL, LAMP, GLASS = 0.25, 0.5, 0.75, 1, 1.5, 2
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -470,7 +470,9 @@ if __name__ == "__main__":
     draw_signs()
     materials = [bpy.data.materials.new(n) for n in ("building", "sign")]
     for name, model in {"FuelStation": fuel_station, "Restroom": restroom, "PrayerRoom": prayer_room}.items():
-        o = model().make(name, *materials)
+        built = model()
+        sky_seen([built])
+        o = built.make(name, *materials)
         print(f"{name}: {sum(len(p.vertices) - 2 for p in o.data.polygons)} triangles")
     bpy.ops.export_scene.gltf(
         filepath=str(OUT / "places.glb"), export_yup=True, export_normals=True,

@@ -7,6 +7,7 @@ use crate::convert::{Surface, to_godot};
 use crate::scenery::*;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
+use godot::classes::geometry_instance_3d::GiMode;
 use godot::classes::physics_server_3d::{BodyMode, BodyState};
 use godot::classes::{Material, Mesh, MeshInstance3D, MultiMeshInstance3D, PhysicsServer3D};
 use godot::prelude::*;
@@ -77,7 +78,7 @@ impl Prepared {
             .collect();
         let mut objects = Vec::new();
         for kind in ObjectKind::ALL {
-            let buffer = if kind.is_plant() {
+            let buffer = if kind.is_plant() || is_drawn_near(kind) {
                 continue;
             } else if kind.is_model() {
                 model_buffer(&chunk.objects, kind)
@@ -398,6 +399,7 @@ impl Streamer {
                         let mut node = MeshInstance3D::new_alloc();
                         node.set_mesh(&live.data.wires.to_mesh());
                         node.set_material_override(models.wire.as_ref());
+                        node.set_gi_mode(GiMode::DISABLED);
                         live.root.add_child(&node);
                     }
                     Drawn::Pictures => {
@@ -408,6 +410,7 @@ impl Streamer {
                         // Pictures turn, so the engine cannot guess their size.
                         let bounds = node.get_aabb().grow(14.0);
                         node.set_custom_aabb(bounds);
+                        node.set_gi_mode(GiMode::DISABLED);
                         live.root.add_child(&node);
                     }
                     Drawn::Model(kind) => {
