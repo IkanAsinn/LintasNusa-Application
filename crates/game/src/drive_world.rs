@@ -72,7 +72,7 @@ struct Screenshot {
 }
 
 /// Frames until nothing of the picture before is left in the next one.
-const LAYER_FRAMES: u32 = 14;
+const LAYER_FRAMES: u32 = 10;
 
 /// Loads a map and lets the player drive on it. The HUD and loading screen
 /// only read from this node.
@@ -594,6 +594,7 @@ impl DriveWorld {
         }
         // --big-map opens it, for screenshots.
         d.outing.big_map = argument("big-map").is_some();
+        d.camera.stand_aside(number("aside", 0.0) as f32);
         // --park=KIND:RIGHT:FRONT parks beside a building, for tests.
         if let Some(place) = argument("park") {
             d.park_at(&format!("{place}:0:90:0"));
@@ -897,7 +898,10 @@ impl DriveWorld {
         let saved = image.is_some_and(|i| i.save_png(&path) == godot::global::Error::OK);
         if let (Some(layer), Some(d)) = (next, &mut self.drive) {
             match layer {
-                "scene" => d.car.become_shape(),
+                "scene" => {
+                    d.car.become_shape();
+                    d.camera.see_past_the_car();
+                }
                 _ => d.camera.see_only_the_car(),
             }
             let shot = self.screenshot.as_mut().expect("checked above");

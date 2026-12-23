@@ -53,6 +53,16 @@ impl CameraRig {
         }
     }
 
+    /// Everything but the bare shape of the car.
+    pub fn see_past_the_car(&mut self) {
+        self.node.set_cull_mask(!CAR_ALONE & 0xf_ffff);
+    }
+
+    /// Moves the car in the picture; positive puts it on the left.
+    pub fn stand_aside(&mut self, meters: f32) {
+        self.node.set_h_offset(meters);
+    }
+
     /// From now on draws the bare shape of the car on black.
     pub fn see_only_the_car(&mut self) {
         let mut plain = Environment::new_gd();
