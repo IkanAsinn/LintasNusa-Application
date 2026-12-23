@@ -894,7 +894,7 @@ def make_cabin(d):
     core = box((0, 0.300, -0.70), (0.80, 0.150, 0.20), 0.07)
     shelf = box((0, 0.405, -0.86), (0.82, 0.045, 0.28), 0.035)
     # Over the dials, which are not stretched with the rest.
-    hx = sx / w if d.cargo else sx
+    hx = sx / w
     hood = box((hx, 0.468, -0.625), (0.185, 0.050, 0.115), 0.045)
     face = box((hx, 0.445, -0.505), (0.150, 0.058, 0.050), 0.012)
     add(minus(union(core, shelf, hood, r=0.05), face, r=0.012), (-0.9, 0.08, -1.16), (0.9, 0.56, -0.42), 0.012, 5200, DARK, 0.85, by=dash_move, wide=w)
