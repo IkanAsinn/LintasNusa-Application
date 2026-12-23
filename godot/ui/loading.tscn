@@ -55,6 +55,21 @@ offset_left = 80.0
 offset_top = 52.0
 theme_override_constants/separation = 2
 
+[node name="Vehicle" type="VBoxContainer" parent="Screen"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -80.0
+offset_top = -172.0
+offset_right = -80.0
+offset_bottom = -172.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = -4
+
 [node name="Card" type="PanelContainer" parent="Screen"]
 layout_mode = 1
 anchors_preset = 2

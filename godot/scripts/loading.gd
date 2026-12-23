@@ -5,12 +5,14 @@ extends CanvasLayer
 const Kit := preload("res://scripts/ui_kit.gd")
 const BATIK := preload("res://shaders/batik.gdshader")
 const LAYERS := preload("res://shaders/loading_picture.gdshader")
-## Scene, car, and how far the car drifts the way it faces, in screen widths.
+const FOLDER := "res://assets/loading/%s_%s.webp"
+## Scene, vehicle in it, and how far that drifts the way it faces, in screen
+## widths.
 const PICTURES: Array[Array] = [
-	[preload("res://assets/loading/station_scene.webp"), preload("res://assets/loading/station_car.webp"), -0.022],
-	[preload("res://assets/loading/morning_scene.webp"), preload("res://assets/loading/morning_car.webp"), 0.022],
-	[preload("res://assets/loading/village_scene.webp"), preload("res://assets/loading/village_car.webp"), -0.022],
-	[preload("res://assets/loading/explorer_scene.webp"), preload("res://assets/loading/explorer_car.webp"), -0.022],
+	["station", "raizan", -0.022],
+	["morning", "raizan", 0.022],
+	["village", "raizan", -0.022],
+	["explorer", "raizan", -0.022],
 ]
 const SHORTEST := 5.0
 const FACT_SECONDS := 5.0
@@ -28,16 +30,21 @@ const FADE_SECONDS := 0.8
 var _time := 0.0
 var _picture_time := 0.0
 var _old_time := 0.0
+var _order: Array[int] = []
 var _index := 0
 var _leaving := false
 var _lines := PackedStringArray()
 var _line := -1
+var _vehicle := Kit.label("", 30, Kit.CREAM, Kit.bold(0.14))
+var _real_life := Kit.label("", 18, Kit.GOLD, Kit.bold())
 var _fact := Kit.label("", 25, Kit.CREAM)
 
 
 func _ready() -> void:
-	# Another picture comes first every time.
-	_index = randi() % PICTURES.size() if not world.is_unattended() else 0
+	# In another order every time.
+	_order.assign(range(PICTURES.size()))
+	if not world.is_unattended():
+		_order.shuffle()
 	for view: ColorRect in [old, picture]:
 		view.material = ShaderMaterial.new()
 		view.material.shader = LAYERS
@@ -50,6 +57,11 @@ func _ready() -> void:
 		words.add_theme_color_override("font_outline_color", Color(Kit.INK, 0.75))
 		words.add_theme_constant_override("outline_size", 8)
 		$Screen/Title.add_child(words)
+	for words: Label in [_vehicle, _real_life]:
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		words.add_theme_color_override("font_outline_color", Color(Kit.INK, 0.75))
+		words.add_theme_constant_override("outline_size", 7)
+		$Screen/Vehicle.add_child(words)
 
 	var box := Kit.card(Kit.GOLD, SIDE_BOTTOM, 0.0)
 	box.content_margin_left = 0.0
@@ -141,14 +153,35 @@ func _drift(view: ColorRect, seconds: float) -> void:
 
 
 func _show_picture(view: ColorRect, index: int) -> void:
-	view.material.set_shader_parameter("scene", PICTURES[index][0])
-	view.material.set_shader_parameter("car", PICTURES[index][1])
-	view.material.set_shader_parameter("drift", PICTURES[index][2])
+	var shown := PICTURES[_order[index]]
+	view.material.set_shader_parameter("scene", _layer(shown[0], "scene"))
+	view.material.set_shader_parameter("car", _layer(shown[0], "car"))
+	view.material.set_shader_parameter("drift", shown[2])
+	# "Raizan (real life: ...)" on two lines.
+	var title: PackedStringArray = world.vehicle_title(shown[1]).trim_suffix(")").split(" (", true, 1)
+	_vehicle.text = title[0]
+	_real_life.text = title[1] if title.size() > 1 else ""
+	# Two pictures are in memory, and the next one is on its way.
+	for layer: String in ["scene", "car"]:
+		ResourceLoader.load_threaded_request(FOLDER % [PICTURES[_order[(index + 1) % PICTURES.size()]][0], layer])
+
+
+func _layer(picture_name: String, layer: String) -> Texture2D:
+	var path := FOLDER % [picture_name, layer]
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		return load(path)
+	return ResourceLoader.load_threaded_get(path)
 
 
 func _next_picture() -> void:
-	_show_picture(old, _index)
+	# The two views change places.
+	var view := old
+	old = picture
+	picture = view
+	$Screen.move_child(old, picture.get_index())
 	old.visible = true
+	picture.visible = true
+	old.material.set_shader_parameter("opacity", 1.0)
 	_old_time = _picture_time
 	_picture_time = 0.0
 	_index = (_index + 1) % PICTURES.size()

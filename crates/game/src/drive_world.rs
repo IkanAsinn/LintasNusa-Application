@@ -521,6 +521,15 @@ impl DriveWorld {
         self.error.clone()
     }
 
+    /// Name of a vehicle with what it stands for, or nothing.
+    #[func]
+    fn vehicle_title(id: GString) -> GString {
+        let params = vehicles::params(&id.to_string());
+        params
+            .map(|p| GString::from(&p.title()))
+            .unwrap_or_default()
+    }
+
     #[func]
     fn region_name(&self) -> GString {
         let name = self.drive.as_ref().map(|d| &d.streamer.manifest.name);
