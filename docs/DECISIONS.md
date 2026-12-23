@@ -133,3 +133,13 @@ Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel d
 ## D29. Layar loading dari game sendiri
 
 Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Gambar pertama dipilih acak.
+
+## D31. Cahaya tidak langsung dan kampung di tepi jalan
+
+**SDFGI dicoba dan tidak dipakai.** Dinding dan atap bangunan tipis, sedangkan sel SDFGI 0,2 sampai 0,5 m. Di enam pengaturan yang dicoba (oklusi hidup dan mati, dua ukuran sel, energi sampai 1,8), isi bengkel dan musholla menjadi hampir hitam, dan game tidak punya adaptasi mata untuk mengimbanginya. Kodenya tersisa hanya untuk percobaan lewat `--bounce=on`. High dan Ultra tetap memakai SSIL seperti sebelumnya.
+
+Gantinya, `make_buildings.py` dan `make_places.py` menghitung berapa banyak cahaya langit yang sampai ke tiap sudut bangunan dan menyimpannya di alpha warna vertex. Ini tidak menambah kerja saat game berjalan. Batasnya: hanya bangunan yang punya, bangunan tidak menggelapkan tanah atau bangunan di sebelahnya, dan pantulan warnanya cuma perkiraan.
+
+**Memeriksa gambar tanpa GPU.** Di Vulkan perangkat lunak (lavapipe), SSAO, SSIL, dan SDFGI hilang tanpa pesan kesalahan selama MSAA menyala. Gambar untuk menilai ketiganya harus diambil dengan `--msaa=off`. Apakah GPU sungguhan juga begitu belum diperiksa.
+
+**Kampung.** Ada 12 jenis objek baru, jadi versi format naik ke 4 dan map lama harus dibangun ulang. Tiap bangunan terdiri dari badan yang terlihat dari jauh dan barang kecil (teralis, pot, kursi, jemuran) yang hanya digambar di dekat kamera. Pagar, bangku, spanduk, dan lampu jalan juga hanya digambar di sekitar kamera. Semua nama di papan dan spanduk karangan.
