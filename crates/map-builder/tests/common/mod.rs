@@ -284,6 +284,7 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
         Warung => [2.5, 1.8, 2.7],
         Kiosk => [1.5, 0.9, 2.4],
         GuardPost => [1.2, 0.9, 1.2],
+        Hall => [8.1, 6.1, 6.9],
         FenceWall | FenceWood => [5.0, 0.2, 0.2],
         Banner | Bench => [0.9, 0.3, 0.3],
         // The pole; the arm hangs over the road on purpose.
@@ -313,6 +314,11 @@ pub fn check_village(r: &Region) {
             let Some([half, back, front]) = outline(o) else {
                 continue;
             };
+            let [wide, _, deep] = match o.kind {
+                ObjectKind::Paving => [1.0; 3],
+                _ => o.size_cm.map(|v| f64::from(v) / 100.0),
+            };
+            let (half, back, front) = (half * wide, back * deep, front * deep);
             things += 1;
             let at = o.position.to_world(id.origin()).plane();
             let turn = f64::from(o.yaw) / 65536.0 * std::f64::consts::TAU;

@@ -68,6 +68,7 @@ fn mesh_name(kind: ObjectKind) -> &'static str {
         ObjectKind::FuelStation => "FuelStation",
         ObjectKind::PrayerRoom => "PrayerRoom",
         ObjectKind::Restroom => "Restroom",
+        ObjectKind::Hall => "Hall",
         ObjectKind::Coconut => "coconut",
         ObjectKind::CoconutYoung => "coconut_young",
         ObjectKind::Banana => "banana",
@@ -322,6 +323,7 @@ fn footprint(kind: ObjectKind) -> f64 {
         ObjectKind::Warung => 3.5,
         ObjectKind::PrayerRoom => 7.0,
         ObjectKind::Restroom => 5.0,
+        ObjectKind::Hall => 14.0,
         ObjectKind::FuelStation => LARGEST,
         _ => 0.0,
     }
@@ -530,6 +532,7 @@ impl Covered {
                 ObjectKind::GuardPost => [1.2, 0.9, 1.2],
                 ObjectKind::PrayerRoom => [5.4; 3],
                 ObjectKind::Restroom => [4.4; 3],
+                ObjectKind::Hall => [8.1, 6.1, 6.9],
                 ObjectKind::Paving => {
                     let [wide, _, long] = o.size_cm.map(|v| f32::from(v) / 200.0);
                     [wide, long, long]

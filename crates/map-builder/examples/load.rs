@@ -1,4 +1,4 @@
-//! What stands in the chunks around a place: `load data/build/bakauheni east,north`
+//! What stands in the chunks around a place: `load data/build/bakauheni east,north [kind]`
 use glam::DVec2;
 use map_format::*;
 use std::collections::BTreeMap;
@@ -15,7 +15,16 @@ fn main() {
         patches += c.terrain.patches.len();
         stations += c.roads.iter().map(|r| r.stations.len()).sum::<usize>();
         for o in &c.objects {
-            *kinds.entry(format!("{:?}", o.kind)).or_insert(0) += 1;
+            let kind = format!("{:?}", o.kind);
+            if a.get(2) == Some(&kind) {
+                let p = o.position.to_world(c.id.origin());
+                let yaw = f64::from(o.yaw) / 65536.0 * 360.0;
+                println!(
+                    "{:.0}, {:.0} yaw {yaw:.0} size {:?}",
+                    p.east, p.north, o.size_cm
+                );
+            }
+            *kinds.entry(kind).or_insert(0) += 1;
         }
     }
     println!("{n} chunks, {patches} patches, {stations} stations, {kinds:?}");

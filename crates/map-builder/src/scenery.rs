@@ -88,6 +88,18 @@ impl Lot {
     }
 }
 
+/// Is every point on the edge of a rectangle beside the roads? `x` and `y` are
+/// half its sides.
+fn off_the_road(at: DVec2, x: DVec2, y: DVec2, ground: &Ground) -> bool {
+    let steps = (x.length().max(y.length()) / 1.5).ceil() as i32;
+    (-steps..=steps).all(|i| {
+        let t = f64::from(i) / f64::from(steps);
+        let edge = [x + y * t, y * t - x, y + x * t, x * t - y];
+        edge.iter()
+            .all(|&p| ground.road_distance(at + p) > BESIDE_THE_ROAD)
+    })
+}
+
 /// What stands on a lot; more business in the middle of a village.
 fn choose_lot(pick: f64, home: f64) -> Lot {
     use ObjectKind::*;
@@ -128,7 +140,7 @@ struct Shape {
     shop: bool,
 }
 
-const SHAPES: [Shape; 9] = {
+const SHAPES: [Shape; 10] = {
     use ObjectKind::*;
     const fn shape(kind: ObjectKind, share: f64, size: [f64; 3], shop: bool) -> Shape {
         let [half, back, front] = size;
@@ -151,6 +163,7 @@ const SHAPES: [Shape; 9] = {
         shape(Warung, 0.20, [2.5, 1.8, 2.7], true),
         shape(Kiosk, 0.12, [1.5, 0.9, 2.4], true),
         shape(GuardPost, 0.02, [1.2, 0.9, 1.2], true),
+        shape(Hall, 0.30, [8.1, 6.1, 6.9], false),
     ]
 };
 
@@ -158,6 +171,8 @@ const SHAPES: [Shape; 9] = {
 const SHOP_DISTANCE: f64 = 16.0;
 /// Models are not stretched beyond this, in either direction.
 const STRETCH: [f64; 2] = [0.55, 1.45];
+/// Eaves and steps stick out a little.
+const BESIDE_THE_ROAD: f64 = 0.8;
 /// Foundations reach this far down.
 const FOUNDATION: f64 = 1.3;
 
@@ -409,8 +424,10 @@ impl Village {
             let odd: f64 = stretch.iter().map(|v| v.ln().powi(2)).sum();
             let tall = f.levels.is_some_and(|l| l > 1)
                 && !matches!(s.kind, ObjectKind::Shophouse | ObjectKind::HouseModern);
-            let share = s.share * (-9.0 * odd).exp() * if tall { 0.01 } else { 1.0 };
-            Some((s, [row, rows], stretch, share / (row * rows)))
+            // Hardly anybody lives in a hall.
+            let odd_one = tall || s.kind == ObjectKind::Hall && wide * deep < 300.0;
+            let share = s.share * (-9.0 * odd).exp() * if odd_one { 0.03 } else { 1.0 };
+            Some((s, [row, rows], stretch, share / (row * rows).min(6.0)))
         });
         let fits: Vec<_> = fits.collect();
         let mut left = random(2) * fits.iter().map(|f| f.3).sum::<f64>();
@@ -428,7 +445,7 @@ impl Village {
 
         // Outlines are some metres off at times: give way to the road.
         let right = DVec2::new(front.y, -front.x);
-        let corners = |at: DVec2| {
+        let around = |at: DVec2, wide: f64, deep: f64| {
             let (x, y) = (right * wide / 2.0, front * deep / 2.0);
             [
                 at - x - y,
@@ -442,7 +459,7 @@ impl Village {
                 at + x + y,
             ]
         };
-        let clear = |at: &DVec2| corners(*at).iter().all(|&c| ground.road_distance(c) > 0.5);
+        let clear = |at: &DVec2| off_the_road(*at, right * wide / 2.0, front * deep / 2.0, ground);
         let away = road.map_or(DVec2::ZERO, |r| -r.0);
         let mut tries = (0..=4).map(|i| f.at + away * f64::from(i));
         let Some(at) = tries.find(clear) else {
@@ -455,25 +472,27 @@ impl Village {
         {
             return Fate::Blocked;
         }
-        let heights = corners(at).map(|c| ground.height(c));
-        let low = heights.into_iter().fold(f64::INFINITY, f64::min);
-        let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
-        if low < 0.4 || high - low > 2.0 * FOUNDATION {
-            return Fate::Steep;
-        }
-        let up = high.min(low + FOUNDATION);
-
         let [across, depth] = stretch;
         let tall = (across * depth).sqrt().clamp(0.88, 1.15);
         let size = [across, tall, depth].map(|v| (v * 100.0).round() as u16);
         let [step, part] = [wide / row, deep / rows];
+        let mut units = Vec::new();
         for i in 0..(row * rows) as usize {
             let (x, y) = ((i % row as usize) as f64, (i / row as usize) as f64);
+            let middle = at + right * step * (x - (row - 1.0) / 2.0)
+                - front * part * (y - (rows - 1.0) / 2.0);
+            let heights = around(middle, step, part).map(|c| ground.height(c));
+            let low = heights.into_iter().fold(f64::INFINITY, f64::min);
+            let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
+            if low < 0.4 || high - low > 2.0 * FOUNDATION {
+                return Fate::Steep;
+            }
+            units.push((middle, y, high.min(low + FOUNDATION)));
+        }
+        for (middle, y, up) in units {
             let facing = if y > 0.0 { -front } else { front };
             // The origin of a model is not in its middle.
-            let p = at + right * step * (x - (row - 1.0) / 2.0)
-                - front * part * (y - (rows - 1.0) / 2.0)
-                - facing * (shape.front - shape.back) / 2.0 * depth;
+            let p = middle - facing * (shape.front - shape.back) / 2.0 * depth;
             let id = ChunkId::containing(self.island, p);
             self.houses.entry(id).or_default().push(House {
                 kind: shape.kind,

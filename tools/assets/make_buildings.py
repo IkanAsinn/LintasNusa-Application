@@ -980,6 +980,46 @@ def workshop():
     return b
 
 
+def hall():
+    """Warehouse, school hall or market: large, plain and roofed with sheets.
+    Rows of it stand on the largest mapped buildings."""
+    b = House()
+    w, back, front, floor, eaves, top = 8.0, -6.0, 6.0, 0.15, 4.3, 6.1
+    b.box((-w - 0.1, back - 0.1, -1.6), (w + 0.1, front + 0.9, floor), CONCRETE, (0.62, 0.61, 0.58))
+    front_wall, right, rear, left = walls(b, w, back, front, floor, eaves, layer=OLD_PLASTER, tint=(0.88, 0.87, 0.82))
+    for a in (3.4, 12.6):
+        a0, a1, z0, z1, d = front_wall.hole(a, floor, 3.4, 3.3)
+        front_wall.quad(a0, a1, z0, z1, d + 0.01, METAL, (0.55, 0.62, 0.66), SHUTTER)
+        front_wall.block(a0 - 0.25, a1 + 0.25, z1 + 0.08, z1 + 0.16, 0, 0.9, CONCRETE, (0.84, 0.83, 0.80))
+    front_wall.door(8.0, floor, 1.7, 2.25)
+    for wall, places in ((rear, (2.0, 5.0, 8.0, 11.0, 14.0)), (left, (2.4, 6.0, 9.6)), (right, (2.4, 6.0, 9.6))):
+        for a in places:
+            wall.window(a, 2.5, 1.7, 0.95, panes=3, bars="", vents=False, frame=(0.80, 0.80, 0.78))
+    for wall in (front_wall, right, rear, left):
+        wall.close(foot=0.7)
+        # Columns between the bays.
+        bays = 4 if wall.length > 14 else 3
+        for i in range(bays + 1):
+            x = min(max(wall.length * i / bays, 0.16), wall.length - 0.16)
+            if not any(a0 - 0.2 < x < a1 + 0.2 for a0, a1, *_ in wall.holes):
+                wall.block(x - 0.16, x + 0.16, floor, eaves, 0, 0.07, CONCRETE, (0.78, 0.77, 0.74))
+    middle = (back + front) / 2
+    for side in (-1, 1):
+        ends = [(side * w, back, eaves), (side * w, front, eaves), (side * w, middle, top)]
+        b.polygon(ends if side > 0 else ends[::-1], METAL, (0.66, 0.70, 0.72), SHEET)
+    over, rise = 0.45, (top - eaves) / (front - middle)
+    for side in (-1, 1):
+        low = middle + side * (front - middle + over)
+        z = eaves - over * rise + 0.06
+        q = [(w + 0.3, low, z), (w + 0.3, middle, top + 0.06), (-w - 0.3, middle, top + 0.06), (-w - 0.3, low, z)]
+        b.slab(q if side > 0 else q[::-1], METAL, 0.05, (0.74, 0.77, 0.79), SHEET, under=(METAL, (0.45, 0.45, 0.45)))
+    b.box((-w - 0.3, middle - 0.18, top + 0.03), (w + 0.3, middle + 0.18, top + 0.12), METAL, (0.60, 0.63, 0.65))
+    # Turning vents on the ridge.
+    for x in (-4.0, 4.0):
+        b.tube([(x, middle, top + h) for h in (0.05, 0.25, 0.30, 0.45, 0.62, 0.68)], [0.16, 0.16, 0.28, 0.34, 0.26, 0.04], 10, METAL, (0.80, 0.82, 0.83), SHEET)
+    return b
+
+
 def goods(b, x0, x1, y, z, rng, deep=0.24):
     """A shelf with packets and bottles."""
     colors = [(0.72, 0.10, 0.07), (0.88, 0.62, 0.08), (0.08, 0.30, 0.60), (0.10, 0.45, 0.20), (0.85, 0.85, 0.82), (0.78, 0.30, 0.05), (0.45, 0.16, 0.40)]
@@ -1354,7 +1394,7 @@ MODELS = {
     "PowerPole": pole, "HouseGable": house_gable, "HouseHip": house_hip, "Warung": warung,
     "HouseModern": house_modern, "HouseStilts": house_stilts, "Shophouse": shophouse,
     "Workshop": workshop, "Kiosk": kiosk, "GuardPost": guard_post, "FenceWall": fence_wall,
-    "FenceWood": fence_wood, "StreetLamp": street_lamp, "Banner": banner, "Bench": bench, "Paving": paving,
+    "FenceWood": fence_wood, "Hall": hall, "StreetLamp": street_lamp, "Banner": banner, "Bench": bench, "Paving": paving,
 }
 
 if __name__ == "__main__":
