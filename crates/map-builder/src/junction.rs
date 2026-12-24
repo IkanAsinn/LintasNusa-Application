@@ -186,7 +186,8 @@ fn build_merge(
         let s = outward(k);
         let (_, main) = main_at(k);
         let share = row as f64 / (merge.parts - merge.opens).max(1) as f64;
-        let width = main.shoulder + (s.shoulder - main.shoulder) * share;
+        let from = main.shoulder(merge.side);
+        let width = from + (s.shoulder(own) - from) * share;
         let p = s.offset(own * s.half_width);
         let outer = p + s.right * own * width;
         let h = height(p);
@@ -241,7 +242,7 @@ fn build_merge(
             s.left_slope
         };
         let up = s.up + slope * s.half_width - SHOULDER_DROP;
-        let at = s.offset(merge.side * (s.half_width + s.shoulder));
+        let at = s.offset(merge.side * s.outer(merge.side));
         let bridge = m.attrs(i.min(m.intervals.len() - 1), &net.attrs).bridge;
         (
             EdgePoint {
@@ -416,7 +417,8 @@ fn build_mouth(
             let p = curves[i](u);
             let ahead = curves[i]((u + 0.02).min(1.0)) - curves[i]((u - 0.02).max(0.0));
             let normal = DVec2::new(ahead.y, -ahead.x).normalize_or(c_right) * s;
-            let width = ms.shoulder + (c.shoulder - ms.shoulder) * u;
+            let from = ms.shoulder(side);
+            let width = from + (c.shoulder(s * sign) - from) * u;
             let outer = p + normal * width;
             let h = height(p, u);
             vertices.push((p, h, PatchPart::Shoulder));

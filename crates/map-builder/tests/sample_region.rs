@@ -312,7 +312,7 @@ fn signal_poles_stand_on_the_ground_beside_the_road() {
         for road in &east().built.roads {
             let n = road.nearest_in(0..road.intervals.len(), at.plane());
             let s = road.at(n.interval, n.t);
-            assert!(n.distance > s.half_width + s.shoulder.min(0.8));
+            assert!(n.distance > s.half_width + s.shoulder(n.lateral).min(0.8));
         }
         for o in east().chunks.values().flat_map(|c| {
             let origin = c.id.origin();

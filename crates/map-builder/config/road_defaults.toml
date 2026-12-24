@@ -19,15 +19,44 @@ lane_width_m = 4.5
 shoulder_m = 1.0
 speed_kmh = 40
 
+# Toll gates stand where the map has them (`barrier=toll_booth`). The map knows
+# neither the number of booths nor the width of the plaza, so all of this is an
+# estimate. Every direction gets as many lanes as are mapped there and at least
+# `least_lanes`, if they fit beside the other roads.
+[toll]
+least_lanes = 2
+# From the middle of one island to that of the next.
+pitch_m = 5.1
+island_m = 2.0
+speed_kmh = 20
+max_grade = 0.015
+surface = "concrete"
+# Lanes of the gate go on this far before and behind it.
+reach_m = 48.0
+# Metres of road for one metre that the plaza gets wider on one side.
+flare = 10.0
+# To make room for it the road moves outward by at most this much.
+max_shift_m = 3.0
+
 [class.motorway]
 lanes = 4
 lane_width_m = 3.6
-shoulder_m = 2.5
+shoulder_m = 3.4
 speed_kmh = 100
 max_grade = 0.06
 curve_smoothing_m = 12.0
 profile_smoothing_m = 60.0
 surface = "asphalt"
+
+# Each carriageway has a hard shoulder beside the slow lane (outer, left) and a
+# narrower one beside the median (inner, right). `shoulder_m` above is the whole
+# outer shoulder, `inner_shoulder_m` the whole inner one; at least 0.4 m of both
+# stays earth. Where ramps join or another road is close they get narrower.
+# Ramps have none: their single lane of 4.5 m already has room beside a car.
+[class.motorway.carriageway]
+inner_shoulder_m = 1.7
+paved_outer_m = 2.75
+paved_inner_m = 1.0
 
 [class.trunk]
 lanes = 2

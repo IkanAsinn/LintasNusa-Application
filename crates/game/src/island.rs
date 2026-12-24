@@ -106,5 +106,6 @@ fn append(to: &mut MeshData, tile: MeshData, by: DVec2) {
         .extend(tile.uvs.iter().map(|uv| [uv[0] + east, uv[1] + north]));
     to.uv2s.extend(tile.uv2s);
     to.rules.extend(tile.rules);
+    to.margins.extend(tile.margins);
     to.indices.extend(tile.indices.iter().map(|i| i + first));
 }

@@ -9,6 +9,9 @@ use std::collections::{BTreeMap, HashSet};
 /// Sideways and lengthwise acceleration the test driver allows itself, m/s2.
 const SIDEWAYS: f64 = 2.2;
 const BRAKING: f64 = 1.8;
+/// Between the islands of a toll gate it drives as slowly as everybody else.
+/// They reach this far from the middle of the roof.
+const GATE: f64 = 30.0;
 
 pub struct Route {
     pub points: Vec<WorldPos>,
@@ -57,11 +60,25 @@ impl Route {
         };
         let mut driven: HashSet<u32> = HashSet::new();
         let mut points: Vec<WorldPos> = Vec::new();
+        let gates: Vec<DVec2> = chunks
+            .iter()
+            .flat_map(|c| {
+                let origin = c.id.origin();
+                let gates = c.tolls.iter();
+                gates.map(move |g| g.position.to_world(origin).plane())
+            })
+            .collect();
+        let mut slow: Vec<f64> = Vec::new();
         loop {
             let (id, lane) = pieces[&at];
             driven.insert(at.lane);
             let skip = usize::from(!points.is_empty());
             points.extend(lane.points[skip..].iter().map(|p| p.to_world(id.origin())));
+            let limit = f64::from(lane.speed_limit_kmh) / 3.6;
+            slow.extend(points[slow.len()..].iter().map(|p| {
+                let at_gate = gates.iter().any(|g| g.distance(p.plane()) < GATE);
+                if at_gate { limit } else { f64::INFINITY }
+            }));
             let mut choices: Vec<LaneRef> = lane
                 .next
                 .iter()
@@ -78,10 +95,11 @@ impl Route {
                 None => break,
             }
         }
-        Some(Self::with_speeds(points, &pieces))
+        Some(Self::with_speeds(points, &slow, &pieces))
     }
 
-    fn with_speeds(points: Vec<WorldPos>, pieces: &Pieces) -> Self {
+    /// `slow` has a limit of its own for every point.
+    fn with_speeds(points: Vec<WorldPos>, slow: &[f64], pieces: &Pieces) -> Self {
         let n = points.len();
         let limit = pieces
             .values()
@@ -102,7 +120,7 @@ impl Route {
             let [a, b, c] = [s - 7.0, s, s + 7.0].map(|s| route.at(s).plane());
             let (u, v) = (b - a, c - b);
             let bend = u.angle_to(v).abs() / ((u.length() + v.length()) / 2.0).max(1.0);
-            route.speed[i] = (SIDEWAYS / bend.max(1e-6)).sqrt().min(limit);
+            route.speed[i] = (SIDEWAYS / bend.max(1e-6)).sqrt().min(limit).min(slow[i]);
         }
         route.speed[n - 1] = 0.0;
         for i in (0..n - 1).rev() {

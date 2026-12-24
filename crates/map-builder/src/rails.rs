@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 /// Distance of the rail from the outer edge of the shoulder.
 const BEHIND_SHOULDER: f64 = 0.12;
-/// No pavement is closer to a rail than this.
+/// No pavement, that of the shoulder included, is closer to a rail than this.
 const CLEAR: f64 = 0.32;
 /// A mapped rail belongs to the road edge this close to it.
 const MAPPED_REACH: f64 = 3.5;
@@ -58,9 +58,9 @@ impl Rails {
             }
             let s = &road.stations[i];
             let sign = SIDES[side];
-            let p = s.offset(sign * (s.half_width + s.shoulder + BEHIND_SHOULDER));
+            let p = s.offset(sign * (s.outer(sign) + BEHIND_SHOULDER));
             // Another road joins here or runs beside this one.
-            if ground.road_distance(p) < (0.8 * s.shoulder).max(CLEAR)
+            if ground.road_distance(p) < (0.8 * (s.shoulder(sign) - s.paved(sign))).max(CLEAR)
                 || courts.distance(p) < 1.0
                 || village.is_taken(p, 0.4)
             {
@@ -114,9 +114,10 @@ impl Rails {
                 for (i, on) in row.iter_mut().enumerate() {
                     let foot = |i: usize| {
                         let s = &road.stations[i];
-                        s.offset(SIDES[side] * (s.half_width + s.shoulder + BEHIND_SHOULDER))
+                        s.offset(SIDES[side] * (s.outer(SIDES[side]) + BEHIND_SHOULDER))
                     };
-                    let least = (0.8 * road.stations[i].shoulder).max(CLEAR);
+                    let s = &road.stations[i];
+                    let least = (0.8 * (s.shoulders[side] - s.paved[side])).max(CLEAR);
                     let ends = [foot(i), foot(i + 1)];
                     // Another road may cut in between two stations.
                     *on = *on
@@ -164,7 +165,7 @@ impl Rails {
                 for i in (0..row.len()).filter(|&i| row[i]) {
                     let ends = [i, i + 1].map(|k| {
                         let s = &road.stations[k];
-                        let out = s.half_width + s.shoulder + BEHIND_SHOULDER;
+                        let out = s.outer(sign) + BEHIND_SHOULDER;
                         let slope = if sign < 0.0 {
                             s.left_slope
                         } else {

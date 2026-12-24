@@ -36,6 +36,11 @@ impl Writer {
         self.u32(u32::try_from(v).expect("section too long"));
     }
 
+    pub fn text(&mut self, v: &str) {
+        self.len(v.len());
+        self.raw(v.as_bytes());
+    }
+
     /// Zigzag LEB128. Small magnitudes take one byte.
     pub fn var(&mut self, v: i32) {
         let mut z = ((v << 1) ^ (v >> 31)) as u32;
@@ -114,6 +119,12 @@ impl<'a> Reader<'a> {
             return Err(FormatError::Truncated);
         }
         Ok(n)
+    }
+
+    pub fn text(&mut self) -> Result<String> {
+        let n = self.len(1)?;
+        let bytes = self.raw(n)?.to_vec();
+        String::from_utf8(bytes).map_err(|_| FormatError::Invalid("text"))
     }
 
     pub fn var(&mut self) -> Result<i32> {

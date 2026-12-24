@@ -190,7 +190,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 
 - Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
 - Jawa berhenti di Balaraja (106,50 BT). Sampai tepi Jakarta sudah bisa dibangun sebagai percobaan, tetapi belum diperiksa (D56).
-- Bahu jalan tol masih tampak sebagai tanah. Aslinya diaspal.
+- Lebar bahu tol adalah nilai baku, bukan hasil ukur per ruas (D60).
 - Banyak lebar jalan di Banten adalah perkiraan orang di OSM, bukan hasil ukur. Yang tidak masuk akal diganti nilai baku (D56).
 - Di beberapa simpangan, lajur memotong sedikit bahu atau rumput di sisi dalam belokan. Beda tinggi tanahnya di sana di bawah 1,5 m.
 - Lereng tanah di bawah ujung timbunan simpang susun Merak tampak bergerigi dari udara.
@@ -202,7 +202,9 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
 - Di luar batas area Sitinjau Lauik tidak ada data, jadi kota Padang di kejauhan tampak sebagai laut.
-- Gerbang tol, rambu, dan Menara Siger belum ada.
+- Gerbang tol: jumlah gardu mengikuti jumlah lajur di OSM, jadi biasanya lebih sedikit dari aslinya. Tidak ada pembayaran, dan lalu lintas hanya melambat tanpa berhenti (D61).
+- Rambu: tidak ada rambu gantung di atas jalan, dan tidak ada rambu larangan atau prioritas. Letak rambu tikungan perkiraan, dan patok kilometer teliti sampai sekitar 1 km (D62).
+- Menara Siger belum ada.
 - Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.

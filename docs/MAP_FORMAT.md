@@ -1,6 +1,6 @@
 # Format Map
 
-Versi format: **7**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+Versi format: **8**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
 
 ## Isi folder hasil build
 
@@ -100,7 +100,9 @@ Per pita: `road` u32, kelas u8, permukaan u8, jumlah lajur u8, bit perkiraan u8,
 |---|---|
 | 3 x i32 | Titik tengah |
 | 2 x i16 | Vektor satuan ke kanan (timur, utara), dikali 32767 |
-| u16, u16 | Setengah lebar perkerasan dan lebar bahu, satuan 1/1024 m |
+| u16 | Setengah lebar lajur, satuan 1/1024 m |
+| 2 x u16 | Lebar seluruh bahu kiri dan kanan, satuan yang sama |
+| 2 x u16 | Bagian bahu kiri dan kanan yang diaspal, dihitung dari tepi lajur. Sisanya tanah yang turun 0,22 m |
 | 2 x i16 | Tinggi tepi kiri dan kanan relatif terhadap tengah |
 | u8 | Bit: 1 jembatan, 2 terowongan, 4 di dalam simpangan, 8 satu arah, 16 garis tengah utuh (dilarang menyalip), 32 pengemudi searah stasiun tetap boleh menyalip, 64 pengemudi berlawanan arah stasiun tetap boleh menyalip, 128 garis berhenti lampu lalu lintas |
 | f32 | Jarak dari awal jalan, meter |
@@ -156,6 +158,26 @@ Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah
 ### `RAIL`: pagar pengaman
 
 Satu catatan per potongan di antara dua penampang jalan: dua titik kaki di tepi bahu, arah ke jalan di kedua titik (u16, seperti arah benda), dan satu byte yang bernilai 1 kalau tidak ada potongan sesudahnya. Potongan disimpan di chunk yang memuat titik tengahnya.
+
+### `TOLL`: gerbang tol
+
+Per gerbang: titik tengah atap setinggi perkerasan tertinggi di bawahnya, arah u16, setengah panjang atap u16 (cm), jarak antarpulau u16 (cm), nama tempat (panjang u32 lalu UTF-8, boleh kosong), dan daftar pulau: titik tengah, arah laju u16, tanjakan i8 (per seribu), dan gardu u8. Gardu dan palang di sebuah pulau melayani lajur di **sebelah kirinya**. Pulau tanpa gardu hanya menutup sisi kiri lajur terakhir. Satu gerbang bisa memuat kedua arah, jadi arah pulaunya berbeda-beda.
+
+### `SIGN`: rambu
+
+Per rambu: jenis u8, titik tiang setinggi tepi perkerasan (tanahnya boleh lebih rendah), arah laju pengemudi yang membacanya u16, nilai u16, dan daftar tulisan.
+
+| Nomor | Jenis | Nilai | Tulisan |
+|---|---|---|---|
+| 0, 1 | batas kecepatan, kecepatan terendah | km/jam | |
+| 2, 3 | tikungan ke kiri, ke kanan | | |
+| 4, 5 | tikungan ganda, pertama ke kiri, ke kanan | | |
+| 6 | sebelum jalan keluar | jarak, m | nomor, nama, lalu tujuan |
+| 7 | di jalan keluar | | nomor, nama, lalu tujuan |
+| 8, 9 | percabangan, arah kiri dan kanan | | tujuan |
+| 10 | jarak ke jalan keluar berikutnya | | nama dan km bergantian |
+| 11 | sebelum gerbang tol | jarak, m | nama gerbang |
+| 12 | patok kilometer | km | |
 
 ### `WIRE`: bentangan kabel listrik
 

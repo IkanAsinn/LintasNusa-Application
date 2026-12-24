@@ -109,7 +109,7 @@ impl Break {
 }
 
 /// Traffic direction (1 with the stations, -1 against, 0 both) of an interval.
-fn direction(road: &Road, interval: usize, attrs: &[WayAttrs]) -> i8 {
+pub(crate) fn direction(road: &Road, interval: usize, attrs: &[WayAttrs]) -> i8 {
     let (a, reversed) = road.intervals[interval];
     if reversed {
         -attrs[a].oneway
@@ -146,6 +146,7 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
             (
                 road.attrs(i, &net.attrs).lanes,
                 direction(road, i, &net.attrs),
+                road.attrs(i, &net.attrs).toll,
             )
         };
         let mut breaks: Vec<Break> = road
@@ -191,7 +192,7 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                 && joint(before) == joint(after)
                 && low < start + LEAST_STRETCH;
             if low > start && !inside {
-                let (count, oneway) = shape((start + low) / 2);
+                let (count, oneway, _) = shape((start + low) / 2);
                 for dir in [1i8, -1] {
                     if oneway != 0 && oneway != dir {
                         continue;

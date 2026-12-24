@@ -20,7 +20,7 @@ pub use codec::{FormatError, decode_chunk, encode_chunk};
 pub use far::{FAR_CELLS_PER_CHUNK, FAR_SPACING, FarTerrain};
 pub use mesh::{
     MeshData, SHOULDER_DROP, bridge_sides_mesh, far_tile_mesh, junction_mesh, rail_mesh,
-    rail_walls, road_mesh, terrain_mesh,
+    rail_walls, road_mesh, road_pavement, terrain_mesh,
 };
 pub use region::{MANIFEST_FILE, Port, RegionManifest, RegionText, Spawn, chunk_file_name};
 pub use signal::Light;
@@ -30,7 +30,7 @@ pub use terrain::{
 };
 
 /// Version of the binary chunk and far-terrain files.
-pub const FORMAT_VERSION: u16 = 7;
+pub const FORMAT_VERSION: u16 = 8;
 
 /// Positions are stored as integers of this many metres (1/1024 m). Both the
 /// step and every coordinate inside a chunk are exact in `f32`, so two chunks

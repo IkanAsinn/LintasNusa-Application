@@ -5,6 +5,7 @@ use crate::dem::HeightField;
 use crate::network::{Chain, Crossing, Network, WayAttrs};
 use crate::port::{self, RoadEnd};
 use crate::profile::{ProfileInput, solve};
+use crate::tolls::Plaza;
 use crate::{clock, in_parallel, in_parallel_near};
 use glam::DVec2;
 use map_format::RoadClass;
@@ -51,7 +52,9 @@ pub struct RoadStation {
     pub up: f64,
     pub right: DVec2,
     pub half_width: f64,
-    pub shoulder: f64,
+    /// Left and right shoulder, and how much of them is asphalt.
+    pub shoulders: [f64; 2],
+    pub paved: [f64; 2],
     /// Height change per metre away from the centre, on each side.
     pub left_slope: f64,
     pub right_slope: f64,
@@ -61,6 +64,20 @@ pub struct RoadStation {
 impl RoadStation {
     pub fn forward(&self) -> DVec2 {
         DVec2::new(-self.right.y, self.right.x)
+    }
+
+    /// Shoulder on the left (-1) or right (1).
+    pub fn shoulder(&self, side: f64) -> f64 {
+        self.shoulders[usize::from(side > 0.0)]
+    }
+
+    pub fn paved(&self, side: f64) -> f64 {
+        self.paved[usize::from(side > 0.0)]
+    }
+
+    /// From the centre line to the outer edge of the shoulder.
+    pub fn outer(&self, side: f64) -> f64 {
+        self.half_width + self.shoulder(side)
     }
 
     /// Point on the pavement plane, `t` metres right of the centre line.
@@ -188,7 +205,8 @@ impl Road {
             up: mix(a.up, b.up),
             right: a.right.lerp(b.right, t).normalize_or(a.right),
             half_width: mix(a.half_width, b.half_width),
-            shoulder: mix(a.shoulder, b.shoulder),
+            shoulders: [0, 1].map(|k| mix(a.shoulders[k], b.shoulders[k])),
+            paved: [0, 1].map(|k| mix(a.paved[k], b.paved[k])),
             left_slope: mix(a.left_slope, b.left_slope),
             right_slope: mix(a.right_slope, b.right_slope),
             along: mix(a.along, b.along),
@@ -461,7 +479,7 @@ fn narrow_shoulders(roads: &mut [Road]) {
     let room = |c: usize, i: usize| {
         let s = &roads[c].stations[i];
         let sides = [(-1.0, s.left_slope), (1.0, s.right_slope)];
-        let gaps = sides.map(|(side, slope)| {
+        sides.map(|(side, slope)| {
             let edge = s.offset(side * s.half_width);
             let up = s.up + slope * s.half_width;
             nearby
@@ -473,20 +491,21 @@ fn narrow_shoulders(roads: &mut [Road]) {
                     let gap = n.distance - o.half_width;
                     let step = (roads[r].surface(&n) - up).abs();
                     let beside = s.forward().dot(o.forward()).abs() > PARALLEL;
-                    let close = beside && gap < s.shoulder + o.shoulder;
+                    let close = beside && gap < s.shoulder(side) + o.shoulder(n.lateral);
                     (close && KERB.contains(&step)).then_some(gap / 2.0)
                 })
                 .fold(f64::INFINITY, f64::min)
-        });
-        gaps[0].min(gaps[1])
+        })
     };
-    let all: Vec<Vec<f64>> = per_station(roads, room);
+    let all: Vec<Vec<[f64; 2]>> = per_station(roads, room);
     for (road, room) in roads.iter_mut().zip(all) {
         for (i, s) in road.stations.iter_mut().enumerate() {
             // The stations around it as well: it is straight between them.
             let around = &room[i.saturating_sub(1)..(i + 2).min(room.len())];
-            let room = around.iter().copied().fold(f64::INFINITY, f64::min);
-            s.shoulder = s.shoulder.min(room.max(LEAST));
+            for (side, shoulder) in s.shoulders.iter_mut().enumerate() {
+                let room = around.iter().map(|r| r[side]).fold(f64::INFINITY, f64::min);
+                *shoulder = shoulder.min(room.max(LEAST));
+            }
         }
     }
 }
@@ -518,10 +537,10 @@ impl Companion {
 const CELL: f64 = 40.0;
 
 /// Intervals of all roads by where they start.
-struct Nearby(BTreeMap<(i32, i32), Vec<(u32, u32)>>);
+pub(crate) struct Nearby(BTreeMap<(i32, i32), Vec<(u32, u32)>>);
 
 impl Nearby {
-    fn new(roads: &[Road]) -> Self {
+    pub fn new(roads: &[Road]) -> Self {
         let mut cells: BTreeMap<(i32, i32), Vec<(u32, u32)>> = BTreeMap::new();
         for (r, road) in roads.iter().enumerate() {
             for i in 0..road.intervals.len() {
@@ -538,7 +557,7 @@ impl Nearby {
     }
 
     /// Road and interval of everything within [`CELL`] metres, and more.
-    fn around(&self, p: DVec2) -> impl Iterator<Item = (usize, usize)> {
+    pub fn around(&self, p: DVec2) -> impl Iterator<Item = (usize, usize)> {
         let (x, y) = Self::cell(p);
         (x - 1..=x + 1)
             .flat_map(move |x| (y - 1..=y + 1).map(move |y| (x, y)))
@@ -567,7 +586,8 @@ pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
             }
             let n = roads[r].nearest_on(k, s.pos);
             let o = roads[r].at(k, n.t);
-            let paved = s.half_width + s.shoulder + o.half_width + o.shoulder;
+            let side = (o.pos - s.pos).dot(s.right);
+            let paved = s.outer(side) + o.outer(n.lateral);
             if roads[r].attrs(k, attrs).bridge {
                 // An embankment touching a deck would come up through it.
                 let high = o.up - roads[r].ground[k] > HIGHEST_WALL;
@@ -614,12 +634,12 @@ pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
             return false;
         }
         let s = &road.stations[i];
-        let edge = s.offset(side * (s.half_width + s.shoulder));
+        let edge = s.offset(side * s.outer(side));
         nearby.around(edge).any(|(r, k)| {
             let n = roads[r].nearest_on(k, edge);
             let o = roads[r].at(k, n.t);
             // One of two bridges often begins a little before the other.
-            r != c && n.distance < o.half_width + o.shoulder && (o.up - s.up).abs() < 1.0
+            r != c && n.distance < o.outer(n.lateral) && (o.up - s.up).abs() < 1.0
         })
     };
     let all = per_station(roads, |c, i| [-1.0, 1.0].map(|side| on_other(c, i, side)));
@@ -858,10 +878,15 @@ fn lay_out(net: &Network, c: usize, field: &HeightField, at_port: [bool; 2]) -> 
         .filter_map(|i| plan.node_point[i])
         .collect();
     let widened = widen_turns(&mut points, &intervals, &fixed, &net.attrs);
+    let plazas = Plaza::lay_out(&net.gates, c, &mut points, &intervals);
     let ground = points.iter().map(|&p| field.sample(p)).collect();
-    cross_sections(
+    let mut road = cross_sections(
         points, &widened, intervals, ground, passes, chain, at_port, &net.attrs,
-    )
+    );
+    for (plaza, s) in plazas.iter().zip(&mut road.stations) {
+        plaza.apply(s);
+    }
+    road
 }
 
 /// A road is never cut into fewer pieces than this.
@@ -1160,7 +1185,20 @@ fn cross_sections(
         .zip(widened)
         .map(|(usual, more)| usual + more)
         .collect();
-    let shoulder = per_station(&|a| a.shoulder);
+    // Left and right depend on the way the interval was drawn.
+    let per_side = |f: &dyn Fn(&WayAttrs) -> [f64; 2]| -> [Vec<f64>; 2] {
+        [0, 1].map(|side| {
+            let raw: Vec<f64> = (0..n)
+                .map(|i| {
+                    let (a, reversed) = intervals[i.min(n - 2)];
+                    attrs[a].sides(f(&attrs[a]), reversed)[side]
+                })
+                .collect();
+            average(&raw, &along, 12.0)
+        })
+    };
+    let shoulders = per_side(&|a| a.shoulders);
+    let paved = per_side(&|a| a.paved);
     let speed = per_station(&|a| f64::from(a.speed_kmh) / 3.6);
 
     let stations = (0..n)
@@ -1192,7 +1230,8 @@ fn cross_sections(
                 up: 0.0,
                 right: DVec2::new(forward[i].y, -forward[i].x),
                 half_width: half_width[i],
-                shoulder: shoulder[i],
+                shoulders: [0, 1].map(|k| shoulders[k][i]),
+                paved: [0, 1].map(|k| paved[k][i]),
                 left_slope: left_slope * crown,
                 right_slope: right_slope * crown,
                 along: along[i],
@@ -1218,7 +1257,7 @@ fn cross_sections(
 }
 
 /// Metres from the first point.
-fn lengths(points: &[DVec2]) -> Vec<f64> {
+pub(crate) fn lengths(points: &[DVec2]) -> Vec<f64> {
     let mut along = vec![0.0; points.len()];
     for i in 1..points.len() {
         along[i] = along[i - 1] + points[i].distance(points[i - 1]);
@@ -1421,10 +1460,9 @@ mod tests {
         let middle = |roads: &[Road]| [0, 1].map(|r| roads[r].stations[100]);
         let wide = middle(&level);
         let gap = apart - wide[0].half_width - wide[1].half_width;
-        assert!(
-            gap > 0.3 && gap < wide[0].shoulder + wide[1].shoulder,
-            "{gap}"
-        );
+        // The second road is on the left of the first one.
+        let facing = |s: &[RoadStation; 2]| s[0].shoulder(-1.0) + s[1].shoulder(1.0);
+        assert!(gap > 0.3 && gap < facing(&wide), "{gap}");
 
         let mut stepped = level.clone();
         for s in &mut stepped[1].stations {
@@ -1432,11 +1470,11 @@ mod tests {
         }
         narrow_shoulders(&mut stepped);
         let narrow = middle(&stepped);
-        assert!(narrow[0].shoulder + narrow[1].shoulder < gap + 0.01);
+        assert!(facing(&narrow) < gap + 0.01);
         // At the same height the shoulders may meet.
-        let before = middle(&level).map(|s| s.shoulder);
+        let before = middle(&level).map(|s| s.shoulders);
         let mut again = level;
         narrow_shoulders(&mut again);
-        assert_eq!(middle(&again).map(|s| s.shoulder), before);
+        assert_eq!(middle(&again).map(|s| s.shoulders), before);
     }
 }

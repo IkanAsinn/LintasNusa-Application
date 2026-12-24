@@ -19,6 +19,7 @@ use crate::island::Island;
 use crate::lang::{self, fill, is_english, tr};
 use crate::outing::{Outing, fuel_name, view_at};
 use crate::photo;
+use crate::road_signs::RoadSigns;
 use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::signals::Signals;
@@ -26,6 +27,7 @@ use crate::sound::Sound;
 use crate::storm::Storm;
 use crate::streamer::{self, Streamer, read_chunk};
 use crate::synth::Scene;
+use crate::tolls::{Mover, Tolls};
 use crate::traffic::{Others, Player, saved_level};
 use crate::vehicles::{self, VEHICLES};
 use geo::{ChunkId, FloatingOrigin, Mercator, ORIGIN_SHIFT_DISTANCE, WorldPos};
@@ -62,6 +64,8 @@ pub struct Drive {
     pub scenery: NearScenery,
     pub others: Others,
     pub signals: Signals,
+    pub tolls: Tolls,
+    pub road_signs: RoadSigns,
     /// Seconds the world has been running, at the pace of the physics whatever
     /// the time of day does. Traffic lights and traffic both go by it.
     pub clock: f64,
@@ -315,6 +319,8 @@ impl INode3D for DriveWorld {
             d.scenery.move_to_origin(d.origin.origin());
             d.others.shift(by);
             d.signals.move_to_origin(d.origin.origin());
+            d.tolls.move_to_origin(d.origin.origin());
+            d.road_signs.move_to_origin(d.origin.origin());
             state = d.car.state();
             position = WorldPos::from_local(state.position, d.origin.origin());
         }
@@ -471,7 +477,14 @@ impl INode3D for DriveWorld {
             && d.streamer
                 .nearest_station(position.plane())
                 .is_none_or(|(c, s, _)| {
-                    c.plane().distance(position.plane()) > s.half_width_m() + 0.4
+                    let away = position.plane() - c.plane();
+                    let [left, right] = s.paved_width_m();
+                    let paved = if away.dot(s.right_vec()) < 0.0 {
+                        left
+                    } else {
+                        right
+                    };
+                    away.length() > paved + 0.4
                 });
         let ease = (dt as f32 / 0.15).min(1.0);
         d.off_road += (f32::from(u8::from(beside)) - d.off_road) * ease;
@@ -744,6 +757,12 @@ impl INode3D for DriveWorld {
         d.scenery.show_lamps(lit);
         d.signals
             .update(&d.streamer, view, origin, d.clock, d.atmosphere.night());
+        d.road_signs.update(&d.streamer, view.plane(), origin);
+        // The car joins the world once its surroundings are loaded.
+        let movers = if d.started { d.movers() } else { Vec::new() };
+        let night = d.atmosphere.night();
+        d.tolls
+            .update(&d.streamer, view, origin, dt as f32, night, &movers);
         // The sea is one large sheet that follows the view in steps.
         let eye = d.camera.position();
         let step = |v: f32| (v / 64.0).round() * 64.0;
@@ -1255,6 +1274,8 @@ impl DriveWorld {
             quality,
             scenery: NearScenery::new(parent.clone(), streamer.models(), world.get_space()),
             signals: Signals::new(parent.clone(), world.get_space())?,
+            tolls: Tolls::new(parent.clone(), world.get_space())?,
+            road_signs: RoadSigns::new(parent.clone(), world.get_space()),
             // --clock=SECONDS to look at a certain moment of the traffic lights.
             clock: number("clock", 0.0),
             streamer,
@@ -1467,6 +1488,22 @@ impl Drive {
                 direction: DVec2::new(sin, cos),
             },
         }
+    }
+
+    /// Everybody a barrier may have to open for.
+    fn movers(&self) -> Vec<Mover> {
+        let car = self.as_player().car;
+        let own = Mover {
+            front: car.front.truncate(),
+            rear: car.rear.truncate(),
+            speed: car.velocity.length(),
+        };
+        let others = self.others.bumpers().map(|(_, front, rear)| Mover {
+            front: front.truncate(),
+            rear: rear.truncate(),
+            speed: 0.0,
+        });
+        std::iter::once(own).chain(others).collect()
     }
 
     /// Puts the car on the nearest loaded road, at rest.

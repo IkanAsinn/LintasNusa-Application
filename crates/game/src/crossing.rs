@@ -470,6 +470,8 @@ impl Drive {
         self.scenery.rebuild();
         self.scenery.refresh();
         self.signals.move_to_origin(origin);
+        self.tolls.move_to_origin(origin);
+        self.road_signs.move_to_origin(origin);
         self.last_view = around;
         self.crossing.switched_ms = start.elapsed().as_secs_f64() * 1000.0;
         Ok(())
@@ -554,6 +556,8 @@ impl Drive {
                         self.streamer.move_to_origin(origin);
                         self.scenery.move_to_origin(origin);
                         self.signals.move_to_origin(origin);
+                        self.tolls.move_to_origin(origin);
+                        self.road_signs.move_to_origin(origin);
                         if let Some(h) = &mut self.harbour {
                             h.convoy.clear(&mut self.others);
                             h.use_port(h.nearest(to.at).0, origin);

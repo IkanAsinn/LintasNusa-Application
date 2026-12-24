@@ -118,8 +118,7 @@ fn sees(road: &Road, i: usize, dir: isize, wanted: f64) -> bool {
         if (s.along - from.along).abs() >= wanted {
             return true;
         }
-        let reach = s.half_width + s.shoulder + VERGE;
-        let [left, right] = [-side, side].map(|k| s.offset(k * reach) - eye);
+        let [left, right] = [-side, side].map(|k| s.offset(k * (s.outer(k) + VERGE)) - eye);
         bounds = Some(match bounds {
             None => [left, right],
             Some([l, r]) => [
@@ -174,7 +173,8 @@ mod tests {
                 up: up(along),
                 right: DVec2::new(forward.y, -forward.x),
                 half_width: attrs.half_width,
-                shoulder: attrs.shoulder,
+                shoulders: attrs.shoulders,
+                paved: attrs.paved,
                 left_slope: 0.0,
                 right_slope: 0.0,
                 along,

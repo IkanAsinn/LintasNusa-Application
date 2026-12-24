@@ -6,6 +6,7 @@
 use crate::Result;
 use crate::config::{Overrides, RoadDefaults, parse_surface};
 use crate::osm::{OsmData, Way};
+use crate::tolls::Gate;
 use geo::Mercator;
 use glam::DVec2;
 use map_format::{RoadClass, RoadSurface, estimated};
@@ -19,7 +20,11 @@ pub struct WayAttrs {
     pub surface: RoadSurface,
     pub lanes: u8,
     pub half_width: f64,
-    pub shoulder: f64,
+    /// Outer and inner shoulder: on one-way roads the side of the slow lane and
+    /// that of the median, otherwise both the same.
+    pub shoulders: [f64; 2],
+    /// How much of them is asphalt.
+    pub paved: [f64; 2],
     pub speed_kmh: u8,
     pub max_grade: f64,
     pub max_shift: f64,
@@ -32,6 +37,8 @@ pub struct WayAttrs {
     pub roundabout: bool,
     /// A ramp or slip road.
     pub link: bool,
+    /// The lanes of a toll gate.
+    pub toll: bool,
     /// Order in height where roads cross without meeting.
     pub layer: i8,
     /// Bits from [`map_format::estimated`].
@@ -51,10 +58,29 @@ pub struct Chain {
     pub closed: bool,
 }
 
+impl WayAttrs {
+    /// Outer and inner values as left and right of a road whose stations run
+    /// with (`false`) or against the direction of the way.
+    pub fn sides(&self, [outer, inner]: [f64; 2], reversed: bool) -> [f64; 2] {
+        // Everybody keeps left, so the slow lane is on the left.
+        if (self.oneway < 0) == reversed {
+            [outer, inner]
+        } else {
+            [inner, outer]
+        }
+    }
+}
+
 impl Chain {
+    /// Metres from the start to a node.
+    pub(crate) fn along(&self, node: usize) -> f64 {
+        let spans = self.points[..=node].windows(2);
+        spans.map(|w| w[0].distance(w[1])).sum()
+    }
+
     /// Places a node at `along` metres from the start, unless one is there
     /// already, and returns its index.
-    fn split(&mut self, along: f64, id: i64) -> usize {
+    pub(crate) fn split(&mut self, along: f64, id: i64) -> usize {
         let mut walked = 0.0;
         for i in 0..self.spans.len() {
             let (a, b) = (self.points[i], self.points[i + 1]);
@@ -108,8 +134,25 @@ pub struct Network {
     pub chains: Vec<Chain>,
     pub junctions: BTreeMap<i64, Junction>,
     pub crossings: Vec<Crossing>,
+    pub gates: Vec<Gate>,
     /// What looked wrong in the source, for the report.
     pub notes: Vec<String>,
+}
+
+impl Network {
+    /// After nodes were added to roads.
+    pub(crate) fn renumber_junctions(&mut self) {
+        for (c, chain) in self.chains.iter().enumerate() {
+            for (i, node) in chain.nodes.iter().enumerate() {
+                if let Some(j) = self.junctions.get_mut(node)
+                    && let Some((through, at)) = &mut j.through
+                    && *through == c
+                {
+                    *at = i;
+                }
+            }
+        }
+    }
 }
 
 pub fn road_class(way: &Way) -> Option<RoadClass> {
@@ -154,6 +197,9 @@ const MOTORWAY_LANE_M: f64 = 3.3;
 /// The same for rough widths of national and provincial roads. Measured ones
 /// are believed there, and smaller roads really are that narrow.
 const LARGE_ROAD_LANE_M: f64 = 2.75;
+
+/// Beside a paved shoulder at least this much earth falls to the ground.
+pub const LEAST_VERGE: f64 = 0.4;
 
 /// Reads `width:lanes`, such as "3.5|3.5|3".
 fn sum_of_lanes(value: &str) -> Option<f64> {
@@ -275,6 +321,13 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
                 _ => usual.min(0.2 * width),
             }
         });
+    let (mut shoulders, mut paved) = ([shoulder; 2], [0.0; 2]);
+    if let Some(c) = base.carriageway.as_ref().filter(|_| oneway != 0 && !link) {
+        shoulders[1] = c.inner_shoulder_m.min(shoulder);
+        // Some earth is left, or there would be a kerb.
+        let most = shoulders.map(|s| (s - LEAST_VERGE).max(0.0));
+        paved = [c.paved_outer_m.min(most[0]), c.paved_inner_m.min(most[1])];
+    }
     let speed = or_default(
         way.tag("maxspeed").and_then(|v| leading_number(v, "km/h")),
         f64::from(if link {
@@ -297,7 +350,8 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         surface: surface.unwrap_or(parse_surface(&base.surface).expect("checked on load")),
         lanes: lanes as u8,
         half_width: width / 2.0,
-        shoulder,
+        shoulders,
+        paved,
         speed_kmh: speed as u8,
         max_grade: fix.and_then(|f| f.max_grade).unwrap_or(base.max_grade),
         max_shift: fix
@@ -312,6 +366,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         oneway,
         roundabout: way.tag("junction") == Some("roundabout"),
         link,
+        toll: false,
         layer: layer.unwrap_or(i8::from(bridge) - i8::from(tunnel)),
         estimated: guessed,
     })
@@ -526,7 +581,7 @@ pub fn build_network(
 }
 
 /// Ids for nodes that are not in the source. The offset keeps the kinds apart.
-fn new_node(index: usize) -> i64 {
+pub(crate) fn new_node(index: usize) -> i64 {
     i64::MIN + index as i64
 }
 
@@ -738,7 +793,7 @@ fn separate_grades(net: &mut Network) {
             let sine = (cross / (da.length() * db.length())).abs().max(0.3);
             let above = net.attrs[attr(upper)].half_width;
             let reach =
-                (below.half_width + below.shoulder + ABUTMENT) / sine + above * (1.0 - sine);
+                (below.half_width + below.shoulders[0] + ABUTMENT) / sine + above * (1.0 - sine);
             let list = decks.entry(upper.0).or_default();
             list.push([along - reach, along + reach]);
         }
@@ -775,16 +830,7 @@ fn separate_grades(net: &mut Network) {
             }
         }
     }
-    for (c, chain) in net.chains.iter().enumerate() {
-        for (i, node) in chain.nodes.iter().enumerate() {
-            if let Some(j) = net.junctions.get_mut(node)
-                && let Some((through, at)) = &mut j.through
-                && *through == c
-            {
-                *at = i;
-            }
-        }
-    }
+    net.renumber_junctions();
 }
 
 #[cfg(test)]

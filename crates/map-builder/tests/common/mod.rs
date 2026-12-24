@@ -462,16 +462,11 @@ pub fn check_clearance(r: &Region, highest_step: f64) {
             }
         };
         for strip in &chunk.roads {
-            let mesh = road_mesh(strip);
-            for (n, t) in mesh.triangles().enumerate() {
-                // Six bands per interval; the two in the middle are pavement.
-                if (2..4).contains(&(n / 2 % 6)) {
-                    let i = n / 12;
-                    let bridge = strip.stations[i..=i + 1]
-                        .iter()
-                        .any(|s| s.has(station_flags::BRIDGE));
-                    check(t, bridge);
-                }
+            for (i, t) in road_pavement(strip) {
+                let bridge = strip.stations[i..=i + 1]
+                    .iter()
+                    .any(|s| s.has(station_flags::BRIDGE));
+                check(t, bridge);
             }
         }
         let stations = chunk.roads.iter().flat_map(|s| &s.stations);
@@ -545,16 +540,21 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
 }
 
 pub fn check_village(r: &Region) {
-    let mut roads: BTreeMap<ChunkId, Vec<(DVec2, DVec2, f64)>> = BTreeMap::new();
+    // Start, way along, and pavement on the left and on the right.
+    let mut roads: BTreeMap<ChunkId, Vec<(DVec2, DVec2, [f64; 2])>> = BTreeMap::new();
     for (id, chunk) in &r.chunks {
         for strip in &chunk.roads {
             for pair in strip.stations.windows(2) {
                 let [a, b] = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
-                let width = pair[0].half_width_m().max(pair[1].half_width_m());
-                roads.entry(*id).or_default().push((a, b - a, width));
+                let [s, e] = [0, 1].map(|i| pair[i].paved_width_m());
+                let widths = [0, 1].map(|side| s[side].max(e[side]));
+                roads.entry(*id).or_default().push((a, b - a, widths));
             }
         }
     }
+    let width = |start: DVec2, along: DVec2, widths: [f64; 2], p: DVec2| {
+        widths[usize::from((p - start).perp_dot(along) > 0.0)]
+    };
     let (mut things, mut closest, mut on_road) = (0, f64::INFINITY, Vec::new());
     for (id, chunk) in &r.chunks {
         for o in &chunk.objects {
@@ -582,10 +582,11 @@ pub fn check_village(r: &Region) {
                 for j in 0..=8 {
                     let (x, y) = (f64::from(i) / 4.0 - 1.0, f64::from(j) / 8.0);
                     let p = at + right * half * x + ahead * (y * (back + front) - back);
-                    for (start, along, width) in &near {
+                    for (start, along, widths) in &near {
                         let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
                         let nearest = start + along * t.clamp(0.0, 1.0);
-                        gap = gap.min(nearest.distance(p) - width);
+                        let wide = width(*start, *along, *widths, p);
+                        gap = gap.min(nearest.distance(p) - wide);
                     }
                 }
             }
@@ -601,10 +602,11 @@ pub fn check_village(r: &Region) {
             let [a, b] = [rail.from, rail.to].map(|p| p.to_world(id.origin()).plane());
             rails += a.distance(b);
             let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
-            for (start, along, width) in around.filter_map(|id| roads.get(&id)).flatten() {
+            for (start, along, widths) in around.filter_map(|id| roads.get(&id)).flatten() {
                 for p in [a, (a + b) / 2.0] {
                     let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
-                    let gap = (start + along * t.clamp(0.0, 1.0)).distance(p) - width;
+                    let wide = width(*start, *along, *widths, p);
+                    let gap = (start + along * t.clamp(0.0, 1.0)).distance(p) - wide;
                     nearest_rail = nearest_rail.min(gap);
                     // The railing of a bridge stands on the outer edge of its
                     // shoulder, and none is narrower than 0.15 m.
@@ -623,4 +625,93 @@ pub fn check_village(r: &Region) {
         "{} on a road: {on_road:#?}",
         on_road.len()
     );
+}
+
+/// Between the islands of toll gates there is a lane for every booth and room
+/// for a bus, and signs stand beside the road, on the left of those who read them.
+pub fn check_roadside(r: &Region) {
+    let direction = |yaw: u16| {
+        let turn = f64::from(yaw) / 65536.0 * std::f64::consts::TAU;
+        DVec2::new(turn.sin(), turn.cos())
+    };
+    let around = |id: ChunkId| (-1..=1).flat_map(move |x| (-1..=1).map(move |y| id.offset(x, y)));
+    let mut lanes: BTreeMap<ChunkId, Vec<[DVec2; 2]>> = BTreeMap::new();
+    for (id, chunk) in &r.chunks {
+        for lane in &chunk.lanes {
+            let points = lane.points.iter();
+            let points: Vec<DVec2> = points.map(|p| p.to_world(id.origin()).plane()).collect();
+            let steps = points.windows(2).map(|w| [w[0], w[1]]);
+            lanes.entry(*id).or_default().extend(steps);
+        }
+    }
+    let near = |id: ChunkId, p: DVec2, reach: f64| {
+        let steps = around(id).filter_map(|id| lanes.get(&id)).flatten();
+        steps.filter(move |s| s[0].distance(p) < reach)
+    };
+
+    let (mut booths, mut narrowest) = (0, f64::INFINITY);
+    for (id, chunk) in &r.chunks {
+        for gate in &chunk.tolls {
+            let islands: Vec<(DVec2, DVec2)> = gate
+                .islands
+                .iter()
+                .map(|i| (i.position.to_world(id.origin()).plane(), direction(i.yaw)))
+                .collect();
+            for ((at, ahead), island) in islands.iter().zip(&gate.islands) {
+                // Lanes beside the kerb, which is 2 m wide and 21.5 m long.
+                for [a, b] in near(*id, *at, 40.0) {
+                    let middle = (*a + *b) / 2.0 - *at;
+                    if middle.dot(*ahead).abs() < 11.0 {
+                        narrowest = narrowest.min(middle.perp_dot(*ahead).abs() - 1.0);
+                    }
+                }
+                if island.booth {
+                    booths += 1;
+                    let left = DVec2::new(-ahead.y, ahead.x) * f64::from(gate.pitch_cm) / 200.0;
+                    let own = near(*id, *at, 40.0).any(|[a, b]| {
+                        let d = *b - *a;
+                        let t = (*at + left - *a).dot(d) / d.length_squared().max(1e-9);
+                        (0.0..=1.0).contains(&t)
+                            && (*a + d * t).distance(*at + left) < 0.35
+                            && d.normalize_or_zero().dot(*ahead) > 0.95
+                    });
+                    assert!(own, "no lane at the booth at {}", r.describe(*at));
+                }
+            }
+        }
+    }
+    println!("{booths} booths, lanes pass the islands with {narrowest:.2} m on each side");
+    assert!(narrowest > 1.35);
+
+    let mut roads: BTreeMap<ChunkId, Vec<([DVec2; 2], f64)>> = BTreeMap::new();
+    for (id, chunk) in &r.chunks {
+        for pair in chunk.roads.iter().flat_map(|s| s.stations.windows(2)) {
+            let ends = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
+            let wide = pair.iter().map(|s| f64::from(s.half_width) / 1024.0);
+            let wide = wide.fold(0.0, f64::max);
+            roads.entry(*id).or_default().push((ends, wide));
+        }
+    }
+    let (mut signs, mut closest) = (0, f64::INFINITY);
+    for (id, chunk) in &r.chunks {
+        for sign in &chunk.signs {
+            signs += 1;
+            let at = sign.position.to_world(id.origin()).plane();
+            let ahead = direction(sign.yaw);
+            for ([a, b], wide) in around(*id).filter_map(|id| roads.get(&id)).flatten() {
+                let d = *b - *a;
+                let t = ((at - *a).dot(d) / d.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                closest = closest.min((*a + d * t).distance(at) - wide);
+            }
+            // In the wedge of an exit the road is on the right as well.
+            let own = near(*id, at, 30.0).any(|[a, b]| {
+                let d = (*b - *a).normalize_or_zero();
+                let side = (at - *a).perp_dot(d);
+                d.dot(ahead) > 0.95 && (-25.0..0.0).contains(&side)
+            });
+            assert!(own, "{:?} at {}", sign.kind, r.describe(at));
+        }
+    }
+    println!("{signs} signs, the closest {closest:.2} m from a lane");
+    assert!(closest > 0.3);
 }

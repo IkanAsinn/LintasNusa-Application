@@ -5,7 +5,7 @@ use crate::junction::Mouth;
 use crate::mapped::Mapped;
 use crate::network::WayAttrs;
 use crate::port::Harbours;
-use crate::road::Road;
+use crate::road::{Nearest, Road};
 use crate::site::Forecourts;
 use geo::{CHUNK_SIZE, ChunkId};
 use glam::DVec2;
@@ -86,6 +86,11 @@ fn turn_clearance(road: &Road, i: usize) -> f64 {
     extra.fold(0.0, f64::max)
 }
 
+/// Distance to the edge of the asphalt, that of the shoulder included.
+fn paved_distance(road: &Road, n: &Nearest) -> f64 {
+    n.distance - road.half_width(n) - road.between(n, |s| s.paved(n.lateral))
+}
+
 impl<'a> Ground<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -105,7 +110,9 @@ impl<'a> Ground<'a> {
                     continue;
                 }
                 let (a, b) = (&road.stations[i], &road.stations[i + 1]);
-                let pad = DVec2::splat(reach + a.half_width.max(b.half_width) + a.shoulder);
+                let pad = DVec2::splat(
+                    reach + a.half_width.max(b.half_width) + a.shoulders[0].max(a.shoulders[1]),
+                );
                 let low = ((a.pos.min(b.pos) - pad) / INDEX_CELL).floor();
                 let high = ((a.pos.max(b.pos) + pad) / INDEX_CELL).floor();
                 for y in low.y as i32..=high.y as i32 {
@@ -178,7 +185,7 @@ impl<'a> Ground<'a> {
                 return None;
             }
             let n = road.nearest_on(i as usize, p);
-            Some(n.distance - road.half_width(&n))
+            Some(paved_distance(road, &n))
         });
         near.chain(self.mouths_near(p, self.reach).map(|m| m.distance(p)))
             .fold(self.reach, f64::min)
@@ -195,7 +202,8 @@ impl<'a> Ground<'a> {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
             let half_width = road.half_width(&n);
-            let flat = half_width + road.between(&n, |s| s.shoulder) + FINE_REACH;
+            let shoulder = road.between(&n, |s| s.shoulder(n.lateral));
+            let flat = half_width + shoulder + FINE_REACH;
             if n.distance > flat + self.reach {
                 continue;
             }
@@ -305,7 +313,7 @@ impl<'a> Ground<'a> {
         let road = self.near(p).iter().map(|&(r, i)| {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
-            n.distance - road.half_width(&n)
+            paved_distance(road, &n)
         });
         let mouths = self.mouths_near(p, self.reach).map(|m| m.distance(p));
         road.chain(mouths)

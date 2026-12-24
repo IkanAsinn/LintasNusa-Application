@@ -30,12 +30,15 @@ pub struct Surface {
     uv2s: Vec<Vector2>,
     /// Four numbers per vertex for the road shader, or nothing.
     rules: Vec<f32>,
+    /// Metres to the end of the pavement, with the rules.
+    margins: Vec<f32>,
     indices: Vec<i32>,
 }
 
 impl From<&MeshData> for Surface {
     fn from(m: &MeshData) -> Self {
         let pair = |v: &[f32; 2]| Vector2::new(v[0], v[1]);
+        let is_road = m.rules.iter().any(|r| *r != [0.0; 4]) || m.margins.iter().any(|&d| d > 0.0);
         Self {
             positions: m.positions.iter().map(|&p| to_godot(p)).collect(),
             normals: m.normals.iter().map(|&n| to_godot(n)).collect(),
@@ -53,8 +56,13 @@ impl From<&MeshData> for Surface {
             },
             uvs: m.uvs.iter().map(pair).collect(),
             uv2s: m.uv2s.iter().map(pair).collect(),
-            rules: if m.rules.iter().any(|r| *r != [0.0; 4]) {
+            rules: if is_road {
                 m.rules.as_flattened().to_vec()
+            } else {
+                Vec::new()
+            },
+            margins: if is_road {
+                m.margins.clone()
             } else {
                 Vec::new()
             },
@@ -105,8 +113,13 @@ impl Surface {
         if !self.rules.is_empty() {
             let data = PackedFloat32Array::from(self.rules.as_slice());
             arrays.set(ArrayType::CUSTOM0.ord() as usize, &data.to_variant());
+            let data = PackedFloat32Array::from(self.margins.as_slice());
+            arrays.set(ArrayType::CUSTOM1.ord() as usize, &data.to_variant());
             let four = ArrayCustomFormat::RGBA_FLOAT.ord() as u64;
-            flags = ArrayFormat::from_ord(four << ArrayFormat::CUSTOM0_SHIFT.ord());
+            let one = ArrayCustomFormat::R_FLOAT.ord() as u64;
+            flags = ArrayFormat::from_ord(
+                four << ArrayFormat::CUSTOM0_SHIFT.ord() | one << ArrayFormat::CUSTOM1_SHIFT.ord(),
+            );
         }
         let mut mesh = ArrayMesh::new_gd();
         mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays)
