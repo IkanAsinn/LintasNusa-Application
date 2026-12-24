@@ -208,7 +208,7 @@ impl Ship {
         );
         // Not on the ship: the water does not roll with it.
         parent.add_child(&wake);
-        let lamps = lamps(&mut root, 13.0, 1.6);
+        let lamps = lamps(&mut root, 16.0, 5.0);
         paint(&root);
         Ok(Self {
             root,

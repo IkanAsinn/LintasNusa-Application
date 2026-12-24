@@ -219,15 +219,16 @@ impl DriveWorld {
         }
     }
 
-    /// The walker on the ship: right, height and back from its middle.
+    /// The walker on the ship: right, height and back from its middle, looking
+    /// `turn` degrees to the right of its bow.
     #[func]
-    fn stand_aboard(&mut self, at: Vector3) {
+    fn stand_aboard(&mut self, at: Vector3, turn: f32) {
         if let Some(d) = &mut self.drive
             && let Some(h) = &d.harbour
         {
             let frame = h.ship.frame();
             let at = frame.to_world(Vec3::new(at.x, at.y, at.z));
-            d.place_walker(at, frame.yaw as f32);
+            d.place_walker(at, frame.yaw as f32 + turn.to_radians());
         }
     }
 
