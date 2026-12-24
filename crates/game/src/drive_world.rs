@@ -988,6 +988,10 @@ impl DriveWorld {
             }
         };
         let place = route.as_ref().map(|r| (r.at(0.0), r.direction_at(0.0)));
+        let first = number("from", 0.0);
+        let climb = route
+            .as_ref()
+            .map_or(0.0, |r| r.grade_at(first * r.length()));
         let test = match route {
             Some(route) if testing => {
                 let options = Options {
@@ -1066,7 +1070,9 @@ impl DriveWorld {
         let own = saved_look(vehicle).filter(|_| !self.is_unattended());
         car.set_look(preset.or(own).unwrap_or_else(Look::stock));
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
-        car.place(start, forward, Vec3::Y, origin.origin());
+        // A long vehicle put level on a climb would start halfway in the road.
+        let normal = (Vec3::Y - forward * climb as f32).normalize();
+        car.place(start, forward, normal, origin.origin());
         let effects = Effects::new(&mut parent, &mut car);
         keep_out_of_bounce(&car.node().clone().upcast());
         let mut camera = CameraRig::new(&mut parent);
