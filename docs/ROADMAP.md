@@ -86,7 +86,7 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini meng
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Garis jalan jadi terhadap OSM | 818 km. Selisih mendatar: median 0,10 m, 95% di bawah 0,81 m, 99% di bawah 1,85 m. Terbesar 25 m di jalur tol yang digambar menyatu dengan jalan utamanya | Tes `roads_lie_where_the_map_has_them` |
+| Garis jalan jadi terhadap OSM | 818 km. Selisih mendatar: median 0,10 m, 95% di bawah 0,81 m, 99% di bawah 1,85 m. Terbesar 25 m di samping penggal jalan yang tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Jalan OSM yang tidak dibuat | 0,2% | Sama |
 | Persilangan tidak sebidang | 62, beda tinggi terkecil 6,3 m | `report.txt` |
 | Bangunan | 78.481 berdiri. Dilewati: 7.098 terlalu kecil, 4.015 menutup jalan atau bangunan lain, 2.108 di tanah miring, 1.312 terlalu besar | `report.txt` |
@@ -154,7 +154,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Garis jalan Merak terhadap OSM | 32,2 km. Selisih mendatar: median 0,11 m, 95% di bawah 0,60 m, 99% di bawah 0,96 m, terbesar 1,95 m. Tidak dibuat: 0,2% | Tes `roads_lie_where_the_map_has_them` |
+| Garis jalan Merak terhadap OSM | 32,2 km. Selisih mendatar: median 0,10 m, 95% di bawah 0,54 m, 99% di bawah 0,81 m, terbesar 1,95 m. Tidak dibuat: 0,2% | Tes `roads_lie_where_the_map_has_them` |
 | Dari pelataran ke jalan umum dan kembali | Bisa sampai 25,5 km dari Bakauheni dan 5,1 km dari Merak (jarak lurus) | Tes `lanes_lead_into_the_yards_and_out_of_them` |
 | Autopilot Merak | 20,9 km dan 16,9 km (arah sebaliknya), keluar pelataran 5,8 km, lewat gerbang 4,8 km, gerbang truk 0,26 km. Tidak pernah jatuh | `--drive-test` headless |
 | Autopilot keluar pelataran Bakauheni | 1,6 km, tidak pernah jatuh. Jalan masuk pelabuhan 1,4 km | Sama |
