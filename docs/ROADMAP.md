@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Dua ruas asli, Bakauheni-Kalianda dan Sitinjau Lauik, sudah bisa dikendarai. Isi Milestone 3, 4, dan 5 dikerjakan di area contoh, dan pelabuhannya belum dipasang di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauheni-Kalianda, Merak, dan Sitinjau Lauik. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -11,7 +11,7 @@ Status: Milestone 0 dan 1 selesai. Dua ruas asli, Bakauheni-Kalianda dan Sitinja
 | 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil, dua truk, dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
-| 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara dua pulau contoh dan lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Merak dan Bakauheni asli belum dibuat |
+| 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
 
 ## Rencana Milestone 0 dan 1
@@ -74,8 +74,8 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, di ruas Bakauhe
 | Persilangan tidak sebidang | 34, beda tinggi terkecil 6,5 m | `report.txt` |
 | Bangunan | 21.141 berdiri. Dilewati: 1.379 terlalu kecil, 1.694 menutup jalan atau bangunan lain, 803 di tanah miring, 341 terlalu besar | `report.txt` |
 | Tanah menembus jalan, celah antar-chunk, bangunan di jalan | 0 | `real_region.rs` |
-| Autopilot | 65,5 km rute terpanjang satu arah dan 9,4 km arah sebaliknya, tidak pernah jatuh. Suspensi mentok 21 langkah di satu tempat | `--drive-test` headless, dibagi empat |
-| Lama build | 47 detik, RAM puncak 486 MB (diukur sebelum pagar dan relasi ditambahkan), 1.465 chunk, 72 MB | Build release, 4 inti. Dua build menghasilkan file yang sama persis |
+| Autopilot | 65,5 km rute terpanjang satu arah dan 9,4 km arah sebaliknya, tidak pernah jatuh. Suspensi mentok 19 langkah | `--drive-test` headless, dibagi empat |
+| Lama build | 48 detik, RAM puncak 498 MB, 1.467 chunk, 72 MB | Build release, 4 inti. Dua build menghasilkan file yang sama persis |
 | Beban gambar | 239 sampai 688 draw call, 0,60 sampai 1,77 juta segitiga | Kualitas rendah, sembilan sudut pandang, tanpa lalu lintas |
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
@@ -129,7 +129,34 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di d
 
 **Belum diukur:** fps di pelabuhan dan di kapal pada GPU sungguhan. Pemandangan pelabuhan adalah yang terberat sejauh ini.
 
+### Merak dan Bakauheni asli
+
+Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Garis jalan Merak terhadap OSM | 32,2 km. Selisih mendatar: median 0,11 m, 95% di bawah 0,60 m, 99% di bawah 0,96 m, terbesar 1,95 m. Tidak dibuat: 0,2% | Tes `roads_lie_where_the_map_has_them` |
+| Dari pelataran ke jalan umum dan kembali | Bisa sampai 25,5 km dari Bakauheni dan 5,1 km dari Merak (jarak lurus) | Tes `lanes_lead_into_the_yards_and_out_of_them` |
+| Autopilot Merak | 20,9 km dan 16,9 km (arah sebaliknya), keluar pelataran 5,8 km, lewat gerbang 4,8 km, gerbang truk 0,26 km. Tidak pernah jatuh | `--drive-test` headless |
+| Autopilot keluar pelataran Bakauheni | 1,6 km, tidak pernah jatuh. Jalan masuk pelabuhan 1,4 km | Sama |
+| Rute kapal | 28,6 km ke Merak, 28,4 km ke Bakauheni. Belokan tersempit 254 m, paling dekat 115 m dari daratan | Tes `the_ferry_keeps_clear_of_land` |
+| Lama penyeberangan waktu nyata | 107 menit waktu game | `ferry_test.tscn`, `--part=real`, waktu dipercepat |
+| Hentakan saat pindah pulau | 51 sampai 54 ms dari Merak, 76 sampai 77 ms dari Bakauheni, dan 111 ms saat mesin sibuk. **Di atas target 33 ms** | `--part=short`, headless |
+| Lajur yang terletak di luar aspal | 694 dari 588.993 titik di Bakauheni, 62 dari 71.814 di Merak, 14 dari 67.452 di Sitinjau Lauik | Tes `there_is_road_under_every_lane` |
+| Pagar yang memotong lajur | 0 | Sama |
+| Bangunan Merak | 11.432 berdiri. Dilewati: 1.912 terlalu kecil, 921 menutup jalan atau bangunan lain, 864 di tanah miring, 278 terlalu besar | `report.txt` |
+| Lama build Merak | 8,7 detik, RAM puncak 498 MB, 164 chunk, 7 MB | Build release. Dua build menghasilkan file yang sama persis |
+| Beban gambar | 478 sampai 1.589 draw call, 0,89 sampai 2,43 juta segitiga | Kualitas rendah, empat sudut pandang |
+
+**Belum diukur:** fps di kedua pelabuhan pada GPU sungguhan.
+
 ## Batasan yang sudah diketahui
+
+- Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
+- Jawa berhenti di 5,985 LS, sekitar 6 km di selatan pelabuhan Merak. Ruas berikutnya butuh data tinggi di selatan 6 LS.
+- Pindah pulau di antara dua region asli membuat satu frame lama (lihat tabel di atas).
+- Di beberapa simpangan, lajur memotong sedikit bahu atau rumput di sisi dalam belokan. Beda tinggi tanahnya di sana di bawah 1,5 m.
+- Lereng tanah di bawah ujung timbunan simpang susun Merak tampak bergerigi dari udara.
 
 - `.osm.pbf` belum bisa dibaca, hanya `.osm` dan `.osm.gz`. Dibutuhkan untuk file seluruh pulau di Milestone 6.
 - Terowongan belum memotong lereng di mulutnya.
@@ -137,7 +164,7 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di d
 - Bakauheni-Kalianda: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
 - Di luar batas area Sitinjau Lauik tidak ada data, jadi kota Padang di kejauhan tampak sebagai laut.
-- Gerbang tol, rambu, pelabuhan asli, dan Menara Siger belum ada.
+- Gerbang tol, rambu, dan Menara Siger belum ada.
 - Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.

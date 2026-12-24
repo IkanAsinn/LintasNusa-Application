@@ -38,8 +38,9 @@ Tanpa pilihan, `map-builder build` membangun kedua region contoh sekaligus: `dat
 | `heading_deg` | Arah ke laut, searah jarum jam dari utara bidang pulau |
 | `to` | Nama folder region tujuan, di sebelah folder region ini |
 | `to_port` | Nomor pelabuhan di region tujuan, mulai dari 0 |
+| `channel` | Titik (`east`, `north`) yang dilalui kapal sampai ke laut terbuka, urut dari dermaga. Boleh tidak ada |
 
-`region.toml` **sumber** memakai kolom yang sama, tetapi titiknya ditulis sebagai `at = { lat, lon }`.
+`region.toml` **sumber** memakai kolom yang sama, tetapi titiknya ditulis sebagai `at = { lat, lon }`, begitu juga titik-titik `channel`.
 
 Ukuran di bawah memakai kerangka pelabuhan: `f` meter ke arah laut dan `r` meter ke kanan, dihitung dari titik itu.
 
@@ -106,7 +107,7 @@ Per pita: `road` u32, kelas u8, permukaan u8, jumlah lajur u8, bit perkiraan u8,
 
 Potongan jalan tidak dibelah tepat di batas chunk. Setiap ruas antar-stasiun dimiliki chunk yang berisi titik tengahnya, jadi mesh jalan boleh menjorok beberapa meter ke chunk tetangga. Dua potongan yang bersambung menyimpan stasiun yang sama.
 
-Di jalan satu arah, bit 32 dan 64 berarti lain: ada jalan yang menyatu dari kiri (32) atau dari kanan (64), jadi garis tepi di sisi itu tidak digambar. Di jalan dua arah keduanya hanya muncul bersama bit 16. Tanpa keduanya garisnya satu garis utuh; dengan salah satunya garisnya ganda, putus-putus di sisi yang boleh. Bit 16 tidak dipakai di jalan satu arah. Bit 128 berlaku untuk lajur yang datang dari luar simpangan.
+Di jalan satu arah, bit 32 dan 64 berarti lain: ada jalan yang menyatu dari kiri (32) atau dari kanan (64), atau yang berbagi jembatan di sisi itu. Garis tepi dan pagar jembatan di sisi itu tidak digambar. Di jalan dua arah keduanya hanya muncul bersama bit 16. Tanpa keduanya garisnya satu garis utuh; dengan salah satunya garisnya ganda, putus-putus di sisi yang boleh. Bit 16 tidak dipakai di jalan satu arah. Bit 128 berlaku untuk lajur yang datang dari luar simpangan.
 
 Bit perkiraan: 1 lajur, 2 lebar, 4 permukaan, 8 batas kecepatan. Bit menyala berarti tag OSM kosong dan nilainya diambil dari `road_defaults.toml`.
 

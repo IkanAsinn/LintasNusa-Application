@@ -297,3 +297,29 @@ Perkerasan yang lebar di tikungan menanjak terpuntir, dan segitiga tanah tidak m
 **Pagar** disimpan per potongan jalan di bagian `RAIL` chunk (format 7) dan mengikuti kemiringan jalan. Letaknya dari `barrier=guard_rail` di OSM kalau ada. Itu baru empat garis di Sitinjau Lauik dan tidak ada di Bakauheni, jadi sisanya **perkiraan**: di jalan utama yang tanahnya, 12 m di belakang pagar, turun lebih dari 6 m, atau lebih dari 3 m di sisi luar tikungan. Pagarnya menahan mobil dari kedua sisi. Alternatifnya, model pagar yang dipasang satu per satu, ditolak karena sambungannya bertangga di tanjakan 20%.
 
 **Hutan.** Relasi multipolygon dibaca, dan yang garis luarnya tidak lengkap di file dilewati dan disebut di laporan. Di region dengan bangunan asli, lahan kosong yang belum dipetakan di atas 250 m dianggap hutan. Lereng berhutan baru gundul di atas kemiringan yang lebih besar, kecuali dekat jalan yang memotong bukit. Kelapa tidak tumbuh di atas 600 m.
+
+## D45. Merak dan Bakauheni: satu dermaga, terminal karangan
+
+Kapal bersandar di tempat **Dermaga 5 Merak** dan **Dermaga 6 Bakauheni** menurut OSM. Keduanya dipilih karena garis pantai dan ruang di belakangnya cocok dengan model terminal yang sudah ada. Letak dermaga dan arahnya mengikuti peta. Pelataran, loket, ruang tunggu, kapal, dan nama operatornya karangan. Dermaga lain tidak dibuat.
+
+Jalan di dalam pelabuhan bertanda `service` di OSM, dan kelas itu biasanya tidak dibangun. `overrides.toml` sekarang bisa:
+
+- **menaikkan kelas satu jalan** (`class`), supaya hanya jalan yang dibutuhkan ikut dibangun;
+- **menambah jalan yang tidak ada di peta** (`[[links]]`), dari node OSM atau titik lintang-bujur. Tiap jalan seperti ini ditulis di `report.txt` sebagai "BUATAN, tidak ada di peta". Ada satu di Bakauheni dan empat di Merak, semuanya di antara gerbang dan pelataran.
+
+Jalan masuk Bakauheni dibuat satu lajur. Dengan dua lajur, kendaraan dari Jalan Trans Sumatera masuk di lajur kiri dan tidak bisa berbelok kanan ke pelataran. Jumlah lajur dan lebarnya perkiraan.
+
+Merak dibangun sebagai region sendiri, 16,9 sampai 20,9 km sekali jalan. Batas selatannya 5,985 LS karena data tinggi di selatan 6 LS belum ada.
+
+## D46. Alur kapal
+
+Garis lurus antara dua dermaga asli memotong garis pantai. Tiap pelabuhan punya `channel`: titik yang dilalui kapal sampai ke laut terbuka. Rutenya disusun dari kedua pelabuhan dengan belokan melengkung. Di Bakauheni alurnya lewat selatan pulau-pulau kecil di depan pelabuhan, bukan mengikuti garis feri di OSM. Garis itu berputar tajam tepat di depan Dermaga 6, 35 m dari garis pantai, sedangkan kapal di game keluar lurus dan berbelok dengan radius paling kecil 254 m. Rutenya karangan dan bukan petunjuk pelayaran.
+
+## D47. Jalan yang bertemu di atas jembatan
+
+Di simpang susun Merak, dua jalan bertemu di atas jembatan. Tool belum menangani itu.
+
+- **Tidak ada pagar jembatan di sisi yang terbuka.** Bit 32 dan 64 di jalan satu arah sekarang juga berlaku untuk dua jalan yang berbagi satu jembatan. Tepi luar pertemuannya diberi pagar pengaman.
+- **Timbunan yang menyentuh ujung jembatan tinggi** ikut dijadikan jembatan. Sebelumnya tanahnya menembus lantai jembatan.
+- **Lajur pindah hanya di dekat ujung jalannya sendiri**, dan selesai pindah sebelum aspalnya habis.
+- Tiga tes baru menjaganya di semua region: ada jalan di bawah tiap lajur, tidak ada pagar yang memotong lajur, dan dari jalan umum ada rute ke pelataran dan kembali.

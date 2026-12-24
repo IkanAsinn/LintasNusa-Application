@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Kalianda** di Lampung, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Kalianda** di Lampung dan **Merak** di Banten yang dihubungkan feri, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -38,19 +38,26 @@ Main:
 godot --path godot
 ```
 
-### Ruas asli Bakauheni-Kalianda
+### Ruas asli Bakauheni-Kalianda dan Merak
 
-Butuh dua file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
+Butuh tiga file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
 
 | File | Dari mana |
 |---|---|
-| `data/raw/osm/selat-sunda.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 5,89 sampai 5,67 LS dan 105,55 sampai 105,81 BT |
+| `data/raw/osm/selat-sunda.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 5,985 sampai 5,67 LS dan 105,55 sampai 106,05 BT |
 | `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif` (30 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E105_00_DEM/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif) |
+| `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif` (1 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E106_00_DEM/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif) |
 
-Bangun:
+Bangun Bakauheni:
 
 ```bash
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
+```
+
+Bangun Merak. Feri butuh kedua folder ini berdampingan:
+
+```bash
+cargo run --release -p map-builder -- build --source data/merak --out data/build/merak
 ```
 
 Main, mulai di dekat pelabuhan Bakauheni:
@@ -63,6 +70,18 @@ Main, mulai di kota Kalianda. `--start` menerima lintang dan bujur mana pun, dan
 
 ```bash
 godot --path godot -- --map=../data/build/bakauheni --start=-5.735,105.593
+```
+
+Main, mulai di pelataran pelabuhan Bakauheni, siap naik feri ke Merak. `--port` berisi meter ke kanan, meter ke arah laut, dan arah hadap:
+
+```bash
+godot --path godot -- --map=../data/build/bakauheni --port=-12:-75:0
+```
+
+Main, mulai di Merak:
+
+```bash
+godot --path godot -- --map=../data/build/merak
 ```
 
 ### Ruas asli Sitinjau Lauik
