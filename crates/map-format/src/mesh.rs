@@ -10,7 +10,9 @@ use glam::{DVec2, Vec3};
 /// Outer shoulder edge sits this far below the pavement edge, which buries it
 /// just under the adapted terrain so there is no step to drive over.
 pub const SHOULDER_DROP: f64 = 0.22;
-const SKIRT_DEPTH: f64 = 0.8;
+/// Mostly in the ground. Between two roads close to each other at different
+/// heights it is the wall that holds the upper one.
+const SKIRT_DEPTH: f64 = 3.5;
 const BRIDGE_DECK_DEPTH: f64 = 1.1;
 const RAILING_HEIGHT: f64 = 1.0;
 const RAILING_THICKNESS: f64 = 0.25;
@@ -54,7 +56,8 @@ pub struct MeshData {
     /// 1.0 inside a junction, where no lines are drawn.
     pub uv2s: Vec<[f32; 2]>,
     /// Road only: metres past the nearest stop line in driving direction, 1.0
-    /// where the centre line is solid for drivers with and against the stations,
+    /// where the centre line is solid for drivers with and against the stations
+    /// (on one-way roads: where the left and the right edge have no line),
     /// and which of them stop there (1.0 with, -1.0 against, 0.0 nobody).
     pub rules: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
@@ -377,12 +380,12 @@ fn road_rules(strip: &RoadStrip) -> Vec<[f32; 4]> {
         .enumerate()
         .map(|(i, s)| {
             let solid = |open: u8| f32::from(s.has(station_flags::NO_PASSING) && !s.has(open));
-            [
-                if inside(i) { NO_STOP } else { -NO_STOP },
-                solid(station_flags::PASSING_WITH),
-                solid(station_flags::PASSING_AGAINST),
-                0.0,
-            ]
+            let [left, right] = if s.has(station_flags::ONEWAY) {
+                [station_flags::OPEN_LEFT, station_flags::OPEN_RIGHT].map(|f| f32::from(s.has(f)))
+            } else {
+                [station_flags::PASSING_WITH, station_flags::PASSING_AGAINST].map(solid)
+            };
+            [if inside(i) { NO_STOP } else { -NO_STOP }, left, right, 0.0]
         })
         .collect();
     for i in 0..all.len() {

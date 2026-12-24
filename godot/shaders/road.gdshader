@@ -152,6 +152,8 @@ void fragment() {
 				lines = band(x, 0.0, line_width, pixel.x) * dash;
 			}
 			float side = band(across, UV2.x - edge_inset, line_width, pixel.x);
+			// No edge line where another road runs into this one.
+			side *= one_way ? 1.0 - (UV.x < 0.0 ? rules.y : rules.z) : 1.0;
 			lines = max(lines, side) * step(UV2.y, 0.99);
 		}
 		if (abs(rules.w) > 0.5) {
