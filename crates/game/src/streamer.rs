@@ -558,6 +558,17 @@ impl Streamer {
             .flat_map(|(&id, live)| live.data.chunk.signals.iter().map(move |s| (id, s)))
     }
 
+    /// Toll plazas and traffic signs of loaded chunks, in no particular order.
+    pub fn tolls(&self) -> impl Iterator<Item = (ChunkId, &TollGate)> {
+        let live = self.live.iter();
+        live.flat_map(|(&id, live)| live.data.chunk.tolls.iter().map(move |t| (id, t)))
+    }
+
+    pub fn signs(&self) -> impl Iterator<Item = (ChunkId, &RoadSign)> {
+        let live = self.live.iter();
+        live.flat_map(|(&id, live)| live.data.chunk.signs.iter().map(move |s| (id, s)))
+    }
+
     /// Grass for a square of ground, or nothing while its chunk is missing.
     pub fn grass_buffer(&self, corner: DVec2, size: f64, density: f32) -> Option<Vec<f32>> {
         let middle = corner + size / 2.0;
