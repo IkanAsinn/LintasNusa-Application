@@ -7,7 +7,7 @@ Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauhe
 | 0. Fondasi | Workspace Rust, proyek Godot, dokumen | Selesai |
 | 1. Mobil di jalan contoh | Map buatan 5 x 5 km, streaming chunk, SUV, kamera, HUD, loading | Selesai, menunggu cek manusia |
 | 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan Copernicus (D38), divalidasi terhadap sumber | Jadi dan lolos tes otomatis. Rasa menyetir dan fps belum dicek manusia |
-| 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, garasi, peta, mode foto, Menara Siger | Sebagian besar selesai di area contoh. Menara Siger dan rumah khas daerah menunggu map asli |
+| 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, garasi, peta, mode foto, Menara Siger | Sebagian besar selesai. Menara Siger berdiri di Bakauheni, dan rumah khas Lampung, Banten, dan Sumatera Barat ada di antara rumah biasa |
 | 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil, dua truk, dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
@@ -202,7 +202,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
 - Di luar batas area Sitinjau Lauik tidak ada data, jadi kota Padang di kejauhan tampak sebagai laut.
-- Gerbang tol, rambu, dan Menara Siger belum ada.
+- Gerbang tol dan rambu belum ada.
+- Menara Siger dan rumah khas daerah: arah menara, terasnya, dan lampu malamnya tebakan. Jalan naik ke menara (way OSM 381413131) belum dibangun, jadi ke sana hanya bisa jalan kaki. Tipe rumah tiap bangunan juga tebakan.
 - Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.

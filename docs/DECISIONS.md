@@ -414,3 +414,29 @@ Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStree
 **Berhenti di Balaraja, belum di Jakarta.** Peta percobaan sampai tepi Jakarta (106,72 BT) berhasil dibangun, tetapi butuh 505 detik dan 3.089 MB untuk 605.721 bangunan, dan belum diperiksa. Tangerang dan Jakarta menjadi tahap berikutnya.
 
 **Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
+
+## D63. Menara Siger sebagai tengara
+
+**Tempat dari OSM, bentuk dari angka yang dipublikasikan.** Menara ada di OSM sebagai node 11007638844 di 5,865348 LS 105,749798 BT, tanpa garis luar bangunan. Pelatarannya ada sebagai way 381413132. Tinggi 32 m, tapak 50 x 11 m, enam lantai, sembilan kerucut, warna kuning dan merah, serta payung putih, kuning, dan merah di puncak berasal dari [Wikipedia Indonesia](https://id.wikipedia.org/wiki/Menara_Siger) dan [Wikipedia Inggris](https://en.wikipedia.org/wiki/Siger_Tower). Panjangnya juga disebut di [jurnal ISI Yogyakarta](https://journal.isi.ac.id/index.php/PRO/article/view/2427/918).
+
+**Yang tebakan:** arah 110 derajat (dari bentuk pelataran di OSM), susunan teras, jendela, tangga, bentuk tiap kerucut, dan lampu sorot malam. Tidak ada sumber untuk itu. Pelataran ditaruh 60 m di atas laut. Wikipedia menyebut bukit sekitar 110 m, tetapi model elevasi memberi paling tinggi 67 m dalam jarak 240 m dari menara, dan jalan di sekitarnya memakai model elevasi yang sama.
+
+**Bukan objek chunk.** Objek chunk hanya terlihat di sekitar pemain, sedangkan menara harus terlihat dari feri. Karena itu ada `[[landmarks]]` di `region.toml`, dan game menggambar tengara selama peta terbuka, juga dari pulau seberang. Tiga model berganti menurut jarak: 40.192 segitiga sampai 380 m, 1.862 sampai 1.600 m, dan 460 sesudahnya. Satu tengara selalu satu panggilan gambar, ditambah bayangannya di dekat. Cahaya lampu sorot dihitung sekali oleh `make_siger.py` dan disimpan di UV2, jadi malam hari tidak ada lampu tambahan yang dihitung.
+
+Pembangun map meratakan tanah di bawah pelataran dan tidak menaruh pohon dalam jarak 14 m.
+
+## D64. Rumah khas daerah dipilih dari data region
+
+OSM hanya punya garis luar bangunan, jadi rupa setiap rumah adalah tebakan. `[buildings.share]` di `region.toml` sumber menentukan peluang tiap model di antara yang muat. Nilai baku ada di `SHAPES` (`scenery.rs`), dan tipe daerah bernilai 0 kalau region tidak menyebutnya.
+
+| Region | Tipe | Hasil build |
+|---|---|---|
+| `bakauheni` | rumah panggung Lampung (nuwo) | 2.030 dari 78.492 bangunan (2,6%) |
+| `merak` | rumah bilik bambu Sunda, atap julang ngapak | 6.785 bangunan (2,9%) |
+| `sitinjau` | rumah gadang bergonjong | 210 bangunan (4,2%) |
+
+Rumah khas berdiri sendiri, tidak berderet, dan direntangkan paling jauh 0,72 sampai 1,35 kali supaya bentuknya tetap. Tapaknya mengikuti OSM seperti rumah lain. Di `sitinjau` separuh musholla beratap gonjong (`horned_prayer_rooms`). Denahnya sama dengan musholla biasa, jadi tempat sholat dan wudu tidak berubah. Musholla beratap tumpang yang sudah ada tetap dipakai di Banten dan Lampung.
+
+Ciri rumah diambil dari tulisan umum tentang [rumah adat Lampung](https://www.goodnewsfromindonesia.id/2023/01/16/macam-macam-rumah-adat-lampung-tak-hanya-nuwou-sesat), [rumah tradisional Sunda](https://en.wikipedia.org/wiki/Sundanese_traditional_house), dan [rumah gadang](https://en.wikipedia.org/wiki/Rumah_gadang). Tidak ada rumah tertentu yang ditiru.
+
+Jenis objek bertambah empat dan nomornya bergeser, jadi versi format map naik ke 8. Map harus dibangun ulang.
