@@ -251,12 +251,15 @@ impl<'a> Ground<'a> {
         let mouths = self.mouths_near(p);
         let floor = mouths
             .filter(|m| m.distance(p) < 1.5 + FINE_REACH)
-            .map(|m| m.floor(self.roads, p).min(m.surface(p)) - MOUTH_CLEARANCE)
+            .map(|m| m.floor(self.roads, p).min(m.lowest(p, FINE_REACH)) - MOUTH_CLEARANCE)
             .reduce(f64::min);
+        let concrete = self.courts.near(p);
+        let concrete = concrete.filter_map(|c| Some(c.lowest(p, FINE_REACH)? - PAVEMENT_CLEARANCE));
         // Another road may pass close to the mouth, but lower.
         h = touching
             .iter()
             .map(|t| t.2)
+            .chain(concrete)
             .fold(floor.unwrap_or(h), f64::min);
         h.min(self.harbours.basin(p))
     }

@@ -122,9 +122,9 @@ pub mod station_flags {
     pub const PASSING_WITH: u8 = 32;
     /// The same for drivers who move against the stations.
     pub const PASSING_AGAINST: u8 = 64;
-    /// Only with [`ONEWAY`]: another road runs into this one from the left or
-    /// shares the bridge with it, so there is no edge line and no railing.
-    /// One-way roads have no centre line to describe.
+    /// Only with [`ONEWAY`] or without [`NO_PASSING`]: another road runs into
+    /// this one from the left or shares the bridge with it, so there is no edge
+    /// line and no railing. One-way roads have no centre line to describe.
     pub const OPEN_LEFT: u8 = PASSING_WITH;
     pub const OPEN_RIGHT: u8 = PASSING_AGAINST;
     /// Lanes end here at traffic lights: a stop line is painted for them.

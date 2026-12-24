@@ -147,6 +147,14 @@ fn length(value: &str) -> Option<f64> {
     }
 }
 
+/// Lanes of a motorway are 3.5 m or more. Some have a width in the map that
+/// leaves two metres for each, drawn from a blurred picture: less than this is
+/// not believed.
+const MOTORWAY_LANE_M: f64 = 3.3;
+/// The same for rough widths of national and provincial roads. Measured ones
+/// are believed there, and smaller roads really are that narrow.
+const LARGE_ROAD_LANE_M: f64 = 2.75;
+
 /// Reads `width:lanes`, such as "3.5|3.5|3".
 fn sum_of_lanes(value: &str) -> Option<f64> {
     value.split('|').map(length).sum()
@@ -193,17 +201,33 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         None => i8::from(class == RoadClass::Motorway || way.tag("junction") == Some("roundabout")),
     };
     // Widths come from the map wherever it has them, in this order.
-    let measured = fix
-        .and_then(|f| f.width_m)
-        .or_else(|| way.tag("width").and_then(length))
-        .or_else(|| way.tag("width:carriageway").and_then(length))
-        .or_else(|| way.tag("width:lanes").and_then(sum_of_lanes));
-    let known_width = measured.or_else(|| way.tag("est_width").and_then(length));
     let count = |key: &str| way.tag(key).and_then(|v| leading_number(v, ""));
     let known_lanes = fix
         .and_then(|f| f.lanes.map(f64::from))
         .or_else(|| count("lanes"))
         .or_else(|| Some(count("lanes:forward")? + count("lanes:backward")?));
+    let least_lanes = known_lanes.unwrap_or(if oneway == 0 { 2.0 } else { 1.0 });
+    let motorway = class == RoadClass::Motorway;
+    let least_measured = if motorway && !link {
+        least_lanes * MOTORWAY_LANE_M
+    } else {
+        0.0
+    };
+    let least_rough = match class {
+        RoadClass::Motorway => least_lanes * MOTORWAY_LANE_M,
+        RoadClass::Trunk | RoadClass::Primary => least_lanes * LARGE_ROAD_LANE_M,
+        _ => 0.0,
+    };
+    let measured = fix.and_then(|f| f.width_m).or_else(|| {
+        way.tag("width")
+            .and_then(length)
+            .or_else(|| way.tag("width:carriageway").and_then(length))
+            .or_else(|| way.tag("width:lanes").and_then(sum_of_lanes))
+            .filter(|w| *w >= least_measured)
+    });
+    let rough = way.tag("est_width").and_then(length);
+    let rough = rough.filter(|w| *w >= least_rough);
+    let known_width = measured.or(rough);
     let usual_lanes = match known_width {
         // A narrow road is narrow, whatever its class usually looks like.
         Some(width) => lanes_that_fit(width, oneway != 0),
@@ -996,6 +1020,19 @@ mod tests {
         assert_eq!(lanes.half_width, 5.0);
         let feet = attrs_of(&[("highway", "primary"), ("width", "20 ft")]);
         assert!((feet.half_width - 3.048).abs() < 1e-9);
+        // Three lanes of a motorway do not fit on six metres.
+        for key in ["width", "est_width"] {
+            let blurred = attrs_of(&[("highway", "motorway"), ("lanes", "3"), (key, "6")]);
+            assert!((blurred.half_width - 5.4).abs() < 1e-9);
+            assert_ne!(blurred.estimated & estimated::WIDTH, 0);
+            let wide = attrs_of(&[("highway", "motorway"), ("lanes", "3"), (key, "10.5")]);
+            assert_eq!(wide.half_width, 5.25);
+        }
+        // Nor do two directions of a national road on less than three.
+        let trunk = |key| attrs_of(&[("highway", "trunk"), (key, "2.7")]).half_width;
+        assert_eq!((trunk("est_width"), trunk("width")), (3.5, 1.35));
+        let trunk = attrs_of(&[("highway", "trunk"), ("est_width", "5.6")]);
+        assert_eq!(trunk.half_width, 2.8);
         // A rough width is used, but stays marked as an estimate.
         let rough = attrs_of(&[("highway", "tertiary"), ("est_width", "4")]);
         assert_eq!((rough.half_width, rough.lanes), (2.0, 1));

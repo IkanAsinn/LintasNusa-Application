@@ -171,6 +171,14 @@ impl Forecourt {
         (height, self.point(u, v).distance(p))
     }
 
+    /// The lowest concrete within `reach` of a place, nothing if there is none.
+    /// The ramp from the road is steep and bent.
+    pub fn lowest(&self, p: DVec2, reach: f64) -> Option<f64> {
+        let (here, distance) = self.nearest(p);
+        let further = self.nearest(p + self.away * reach).0;
+        (distance < reach).then_some(here.min(further))
+    }
+
     /// The concrete as a patch of pavement.
     pub fn patch(&self, id: geo::ChunkId) -> JunctionPatch {
         let mut points: Vec<(DVec2, f64, PatchPart)> = Vec::new();

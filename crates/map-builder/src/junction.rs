@@ -41,6 +41,8 @@ pub struct Mouth {
     pub vertices: Vec<(DVec2, f64, PatchPart)>,
     pub indices: Vec<u16>,
     outline: Vec<DVec2>,
+    /// The outline crosses itself: some of the pavement faces down.
+    folded: bool,
     /// End of the mouth on the side road, the way out of the junction there,
     /// and the distance back to the edge of the main road.
     stop: DVec2,
@@ -273,6 +275,7 @@ fn build_merge(
         node,
         main: merge.main,
         arm,
+        folded: face_up(&vertices, &mut indices),
         vertices,
         indices,
         outline,
@@ -446,11 +449,15 @@ fn build_mouth(
         (m.locate(high).0 + 1).min(m.stations.len() - 1),
     ];
     roads[arm].drawn[end] = if end == 0 { cut } else { last - cut };
-    roads[main].mouths.push(mouth_stations);
+    roads[main].mouths.push(Opening {
+        stations: mouth_stations,
+        side,
+    });
     Mouth {
         node,
         main,
         arm,
+        folded: face_up(&vertices, &mut indices),
         vertices,
         indices,
         outline,
@@ -464,9 +471,54 @@ fn build_mouth(
     }
 }
 
+/// The pieces of pavement of a patch.
+fn pieces<'a>(
+    vertices: &'a [(DVec2, f64, PatchPart)],
+    indices: &'a [u16],
+) -> impl Iterator<Item = [DVec2; 3]> + 'a {
+    indices
+        .chunks_exact(3)
+        .filter(|t| vertices[usize::from(t[0])].2 == PatchPart::Pavement)
+        .map(|t| [0, 1, 2].map(|i| vertices[usize::from(t[i])].0))
+}
+
+/// Where the outline crosses itself, some pavement would face down and be
+/// invisible. Turns it over; the answer is whether there was any.
+fn face_up(vertices: &[(DVec2, f64, PatchPart)], indices: &mut [u16]) -> bool {
+    let mut folded = false;
+    for t in indices.chunks_exact_mut(3) {
+        let [a, b, c] = [0, 1, 2].map(|i| vertices[usize::from(t[i])]);
+        let area = (b.0 - a.0).perp_dot(c.0 - a.0);
+        if a.2 == PatchPart::Pavement && area < 0.0 {
+            t.swap(1, 2);
+            folded = true;
+        }
+    }
+    folded
+}
+
+/// Distance to a triangle, 0 inside.
+fn outside(p: DVec2, t: [DVec2; 3]) -> f64 {
+    let edges = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| (t[i], t[j]));
+    let side = edges.map(|(a, b)| (b - a).perp_dot(p - a));
+    if side.iter().all(|&s| s > 0.0) || side.iter().all(|&s| s < 0.0) {
+        return 0.0;
+    }
+    let to = edges.map(|(a, b)| {
+        let d = b - a;
+        let t = ((p - a).dot(d) / d.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        p.distance(a + d * t)
+    });
+    to.into_iter().fold(f64::INFINITY, f64::min)
+}
+
 impl Mouth {
     /// Distance to the paved outline, 0 inside.
     pub fn distance(&self, p: DVec2) -> f64 {
+        if self.folded {
+            let pieces = pieces(&self.vertices, &self.indices);
+            return pieces.map(|t| outside(p, t)).fold(f64::INFINITY, f64::min);
+        }
         let mut inside = false;
         let mut nearest = f64::INFINITY;
         for i in 0..self.outline.len() {
@@ -513,9 +565,22 @@ impl Mouth {
 
     /// The plane of the nearest piece of pavement of the patch itself.
     pub fn surface(&self, p: DVec2) -> f64 {
+        self.planes(p, 0.0)[0]
+    }
+
+    /// Lower than the planes of all pieces of pavement within `reach`: ground
+    /// that has its corners down here stays below every one of them.
+    pub fn lowest(&self, p: DVec2, reach: f64) -> f64 {
+        let [nearest, lowest] = self.planes(p, reach);
+        nearest.min(lowest)
+    }
+
+    /// The plane of the nearest piece, and the lowest one within `reach`.
+    fn planes(&self, p: DVec2, reach: f64) -> [f64; 2] {
         // Beyond the edge a small piece says little about the slope.
         const STEEPEST: f64 = 0.12;
         let mut best = (f64::INFINITY, f64::INFINITY);
+        let mut lowest = f64::INFINITY;
         for t in self.indices.chunks_exact(3) {
             let [a, b, c] = [0, 1, 2].map(|i| self.vertices[usize::from(t[i])]);
             if a.2 != PatchPart::Pavement {
@@ -545,11 +610,14 @@ impl Mouth {
             };
             let most = STEEPEST * distance;
             let height = height.clamp(edge - most, edge + most);
+            if distance <= reach {
+                lowest = lowest.min(height);
+            }
             if (distance, height) < best {
                 best = (distance, height);
             }
         }
-        best.1
+        [best.1, lowest]
     }
 
     /// South-west and north-east corner.
@@ -562,5 +630,25 @@ impl Mouth {
 
     pub fn center(&self) -> DVec2 {
         self.outline.iter().sum::<DVec2>() / self.outline.len() as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folded_pavement_is_turned_over() {
+        let at = |x: f64, y: f64| (DVec2::new(x, y), 0.0, PatchPart::Pavement);
+        let square = [at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)];
+        let mut good = [0, 1, 2, 0, 2, 3];
+        assert!(!face_up(&square, &mut good));
+        assert_eq!(good, [0, 1, 2, 0, 2, 3]);
+        let mut folded = [0, 1, 2, 0, 3, 2];
+        assert!(face_up(&square, &mut folded));
+        for t in folded.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| square[usize::from(t[i])].0);
+            assert!((b - a).perp_dot(c - a) > 0.0);
+        }
     }
 }

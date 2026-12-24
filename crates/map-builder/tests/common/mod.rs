@@ -217,12 +217,19 @@ pub fn check_lane_steps(r: &Region) {
     assert!(longest < 12.0);
 }
 
-/// Under every lane, as wide as a car, is something to drive on at the height
-/// of the lane: a road, or in the corners of a junction the ground.
-pub fn check_lane_ground(r: &Region) {
-    const CELL: f64 = 8.0;
-    let cell = |p: DVec2| ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64);
-    let mut cells: HashMap<(i64, i64), Vec<[DVec3; 3]>> = HashMap::new();
+type Pavement = HashMap<(i64, i64), Vec<[DVec3; 3]>>;
+
+const PAVEMENT_CELL: f64 = 3.0;
+
+fn pavement_cell(p: DVec2) -> (i64, i64) {
+    let c = (p / PAVEMENT_CELL).floor();
+    (c.x as i64, c.y as i64)
+}
+
+/// All triangles of roads and junctions by place, shoulders included.
+fn pavement(r: &Region) -> Pavement {
+    let cell = pavement_cell;
+    let mut cells = Pavement::new();
     for (id, chunk) in &r.chunks {
         let mut add = |t: [Vec3; 3]| {
             let t = t.map(|p| {
@@ -246,15 +253,86 @@ pub fn check_lane_ground(r: &Region) {
             .iter()
             .for_each(|p| junction_mesh(p).triangles().for_each(&mut add));
     }
-    let over = |p: DVec3, t: &[DVec3; 3]| {
-        let q = t.map(|c| c.truncate() - p.truncate());
-        let whole = (q[1] - q[0]).perp_dot(q[2] - q[0]);
-        if whole.abs() < 1e-9 {
-            return false;
+    cells
+}
+
+/// Height of a triangle above or below a place, if it covers it.
+fn height_on(t: &[DVec3; 3], p: DVec2, margin: f64) -> Option<f64> {
+    let q = t.map(|c| c.truncate() - p);
+    let whole = (q[1] - q[0]).perp_dot(q[2] - q[0]);
+    if whole.abs() < 1e-9 {
+        return None;
+    }
+    let w = [(1, 2), (2, 0), (0, 1)].map(|(i, j)| q[i].perp_dot(q[j]) / whole);
+    let up = w[0] * t[0].z + w[1] * t[1].z + w[2] * t[2].z;
+    w.iter().all(|&w| w > -margin).then_some(up)
+}
+
+/// Whoever follows a lane meets no step in the pavement. In the corners of a
+/// junction the wheels may cut over a shoulder.
+pub fn check_lane_bumps(r: &Region) {
+    const STEP: f64 = 0.25;
+    /// In the middle of a lane and under the wheels.
+    const HIGHEST: [f64; 2] = [0.30, 0.45];
+    let cells = pavement(r);
+    let in_chunk = |id: &ChunkId, chunk: &Chunk| {
+        let mut bumps = Vec::new();
+        for lane in &chunk.lanes {
+            let points = lane.points.iter().map(|p| p.to_world(id.origin()));
+            let line: Vec<DVec3> = points.map(|p| DVec3::new(p.east, p.north, p.up)).collect();
+            for side in [0.0, -0.8, 0.8] {
+                let highest = HIGHEST[usize::from(side != 0.0)];
+                let mut before: Option<f64> = None;
+                for w in line.windows(2) {
+                    let along = w[1] - w[0];
+                    let right = -along.truncate().normalize_or_zero().perp();
+                    let steps = (along.length() / STEP).ceil().max(1.0) as usize;
+                    for i in 0..steps {
+                        let p = w[0] + along * (i as f64 / steps as f64);
+                        let at = p.truncate() + right * side;
+                        let under = cells.get(&pavement_cell(at)).into_iter().flatten();
+                        let heights = under.filter_map(|t| height_on(t, at, 1e-6));
+                        let top = heights
+                            .filter(|up| (up - p.z).abs() < 0.8)
+                            .max_by(f64::total_cmp);
+                        if let (Some(a), Some(b)) = (before, top)
+                            && (a - b).abs() > highest
+                        {
+                            bumps.push(((a - b).abs(), at));
+                        }
+                        before = top;
+                    }
+                }
+            }
         }
-        let w = [(1, 2), (2, 0), (0, 1)].map(|(i, j)| q[i].perp_dot(q[j]) / whole);
-        let up = w[0] * t[0].z + w[1] * t[1].z + w[2] * t[2].z;
-        w.iter().all(|&w| w > -0.02) && (up - p.z).abs() < 0.15
+        bumps
+    };
+    let chunks: Vec<_> = r.chunks.iter().collect();
+    let bumps: Vec<(f64, DVec2)> = std::thread::scope(|s| {
+        let parts = chunks.chunks(chunks.len().div_ceil(4));
+        let parts: Vec<_> = parts
+            .map(|p| {
+                s.spawn(move || {
+                    p.iter()
+                        .flat_map(|(id, c)| in_chunk(id, c))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        parts.into_iter().flat_map(|p| p.join().unwrap()).collect()
+    });
+    println!("{} steps in the pavement under lanes", bumps.len());
+    let bumps = places(r, bumps);
+    assert!(bumps.is_empty(), "{} places: {bumps:#?}", bumps.len());
+}
+
+/// Under every lane, as wide as a car, is something to drive on at the height
+/// of the lane: a road, or in the corners of a junction the ground.
+pub fn check_lane_ground(r: &Region) {
+    let cell = pavement_cell;
+    let cells = pavement(r);
+    let over = |p: DVec3, t: &[DVec3; 3]| {
+        height_on(t, p.truncate(), 0.02).is_some_and(|up| (up - p.z).abs() < 0.15)
     };
     let (mut points, mut beside, mut bare) = (0, 0, Vec::new());
     for (id, chunk) in &r.chunks {
@@ -406,6 +484,9 @@ pub fn check_clearance(r: &Region, highest_step: f64) {
             for (n, t) in mesh.triangles().enumerate() {
                 let first = patch.indices[n * 3] as usize;
                 if patch.vertices[first].1 == PatchPart::Pavement {
+                    // Rounding may turn a sliver.
+                    let up = (t[1] - t[0]).cross(t[2] - t[0]).y;
+                    assert!(up > -0.01, "pavement faces down");
                     // Where a ramp joins on a bridge the wedge is part of the deck.
                     let middle = (t[0] + t[1] + t[2]) / 3.0;
                     let deck = decks.iter().any(|d| d.distance(middle) < 12.0);
@@ -525,7 +606,9 @@ pub fn check_village(r: &Region) {
                     let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
                     let gap = (start + along * t.clamp(0.0, 1.0)).distance(p) - width;
                     nearest_rail = nearest_rail.min(gap);
-                    if gap < 0.3 {
+                    // The railing of a bridge stands on the outer edge of its
+                    // shoulder, and none is narrower than 0.15 m.
+                    if gap < 0.14 {
                         on_road.push(format!("rail at {p}, {gap:.2} m from the edge"));
                     }
                 }

@@ -28,7 +28,7 @@ fn main() -> Result<(), String> {
                 continue;
             }
             let a = road.attrs(n.interval, &plan.network.attrs);
-            println!("road {r} way {} {:?} link={} oneway={} bridge={} hw={:.1} dist={:.1} station {}/{} drawn={:?} mouths={:?} open={:?} merges={:?}", a.way, a.class, a.link, a.oneway, a.bridge, a.half_width, n.distance, n.interval, road.intervals.len(), road.drawn, road.mouths.iter().filter(|m| m[0] <= n.interval+20 && m[1]+20 >= n.interval).collect::<Vec<_>>(), road.openings.iter().filter(|m| m.stations[0] <= n.interval+20 && m.stations[1]+20 >= n.interval).collect::<Vec<_>>(), road.merges);
+            println!("road {r} way {} {:?} link={} oneway={} bridge={} hw={:.1} dist={:.1} station {}/{} drawn={:?} mouths={:?} open={:?} merges={:?}", a.way, a.class, a.link, a.oneway, a.bridge, a.half_width, n.distance, n.interval, road.intervals.len(), road.drawn, road.mouths.iter().filter(|m| m.stations[0] <= n.interval+20 && m.stations[1]+20 >= n.interval).collect::<Vec<_>>(), road.openings.iter().filter(|m| m.stations[0] <= n.interval+20 && m.stations[1]+20 >= n.interval).collect::<Vec<_>>(), road.merges);
             let show = |i: usize| {
                 let s = &road.stations[i];
                 format!(

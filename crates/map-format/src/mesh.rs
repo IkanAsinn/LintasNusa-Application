@@ -482,10 +482,9 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
             (5, -1.0, station_flags::OPEN_RIGHT),
         ] {
             // Another road joins here.
-            if pair
-                .iter()
-                .all(|s| s.has(station_flags::ONEWAY) && s.has(open))
-            {
+            let centre = |s: &Station| s.has(station_flags::NO_PASSING);
+            let sides = |s: &Station| s.has(station_flags::ONEWAY) || !centre(s);
+            if pair.iter().all(|s| sides(s) && s.has(open)) {
                 continue;
             }
             let inward = |s: &Station| {
@@ -681,7 +680,7 @@ pub fn far_tile_mesh(far: &FarTerrain, x: usize, y: usize) -> MeshData {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use std::collections::{BTreeSet, HashMap};
 
     pub fn wavy_tile(refined: &[(i32, i32)]) -> TerrainTile {
         let height = |e: f64, n: f64| to_units(20.0 + 6.0 * (e / 40.0).sin() * (n / 55.0).cos());
@@ -844,6 +843,22 @@ mod tests {
         let rules = road_rules(&strip(&flags));
         let solid: Vec<_> = rules.iter().map(|r| (r[1], r[2])).collect();
         assert_eq!(solid, [(0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)]);
+    }
+
+    #[test]
+    fn railing_leaves_room_for_a_road_that_joins_on_a_bridge() {
+        use station_flags::*;
+        let walls = |flags: u8| {
+            let mesh = bridge_sides_mesh(&strip(&[flags, flags]));
+            let high = mesh.triangles().filter(|t| t.iter().all(|p| p.y > 5.5));
+            let sides: BTreeSet<bool> = high.map(|t| t.iter().all(|p| p.x > 100.0)).collect();
+            sides.len()
+        };
+        assert_eq!(walls(BRIDGE), 2);
+        assert_eq!(walls(BRIDGE | JUNCTION | OPEN_LEFT), 1);
+        assert_eq!(walls(BRIDGE | ONEWAY | OPEN_RIGHT), 1);
+        // Here the flag is about overtaking.
+        assert_eq!(walls(BRIDGE | NO_PASSING | PASSING_WITH), 2);
     }
 
     #[test]

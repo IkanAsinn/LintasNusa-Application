@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 
 /// Distance of the rail from the outer edge of the shoulder.
 const BEHIND_SHOULDER: f64 = 0.12;
+/// No pavement is closer to a rail than this.
+const CLEAR: f64 = 0.32;
 /// A mapped rail belongs to the road edge this close to it.
 const MAPPED_REACH: f64 = 3.5;
 /// Ground this far behind the rail tells how deep a car would fall.
@@ -49,7 +51,7 @@ impl Rails {
             let sign = SIDES[side];
             let p = s.offset(sign * (s.half_width + s.shoulder + BEHIND_SHOULDER));
             // Another road joins here or runs beside this one.
-            if ground.road_distance(p) < 0.8 * s.shoulder
+            if ground.road_distance(p) < (0.8 * s.shoulder).max(CLEAR)
                 || courts.distance(p) < 1.0
                 || village.is_taken(p, 0.4)
             {
@@ -101,12 +103,19 @@ impl Rails {
                 }
                 // Filled gaps must not cross what stopped the rail there.
                 for (i, on) in row.iter_mut().enumerate() {
-                    let s = &road.stations[i];
-                    let p = s.offset(SIDES[side] * (s.half_width + s.shoulder + BEHIND_SHOULDER));
+                    let foot = |i: usize| {
+                        let s = &road.stations[i];
+                        s.offset(SIDES[side] * (s.half_width + s.shoulder + BEHIND_SHOULDER))
+                    };
+                    let least = (0.8 * road.stations[i].shoulder).max(CLEAR);
+                    let ends = [foot(i), foot(i + 1)];
+                    // Another road may cut in between two stations.
                     *on = *on
-                        && ground.road_distance(p) >= 0.8 * s.shoulder
-                        && courts.distance(p) >= 1.0
-                        && !village.is_taken(p, 0.4);
+                        && [ends[0], (ends[0] + ends[1]) / 2.0]
+                            .iter()
+                            .all(|&p| ground.road_distance(p) >= least)
+                        && courts.distance(ends[0]) >= 1.0
+                        && !village.is_taken(ends[0], 0.4);
                 }
                 row
             })
@@ -172,8 +181,17 @@ impl Rails {
                 }
             }
         }
-        for [a, b] in mouths.iter().flat_map(|m| &m.open_edge) {
-            if a.at.distance(b.at) < 0.4 {
+        let edges = mouths.iter().enumerate();
+        for (m, [a, b]) in edges.flat_map(|(m, x)| x.open_edge.iter().map(move |e| (m, e))) {
+            // Yet another road may join right there.
+            let taken = [a.at, (a.at + b.at) / 2.0, b.at].iter().any(|&p| {
+                let mut others = mouths.iter().enumerate().filter(|o| o.0 != m);
+                others.any(|(_, o)| {
+                    let [low, high] = o.extent();
+                    p.clamp(low, high) == p && o.distance(p) == 0.0
+                })
+            });
+            if a.at.distance(b.at) < 0.4 || taken {
                 continue;
             }
             let id = ChunkId::containing(island, (a.at + b.at) / 2.0);

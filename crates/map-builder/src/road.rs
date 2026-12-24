@@ -82,7 +82,7 @@ pub struct Merge {
     pub side: f64,
 }
 
-/// Part of a main road where another one joins it at a small angle.
+/// Part of a main road where another one joins it, and on which side.
 #[derive(Clone, Copy, Debug)]
 pub struct Opening {
     pub stations: [usize; 2],
@@ -112,7 +112,7 @@ pub struct Road {
     /// side road is covered by the junction patch.
     pub drawn: [usize; 2],
     /// Station ranges inside junctions.
-    pub mouths: Vec<[usize; 2]>,
+    pub mouths: Vec<Opening>,
     pub openings: Vec<Opening>,
     /// Stations whose left or right edge lies on the deck of another road, which
     /// shares the bridge.
@@ -215,17 +215,15 @@ impl Road {
 
     /// First and last station of the junction around a station on a through road.
     pub fn mouth_around(&self, at: usize) -> [usize; 2] {
-        let openings = self.openings.iter().map(|o| &o.stations);
-        let all = self.mouths.iter().chain(openings);
+        let all = self.mouths.iter().chain(&self.openings).map(|o| o.stations);
         let around = all.filter(|m| m[0] <= at && at <= m[1]);
         around.fold([at; 2], |[low, high], m| [low.min(m[0]), high.max(m[1])])
     }
 
     /// Is this station inside a junction or where another road runs into it?
     pub fn in_junction(&self, i: usize) -> bool {
-        let openings = self.openings.iter().map(|o| &o.stations);
-        let mut all = self.mouths.iter().chain(openings);
-        all.any(|m| (m[0]..=m[1]).contains(&i))
+        let mut all = self.mouths.iter().chain(&self.openings);
+        all.any(|o| (o.stations[0]..=o.stations[1]).contains(&i))
     }
 
     /// Station `k` counted from the start (`end` 0) or the end (1).
@@ -377,6 +375,7 @@ pub fn build_roads(
             break;
         }
     }
+    narrow_shoulders(&mut roads);
     let overpasses = overpasses
         .iter()
         .map(|o| Overpass {
@@ -387,6 +386,51 @@ pub fn build_roads(
         })
         .collect();
     (roads, overpasses)
+}
+
+/// Where two roads at slightly different heights run closely beside each other,
+/// their shoulders share the gap. Otherwise the shoulder of the higher one
+/// would be a kerb on the pavement of the other.
+fn narrow_shoulders(roads: &mut [Road]) {
+    const LEAST: f64 = 0.15;
+    /// Less than this is no kerb, more is another level.
+    const KERB: std::ops::Range<f64> = 0.2..2.5;
+    /// Roads that meet at a junction are not beside each other.
+    const PARALLEL: f64 = 0.94;
+    let nearby = Nearby::new(roads);
+    let room = |c: usize, i: usize| {
+        let s = &roads[c].stations[i];
+        let sides = [(-1.0, s.left_slope), (1.0, s.right_slope)];
+        let gaps = sides.map(|(side, slope)| {
+            let edge = s.offset(side * s.half_width);
+            let up = s.up + slope * s.half_width;
+            nearby
+                .around(edge)
+                .filter(|&(r, _)| r != c)
+                .filter_map(|(r, k)| {
+                    let n = roads[r].nearest_on(k, edge);
+                    let o = roads[r].at(k, n.t);
+                    let gap = n.distance - o.half_width;
+                    let step = (roads[r].surface(&n) - up).abs();
+                    let beside = s.forward().dot(o.forward()).abs() > PARALLEL;
+                    let close = beside && gap < s.shoulder + o.shoulder;
+                    (close && KERB.contains(&step)).then_some(gap / 2.0)
+                })
+                .fold(f64::INFINITY, f64::min)
+        });
+        gaps[0].min(gaps[1])
+    };
+    let all: Vec<Vec<f64>> = (0..roads.len())
+        .map(|c| (0..roads[c].stations.len()).map(|i| room(c, i)).collect())
+        .collect();
+    for (road, room) in roads.iter_mut().zip(all) {
+        for (i, s) in road.stations.iter_mut().enumerate() {
+            // The stations around it as well: it is straight between them.
+            let around = &room[i.saturating_sub(1)..(i + 2).min(room.len())];
+            let room = around.iter().copied().fold(f64::INFINITY, f64::min);
+            s.shoulder = s.shoulder.min(room.max(LEAST));
+        }
+    }
 }
 
 /// Rounds for roads beside each other to agree on a height.
@@ -560,12 +604,16 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
         nearby
             .around(s.pos)
             .filter_map(|(other, k)| {
-                let joined = |a: usize, b: usize| {
-                    let mut merges = roads[a].merges.iter().flatten();
-                    merges.any(|m| m.main == b)
-                };
                 // Merging roads already share their height where they touch.
-                if other == c || joined(c, other) || joined(other, c) {
+                let joined = |a: usize, at: usize, b: usize| {
+                    let away = [
+                        at,
+                        roads[a].intervals.len() - at.min(roads[a].intervals.len()),
+                    ];
+                    let mut merges = roads[a].merges.iter().zip(away);
+                    merges.any(|(m, away)| m.is_some_and(|m| m.main == b && away <= m.parts))
+                };
+                if other == c || joined(c, i, other) || joined(other, k, c) {
                     return None;
                 }
                 if flyover[c][i] != flyover[other][k] {
@@ -1272,5 +1320,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Two roads side by side with a metre and a half between them.
+    #[test]
+    fn the_shoulder_of_a_higher_road_ends_before_the_next_pavement() {
+        let mut osm = OsmData::default();
+        let projection = Island::Java.projection();
+        let apart = 7.8;
+        let ends = [(1, -300.0, 0.0), (2, 300.0, 0.0)];
+        for (id, x, y) in ends {
+            let place = |y: f64| projection.inverse(DVec2::new(x, y));
+            osm.nodes.insert(id, place(y));
+            osm.nodes.insert(id + 2, place(y + apart));
+        }
+        for (id, nodes) in [(1, vec![1, 2]), (2, vec![3, 4])] {
+            let tags = [("highway", "secondary"), ("oneway", "yes")];
+            let tags = tags.map(|(k, v)| (k.to_string(), v.to_string()));
+            osm.ways.push(Way {
+                id,
+                nodes,
+                tags: tags.into(),
+            });
+        }
+        let net = build_network(
+            &osm,
+            &projection,
+            &RoadDefaults::load(None).unwrap(),
+            &Overrides::default(),
+            &Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(600.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(10.0));
+        let (level, _) = build_roads(&net, &field, &[]);
+        let middle = |roads: &[Road]| [0, 1].map(|r| roads[r].stations[100]);
+        let wide = middle(&level);
+        let gap = apart - wide[0].half_width - wide[1].half_width;
+        assert!(
+            gap > 0.3 && gap < wide[0].shoulder + wide[1].shoulder,
+            "{gap}"
+        );
+
+        let mut stepped = level.clone();
+        for s in &mut stepped[1].stations {
+            s.up += 0.5;
+        }
+        narrow_shoulders(&mut stepped);
+        let narrow = middle(&stepped);
+        assert!(narrow[0].shoulder + narrow[1].shoulder < gap + 0.01);
+        // At the same height the shoulders may meet.
+        let before = middle(&level).map(|s| s.shoulder);
+        let mut again = level;
+        narrow_shoulders(&mut again);
+        assert_eq!(middle(&again).map(|s| s.shoulder), before);
     }
 }

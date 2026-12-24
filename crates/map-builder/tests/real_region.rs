@@ -48,6 +48,12 @@ macro_rules! checks {
 
             #[test]
             #[ignore = "needs the raw data"]
+            fn wheels_meet_no_steps() {
+                check_lane_bumps(region());
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
             fn terrain_never_covers_the_pavement() {
                 check_clearance(region(), $step);
             }
@@ -68,7 +74,7 @@ macro_rules! checks {
 }
 
 checks!(bakauheni, "lampung.osm.pbf", 3.0, 0.01);
-checks!(merak, "selat-sunda.osm.gz", 3.0, 0.03);
+checks!(merak, "banten.osm.pbf", 3.0, 0.03);
 checks!(sitinjau, "sitinjau-lauik.osm.gz", 3.0, 0.05);
 
 #[test]
@@ -145,7 +151,15 @@ fn lanes_lead_into_the_yards_and_out_of_them() {
 #[ignore = "needs the raw data"]
 fn the_ferry_keeps_clear_of_land() {
     let regions = [bakauheni::region(), merak::region()];
-    let osm = map_builder::osm::read(&source_dir("raw/osm").join("selat-sunda.osm.gz")).unwrap();
+    // Both coasts of the strait.
+    let corner = |lat, lon| geo::LatLon { lat, lon };
+    let wanted = map_builder::pbf::Wanted {
+        area: map_builder::osm::Area([corner(-6.1, 105.6), corner(-5.7, 106.1)]),
+        along: None,
+    };
+    let files = ["lampung", "banten"];
+    let files = files.map(|f| source_dir("raw/osm").join(f).with_extension("osm.pbf"));
+    let osm = map_builder::pbf::read(&files, &wanted).unwrap();
     for [from, to] in [regions, [regions[1], regions[0]]] {
         let [here, there] = [from, to].map(|r| r.built.manifest.island.projection());
         assert_eq!(port(from).to_port, 0);
@@ -162,7 +176,11 @@ fn the_ferry_keeps_clear_of_land() {
                 land.extend(points.windows(2).map(|w| [w[0], w[1]]));
             }
         }
+        // Neither coast is missing.
         let ends = [course[0], course[course.len() - 1]];
+        for e in ends {
+            assert!(land.iter().any(|l| l[0].distance(e) < 1000.0));
+        }
         let (mut nearest, mut at, mut length) = (f64::INFINITY, DVec2::ZERO, 0.0);
         for w in course.windows(2) {
             let step = w[0].distance(w[1]);

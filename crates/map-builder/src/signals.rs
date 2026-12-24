@@ -819,4 +819,118 @@ mod tests {
         }
         assert!(seen[0] >= 2 && seen[1] >= 2, "{seen:?}");
     }
+
+    /// A street that is one-way between the carriageways of a wide road, and
+    /// two-way on both sides of it.
+    #[test]
+    fn nobody_drives_against_one_way_traffic_inside_a_junction() {
+        const WIDE: Tags = &[("highway", "trunk"), ("oneway", "yes")];
+        const STREET: Tags = &[("highway", "secondary")];
+        const LINK: Tags = &[("highway", "secondary"), ("oneway", "yes")];
+        let nodes = [
+            (1, -8.0, -300.0, &[] as Tags),
+            (2, -8.0, 0.0, &[]),
+            (3, -8.0, 300.0, &[]),
+            (4, 8.0, 300.0, &[]),
+            (5, 8.0, 0.0, &[]),
+            (6, 8.0, -300.0, &[]),
+            (7, -300.0, 0.0, &[]),
+            (8, 300.0, 0.0, &[]),
+        ];
+        let ways: [(&[i64], Tags); 5] = [
+            (&[1, 2, 3], WIDE),
+            (&[4, 5, 6], WIDE),
+            (&[7, 2], STREET),
+            (&[2, 5], LINK),
+            (&[5, 8], STREET),
+        ];
+        let town = town(&nodes, &ways);
+        // Where lanes that come from a side lead to, as a compass point.
+        let side = |p: DVec2| match (p.x.abs() > p.y.abs(), p.x > 0.0, p.y > 0.0) {
+            (true, true, _) => 'E',
+            (true, false, _) => 'W',
+            (_, _, true) => 'N',
+            _ => 'S',
+        };
+        let exits = |from: char| -> BTreeSet<char> {
+            let of = town.lanes.iter().filter(|l| {
+                l.kind == LaneKind::Drive
+                    && l.junction.is_some()
+                    && side(l.points[0].plane()) == from
+            });
+            of.flat_map(|l| &l.next)
+                .flat_map(|&c| &town.lanes[c].next)
+                .map(|&l| side(town.lanes[l].points.last().unwrap().plane()))
+                .collect()
+        };
+        assert_eq!(exits('E'), BTreeSet::from(['S']), "only a turn to the left");
+        assert_eq!(exits('W'), BTreeSet::from(['N', 'E', 'S']));
+        assert_eq!(exits('S'), BTreeSet::from(['N', 'E', 'W']));
+        assert_eq!(exits('N'), BTreeSet::from(['S', 'E']));
+        // And the way through leads over pavement, not across the corners.
+        for l in town.lanes.iter().filter(|l| l.kind == LaneKind::Connector) {
+            for p in &l.points {
+                let on = town.mouths.iter().any(|m| m.distance(p.plane()) < 0.1)
+                    || town.roads.iter().any(|r| {
+                        r.stations.iter().any(|s| {
+                            let d = p.plane() - s.offset(0.0);
+                            d.length() < s.half_width + 0.5
+                        })
+                    });
+                assert!(on, "a connector leaves the pavement at {:?}", p.plane());
+            }
+        }
+    }
+
+    /// A one-way ring whose first point lies right behind a side road.
+    #[test]
+    fn a_ring_goes_on_past_its_first_point() {
+        const RING: Tags = &[("highway", "secondary"), ("junction", "roundabout")];
+        const STREET: Tags = &[("highway", "secondary")];
+        let corner = |id: i64, degrees: f64| {
+            let p = DVec2::from_angle(degrees.to_radians()) * 40.0;
+            (id, p.x, p.y, &[] as Tags)
+        };
+        // Clockwise, as with traffic on the left.
+        let mut nodes: Vec<_> = (0..12)
+            .map(|k| corner(k + 1, 90.0 - 30.0 * k as f64))
+            .collect();
+        nodes.push((20, 0.0, 400.0, &[]));
+        nodes.push((21, 0.0, -400.0, &[]));
+        for first in 0..12 {
+            let ring: Vec<i64> = (0..=12).map(|k| (first + k) % 12 + 1).collect();
+            let ways: [(&[i64], Tags); 3] = [(&ring, RING), (&[20, 1], STREET), (&[21, 7], STREET)];
+            let town = town(&nodes, &ways);
+            for north in [true, false] {
+                let from = DVec2::new(0.0, if north { 400.0 } else { -400.0 });
+                let ends = ways_from(&town, from);
+                assert!(
+                    ends.contains(&!north),
+                    "from {from} on a ring that starts at node {}",
+                    ring[0]
+                );
+            }
+        }
+    }
+
+    /// Whether the road ends that can be reached from a place lie in the north.
+    fn ways_from(town: &Town, from: DVec2) -> BTreeSet<bool> {
+        let near = |l: &Lane| l.points[0].plane().distance(from) < 20.0;
+        let mut open: Vec<usize> = (0..town.lanes.len())
+            .filter(|&i| near(&town.lanes[i]))
+            .collect();
+        let mut seen = BTreeSet::new();
+        let mut ends = BTreeSet::new();
+        while let Some(i) = open.pop() {
+            if seen.insert(i) {
+                let l = &town.lanes[i];
+                let end = l.points.last().unwrap().plane();
+                if l.next.is_empty() && end.length() > 300.0 {
+                    ends.insert(end.y > 0.0);
+                }
+                open.extend(&l.next);
+            }
+        }
+        ends
+    }
 }

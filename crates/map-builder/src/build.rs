@@ -507,11 +507,15 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
     let oneway = flags & station_flags::ONEWAY != 0;
     let opening = |o: &&Opening| (o.stations[0]..=o.stations[1]).contains(&i);
     let openings = || road.openings.iter().filter(opening);
-    let in_mouth = road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i));
-    if in_mouth || (!oneway && openings().next().is_some()) {
+    let mouths = || road.mouths.iter().filter(opening);
+    if mouths().next().is_some() || (!oneway && openings().next().is_some()) {
         flags |= station_flags::JUNCTION;
     }
-    for o in openings().filter(|_| oneway) {
+    // On a bridge there is no railing across the mouth of another road.
+    let bridge = flags & station_flags::BRIDGE != 0;
+    let mouths = mouths().filter(|_| bridge);
+    let open = openings().filter(|_| oneway || bridge).chain(mouths);
+    for o in open {
         flags |= if o.side > 0.0 {
             station_flags::OPEN_RIGHT
         } else {
@@ -529,7 +533,8 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
     if road.stops.contains(&i) {
         flags |= station_flags::STOP_LINE;
     }
-    if !touching().any(|(a, _)| a.oneway != 0) {
+    let open = flags & (station_flags::OPEN_LEFT | station_flags::OPEN_RIGHT) != 0;
+    if !open && !touching().any(|(a, _)| a.oneway != 0) {
         flags |= match road.passing[i] {
             [true, true] => 0,
             [false, false] => station_flags::NO_PASSING,

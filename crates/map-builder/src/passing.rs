@@ -80,7 +80,8 @@ fn is_plain(road: &Road, i: usize, attrs: &[WayAttrs]) -> bool {
         && road
             .mouths
             .iter()
-            .chain(road.openings.iter().map(|o| &o.stations))
+            .chain(&road.openings)
+            .map(|o| o.stations)
             .all(|m| {
                 !(m[0]..=m[1]).contains(&i)
                     && clear_of(m[0]).min(clear_of(m[1])) >= JUNCTION_CLEARANCE
@@ -137,6 +138,7 @@ mod tests {
     use crate::config::{Overrides, RoadDefaults};
     use crate::network::way_attrs;
     use crate::osm::Way;
+    use crate::road::Opening;
     use crate::road::RoadStation;
     use glam::DVec2;
     use std::collections::BTreeMap;
@@ -288,7 +290,10 @@ mod tests {
     fn junctions_keep_their_distance() {
         let a = attrs(PLAIN);
         let mut r = road(1500.0, &a, |_| 0.0, |_| 0.0);
-        r.mouths.push([247, 253]);
+        r.mouths.push(Opening {
+            stations: [247, 253],
+            side: 1.0,
+        });
         let p = passing(&r, &[a]);
         for i in 247 - 19..=253 + 19 {
             assert_eq!(p[i], [false; 2], "station {i}");

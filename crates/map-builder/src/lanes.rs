@@ -15,6 +15,8 @@ const EDGE_CLEARANCE: f64 = 1.25;
 
 /// Two junctions with fewer intervals than this between them work as one.
 const LEAST_STRETCH: usize = 3;
+/// Nobody turns back into a lane closer than this, in metres.
+const TIGHTEST_TURN: f64 = 7.0;
 /// The lanes of a ring end this many stations before and after its seam.
 const SEAM: usize = 2;
 
@@ -171,6 +173,13 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
             (start, stop) = (start + SEAM, stop - SEAM);
             let seam = Joint::Change(r, usize::MAX);
             (before, end) = (Some((seam, 1)), Some((seam, 0)));
+            // Next to a junction there is no lane that could reach the seam.
+            if let Some(b) = breaks.iter().find(|b| b.high >= stop) {
+                before = Some((b.joint, 1));
+            }
+            if let Some(b) = breaks.iter().find(|b| b.low <= start) {
+                end = Some((b.joint, 0));
+            }
         }
         let stops = breaks
             .iter()
@@ -242,26 +251,46 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
         .flatten()
         .map(|(j, _)| j)
         .collect();
+    let inner = InnerRoads::new(net, roads, clusters);
     for joint in joints {
         let at = |side: Option<(Joint, u8)>| side.filter(|s| s.0 == joint).map(|s| s.1);
         for a in &groups {
             let Some(arm_in) = at(a.to) else { continue };
-            for b in &groups {
-                let Some(arm_out) = at(b.from) else { continue };
-                let (from, to) = (&lanes[a.lanes[0]], &lanes[b.lanes[0]]);
-                let same_road = from.road == to.road;
-                if same_road && arm_in == arm_out {
-                    continue; // U-turn
+            let from = &lanes[a.lanes[0]];
+            let single = |l: &Lane, station: usize| {
+                let road = &roads[l.road];
+                let i = station.min(road.intervals.len() - 1);
+                direction(road, i, &net.attrs) != 0
+            };
+            // From best to worst: 0 is a normal way on, 1 turns back along the
+            // other carriageway, 2 is against a one-way street.
+            let rank = |b: &Group| {
+                let arm_out = at(b.from)?;
+                let to = &lanes[b.lanes[0]];
+                if from.road == to.road && arm_in == arm_out {
+                    return None;
+                }
+                if matches!(joint, Joint::Junction(_)) && inner.way(from, to).is_none() {
+                    return Some(2);
                 }
                 let turn = heading(&from.points, true).dot(heading(&to.points, false));
-                let single = |l: &Lane, station: usize| {
-                    let road = &roads[l.road];
-                    let i = station.min(road.intervals.len() - 1);
-                    direction(road, i, &net.attrs) != 0
-                };
-                if turn < -0.8 && single(from, from.stations[1]) && single(to, to.stations[0]) {
-                    continue; // back along the other carriageway
+                let back =
+                    turn < -0.8 && single(from, from.stations[1]) && single(to, to.stations[0]);
+                let across = from.points[from.points.len() - 1]
+                    .plane()
+                    .distance(to.points[0].plane());
+                match back {
+                    true => (across > TIGHTEST_TURN).then_some(1),
+                    false => Some(0),
                 }
+            };
+            let ranked: Vec<(u8, &Group)> =
+                groups.iter().filter_map(|b| Some((rank(b)?, b))).collect();
+            let best = ranked.iter().map(|r| r.0).min();
+            let exits = ranked.into_iter().filter(|r| Some(r.0) == best);
+            let mut connectors = Vec::new();
+            for (_, b) in exits {
+                let to = &lanes[b.lanes[0]];
                 // Does the main road itself lead into `b` or on from `a`?
                 let beside = merge_between(roads, from, to).filter(|&(_, joins, _)| {
                     let main = if joins { to } else { from };
@@ -284,13 +313,16 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                     None => lane_pairs(a, b, &lanes),
                 };
                 for (x, y) in pairs {
-                    let mut connector = connect(roads, &lanes[x], &lanes[y], joint);
+                    let mut connector = connect(roads, &inner, &lanes[x], &lanes[y], joint);
                     connector.junction = number(joint);
-                    let id = lanes.len();
-                    lanes.push(connector);
-                    lanes[id].next.push(y);
-                    lanes[x].next.push(id);
+                    connector.next.push(y);
+                    connectors.push((x, connector));
                 }
+            }
+            for (x, connector) in connectors {
+                let id = lanes.len();
+                lanes[x].next.push(id);
+                lanes.push(connector);
             }
         }
     }
@@ -381,10 +413,14 @@ fn along_road(
 ) -> Option<Vec<WorldPos>> {
     let start = *a.points.last()?;
     let stop = b.points[0];
-    let [from, to] = [start, stop].map(|p| {
+    // Beside this part of the road, or it leads somewhere else first.
+    let beside = |p: WorldPos| {
         let n = road.nearest_in(window.clone(), p.plane());
-        (road.at(n.interval, n.t).along, n.lateral)
-    });
+        let s = road.at(n.interval, n.t);
+        let same = s.offset(n.lateral).distance(p.plane()) < 1.0;
+        same.then_some((s.along, n.lateral))
+    };
+    let (from, to) = (beside(start)?, beside(stop)?);
     let sense = (to.0 - from.0).signum();
     let forward = |along: f64| {
         let (i, t) = road.locate(along);
@@ -429,7 +465,7 @@ fn along_road(
     Some([start].into_iter().chain(inner).chain([stop]).collect())
 }
 
-fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
+fn connect(roads: &[Road], inner: &InnerRoads, a: &Lane, b: &Lane, joint: Joint) -> Lane {
     let merge = merge_between(roads, a, b);
     let ramp = merge.map(|(_, joins, edge)| (joins, edge));
     let (main, mut stations) = match merge {
@@ -463,7 +499,10 @@ fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
         }
         _ => None,
     }
-    .unwrap_or_else(|| curve(a, b));
+    .unwrap_or_else(|| match joint {
+        Joint::Junction(_) => through(&inner.way(a, b).unwrap_or_default(), a, b),
+        Joint::Change(..) => through(&[], a, b),
+    });
     let straight = heading(&a.points, true).dot(heading(&b.points, false)) > 0.8;
     let limit = a.speed_kmh.min(b.speed_kmh);
     Lane {
@@ -484,32 +523,242 @@ fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
     }
 }
 
-/// Smooth line from the end of one lane to the start of another.
-fn curve(a: &Lane, b: &Lane) -> Vec<WorldPos> {
+/// Connectors keep this far from the junction nodes they pass, in metres, to
+/// have room for the turn.
+const TURN_ROOM: f64 = 12.0;
+/// Metres between the places on a road that a connector passes.
+const GUIDE_STEP: f64 = 8.0;
+
+/// The stretches of road inside junctions that work as one. They are too short
+/// for lanes of their own, but the way from one side to the other follows them.
+struct InnerRoads<'a> {
+    roads: &'a [Road],
+    attrs: &'a [WayAttrs],
+    /// Junction nodes on each road with their stations, in order.
+    stops: Vec<Vec<(usize, i64)>>,
+    /// From each node: the next node, the road, and the stations of both.
+    legs: BTreeMap<i64, Vec<(i64, Leg)>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Leg {
+    road: usize,
+    from: usize,
+    to: usize,
+}
+
+impl<'a> InnerRoads<'a> {
+    fn new(net: &'a Network, roads: &'a [Road], clusters: &BTreeMap<i64, i64>) -> Self {
+        let mut inner = Self {
+            roads,
+            attrs: &net.attrs,
+            stops: Vec::new(),
+            legs: BTreeMap::new(),
+        };
+        for (r, road) in roads.iter().enumerate() {
+            let last = road.stations.len() - 1;
+            let ends = [(0, road.ends[0]), (last, road.ends[1])];
+            let mut stops: Vec<(usize, i64)> = road
+                .passes
+                .iter()
+                .map(|(&node, &at)| (at, node))
+                .chain(ends.into_iter().filter_map(|(at, n)| Some((at, n?))))
+                .collect();
+            stops.sort_unstable();
+            // A ring goes on where its ends meet.
+            let seam = -1 - (r as i64) - (1 << 60);
+            let mut all = stops.clone();
+            if let (true, Some(first), Some(end)) = (road.closed, stops.first(), stops.last())
+                && clusters[&first.1] == clusters[&end.1]
+            {
+                all.insert(0, (0, seam));
+                all.push((last, seam));
+            }
+            for w in all.windows(2) {
+                let [(a, from), (b, to)] = [w[0], w[1]];
+                let cluster = |n: i64| clusters.get(&n);
+                let apart = from != seam && to != seam && cluster(from) != cluster(to);
+                if a == b || apart {
+                    continue;
+                }
+                let ways: Vec<i8> = (a..b).map(|i| direction(road, i, &net.attrs)).collect();
+                let mut add = |from, to, leg| {
+                    inner.legs.entry(from).or_default().push((to, leg));
+                };
+                if ways.iter().all(|&w| w >= 0) {
+                    let leg = Leg {
+                        road: r,
+                        from: a,
+                        to: b,
+                    };
+                    add(from, to, leg);
+                }
+                if ways.iter().all(|&w| w <= 0) {
+                    let leg = Leg {
+                        road: r,
+                        from: b,
+                        to: a,
+                    };
+                    add(to, from, leg);
+                }
+            }
+            inner.stops.push(stops);
+        }
+        inner
+    }
+
+    fn length(&self, leg: &Leg) -> f64 {
+        let s = &self.roads[leg.road].stations;
+        (s[leg.to].along - s[leg.from].along).abs()
+    }
+
+    /// Places to pass on the way from the end of `a` to the start of `b`, and
+    /// the direction there. Nothing if one-way roads make that impossible.
+    fn way(&self, a: &Lane, b: &Lane) -> Option<Vec<(WorldPos, DVec2)>> {
+        let with = |l: &Lane| l.stations[1] > l.stations[0];
+        let ahead = |l: &Lane, station: usize, on: bool| {
+            let stops = &self.stops[l.road];
+            let closed = self.roads[l.road].closed;
+            if with(l) == on {
+                let next = stops.iter().find(|s| s.0 >= station);
+                next.or(stops.first().filter(|_| closed))
+            } else {
+                let next = stops.iter().rfind(|s| s.0 <= station);
+                next.or(stops.last().filter(|_| closed))
+            }
+        };
+        let &(first, start) = ahead(a, a.stations[1], true)?;
+        let &(last, goal) = ahead(b, b.stations[0], false)?;
+        let legs = self.shortest(start, goal)?;
+        let turn = heading(&a.points, true).perp_dot(heading(&b.points, false));
+        // On a ring the way may lead past the place where its ends meet.
+        let along = |l: &Lane, from: usize, to: usize| {
+            let end = self.roads[l.road].stations.len() - 1;
+            let leg = |from, to| Leg {
+                road: l.road,
+                from,
+                to,
+            };
+            match (from == to || with(l) == (to > from), with(l)) {
+                (true, _) => vec![leg(from, to)],
+                (_, true) => vec![leg(from, end), leg(0, to)],
+                (_, false) => vec![leg(from, 0), leg(end, to)],
+            }
+        };
+        let lead = along(a, a.stations[1], first);
+        let leave = along(b, last, b.stations[0]);
+        let lead = lead
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l, [false, i + 1 == lead.len()]));
+        let leave = leave.iter().enumerate().map(|(i, l)| (l, [i == 0, false]));
+        let inside = legs.iter().map(|l| (l, [true, true]));
+        let all = lead.chain(inside).chain(leave);
+        let guides = all.flat_map(|(leg, nodes)| self.guides(leg, nodes, turn < -0.5));
+        Some(guides.collect())
+    }
+
+    /// Fewest metres from one node to another.
+    fn shortest(&self, start: i64, goal: i64) -> Option<Vec<Leg>> {
+        let mut open: Vec<(f64, i64, Vec<Leg>)> = vec![(0.0, start, Vec::new())];
+        let mut done = BTreeSet::new();
+        while let Some(i) = (0..open.len()).min_by(|&a, &b| {
+            let key = |i: usize| (open[i].0, open[i].1);
+            let (a, b) = (key(a), key(b));
+            a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
+        }) {
+            let (length, node, path) = open.swap_remove(i);
+            if node == goal {
+                return Some(path);
+            }
+            if !done.insert(node) {
+                continue;
+            }
+            for (next, leg) in self.legs.get(&node).into_iter().flatten() {
+                let path = path.iter().copied().chain([*leg]).collect();
+                open.push((length + self.length(leg), *next, path));
+            }
+        }
+        None
+    }
+
+    /// Places in a lane along a leg, away from the nodes at its ends.
+    fn guides(&self, leg: &Leg, nodes: [bool; 2], inner: bool) -> Vec<(WorldPos, DVec2)> {
+        let road = &self.roads[leg.road];
+        let whole = self.length(leg);
+        let room = nodes.map(|n| if n { TURN_ROOM } else { GUIDE_STEP / 2.0 });
+        let place = |i: usize| {
+            let dir: i8 = if leg.to > leg.from { 1 } else { -1 };
+            let interval = i.min(road.intervals.len() - 1);
+            let count = road.attrs(interval, self.attrs).lanes;
+            let oneway = direction(road, interval, self.attrs);
+            let lanes = match oneway {
+                0 => usize::from(count / 2).max(1),
+                _ => usize::from(count),
+            };
+            let k = if inner { 0 } else { lanes - 1 };
+            let way = road.stations[i].forward() * f64::from(dir);
+            (lane_point(road, i, k, count, oneway, dir), way)
+        };
+        let walked = |i: usize| (road.stations[i].along - road.stations[leg.from].along).abs();
+        let mut stations: Vec<usize> = (leg.from.min(leg.to)..=leg.from.max(leg.to)).collect();
+        if leg.to < leg.from {
+            stations.reverse();
+        }
+        let mut guides = Vec::new();
+        let mut before = f64::NEG_INFINITY;
+        for &i in &stations {
+            let along = walked(i);
+            let clear = along >= room[0] && whole - along >= room[1];
+            if clear && along - before >= GUIDE_STEP {
+                guides.push(place(i));
+                before = along;
+            }
+        }
+        // Between two nodes that are close together: halfway.
+        if guides.is_empty() && nodes == [true, true] && whole >= GUIDE_STEP {
+            let off = |i: usize| (walked(i) - whole / 2.0).abs();
+            let middle = stations
+                .into_iter()
+                .min_by(|&a, &b| off(a).total_cmp(&off(b)));
+            guides.extend(middle.map(place));
+        }
+        guides
+    }
+}
+
+/// Smooth line from the end of one lane past some places to the start of
+/// another.
+fn through(guides: &[(WorldPos, DVec2)], a: &Lane, b: &Lane) -> Vec<WorldPos> {
     let start = *a.points.last().expect("lane has points");
-    let stop = b.points[0];
+    let mut points = vec![start];
+    let mut from = (start, heading(&a.points, true));
+    let end = (b.points[0], heading(&b.points, false));
+    for &to in guides.iter().chain([&end]) {
+        curve(from, to, &mut points);
+        from = to;
+    }
+    points
+}
+
+/// Adds a smooth line between two places with a direction, without the first.
+fn curve(
+    (start, from): (WorldPos, DVec2),
+    (stop, to): (WorldPos, DVec2),
+    points: &mut Vec<WorldPos>,
+) {
     let (p0, p3) = (start.plane(), stop.plane());
     let handle = p0.distance(p3) * 0.4;
-    let p1 = p0 + heading(&a.points, true) * handle;
-    let p2 = p3 - heading(&b.points, false) * handle;
+    let (p1, p2) = (p0 + from * handle, p3 - to * handle);
     let count = (p0.distance(p3) / 2.0).ceil().max(4.0) as usize;
-    (0..=count)
-        .map(|i| {
-            if i == 0 {
-                return start;
-            }
-            if i == count {
-                return stop;
-            }
-            let t = i as f64 / count as f64;
-            let s = 1.0 - t;
-            let p = p0 * (s * s * s)
-                + p1 * (3.0 * s * s * t)
-                + p2 * (3.0 * s * t * t)
-                + p3 * (t * t * t);
-            WorldPos::new(p.x, p.y, start.up + (stop.up - start.up) * t)
-        })
-        .collect()
+    points.extend((1..count).map(|i| {
+        let t = i as f64 / count as f64;
+        let s = 1.0 - t;
+        let p =
+            p0 * (s * s * s) + p1 * (3.0 * s * s * t) + p2 * (3.0 * s * t * t) + p3 * (t * t * t);
+        WorldPos::new(p.x, p.y, start.up + (stop.up - start.up) * t)
+    }));
+    points.push(stop);
 }
 
 /// Cuts lanes at chunk borders. A step belongs to the chunk holding its middle;
