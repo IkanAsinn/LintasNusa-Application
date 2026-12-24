@@ -181,7 +181,9 @@ impl DriveTest {
         let curvature = 2.0 * sideways / target.length_squared().max(1.0);
         let angle = (f64::from(wheelbase) * curvature).atan() * (1.0 + 0.004 * v * v / 10.0);
 
-        let mut wanted = self.route.speed_at(s).min(self.route.speed_at(s + 0.4 * v));
+        // The brakes take a moment, so the speed is right before a bend begins.
+        let seen = [0.0, 0.4, 0.8].map(|t| self.route.speed_at(s + t * v));
+        let mut wanted = seen.into_iter().fold(f64::INFINITY, f64::min);
         if self.bike {
             wanted *= 0.8;
         }

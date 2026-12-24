@@ -604,7 +604,7 @@ pub fn nearest_road_spot(
     near: DVec2,
     facing: Vec3,
 ) -> Option<(WorldPos, Vec3, Vec3)> {
-    let (center, station) = streamer.nearest_station(near)?;
+    let (center, station, lanes) = streamer.nearest_station(near)?;
     let along = station.forward_vec();
     let facing = DVec2::new(f64::from(facing.x), -f64::from(facing.z));
     let sign = if station.has(station_flags::ONEWAY) || along.dot(facing) >= 0.0 {
@@ -616,12 +616,19 @@ pub fn nearest_road_spot(
     // Left of the driving direction, on that side's slope.
     let rise = f64::from(station.edge_rise[if sign > 0.0 { 0 } else { 1 }]) * map_format::UNIT;
     let left = -station.right_vec() * sign;
-    let p = center.plane() + left * (half / 2.0);
-    let spot = WorldPos::new(p.x, p.y, center.up + rise / 2.0);
+    // In the middle of the outermost lane.
+    let lane = if station.has(station_flags::ONEWAY) {
+        1.0 / f64::from(lanes.max(1))
+    } else {
+        0.5 / f64::from((lanes / 2).max(1))
+    };
+    let out = 1.0 - lane;
+    let p = center.plane() + left * (half * out);
+    let spot = WorldPos::new(p.x, p.y, center.up + rise * out);
 
     // The road ahead gives the grade.
     let ahead_point = center.plane() + along * sign * 6.0;
-    let (ahead, _) = streamer.nearest_station(ahead_point)?;
+    let (ahead, ..) = streamer.nearest_station(ahead_point)?;
     let run = ahead.plane().distance(center.plane());
     let grade = if run > 1.0 {
         (ahead.up - center.up) / run

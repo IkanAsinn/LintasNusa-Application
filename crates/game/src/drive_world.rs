@@ -327,7 +327,7 @@ impl INode3D for DriveWorld {
         }
 
         if let Some(test) = &mut d.reset_test
-            && let Some((center, station)) = d.streamer.nearest_station(position.plane())
+            && let Some((center, station, _)) = d.streamer.nearest_station(position.plane())
         {
             let road = (center, station.half_width_m());
             match test.step(&state, position, road, d.car.vehicle.ride_height(), dt) {
@@ -375,7 +375,9 @@ impl INode3D for DriveWorld {
         let beside = !paved
             && d.streamer
                 .nearest_station(position.plane())
-                .is_none_or(|(c, s)| c.plane().distance(position.plane()) > s.half_width_m() + 0.4);
+                .is_none_or(|(c, s, _)| {
+                    c.plane().distance(position.plane()) > s.half_width_m() + 0.4
+                });
         let ease = (dt as f32 / 0.15).min(1.0);
         d.off_road += (f32::from(u8::from(beside)) - d.off_road) * ease;
         let wet = d.atmosphere.wetness;
@@ -742,10 +744,10 @@ impl DriveWorld {
         // From here on it counts as driving, not loading.
         d.streamer.times = Default::default();
         d.started = true;
-        // A test from the beginning keeps the start it always had.
-        if d.test.is_none() || argument("from").is_some() {
+        // A test begins where its route does.
+        if d.test.is_none() {
             d.put_on_road();
-            d.parked = d.test.is_none();
+            d.parked = true;
         }
         if attended {
             d.ask_before_start();
