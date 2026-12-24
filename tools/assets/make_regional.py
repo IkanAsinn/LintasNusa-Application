@@ -155,7 +155,7 @@ def house_lampung():
     peak, eave, half = 5.55, 4.10, 1.45
     for s in (-1, 1):
         q = [(s * half, porch + 1.55, eave), (s * half, porch - 0.4, eave + 0.02), (0, porch - 1.55, peak), (0, porch + 1.55, peak)]
-        b.slab(q if s > 0 else q[::-1], CLAY, 0.06, edge=WOOD)
+        b.slab(q[::-1] if s > 0 else q, CLAY, 0.06, edge=WOOD)
     ridge(b, (0, porch - 1.5, peak), (0, porch + 1.55, peak), 0.10)
     b.polygon([(half - 0.2, porch + 1.40, eave + 0.06), (-half + 0.2, porch + 1.40, eave + 0.06), (0, porch + 1.40, peak - 0.14)], WOOD, WHITE, ACCENT)
     for s in (-1, 1):
@@ -237,7 +237,7 @@ def house_sunda():
         s = 1 if y_out > 0 else -1
         for (ya, za, xa), (yb, zb, xb) in (((y_knee, knee, x), (m, top, x)), ((y_out, low, x + 0.35), (y_knee, knee, x))):
             q = [(xa, ya, za), (xb, yb, zb), (-xb, yb, zb), (-xa, ya, za)]
-            b.slab(q if s > 0 else q[::-1], TILES, edge=WOOD)
+            b.slab(q[::-1] if s > 0 else q, TILES, edge=WOOD)
         tile_ends(b.detail, (s * (x + 0.35), y_out, low), (-s * (x + 0.35), y_out, low), TILES)
     ridge(b, (-x, m, top), (x, m, top), 0.13, TILES)
     roof = lambda y: (top - (top - knee) * abs(y - m) / 2.05 if abs(y - m) < 2.05 else
@@ -279,8 +279,8 @@ def horned_roof(b, half, deep, middle, eave, sag, tip, steps=14, tint=(0.44, 0.4
         """Points from the ridge down to the front eave: distance and height."""
         s = abs(x) / half
         z = sag + (tip - sag) * s**3.0
-        # Towards the end the roof narrows into the horn and leaves the eave.
-        body = 1 - max(s - 0.72, 0) / 0.28
+        # Past the walls the roof narrows into the horn and leaves the eave.
+        body = 1 - max(s - 0.86, 0) / 0.14
         width = deep * (0.025 + 0.975 * body**0.75)
         low = eave + rise * s**2.5 + (tip - eave - rise - 0.12) * (1 - body**0.55)
         # Steep at the ridge and flatter below, as thatch hangs.
@@ -295,8 +295,8 @@ def horned_roof(b, half, deep, middle, eave, sag, tip, steps=14, tint=(0.44, 0.4
                 for t in ([quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]):
                     if np.linalg.norm(np.cross(np.subtract(t[1], t[0]), np.subtract(t[2], t[0]))) < 1e-5:
                         continue
-                    b.polygon(t[::-1], METAL, tint, SHEET, along=(1, 0, 0))
-                    b.polygon([(x, y, z - 0.05) for x, y, z in t], WOOD, (0.42, 0.32, 0.25))
+                    b.polygon(t, METAL, tint, SHEET, along=(1, 0, 0))
+                    b.polygon([(x, y, z - 0.05) for x, y, z in t[::-1]], WOOD, (0.42, 0.32, 0.25))
             # The board along the eave.
             e = [(x0, middle + s * p[4][0], p[4][1]), (x1, middle + s * q[4][0], q[4][1])]
             f = [(x, y + 0.02 * s, z - 0.16) for x, y, z in e]
@@ -326,6 +326,21 @@ def horned_gable(b, x, middle, line_at, low, half, tint, kind=0, layer=WOOD, sid
             for f in (-1, 1):
                 q = [(s * x, middle + f * d, low), (s * x, middle + f * e, low), (s * x, middle + f * e, max(y, low + 0.01)), (s * x, middle + f * d, max(z, low + 0.01))]
                 b.polygon(q if s * f > 0 else q[::-1], layer, tint, kind)
+
+
+def fill_eaves(b, half, middle, away, low_at, line_at, tint, steps=8, layer=WOOD):
+    """Long walls from `low_at` up to the underside of a horned roof, which
+    leaves the eave towards its ends."""
+    def under(x):
+        d, z = zip(*line_at(x))
+        return np.interp(away, d, z) - 0.06
+
+    xs = np.linspace(-half, half, steps + 1)
+    for x0, x1 in zip(xs, xs[1:]):
+        for s in (-1, 1):
+            y = middle + s * away
+            q = [(x1, y, low_at(x1)), (x0, y, low_at(x0)), (x0, y, max(under(x0), low_at(x0) + 0.01)), (x1, y, max(under(x1), low_at(x1) + 0.01))]
+            b.polygon(q if s > 0 else q[::-1], layer, tint)
 
 
 def carving(b, wall, a0, a1, z0, z1, step=0.34):
@@ -360,7 +375,7 @@ def house_minang():
     for i in range(int(2 * w / 0.30)):
         x = -w + 0.2 + i * 0.30
         b.detail.box((x, front - 0.06, 0.05), (x + 0.12, front - 0.02, floor - 0.16), WOOD, (0.50, 0.36, 0.27))
-    b.box((-w + 0.1, front - 0.12, 0.35), (w - 0.1, front - 0.07, floor - 0.2), WOOD, (0.34, 0.25, 0.19))
+    b.box((-w + 0.1, front - 0.12, 0.35), (w - 0.1, front - 0.055, floor - 0.2), WOOD, (0.34, 0.25, 0.19))
     f, r, k, l = walls(b, w, back, front, floor, height, **boards)
     frame = (0.30, 0.20, 0.14)
     f.door(w, floor, 1.2, 2.05, 2, (0.55, 0.32, 0.20), frame)
@@ -389,10 +404,12 @@ def house_minang():
     k.quad(11.5, 13.04, floor + 0.05, height - 0.1, 0.02, BAMBOO, (0.86, 0.72, 0.54))
     # Two roofs, one coming out of the other: four horns.
     m = (back + front) / 2
-    outer = horned_roof(b, 7.7, 4.15, m, 4.02, 5.6, 8.3, 16)
+    outer = horned_roof(b, 7.7, 4.15, m, 4.24, 5.6, 8.3, 16)
     inner = horned_roof(b, 5.3, 3.35, m, 5.02, 6.75, 9.9, 16, rise=0.35)
     horned_gable(b, w - 0.05, m, outer, height - 0.05, 3.1, (0.62, 0.36, 0.24))
     horned_gable(b, 4.5, m, inner, 5.4, 1.7, BRICK)
+    fill_eaves(b, w - 0.05, m, 3.09, lambda x: height - 0.05, outer, (0.62, 0.36, 0.24))
+    fill_eaves(b, 4.5, m, 1.7, lambda x: np.interp(1.7, *zip(*outer(x))) - 0.1, inner, BRICK)
     for s in (-1, 1):
         q = [(s * w, back, height - 0.02), (s * w, front, height - 0.02), (s * 4.0, front, height - 0.02), (s * 4.0, back, height - 0.02)]
         b.polygon(q if s < 0 else q[::-1], WOOD, (0.45, 0.33, 0.25))

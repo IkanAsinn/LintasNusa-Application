@@ -65,7 +65,6 @@ def skin(b, cone, sides, rows, tint, flutes=0.0):
     for a, c in zip(rows, rows[1:]):
         for i in range(sides):
             q = [cone_point(cone, t, turn(j), out(j) * (1 - t)) for t, j in ((a, i + 1), (a, i), (c, i), (c, i + 1))]
-            q = q[::-1]
             if c >= 1:
                 q = [q[0], q[1], q[2]] if np.linalg.norm(np.subtract(q[2], q[3])) < 1e-6 else q
             shade = tint if not callable(tint) else tint((a + c) / 2, i)
@@ -101,21 +100,24 @@ def leaf(b, cone, middle, wide, low, high, out, rim, tint, rows=12, kind=0):
         # In pieces around the cone, or its skin would come through.
         for k in range(4):
             u, v = 1 - k / 2, 0.5 - k / 2
-            polygon(b, [p(t0, u * h0, out), p(t0, v * h0, out), p(t1, v * h1, out), p(t1, u * h1, out)][::-1], PLASTER, tint, kind)
+            polygon(b, [p(t0, u * h0, out), p(t0, v * h0, out), p(t1, v * h1, out), p(t1, u * h1, out)], PLASTER, tint, kind)
         for s in (-1, 1):
             q = [p(t0, s * h0, out + 0.10), p(t0, s * (h0 + rim), out + 0.10), p(t1, s * (h1 + rim), out + 0.10), p(t1, s * h1, out + 0.10)]
             polygon(b, q[::-s], PLASTER, PALE)
+            heart = p(t0, s * (h0 + rim / 2), out)
             for e in (h0, h1), (h0 + rim, h1 + rim):
                 q = [p(t0, s * e[0], out - 0.12), p(t1, s * e[1], out - 0.12), p(t1, s * e[1], out + 0.10), p(t0, s * e[0], out + 0.10)]
-                polygon(b, q if (e[0] == h0) == (s > 0) else q[::-1], PLASTER, GOLD)
+                away = np.cross(q[1] - q[0], q[2] - q[0]) @ (q[0] - heart) > 0
+                polygon(b, q if away else q[::-1], PLASTER, GOLD)
 
 
 def windows(b, cone, middle, t0, t1, half, out):
     """Slit of glass in a panel."""
     p = lambda t, a, o: cone_point(cone, t, middle + a, o)
-    polygon(b, [p(t0, half, out), p(t0, -half, out), p(t1, -half, out), p(t1, half, out)][::-1], PLASTER, (0.10, 0.12, 0.13), GLASS)
+    for l, r in ((half, 0), (0, -half)):
+        polygon(b, [p(t0, l, out), p(t0, r, out), p(t1, r, out), p(t1, l, out)], PLASTER, (0.10, 0.12, 0.13), GLASS)
     for a in (-half, half):
-        polygon(b, [p(t0, a + 0.02, out + 0.05), p(t0, a - 0.02, out + 0.05), p(t1, a - 0.02, out + 0.05), p(t1, a + 0.02, out + 0.05)][::-1], PLASTER, PALE)
+        polygon(b, [p(t0, a + 0.02, out + 0.05), p(t0, a - 0.02, out + 0.05), p(t1, a - 0.02, out + 0.05), p(t1, a + 0.02, out + 0.05)], PLASTER, PALE)
 
 
 def shoots(b, a, c, low, high, count, tint, out=0.05, under=None):
@@ -227,9 +229,9 @@ def stairs(b, side, from_z, y0, half, steps, run):
         top, foot = np.array((x, side * y0, from_z)), np.array((x, side * end, 0.0))
         for dx in (-0.16, 0.16):
             q = [top + (dx, 0, 0.95), foot + (dx, 0, 0.95), foot + (dx, 0, 0), top + (dx, 0, -from_z)]
-            polygon(b, q if (dx > 0) == (side > 0) else q[::-1], PLASTER, CREAM)
+            polygon(b, q[::-1] if (dx > 0) == (side > 0) else q, PLASTER, CREAM)
         q = [top + (-0.16, 0, 0.95), top + (0.16, 0, 0.95), foot + (0.16, 0, 0.95), foot + (-0.16, 0, 0.95)]
-        polygon(b, q[::-1] if side > 0 else q, PLASTER, GOLD)
+        polygon(b, q if side > 0 else q[::-1], PLASTER, GOLD)
         low, high = sorted((side * end, side * (end + 0.5)))
         b.box((x - 0.3, low, 0), (x + 0.3, high, 1.5), PLASTER, RED)
         b.box((x - 0.36, low - 0.06, 1.5), (x + 0.36, high + 0.06, 1.68), PLASTER, GOLD)
@@ -354,7 +356,7 @@ def tower():
             leaf(b, cone, middle, 0.62, 0.20, 0.80, 0.22, 0.085, RED)
             for t0, t1, half in ((0.24, 0.36, 0.17), (0.40, 0.51, 0.13), (0.55, 0.63, 0.085)):
                 if t1 < 0.6 or big > 0.6:
-                    windows(b, cone, middle, t0, t1, half, 0.27)
+                    windows(b, cone, middle, t0, t1, half, 0.33)
             # Studs of the crown up the edge of the panel.
             for s in (-1, 1):
                 for t in np.linspace(0.24, 0.52, 6):
@@ -447,7 +449,7 @@ def tower_mid():
     for side in (-1, 1):
         top, end = side * (LOW_HALF[1] + 0.3), side * (LOW_HALF[1] + 6.2)
         q = [(-2.2, top, LOW), (2.2, top, LOW), (2.2, end, 0), (-2.2, end, 0)]
-        b.polygon(q[::-1] if side > 0 else q, CONCRETE, (0.78, 0.74, 0.68))
+        b.polygon(q if side > 0 else q[::-1], CONCRETE, (0.78, 0.74, 0.68))
     for cone in cones():
         skin(b, cone, 12, [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1.0], lambda t, i: RED if t < 0.1 else GOLD)
         for middle in (0.0, math.pi):
@@ -467,7 +469,8 @@ def blade(b, cone, middle, wide, ts, out):
     half = [wide * w for w in (0.85, 1.0, 0.9, 0.55, 0.0)[-len(ts):]]
     for (t0, h0), (t1, h1) in zip(zip(ts, half), zip(ts[1:], half[1:])):
         p = lambda t, a: cone_point(cone, t, middle + a, out)
-        polygon(b, [p(t0, h0), p(t0, -h0), p(t1, -h1), p(t1, h1)][::-1], PLASTER, RED)
+        for l, r in ((1, 0), (0, -1)):
+            polygon(b, [p(t0, l * h0), p(t0, r * h0), p(t1, r * h1), p(t1, l * h1)], PLASTER, RED)
 
 
 def tower_far():
@@ -501,7 +504,7 @@ def tower_solid():
         top, end = side * (LOW_HALF[1] + 0.3), side * (LOW_HALF[1] + 6.2)
         for x0, x1, up in ((-2.0, 2.0, 0.0), (-2.4, -2.0, 0.95), (2.0, 2.4, 0.95)):
             q = [(x0, top, LOW + up), (x1, top, LOW + up), (x1, end, up), (x0, end, up)]
-            b.polygon(q[::-1] if side > 0 else q, CONCRETE)
+            b.polygon(q if side > 0 else q[::-1], CONCRETE)
     for k, (a, c) in enumerate(ring_of((LOW_HALF[0] + 0.15, LOW_HALF[1] + 0.15), LOW)):
         a, c = np.array(a), np.array(c)
         for s0, s1 in ((0, 0.5 - 2.2 / 50.3), (0.5 + 2.2 / 50.3, 1)) if k % 2 == 0 else ((0, 1),):

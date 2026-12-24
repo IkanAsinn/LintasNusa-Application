@@ -8,7 +8,7 @@ shader_type spatial;
 global uniform float night;
 // Metal halide lamps, a little warmer than white.
 uniform vec3 flood = vec3(1.0, 0.86, 0.62);
-uniform float flood_energy = 1.6;
+uniform float flood_energy = 0.8;
 
 varying vec3 place;
 varying vec3 facing;

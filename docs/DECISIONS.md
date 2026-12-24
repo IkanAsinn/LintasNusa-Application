@@ -421,7 +421,7 @@ Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStree
 
 **Yang tebakan:** arah 110 derajat (dari bentuk pelataran di OSM), susunan teras, jendela, tangga, bentuk tiap kerucut, dan lampu sorot malam. Tidak ada sumber untuk itu. Pelataran ditaruh 60 m di atas laut. Wikipedia menyebut bukit sekitar 110 m, tetapi model elevasi memberi paling tinggi 67 m dalam jarak 240 m dari menara, dan jalan di sekitarnya memakai model elevasi yang sama.
 
-**Bukan objek chunk.** Objek chunk hanya terlihat di sekitar pemain, sedangkan menara harus terlihat dari feri. Karena itu ada `[[landmarks]]` di `region.toml`, dan game menggambar tengara selama peta terbuka, juga dari pulau seberang. Tiga model berganti menurut jarak: 40.192 segitiga sampai 380 m, 1.862 sampai 1.600 m, dan 460 sesudahnya. Satu tengara selalu satu panggilan gambar, ditambah bayangannya di dekat. Cahaya lampu sorot dihitung sekali oleh `make_siger.py` dan disimpan di UV2, jadi malam hari tidak ada lampu tambahan yang dihitung.
+**Bukan objek chunk.** Objek chunk hanya terlihat di sekitar pemain, sedangkan menara harus terlihat dari feri. Karena itu ada `[[landmarks]]` di `region.toml`, dan game menggambar tengara selama peta terbuka, juga dari pulau seberang. Tiga model berganti menurut jarak: 40.284 segitiga sampai 380 m, 2.042 sampai 1.600 m, dan 514 sesudahnya. Satu tengara selalu satu panggilan gambar, ditambah bayangannya di dekat. Cahaya lampu sorot dihitung sekali oleh `make_siger.py` dan disimpan di UV2, jadi malam hari tidak ada lampu tambahan yang dihitung.
 
 Pembangun map meratakan tanah di bawah pelataran dan tidak menaruh pohon dalam jarak 14 m.
 
