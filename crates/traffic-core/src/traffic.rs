@@ -111,7 +111,7 @@ impl Vehicle {
         self.waited.max(0.0)
     }
 
-    fn reaches(&self, config: &Config) -> (DVec3, DVec3) {
+    pub fn reaches(&self, config: &Config) -> (DVec3, DVec3) {
         let kind = &config.kinds[self.kind];
         let u = (self.front_axle - self.rear_axle) / kind.wheelbase_m;
         let front = self.front_axle + u * kind.front_overhang_m;
@@ -496,6 +496,20 @@ impl Traffic {
 
     /// Puts a vehicle of a kind on a lane, unless there is no room for it.
     pub fn put(&mut self, kind: usize, at: LaneRef, along: f64, actors: &[Actor]) -> Option<u32> {
+        self.put_between(kind, at, along, actors, ROOM, f64::INFINITY)
+    }
+
+    /// The same with `room` metres to everybody else, apart from those who pass
+    /// more than `beside` metres to the side.
+    pub fn put_between(
+        &mut self,
+        kind: usize,
+        at: LaneRef,
+        along: f64,
+        actors: &[Actor],
+        room: f64,
+        beside: f64,
+    ) -> Option<u32> {
         let mut random = Random::new(self.random.bits());
         let (mut path, start) = {
             let min_width = self.config.min_width(kind);
@@ -522,8 +536,10 @@ impl Traffic {
         let taken = others
             .chain(actors.iter().map(|a| (a.front, a.rear)))
             .any(|(f, r)| {
-                let middle = (f + r) / 2.0;
-                middle.distance(path.at(s).0) < ROOM + (long + f.distance(r)) / 2.0
+                let (here, along) = path.at(s);
+                let away = (f + r) / 2.0 - here;
+                let side = away.truncate().perp_dot(along).abs();
+                side < beside && away.length() < room + (long + f.distance(r)) / 2.0
             });
         if taken {
             return None;

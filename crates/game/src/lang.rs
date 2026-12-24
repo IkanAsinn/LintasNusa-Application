@@ -254,6 +254,49 @@ const WORDS: &[(&str, &str)] = &[
     ("Ashar", "Asr"),
     ("Maghrib", "Maghrib"),
     ("Isya", "Isha"),
+    // Ports and the ferry.
+    ("{} menit", "{} minutes"),
+    ("{} jam", "{} h"),
+    ("{} jam {} menit", "{} h {} min"),
+    (
+        "Kamu sudah di antrean. Kapal mulai memuat sebentar lagi.",
+        "You are in the queue. The ferry starts loading in a moment.",
+    ),
+    ("Silakan naik ke kapal.", "Please drive aboard."),
+    (
+        "Giliranmu. Naik ke kapal, lalu berhenti di lajur kosong.",
+        "Your turn. Drive aboard and stop in an empty lane.",
+    ),
+    (
+        "Tunggu sampai semua kendaraan parkir.",
+        "Wait until every vehicle is parked.",
+    ),
+    (
+        "Kapal ini tidak berlayar. Peta pulau seberang belum ada.",
+        "This ferry does not sail. There is no map of the other island yet.",
+    ),
+    ("{} ke {}", "{} to {}"),
+    (
+        "Versi singkat, sekitar {} menit",
+        "Short version, about {} minutes",
+    ),
+    ("Waktu nyata, sekitar {}", "Real time, about {}"),
+    ("Lewati, langsung sampai", "Skip, arrive at once"),
+    (
+        "Berangkat ke {}. Kamu boleh turun dan naik ke dek atas.",
+        "Bound for {}. You may get out and go up to the upper deck.",
+    ),
+    (
+        "Sampai di {}. Selamat jalan!",
+        "Welcome to {}. Drive safely!",
+    ),
+    ("{}, {} km", "{}, {} km"),
+    ("Naik feri ke {}", "By ferry to {}"),
+    ("Perjalanan cepat", "Fast travel"),
+    ("Tiba di {} dalam {}", "Arriving at {} in {}"),
+    ("Lewati sisa penyeberangan", "Skip the rest of the crossing"),
+    ("Berlayar", "Set sail"),
+    ("Perjalanan tidak bisa dimulai.", "The trip cannot start."),
     // Photos.
     ("Asli", "Natural"),
     ("Cerah ceria", "Vivid"),
@@ -443,9 +486,10 @@ mod tests {
 
     #[test]
     fn every_text_has_an_english_one() {
-        const SOURCES: [&str; 10] = [
+        const SOURCES: [&str; 11] = [
             include_str!("atmosphere.rs"),
             include_str!("controls.rs"),
+            include_str!("crossing.rs"),
             include_str!("drive_world.rs"),
             include_str!("garage.rs"),
             include_str!("graphics.rs"),

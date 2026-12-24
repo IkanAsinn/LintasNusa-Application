@@ -20,6 +20,25 @@ pub struct RegionManifest {
     pub far_terrain: String,
     /// `[x, y]` of every chunk in the region, sorted.
     pub chunks: Vec<[i32; 2]>,
+    /// Ferry ports. Last, because TOML wants tables after plain values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<Port>,
+}
+
+/// Where a ferry lands. The point is the middle of the quay edge at sea level,
+/// on the island plane.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Port {
+    pub name: String,
+    pub east: f64,
+    pub north: f64,
+    /// Out to sea, clockwise from north.
+    pub heading_deg: f64,
+    /// Folder of the region the ferry sails to, next to this one.
+    pub to: String,
+    /// Index in the ports of that region.
+    pub to_port: usize,
 }
 
 /// What the player reads, in another language than Indonesian.

@@ -3,6 +3,7 @@
 use crate::bike_model::{self, BikeModel};
 use crate::car_model::{CarModel, Lights};
 use crate::convert::*;
+use crate::convoy::Mount;
 use crate::custom::Look;
 use crate::machine::{Machine, Params};
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
@@ -307,6 +308,22 @@ impl Car {
             Model::Car(m) => m.become_shape(),
             Model::Bike(m) => m.become_shape(),
         }
+    }
+
+    /// Carried by a ship, with nobody at the wheel. `solid` is where bodies
+    /// aboard are.
+    pub fn ride(&mut self, shown: &Mount, solid: &Mount, at: Vec3, turn: Quat) {
+        self.before = self.now;
+        self.now.position = shown.to_world(at);
+        self.now.orientation = shown.turn * turn;
+        let state = ChassisState {
+            position: solid.to_world(at).to_local(solid.origin),
+            orientation: solid.turn * turn,
+            velocity: Vec3::ZERO,
+            angular_velocity: Vec3::ZERO,
+        };
+        self.left = Some(state);
+        self.write(&state);
     }
 
     /// The camera sits where the driver's head is.

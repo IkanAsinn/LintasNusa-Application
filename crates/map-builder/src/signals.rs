@@ -528,7 +528,7 @@ mod tests {
         let net = build_network(&osm, &projection, &defaults, &Overrides::default()).unwrap();
         let far = DVec2::splat(600.0);
         let field = HeightField::from_fn(-far, far, 0, |_| Some(5.0));
-        let mut roads = crate::road::build_roads(&net, &field);
+        let mut roads = crate::road::build_roads(&net, &field, &[]);
         let mouths = build_mouths(&net, &mut roads, defaults.corner_radius_m);
         crate::passing::mark_passing(&net, &mut roads);
         let mut lanes = build_lanes(&net, &roads);
@@ -559,12 +559,14 @@ mod tests {
 
         fn poles(&self) -> Vec<Pole> {
             let courts = Forecourts::default();
+            let harbours = crate::port::Harbours::default();
             let ground = Ground::new(
                 &self.field,
                 &self.roads,
                 &self.net.attrs,
                 &self.mouths,
                 &courts,
+                &harbours,
                 70.0,
             );
             place_poles(

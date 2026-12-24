@@ -83,6 +83,9 @@ pub struct Scene {
     pub steps: u32,
     /// Footsteps on earth and grass instead of a hard floor.
     pub soft: f32,
+    /// Diesels of a ship, from 0 to 1.
+    pub ship: f32,
+    pub ship_horn: bool,
     pub others: [Passing; PASSING],
 }
 
@@ -415,6 +418,10 @@ pub struct Synth {
     foot: Filter,
     heel: Filter,
     footstep: f32,
+    /// Phases of the diesels and the horn of a ship.
+    hull: [f32; 6],
+    hull_noise: Filter,
+    ship_horn: f32,
     /// Follows the scene without steps.
     now: Scene,
 }
@@ -455,6 +462,9 @@ impl Synth {
             foot: Filter::new(Kind::Band, 1400.0, 0.8),
             heel: Filter::new(Kind::Low, 190.0, 1.0),
             footstep: 0.0,
+            hull: [0.0; 6],
+            hull_noise: Filter::new(Kind::Low, 95.0, 0.9),
+            ship_horn: 0.0,
             now: Scene::default(),
         }
     }
@@ -489,6 +499,10 @@ impl Synth {
         follow(&mut now.inside, to.inside, 0.10);
         follow(&mut now.shore, to.shore, 0.5);
         follow(&mut now.water, to.water, 0.25);
+        follow(&mut now.ship, to.ship, 1.5);
+        // Air needs a moment to make a pipe as long as this one speak.
+        let blow = f32::from(u8::from(to.ship_horn));
+        follow(&mut self.ship_horn, blow, 0.25);
         if now.steps != to.steps {
             now.steps = to.steps;
             now.soft = to.soft;
@@ -583,6 +597,7 @@ impl Synth {
             0.0
         };
 
+        let ship = self.sound_ship(s);
         let gust = 0.75 + 0.25 * (self.clock * 0.9).sin() * (self.clock * 0.37).sin();
         let swell = (0.5 + 0.5 * (self.clock * 0.55).sin()).powi(3);
         let [birds, crickets] = self.animals(s);
@@ -616,6 +631,7 @@ impl Synth {
                 + tap
                 + step
                 + horn
+                + ship
                 + (asphalt + rumble * 0.55) * (1.0 - 0.35 * s.inside)
                 + stones
                 + spray
@@ -630,6 +646,30 @@ impl Synth {
             let v = (out[ear] * 0.8 - side.rest).tanh() * 0.90;
             side.rest += v * (TAU * 12.0 / RATE);
             out[ear] = v;
+        }
+        out
+    }
+
+    /// Two slow diesels, a little apart, through steel; and the horn.
+    fn sound_ship(&mut self, s: &Scene) -> f32 {
+        let mut out = 0.0;
+        if s.ship > 0.001 {
+            for (phase, tone) in self.hull[..3].iter_mut().zip([24.5, 25.1, 49.4]) {
+                *phase = (*phase + tone / RATE).fract();
+                let a = *phase * TAU;
+                out += (a.sin() + 0.5 * (2.0 * a).sin() + 0.35 * (4.0 * a).sin()) * 0.045;
+            }
+            out += self.hull_noise.run(self.noise.next()) * 0.16;
+            out *= s.ship;
+        }
+        if self.ship_horn > 0.001 {
+            let chord = [73.4, 92.5, 110.0];
+            for (phase, tone) in self.hull[3..].iter_mut().zip(chord) {
+                *phase = (*phase + tone / RATE).fract();
+                let a = *phase * TAU;
+                let reed = (a.sin() + 0.7 * (2.0 * a).sin() + 0.5 * (3.0 * a).sin()).tanh();
+                out += reed * 0.15 * self.ship_horn * (1.0 - 0.45 * s.inside);
+            }
         }
         out
     }
@@ -866,6 +906,8 @@ mod tests {
             water: 1.0,
             steps: 1,
             soft: 0.5,
+            ship: 1.0,
+            ship_horn: true,
             others: [1, 2, 3].map(|id| passing(id, 0.0)),
         };
         for scene in [Scene::default(), full] {

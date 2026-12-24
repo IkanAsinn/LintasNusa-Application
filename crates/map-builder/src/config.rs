@@ -124,6 +124,20 @@ pub struct RegionSource {
     /// Seed for scattered objects.
     pub seed: u64,
     pub spawn: SpawnSource,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<PortSource>,
+}
+
+/// A ferry port as people write it down. See [`map_format::Port`].
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortSource {
+    pub name: String,
+    /// Middle of the quay edge.
+    pub at: LatLon,
+    pub heading_deg: f64,
+    pub to: String,
+    pub to_port: usize,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

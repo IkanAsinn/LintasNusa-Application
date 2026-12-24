@@ -5,6 +5,7 @@
 
 use crate::build::yaw_units;
 use crate::network::Network;
+use crate::port::{self, Harbours};
 use crate::road::Road;
 use crate::signals::Pole;
 use crate::site::{Forecourts, Poi, PoiKind, qibla};
@@ -20,6 +21,8 @@ const MAX_SPAN: f64 = 150.0;
 const LOT_SPACING: f64 = 16.5;
 /// Radius around a house without other houses, trees or poles.
 const HOUSE_CLEARANCE: f64 = 8.0;
+/// The middle of a house stays this far from the yard of a port.
+const PORT_CLEARANCE: f64 = 16.0;
 /// Fences stand this far behind the edge of the shoulder, past the poles.
 const FENCE_LINE: f64 = 2.5;
 /// Half the length of a fence model and where its gate is, right of the house.
@@ -119,6 +122,7 @@ impl Village {
         roads: &[Road],
         ground: &Ground,
         courts: &Forecourts,
+        harbours: &Harbours,
         pois: &[Poi],
         signals: &[Pole],
     ) -> Self {
@@ -135,6 +139,7 @@ impl Village {
             village.take(pole.at.plane(), 2.5);
         }
         village.place_stops(projection, roads, ground, courts, pois);
+        village.furnish_ports(projection, harbours);
         for (r, road) in roads.iter().enumerate() {
             village.build_houses(seed, r, road, net, ground);
         }
@@ -209,6 +214,23 @@ impl Village {
             self.add(kind, poi.at, up, front);
         }
         self.stops = self.houses.values().map(Vec::len).sum();
+    }
+
+    /// The yard is bare; travellers wait, eat and pray here.
+    fn furnish_ports(&mut self, projection: &Mercator, harbours: &Harbours) {
+        for (kind, at, front) in harbours.list.iter().flat_map(|h| h.placed()) {
+            match kind {
+                ObjectKind::Bench => {
+                    self.put(kind, at, port::LEVEL, yaw_units(front), [100; 3]);
+                    continue;
+                }
+                ObjectKind::PrayerRoom => {
+                    self.add(kind, at, port::LEVEL, -qibla(projection.inverse(at)));
+                }
+                _ => self.add(kind, at, port::LEVEL, front),
+            }
+            self.stops += 1;
+        }
     }
 
     fn build_houses(&mut self, seed: u64, r: usize, road: &Road, net: &Network, ground: &Ground) {
@@ -408,6 +430,9 @@ impl Village {
     fn building_ground(&self, at: DVec2, ground: &Ground) -> Option<f64> {
         let class = ground.land_class(at, [0, 0]);
         if class == land::SAND || class == land::SEA_FLOOR || ground.road_distance(at) < 5.0 {
+            return None;
+        }
+        if ground.port_distance(at) < PORT_CLEARANCE {
             return None;
         }
         if self.near_house(at, 2.0 * HOUSE_CLEARANCE) {

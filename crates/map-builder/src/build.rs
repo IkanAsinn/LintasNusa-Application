@@ -5,6 +5,7 @@ use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths};
 use crate::lanes::{build_lanes, cut_into_chunks};
 use crate::network::{Network, build_network};
+use crate::port::Harbours;
 use crate::road::Road;
 use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
@@ -58,8 +59,10 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let min = first.origin();
     let max = last.origin() + DVec2::splat(CHUNK_SIZE);
     let field = HeightField::from_sheets(&sheets, &projection, min, max, source.max_hole_cells);
-    let network = build_network(&osm, &projection, defaults, &overrides)?;
-    let mut roads = crate::road::build_roads(&network, &field);
+    let mut network = build_network(&osm, &projection, defaults, &overrides)?;
+    let harbours = Harbours::read(&source.ports, &projection);
+    let road_ends = harbours.connect(&mut network)?;
+    let mut roads = crate::road::build_roads(&network, &field, &road_ends);
     let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
     crate::passing::mark_passing(&network, &mut roads);
     let mut graph = build_lanes(&network, &roads);
@@ -73,6 +76,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &network.attrs,
         &mouths,
         &courts,
+        &harbours,
         defaults.earthwork_reach_m,
     );
 
@@ -111,6 +115,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &roads,
         &ground,
         &courts,
+        &harbours,
         &pois,
         &poles,
     );
@@ -198,8 +203,9 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             spawn,
             far_terrain: FAR_FILE.into(),
             chunks: ids.iter().map(|id| [id.x, id.y]).collect(),
+            ports: harbours.list.iter().map(|h| h.port.clone()).collect(),
         },
-        atlas: draw_atlas(&osm, &network, &roads, &chunks),
+        atlas: draw_atlas(&osm, &network, &roads, &chunks, &harbours),
         chunks,
         far,
         report,
@@ -209,7 +215,13 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
 }
 
 /// Centre lines of whole roads, split where the name changes, and places.
-fn draw_atlas(osm: &osm::OsmData, net: &Network, roads: &[Road], chunks: &[Chunk]) -> Atlas {
+fn draw_atlas(
+    osm: &osm::OsmData,
+    net: &Network,
+    roads: &[Road],
+    chunks: &[Chunk],
+    harbours: &Harbours,
+) -> Atlas {
     let names: BTreeMap<i64, &str> = osm
         .ways
         .iter()
@@ -250,6 +262,12 @@ fn draw_atlas(osm: &osm::OsmData, net: &Network, roads: &[Road], chunks: &[Chunk
             atlas.places.push(AtlasPlace { kind, at });
         }
     }
+    atlas
+        .places
+        .extend(harbours.list.iter().map(|h| AtlasPlace {
+            kind: PlaceKind::Port,
+            at: whole(h.middle()),
+        }));
     atlas.places.sort_by_key(|p| (p.kind, p.at));
     atlas
 }
@@ -464,7 +482,7 @@ fn place_objects(
                 for side in [-1.0, 1.0] {
                     let p = s.offset(side * (s.half_width + s.shoulder + 0.3));
                     let at_lights = signals.iter().any(|s| s.at.plane().distance(p) < 1.5);
-                    if courts.distance(p) < 1.0 || at_lights {
+                    if courts.distance(p) < 1.0 || ground.port_distance(p) < 1.0 || at_lights {
                         continue;
                     }
                     let up = ground.height(p) - 0.1;

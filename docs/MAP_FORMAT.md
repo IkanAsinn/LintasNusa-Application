@@ -6,14 +6,16 @@ Versi format: **5**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan
 
 ```text
 data/build/<region>/
-├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk
-├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah
+├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk, pelabuhan
+├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah, pelabuhan
 ├── far.lnf            # medan jauh untuk seluruh region
 ├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
 └── chunks/<pulau>_<x>_<y>.lnc
 ```
 
 `atlas.toml` hanya untuk peta yang dilihat pemain. Posisinya meter bulat di bidang pulau (timur, utara), dan garisnya disederhanakan dengan simpangan paling besar 1 m.
+
+Tanpa pilihan, `map-builder build` membangun kedua region contoh sekaligus: `data/build/sample` dan `data/build/sample_west`. Dengan `--source` atau `--out`, hanya satu region yang dibangun.
 
 `region.toml` ditulis paling akhir, jadi build yang terputus tidak terlihat seperti build yang lengkap.
 
@@ -24,6 +26,30 @@ data/build/<region>/
 - Chunk `(x, y)` menutupi 512 x 512 m mulai dari `(x * 512, y * 512)`. `x` ke timur, `y` ke utara.
 - Posisi disimpan sebagai `i32` relatif terhadap sudut barat daya chunk, dalam satuan **1/1024 m**. Pembulatan dilakukan di grid seluruh pulau, sehingga titik dunia yang sama menghasilkan verteks yang sama persis di chunk mana pun.
 - Saat menjadi mesh: `+X` timur, `+Y` atas, `-Z` utara.
+
+## Pelabuhan
+
+`region.toml` hasil build memuat satu `[[ports]]` per pelabuhan feri. Bagian ini boleh tidak ada, jadi versi format tidak naik.
+
+| Kolom | Isi |
+|---|---|
+| `name` | Nama pelabuhan |
+| `east`, `north` | Tengah tepi dermaga, meter di bidang pulau. Tingginya muka laut |
+| `heading_deg` | Arah ke laut, searah jarum jam dari utara bidang pulau |
+| `to` | Nama folder region tujuan, di sebelah folder region ini |
+| `to_port` | Nomor pelabuhan di region tujuan, mulai dari 0 |
+
+`region.toml` **sumber** memakai kolom yang sama, tetapi titiknya ditulis sebagai `at = { lat, lon }`.
+
+Ukuran di bawah memakai kerangka pelabuhan: `f` meter ke arah laut dan `r` meter ke kanan, dihitung dari titik itu.
+
+- **Pelataran**: r -52 sampai 28, f -150 sampai 0, permukaan 3,0 m di atas laut. Bangunan terminal, dinding dermaga, dan aspalnya adalah model di game, bukan bagian map.
+- **Tanah**: di bawah pelataran paling tinggi 2,68 m. Di tepi darat (f di bawah -57) tepat 2,68 m, lalu menyambung ke tanah asli dengan lereng. Di dekat dermaga tanah turun sampai -7,6 m, di atas kaki dinding model (-8 m).
+- **Kolam**: dasar laut -7,6 m atau lebih dalam untuk r -45 sampai 45 dan f 0 sampai 200.
+- **Jalan**: harus ada jalan yang berakhir paling jauh 4 m dari f -150, r 0. Ujungnya digeser tepat ke titik itu. Tingginya 3,0 m, 30 m terakhir harus lurus searah pelabuhan, dan di ujungnya aspal rata tanpa punggung. Kalau tidak ada, build berhenti dengan pesan yang menyebut koordinat yang seharusnya.
+- **Objek**: tidak ada tanaman, rumah, tiang, atau patok di pelataran. Pembangun map menaruh musholla, toilet, tiga warung, satu kios, dan tiga bangku di bagian yang kosong (r -50 sampai -26, f -52 sampai -12), sebagai objek `OBJS` biasa setinggi 3,0 m.
+
+Di `atlas.toml` pelabuhan adalah tempat berjenis `port`, di tengah pelataran.
 
 ## Pembungkus file
 

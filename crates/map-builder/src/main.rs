@@ -2,16 +2,21 @@ use geo::ChunkId;
 use map_builder::Result;
 use map_builder::build::{build_region, read_chunk, read_manifest, write_region};
 use map_builder::config::RoadDefaults;
+use map_builder::sample;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 map-builder: turns OSM and elevation data into Lintas Nusa chunks
 
-  map-builder sample [--out data/sample]
-      Write the synthetic sample region (sources, not chunks).
+  map-builder sample [--out data]
+      Write the sources (not chunks) of both synthetic sample regions, in the
+      folders sample and sample_west.
+  map-builder build [--roads FILE]
+      Build both sample regions into data/build.
   map-builder build [--source data/sample] [--out data/build/sample] [--roads FILE]
-      Build all chunks of a region. --roads replaces the built-in road defaults.
+      With --source or --out: build all chunks of that one region. --roads
+      replaces the built-in road defaults.
   map-builder export-glb [--map data/build/sample] --out FILE [--chunk X,Y [--radius N]]
       Export chunks as GLB. Without --chunk, the whole region.
 ";
@@ -52,22 +57,27 @@ fn run() -> Result<()> {
     };
     match command {
         "sample" => {
-            let out = Args::parse(rest, &["--out"])?.path("--out", "data/sample");
-            map_builder::sample::write_sample(&out)?;
+            let out = Args::parse(rest, &["--out"])?.path("--out", "data");
+            sample::write_samples(&out)?;
             println!("Data buatan ditulis ke {}", out.display());
         }
         "build" => {
             let args = Args::parse(rest, &["--source", "--out", "--roads"])?;
-            let out = args.path("--out", "data/build/sample");
             let defaults = RoadDefaults::load(args.get("--roads").map(Path::new))?;
-            let built = build_region(&args.path("--source", "data/sample"), &defaults)?;
-            write_region(&built, &out)?;
-            print!("{}", built.report);
-            println!(
-                "\n{} chunk ditulis ke {}",
-                built.chunks.len(),
-                out.display()
-            );
+            let jobs = if args.get("--source").or(args.get("--out")).is_some() {
+                let source = args.path("--source", "data/sample");
+                vec![(source, args.path("--out", "data/build/sample"))]
+            } else {
+                [sample::EAST, sample::WEST]
+                    .map(|name| {
+                        (
+                            Path::new("data").join(name),
+                            Path::new("data/build").join(name),
+                        )
+                    })
+                    .to_vec()
+            };
+            build(&jobs, &defaults)?;
         }
         "export-glb" => export_glb(&Args::parse(
             rest,
@@ -75,6 +85,31 @@ fn run() -> Result<()> {
         )?)?,
         "help" | "--help" | "-h" => print!("{USAGE}"),
         other => return Err(format!("unknown command '{other}'\n\n{USAGE}")),
+    }
+    Ok(())
+}
+
+/// Builds every source folder into its output folder, all at the same time.
+fn build(jobs: &[(PathBuf, PathBuf)], defaults: &RoadDefaults) -> Result<()> {
+    let results: Vec<Result<_>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = jobs
+            .iter()
+            .map(|(source, out)| {
+                scope.spawn(move || {
+                    let built = build_region(source, defaults)?;
+                    write_region(&built, out)?;
+                    Ok((built.report, built.chunks.len()))
+                })
+            })
+            .collect();
+        let finished = handles.into_iter();
+        finished
+            .map(|h| h.join().expect("a build panicked"))
+            .collect()
+    });
+    for ((_, out), result) in jobs.iter().zip(results) {
+        let (report, chunks) = result?;
+        println!("{report}\n{chunks} chunk ditulis ke {}\n", out.display());
     }
     Ok(())
 }

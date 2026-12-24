@@ -2,7 +2,8 @@
 //!
 //! Pipeline: `osm` + `dem` -> `network` (which ways form one road) ->
 //! `alignment` (smooth plan) -> `profile` (smooth heights) -> `road` ->
-//! `junction`, `passing`, `lanes`, `signals`, `terrain`, `scenery` -> `build` (chunks on disk).
+//! `junction`, `passing`, `lanes`, `signals`, `port`, `terrain`, `scenery` -> `build`
+//! (chunks on disk).
 
 pub mod alignment;
 pub mod build;
@@ -14,6 +15,7 @@ pub mod lanes;
 pub mod network;
 pub mod osm;
 pub mod passing;
+pub mod port;
 pub mod profile;
 pub mod road;
 pub mod sample;

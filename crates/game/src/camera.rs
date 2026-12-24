@@ -47,7 +47,8 @@ impl CameraRig {
     pub fn new(parent: &mut Gd<Node3D>) -> Self {
         let mut node = Camera3D::new_alloc();
         node.set_name("Camera");
-        node.set_far(20_000.0);
+        // The other island is seen across the strait.
+        node.set_far(32_000.0);
         parent.add_child(&node);
         node.make_current();
         Self {

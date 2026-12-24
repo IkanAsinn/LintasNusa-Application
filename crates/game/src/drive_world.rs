@@ -5,9 +5,12 @@ use crate::camera::{CameraRig, View};
 use crate::car::{Car, nearest_road_spot};
 use crate::controls::{Device, Inputs, help, help_photo};
 use crate::convert::{to_glam, to_godot};
+use crate::convoy::Mount;
+use crate::crossing::Crossing;
 use crate::custom::{Look, PRESETS, Slot};
 use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
+use crate::ferry::Harbour;
 use crate::garage::saved_look;
 use crate::graphics::{Quality, keep_out_of_bounce};
 use crate::interlude::{Interlude, Shot, Sleep};
@@ -18,7 +21,7 @@ use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::signals::Signals;
 use crate::sound::Sound;
-use crate::streamer::{Streamer, read_atlas, read_chunk, read_manifest};
+use crate::streamer::{self, Streamer, read_atlas, read_chunk, read_manifest};
 use crate::synth::Scene;
 use crate::traffic::{Others, Player, saved_level};
 use crate::vehicles::{self, VEHICLES};
@@ -29,8 +32,8 @@ use godot::classes::Performance;
 use godot::classes::performance::Monitor;
 use godot::classes::viewport::Msaa;
 use godot::classes::{
-    DirectionalLight3D, DisplayServer, Engine, INode3D, MeshInstance3D, Os, ProjectSettings,
-    WorldEnvironment,
+    DirectionalLight3D, DisplayServer, Engine, INode3D, MeshInstance3D, Os, PackedScene,
+    ProjectSettings, ResourceLoader, WorldEnvironment,
 };
 use godot::prelude::*;
 use std::path::PathBuf;
@@ -71,6 +74,9 @@ pub struct Drive {
     /// Brakes stay on after a start or reset until the player drives off.
     pub parked: bool,
     pub outing: Outing,
+    /// Only on maps with a port.
+    pub harbour: Option<Harbour>,
+    pub crossing: Crossing,
     pub parent: Gd<Node3D>,
 }
 
@@ -98,7 +104,7 @@ const MORE_FRAMES: u32 = 4;
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
 pub struct DriveWorld {
-    drive: Option<Drive>,
+    pub drive: Option<Drive>,
     error: GString,
     screenshot: Option<Screenshot>,
     #[export]
@@ -229,15 +235,22 @@ impl INode3D for DriveWorld {
             return;
         }
         d.clock += dt;
+        d.crossing.hoot = (d.crossing.hoot - dt as f32).max(0.0);
         let mut state = d.car.state();
         let mut position = WorldPos::from_local(state.position, d.origin.origin());
 
         // First, so everything below works around one origin.
         let shift = d.origin.update(d.player_position());
         if let Some(by) = shift {
-            d.car.shift(by);
-            if let Some(w) = &mut d.outing.walker {
-                w.shift(d.origin.origin());
+            // Aboard a ship under way bodies keep their place.
+            if !d.is_sailing() {
+                d.car.shift(by);
+                if let Some(w) = &mut d.outing.walker {
+                    w.shift(d.origin.origin());
+                }
+            }
+            if let Some(h) = &mut d.harbour {
+                h.move_to_origin(d.origin.origin());
             }
             d.streamer.move_to_origin(d.origin.origin());
             d.scenery.move_to_origin(d.origin.origin());
@@ -257,6 +270,12 @@ impl INode3D for DriveWorld {
             dt,
         );
 
+        if d.is_sailing() {
+            d.sail(&world, dt);
+            return;
+        }
+        d.work_in_port(&world, dt as f32);
+
         if d.outing.walker.is_some() || d.outing.interlude.is_some() {
             if let (Some(w), None) = (&mut d.outing.walker, &d.outing.interlude) {
                 let busy = d.outing.menu.is_some();
@@ -265,12 +284,18 @@ impl INode3D for DriveWorld {
                 } else {
                     d.inputs.walk_direction()
                 };
-                let streamer = &d.streamer;
+                let (streamer, harbour) = (&d.streamer, d.harbour.as_ref());
+                let feet = w.position().up;
                 w.step(
                     wish,
                     d.inputs.held("foot_run"),
                     d.origin.origin(),
-                    |p| streamer.ground_height(p),
+                    |p| {
+                        // Nobody walks into deep water or off the loaded map.
+                        let ground = streamer.ground_height(p.plane());
+                        harbour.is_some_and(|h| h.is_paved(p))
+                            || ground.is_some_and(|h| h >= -0.7 || h >= feet)
+                    },
                     dt as f32,
                 );
                 let at = w.position();
@@ -337,10 +362,11 @@ impl INode3D for DriveWorld {
             .filter
             .update(&input, speed, wheelbase, max_steer, dt as f32);
         // Off the pavement the tyres run on earth and grass.
-        let beside = d
-            .streamer
-            .nearest_station(position.plane())
-            .is_none_or(|(c, s)| c.plane().distance(position.plane()) > s.half_width_m() + 0.4);
+        let paved = d.harbour.as_ref().is_some_and(|h| h.is_paved(position));
+        let beside = !paved
+            && d.streamer
+                .nearest_station(position.plane())
+                .is_none_or(|(c, s)| c.plane().distance(position.plane()) > s.half_width_m() + 0.4);
         let ease = (dt as f32 / 0.15).min(1.0);
         d.off_road += (f32::from(u8::from(beside)) - d.off_road) * ease;
         let wet = d.atmosphere.wetness;
@@ -403,8 +429,22 @@ impl INode3D for DriveWorld {
                     new_quality = Some(d.quality);
                 }
             }
-            if driving {
+            if driving && !d.film() {
                 d.drive_buttons();
+            }
+        }
+        if let Some(trip) = d.crossing.trip.take() {
+            match d.set_out(trip) {
+                Ok(()) if d.crossing.resumes.is_some() => {
+                    d.started = false;
+                    self.show_loading();
+                    return;
+                }
+                Ok(()) => {}
+                Err(e) => {
+                    godot_error!("{e}");
+                    d.outing.say(tr("Perjalanan tidak bisa dimulai."));
+                }
             }
         }
         let t = if d.started && !still {
@@ -448,7 +488,10 @@ impl INode3D for DriveWorld {
             dt as f32,
         );
         let posed = argument("at")
-            .and_then(|a| view_at(&d.streamer, position, &a))
+            .and_then(|a| {
+                d.view_in_port(&a)
+                    .or_else(|| view_at(&d.streamer, position, &a))
+            })
             .or_else(|| fixed_view(|p| d.streamer.ground_height(p)));
         if let Some(shot) = posed.or_else(|| d.free_shot(t)) {
             d.camera.show(&shot, origin);
@@ -464,6 +507,21 @@ impl INode3D for DriveWorld {
             lamps,
             d.atmosphere.night(),
         );
+        let clock = d.clock;
+        if let Some(h) = &mut d.harbour {
+            let mount = h.ship.mount(t, clock, origin);
+            let night = d.atmosphere.night();
+            h.draw(&mount, eye.eye, night.max(d.atmosphere.rain() * 0.3));
+            let ground = if h.voyage().is_some() {
+                mount
+            } else {
+                Mount::of(h.frame(), origin)
+            };
+            h.convoy.draw(&mut d.others, &ground, t, lamps, night);
+        }
+        // A roof of steel keeps the rain out.
+        let roofed = d.is_under_deck(eye.eye);
+        let rain = if roofed { 0.0 } else { d.atmosphere.rain() };
         let senses = d.car.senses();
         let inside = d.is_inside();
         d.car.first_person(inside);
@@ -485,7 +543,7 @@ impl INode3D for DriveWorld {
             Vec3::ZERO
         };
         d.effects.update(
-            d.atmosphere.rain(),
+            rain,
             d.atmosphere.wetness,
             d.off_road,
             speed.abs(),
@@ -501,7 +559,7 @@ impl INode3D for DriveWorld {
                 ((senses.shaking - 0.10) * 1.3).clamp(0.0, 0.8) + 0.22 * d.off_road * pace,
             );
             let (steps, soft) = d.outing.walker.as_ref().map_or((0, 0.0), |w| {
-                let feet = w.position();
+                let feet = d.player_position();
                 let ground = d.streamer.ground_height(feet.plane());
                 // Floors and pavement lie above the ground.
                 let hard = ground.is_none_or(|h| feet.up > h + 0.05);
@@ -522,7 +580,7 @@ impl INode3D for DriveWorld {
                 squeal: senses.sliding,
                 off_road: d.off_road,
                 wet: d.atmosphere.wetness,
-                rain: d.atmosphere.rain(),
+                rain: rain.max(d.atmosphere.rain() * 0.35),
                 night: d.atmosphere.night(),
                 inside: f32::from(u8::from(sheltered)),
                 horn: (d.outing.is_driving() && d.inputs.held("drive_horn"))
@@ -532,6 +590,8 @@ impl INode3D for DriveWorld {
                 wiper: d.car.wiper(),
                 others: d.others.heard(origin, eye.eye.to_local(origin), right),
                 shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
+                ship: d.hears_ship(eye.eye),
+                ship_horn: d.crossing.hoot > 0.0,
             });
         }
         let active = [position, d.player_position()];
@@ -664,6 +724,11 @@ impl DriveWorld {
         let Some(d) = self.drive.as_mut().filter(|d| !d.started) else {
             return;
         };
+        if let Some(how) = d.crossing.resumes.take() {
+            d.started = true;
+            d.resume(how);
+            return;
+        }
         d.car.enter(&world);
         // From here on it counts as driving, not loading.
         d.streamer.times = Default::default();
@@ -696,6 +761,7 @@ impl DriveWorld {
         if let Some(place) = argument("walk") {
             d.begin_on_foot(&place);
         }
+        d.begin_in_port(&world);
         let (player, hour) = (d.as_player(), d.atmosphere.hour);
         // --traffic-warm=SECONDS lets it run before anybody looks.
         let warm = number("traffic-warm", 0.0);
@@ -863,6 +929,18 @@ impl DriveWorld {
 }
 
 impl DriveWorld {
+    /// The loading screen once more, for a trip that is left out.
+    fn show_loading(&mut self) {
+        let screen = ResourceLoader::singleton()
+            .load("res://ui/loading.tscn")
+            .and_then(|r| r.try_cast::<PackedScene>().ok())
+            .and_then(|s| s.instantiate());
+        if let (Some(screen), Some(mut parent)) = (screen, self.base().get_parent()) {
+            // It asks this very node things as soon as it is there.
+            parent.call_deferred("add_child", &[screen.to_variant()]);
+        }
+    }
+
     fn start(&mut self) -> Result<Drive, String> {
         let folder = map_folder();
         let rebuild = |e: String| {
@@ -942,12 +1020,22 @@ impl DriveWorld {
             None => saved_level(),
         };
         let others = Others::new(parent.clone(), level, number("traffic-seed", 1.0) as u64)?;
+        let look = streamer::Look::load()?;
+        let harbour = Harbour::new(
+            &folder,
+            &manifest,
+            parent.clone(),
+            world.get_space(),
+            origin.origin(),
+            look.clone(),
+        )?;
         let streamer = Streamer::new(
             folder,
             manifest,
             parent.clone(),
             world.get_space(),
             origin.origin(),
+            look,
         )?;
         let mut car = Car::new(vehicle, None, &mut parent)?;
         // --look=PRESET, as in the garage, with _ for spaces.
@@ -1017,6 +1105,8 @@ impl DriveWorld {
             started: false,
             parked: false,
             outing: Outing::default(),
+            harbour,
+            crossing: Crossing::default(),
             parent,
         })
     }
@@ -1119,6 +1209,9 @@ impl Drive {
         if self.inputs.pressed("map_big") {
             self.outing.big_map = !self.outing.big_map;
         }
+        if self.is_sailing() {
+            return;
+        }
         if self.inputs.pressed("drive_reset") {
             self.put_on_road();
         }
@@ -1135,7 +1228,7 @@ impl Drive {
     }
 
     /// What the drivers around can see of the player.
-    fn as_player(&self) -> Player {
+    pub fn as_player(&self) -> Player {
         let pose = self.car.pose();
         let forward = pose.orientation * Vec3::NEG_Z;
         let forward = DVec3::new(forward.x.into(), (-forward.z).into(), forward.y.into());
@@ -1144,8 +1237,7 @@ impl Drive {
         let half = f64::from(self.car.shape.size[2]) / 2.0;
         let ahead = f64::from(-self.car.params.body().box_center_m[2]);
         let velocity = self.car.state().velocity;
-        let walker = self.outing.walker.as_ref().map(|w| {
-            let p = w.position();
+        let walker = self.on_foot().map(|(p, _)| {
             let p = DVec3::new(p.east, p.north, p.up);
             Actor {
                 front: p + DVec3::Y * 0.3,
@@ -1174,7 +1266,7 @@ impl Drive {
     }
 
     /// Puts the car on the nearest loaded road, at rest.
-    fn put_on_road(&mut self) {
+    pub fn put_on_road(&mut self) {
         let here = self.car.pose().position.plane();
         let Some((spot, forward, normal)) =
             nearest_road_spot(&self.streamer, here, self.car.forward())

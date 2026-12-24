@@ -3,6 +3,7 @@
 use crate::alignment::{SpanRule, smooth_plan};
 use crate::dem::HeightField;
 use crate::network::{Network, WayAttrs};
+use crate::port::{self, RoadEnd};
 use crate::profile::{ProfileInput, solve};
 use glam::DVec2;
 use std::collections::BTreeMap;
@@ -173,7 +174,10 @@ struct Draft {
     grade_excess: f64,
 }
 
-pub fn build_roads(net: &Network, field: &HeightField) -> Vec<Road> {
+/// `ports` are the road ends whose height and direction a ferry port decides.
+pub fn build_roads(net: &Network, field: &HeightField, ports: &[RoadEnd]) -> Vec<Road> {
+    let at_port =
+        |chain: usize| [0, 1].map(|end| ports.iter().any(|p| (p.chain, p.end) == (chain, end)));
     let mut drafts: Vec<Draft> = net
         .chains
         .iter()
@@ -219,12 +223,13 @@ pub fn build_roads(net: &Network, field: &HeightField) -> Vec<Road> {
     // end on another one, so repeat until nothing moves.
     let mut joint_height: BTreeMap<i64, f64> = BTreeMap::new();
     for _ in 0..12 {
-        for (draft, chain) in drafts.iter_mut().zip(&net.chains) {
+        for (c, (draft, chain)) in drafts.iter_mut().zip(&net.chains).enumerate() {
             solve_heights(
                 draft,
                 chain
                     .ends
                     .map(|e| e.and_then(|n| joint_height.get(&n).copied())),
+                at_port(c),
                 &net.attrs,
             );
         }
@@ -251,11 +256,20 @@ pub fn build_roads(net: &Network, field: &HeightField) -> Vec<Road> {
     drafts
         .into_iter()
         .zip(&net.chains)
-        .map(|(draft, chain)| finish(draft, chain.ends, &net.attrs))
+        .enumerate()
+        .map(|(c, (draft, chain))| finish(draft, chain.ends, at_port(c), &net.attrs))
         .collect()
 }
 
-fn solve_heights(draft: &mut Draft, ends: [Option<f64>; 2], attrs: &[WayAttrs]) {
+fn solve_heights(
+    draft: &mut Draft,
+    mut ends: [Option<f64>; 2],
+    at_port: [bool; 2],
+    attrs: &[WayAttrs],
+) {
+    for (height, _) in ends.iter_mut().zip(at_port).filter(|e| e.1) {
+        *height = Some(port::LEVEL);
+    }
     let per_interval = |f: &dyn Fn(&WayAttrs) -> f64| -> Vec<f64> {
         draft.intervals.iter().map(|&(a, _)| f(&attrs[a])).collect()
     };
@@ -265,13 +279,18 @@ fn solve_heights(draft: &mut Draft, ends: [Option<f64>; 2], attrs: &[WayAttrs]) 
         if height.is_none() {
             continue;
         }
+        let (length, grade) = if at_port[end] {
+            (port::LEVEL_STRETCH, 0.0)
+        } else {
+            (LANDING_LENGTH, LANDING_GRADE)
+        };
         let mut walked = 0.0;
         for k in 0..count {
             let i = if end == 0 { k } else { count - 1 - k };
-            if walked >= LANDING_LENGTH {
+            if walked >= length {
                 break;
             }
-            max_grade[i] = max_grade[i].min(LANDING_GRADE);
+            max_grade[i] = max_grade[i].min(grade);
             walked += draft.length[i];
         }
     }
@@ -292,7 +311,7 @@ fn solve_heights(draft: &mut Draft, ends: [Option<f64>; 2], attrs: &[WayAttrs]) 
     draft.grade_excess = profile.grade_excess;
 }
 
-fn finish(draft: Draft, ends: [Option<i64>; 2], attrs: &[WayAttrs]) -> Road {
+fn finish(draft: Draft, ends: [Option<i64>; 2], at_port: [bool; 2], attrs: &[WayAttrs]) -> Road {
     let n = draft.points.len();
     let mut along = vec![0.0; n];
     for i in 1..n {
@@ -332,7 +351,7 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], attrs: &[WayAttrs]) -> Road {
             let mut bank = (speed[i] * speed[i] * bend[i] / (3.0 * 9.81))
                 .clamp(-MAX_SUPERELEVATION, MAX_SUPERELEVATION);
             for (end, at) in [(0, along[i]), (1, along[n - 1] - along[i])] {
-                if ends[end].is_some() {
+                if ends[end].is_some() || at_port[end] {
                     bank *= ((at - LANDING_LENGTH) / 20.0).clamp(0.0, 1.0);
                 }
             }
@@ -344,14 +363,20 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], attrs: &[WayAttrs]) -> Road {
             } else {
                 (inner, outer)
             };
+            // The yard of a port has no crown.
+            let crown = [(0, along[i]), (1, along[n - 1] - along[i])]
+                .into_iter()
+                .filter(|&(end, _)| at_port[end])
+                .map(|(_, at)| ((at - STATION_SPACING) / LANDING_LENGTH).clamp(0.0, 1.0))
+                .fold(1.0, f64::min);
             RoadStation {
                 pos: draft.points[i],
                 up: draft.heights[i],
                 right: DVec2::new(forward[i].y, -forward[i].x),
                 half_width: half_width[i],
                 shoulder: shoulder[i],
-                left_slope,
-                right_slope,
+                left_slope: left_slope * crown,
+                right_slope: right_slope * crown,
                 along: along[i],
             }
         })

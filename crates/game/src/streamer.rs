@@ -14,6 +14,7 @@ use godot::prelude::*;
 use map_format::*;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -141,11 +142,25 @@ pub struct StepTimes {
     pub update: f64,
 }
 
-struct Look {
-    terrain: Option<Gd<Material>>,
+/// Materials and models, the same on every island.
+pub struct Look {
+    pub terrain: Option<Gd<Material>>,
     road: Option<Gd<Material>>,
     plain: Option<Gd<Material>>,
     models: Models,
+}
+
+impl Look {
+    pub fn load() -> Result<Rc<Self>, String> {
+        let mut models = Models::load()?;
+        models.meshes.extend(box_meshes());
+        Ok(Rc::new(Self {
+            terrain: load_material("res://materials/terrain.tres"),
+            road: load_material("res://materials/road.tres"),
+            plain: load_material("res://materials/car.tres"),
+            models,
+        }))
+    }
 }
 
 pub struct Streamer {
@@ -154,7 +169,7 @@ pub struct Streamer {
     live: HashMap<ChunkId, Live>,
     requested: HashSet<ChunkId>,
     far_tiles: HashMap<ChunkId, Gd<MeshInstance3D>>,
-    look: Look,
+    pub look: Rc<Look>,
     parent: Gd<Node3D>,
     space: Rid,
     jobs: Option<Sender<ChunkId>>,
@@ -181,6 +196,14 @@ pub fn read_atlas(dir: &Path) -> Result<Atlas, String> {
     toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+pub fn read_far(dir: &Path, manifest: &RegionManifest) -> Result<FarTerrain, String> {
+    let path = dir.join(&manifest.far_terrain);
+    std::fs::read(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|b| FarTerrain::decode(&b).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk, String> {
     let path = dir.join(chunk_file_name(id));
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -194,10 +217,9 @@ impl Streamer {
         parent: Gd<Node3D>,
         space: Rid,
         origin: DVec2,
+        look: Rc<Look>,
     ) -> Result<Self, String> {
-        let mut models = Models::load()?;
-        models.meshes.extend(box_meshes());
-        let views = models.views;
+        let views = look.models.views;
         let (jobs, job_queue) = channel::<ChunkId>();
         let (results, done) = channel();
         let job_queue = Arc::new(Mutex::new(job_queue));
@@ -217,22 +239,12 @@ impl Streamer {
             })
             .collect();
 
-        let look = Look {
-            terrain: load_material("res://materials/terrain.tres"),
-            road: load_material("res://materials/road.tres"),
-            plain: load_material("res://materials/car.tres"),
-            models,
-        };
         let known = manifest
             .chunks
             .iter()
             .map(|c| ChunkId::new(manifest.island, c[0], c[1]))
             .collect();
-        let far_path = dir.join(&manifest.far_terrain);
-        let far = std::fs::read(&far_path)
-            .map_err(|e| e.to_string())
-            .and_then(|b| FarTerrain::decode(&b).map_err(|e| e.to_string()))
-            .map_err(|e| format!("{}: {e}", far_path.display()))?;
+        let far = read_far(&dir, &manifest)?;
         let mut streamer = Self {
             manifest,
             known,
@@ -476,6 +488,17 @@ impl Streamer {
         }
         for (&id, tile) in &mut self.far_tiles {
             tile.set_position(chunk_position(id, origin));
+        }
+    }
+
+    /// Takes everything out of the world, before another map comes.
+    pub fn close(&mut self) {
+        for (_, mut live) in self.live.drain() {
+            free_bodies(&mut live.bodies);
+            live.root.queue_free();
+        }
+        for (_, mut tile) in self.far_tiles.drain() {
+            tile.queue_free();
         }
     }
 

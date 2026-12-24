@@ -31,6 +31,7 @@ pub enum PlaceKind {
     Fuel,
     Prayer,
     Toilet,
+    Port,
 }
 
 /// Leaves out points that lie within `tolerance` of the line without them.

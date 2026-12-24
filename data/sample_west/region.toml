@@ -1,0 +1,36 @@
+name = "Pulau Contoh Barat"
+synthetic = true
+island = "sumatra"
+attribution = "Data buatan untuk pengembangan. Bukan lokasi asli."
+facts = ["Pulau ini juga tidak ada di dunia nyata. Pulau Contoh berada sekitar 28 km di sebelah timurnya.", "Kapal feri di game ini punya pintu di kedua ujung, jadi kendaraan masuk dan keluar tanpa mundur.", "Di simpangan tanpa lampu di pulau ini, kendaraan dari arah perbukitan memberi jalan kepada kendaraan di jalan utama.", "Dengan jarak dua detik dari kendaraan di depan, ada waktu untuk bereaksi kalau kendaraan itu mengerem."]
+osm = "sample.osm"
+dem = ["dem.tif"]
+max_hole_cells = 600
+seed = 2
+
+[english]
+attribution = "Made-up data for development. Not a real place."
+facts = ["This island does not exist either. Pulau Contoh lies about 28 km to the east.", "The ferries in this game have a door at both ends, so nobody has to reverse on or off.", "At the junction without lights on this island, traffic from the hills gives way to the main road.", "Staying two seconds behind the vehicle ahead leaves time to react when it brakes."]
+
+[bounds]
+south = -8.613954811947874
+west = 105.23015500502112
+north = -8.577283328151092
+east = 105.26700029786522
+
+[spawn]
+heading_deg = 290.0
+
+[spawn.at]
+lat = -8.598575440695635
+lon = 105.2584054628222
+
+[[ports]]
+name = "Pelabuhan Contoh Barat"
+heading_deg = 100.0
+to = "sample"
+to_port = 0
+
+[ports.at]
+lat = -8.59963240084558
+lon = 105.26236538682107

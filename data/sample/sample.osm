@@ -1,6 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- DATA BUATAN / SYNTHETIC. Not a real place, not from OpenStreetMap. -->
 <osm version="0.6" generator="map-builder sample">
+  <node id="-391" lat="-8.5999053" lon="105.5176791"/>
+  <node id="-390" lat="-8.5996168" lon="105.5176791"/>
+  <node id="-389" lat="-8.5993284" lon="105.5176791"/>
+  <node id="-388" lat="-8.5991656" lon="105.5176599"/>
+  <node id="-387" lat="-8.5990039" lon="105.5176157"/>
+  <node id="-386" lat="-8.5988547" lon="105.5175291"/>
+  <node id="-385" lat="-8.5987245" lon="105.5174165"/>
+  <node id="-384" lat="-8.5986327" lon="105.5172999"/>
+  <node id="-383" lat="-8.5985533" lon="105.5171448"/>
+  <node id="-382" lat="-8.5984716" lon="105.5169280"/>
+  <node id="-381" lat="-8.5983730" lon="105.5166377"/>
+  <node id="-380" lat="-8.5983084" lon="105.5164570"/>
+  <node id="-379" lat="-8.5982361" lon="105.5162550"/>
+  <node id="-378" lat="-8.5981556" lon="105.5160294"/>
+  <node id="-377" lat="-8.5980666" lon="105.5157773"/>
+  <node id="-376" lat="-8.5979866" lon="105.5155484"/>
+  <node id="-375" lat="-8.5978988" lon="105.5152952"/>
+  <node id="-374" lat="-8.5978068" lon="105.5150297"/>
+  <node id="-373" lat="-8.5977142" lon="105.5147638"/>
+  <node id="-372" lat="-8.5976249" lon="105.5145095"/>
+  <node id="-371" lat="-8.5975553" lon="105.5142885"/>
+  <node id="-370" lat="-8.5975030" lon="105.5140929"/>
+  <node id="-369" lat="-8.5974432" lon="105.5138901"/>
+  <node id="-368" lat="-8.5973509" lon="105.5136474"/>
   <node id="-367" lat="-8.5813555" lon="105.5031532"/>
   <node id="-366" lat="-8.5813195" lon="105.5034973"/>
   <node id="-365" lat="-8.5813826" lon="105.5038777"/>
@@ -816,5 +840,39 @@
     <tag k="surface" v="asphalt"/>
     <tag k="synthetic" v="yes"/>
     <tag k="width" v="3.5"/>
+  </way>
+  <way id="-9">
+    <nd ref="-1"/>
+    <nd ref="-368"/>
+    <nd ref="-369"/>
+    <nd ref="-370"/>
+    <nd ref="-371"/>
+    <nd ref="-372"/>
+    <nd ref="-373"/>
+    <nd ref="-374"/>
+    <nd ref="-375"/>
+    <nd ref="-376"/>
+    <nd ref="-377"/>
+    <nd ref="-378"/>
+    <nd ref="-379"/>
+    <nd ref="-380"/>
+    <nd ref="-381"/>
+    <nd ref="-382"/>
+    <nd ref="-383"/>
+    <nd ref="-384"/>
+    <nd ref="-385"/>
+    <nd ref="-386"/>
+    <nd ref="-387"/>
+    <nd ref="-388"/>
+    <nd ref="-389"/>
+    <nd ref="-390"/>
+    <nd ref="-391"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="maxspeed" v="50"/>
+    <tag k="name" v="Jalan Contoh Pelabuhan"/>
+    <tag k="surface" v="asphalt"/>
+    <tag k="synthetic" v="yes"/>
+    <tag k="width" v="7"/>
   </way>
 </osm>
