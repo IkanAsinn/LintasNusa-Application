@@ -909,7 +909,7 @@ impl DriveWorld {
             "fuel_l" => t.fuel_l,
             "tank_l" => d.car.params.fuel().tank_l,
             "speed_kmh" => t.speed.abs() * 3.6,
-            "rpm" => t.rpm,
+            "rpm" => if d.car.vehicle.ignition() { t.rpm } else { 0.0 },
             "max_rpm" => d.car.params.engine().max_rpm,
             "gear" => &GString::from(&gear),
             "latitude" => at.lat,

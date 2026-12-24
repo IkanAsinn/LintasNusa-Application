@@ -35,7 +35,10 @@ void vertex() {
 
 void fragment() {
 	float distance = length(VERTEX);
-	vec3 w = wave(vec2(23.0, 9.0), swell, place) + wave(vec2(-14.0, 31.0), swell * 0.7, place) + wave(vec2(61.0, 37.0), swell * 0.25, place);
+	// Crests of a real sea are neither straight nor endless.
+	vec4 wide = texture(surface_noise, place / 512.0);
+	vec2 bend = place + (texture(surface_noise, place / 256.0).rg + wide.gr - 1.0) * 34.0;
+	vec3 w = wave(vec2(23.0, 9.0), swell * (0.4 + 1.2 * wide.r), bend) + wave(vec2(-14.0, 31.0), swell * (1.2 - 0.9 * wide.g), bend) + wave(vec2(61.0, 37.0), swell * 0.25, bend);
 	float step_size = 0.12 + distance * 0.004;
 	float here = ripple(place);
 	vec2 s = vec2(ripple(place + vec2(step_size, 0.0)) - here, ripple(place + vec2(0.0, step_size)) - here) / step_size;
@@ -70,7 +73,7 @@ void fragment() {
 	float breaker = sin(deepness * 5.5 + TIME * 0.7 + texture(surface_noise, place / 64.0).r * 7.0);
 	float foam = smoothstep(0.9, 0.0, deepness) * smoothstep(0.35, 0.95, breaker) * smoothstep(0.40, 0.75, froth);
 	foam = max(foam, smoothstep(0.16, 0.02, deepness) * smoothstep(0.3, 0.6, froth));
-	foam = max(foam, smoothstep(0.86, 1.0, w.z / (swell * 1.95) * 0.6 + froth * 0.6) * 0.35 * calm);
+	foam = max(foam, smoothstep(0.86, 1.0, w.z / (swell * 1.95) * 0.6 + froth * 0.6) * smoothstep(0.52, 0.72, texture(surface_noise, place / 128.0).g) * 0.30 * calm);
 
 	NORMAL = n;
 	ALBEDO = mix(body, vec3(0.85), foam);

@@ -85,16 +85,34 @@ impl Drive {
         if let Some(n) = count("load") {
             self.load_at_once(world, n);
         }
+        // --stroll=RIGHT:BACK:UP:TURN is on foot aboard.
+        let stroll = argument("stroll");
         for (name, pace) in [("sail", Pace::Real), ("short", Pace::Short)] {
             let seconds = argument(name).and_then(|s| s.parse::<f64>().ok());
             if let Some(seconds) = seconds {
                 self.cast_off(pace);
+                if let Some(h) = &mut self.harbour {
+                    h.ship.close();
+                }
                 if let Some(v) = self.harbour.as_mut().and_then(Harbour::voyage_mut) {
                     let hours = v.advance(seconds);
                     self.atmosphere.pass(hours);
                 }
             }
         }
+        if let Some(at) = stroll.as_deref().and_then(numbers) {
+            self.stroll(at);
+        }
+    }
+
+    /// After --sail: on foot at a place on the ship.
+    fn stroll(&mut self, [right, back, up, turn]: [f32; 4]) {
+        let Some(h) = &self.harbour else { return };
+        let frame = h.ship.frame();
+        let at = frame.to_world(Vec3::new(right, up, back));
+        self.outing.menu = None;
+        self.get_out();
+        self.place_walker(at, frame.yaw as f32 + turn.to_radians());
     }
 
     /// --at=Port:RIGHT:FRONT:UP:TURN:PITCH and --at=Ship:... for pictures.
@@ -141,6 +159,7 @@ impl DriveWorld {
             "share" => voyage.map_or(0.0, |v| v.share()),
             "knots" => voyage.map_or(0.0, |v| v.speed() * 3600.0 / 1852.0),
             "left" => voyage.map_or(0.0, |v| v.left()),
+            "switched_ms" => d.crossing.switched_ms,
             "film" => d.film(),
             "is_open" => h.ship.is_open(),
             "others" => h.convoy.count() as i64,

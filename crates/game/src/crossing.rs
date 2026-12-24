@@ -15,6 +15,7 @@ use godot::classes::{PhysicsRayQueryParameters3D, World3D};
 use godot::prelude::*;
 use map_format::{PlaceKind, RegionManifest};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 /// Nothing happens in a port farther away than this.
 const REACH: f64 = 1500.0;
@@ -56,6 +57,8 @@ pub struct Crossing {
     /// Came with the ship and has not left it yet.
     arrived: bool,
     waited: f32,
+    /// How long the last change of islands kept the game waiting. For tests.
+    pub switched_ms: f64,
     /// Seconds the horn of the ship still sounds.
     pub hoot: f32,
     pub trip: Option<Trip>,
@@ -435,6 +438,7 @@ impl Drive {
         around: WorldPos,
         port: Option<usize>,
     ) -> Result<(), String> {
+        let start = Instant::now();
         let atlas = read_atlas(folder)?;
         let world = self.parent.get_world_3d().ok_or("not in a world")?;
         self.origin = FloatingOrigin::new(around, ORIGIN_SHIFT_DISTANCE);
@@ -472,6 +476,7 @@ impl Drive {
         self.scenery.refresh();
         self.signals.move_to_origin(origin);
         self.last_view = around;
+        self.crossing.switched_ms = start.elapsed().as_secs_f64() * 1000.0;
         Ok(())
     }
 

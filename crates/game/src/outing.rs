@@ -321,7 +321,7 @@ impl Drive {
     }
 
     /// Standing room beside a door that nothing blocks.
-    fn get_out(&mut self) {
+    pub fn get_out(&mut self) {
         let q = self.car.pose().orientation;
         let spot = self
             .car

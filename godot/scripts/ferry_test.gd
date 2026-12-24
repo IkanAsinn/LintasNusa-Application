@@ -124,6 +124,7 @@ func _short() -> void:
 	var f := world.ferry()
 	_check("the ship is past the middle", f.share > 0.5 and f.sailing, f)
 	_check("over the map of the other island", f.map.contains("Barat"), f.map)
+	print("      changing islands took %.1f ms" % f.switched_ms)
 	await _seconds(6.0)
 	_check("and the player is back on deck", world.hud().mode == "foot", world.hud().mode)
 	there = world.ferry().player

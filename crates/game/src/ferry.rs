@@ -18,16 +18,21 @@ use std::path::{Path, PathBuf};
 
 const FERRY: &str = "res://assets/ferry/ferry.glb";
 const TERMINAL: &str = "res://assets/ferry/terminal.glb";
-pub const FERRY_NAME: &str = "KMP Arunika";
+pub const FERRY_NAME: &str = "KMP Selat Mayang";
 /// While under way, people and vehicles aboard touch a copy of the ship that
 /// lies still, far below the map. There is nothing else down there.
 const STILL: f64 = -600.0;
 /// Raised ramps stand almost upright.
+/// The light of its own lamps is painted on the ship, so the lamps leave out
+/// whatever is drawn on this layer.
+const PAINTED: u32 = 1 << 9;
 const RAISED: f32 = 95.0;
 const RAMP_SECONDS: f32 = 7.0;
 const BARRIER_SECONDS: f32 = 1.4;
 /// Drawn only this near.
 const SEEN: f64 = 9000.0;
+/// Length of the white water behind it.
+const WAKE: f32 = 420.0;
 
 fn scene(path: &str) -> Result<Gd<Node3D>, String> {
     ResourceLoader::singleton()
@@ -36,6 +41,18 @@ fn scene(path: &str) -> Result<Gd<Node3D>, String> {
         .and_then(|s| s.instantiate())
         .and_then(|n| n.try_cast::<Node3D>().ok())
         .ok_or_else(|| format!("{path}: cannot be loaded; import the project first"))
+}
+
+/// Moves everything drawn below a node to the layer without lamps.
+fn paint(root: &Gd<Node3D>) {
+    let found = root
+        .find_children_ex("*")
+        .type_("MeshInstance3D")
+        .owned(false)
+        .done();
+    for node in found.iter_shared() {
+        node.cast::<MeshInstance3D>().set_layer_mask(PAINTED);
+    }
 }
 
 fn child(root: &Gd<Node3D>, name: &str) -> Option<Gd<Node3D>> {
@@ -105,6 +122,7 @@ fn lamps(root: &mut Gd<Node3D>, range: f32, energy: f32) -> Vec<Gd<Light3D>> {
         lamp.set_param(Param::ENERGY, energy);
         lamp.set_param(Param::SPECULAR, 0.3);
         lamp.set_color(Color::from_rgb(0.95, 0.97, 1.0));
+        lamp.set("light_cull_mask", &i64::from(!PAINTED).to_variant());
         lamp.set_enable_distance_fade(true);
         lamp.set_distance_fade_begin(140.0);
         lamp.set_distance_fade_length(40.0);
@@ -174,12 +192,11 @@ impl Ship {
             return Err(format!("{FERRY} has no solid ramps"));
         }
         let mut plane = PlaneMesh::new_gd();
-        plane.set_size(Vector2::new(90.0, 420.0));
+        plane.set_size(Vector2::new(90.0, WAKE));
         plane.set_subdivide_width(8);
         plane.set_subdivide_depth(24);
         let mut wake = MeshInstance3D::new_alloc();
         wake.set_mesh(&plane);
-        wake.set_position(Vector3::new(0.0, 0.05, 150.0));
         let shader = ResourceLoader::singleton()
             .load("res://materials/wake.tres")
             .and_then(|m| m.try_cast::<ShaderMaterial>().ok())
@@ -189,8 +206,10 @@ impl Ship {
             "cast_shadow",
             &godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF.to_variant(),
         );
-        root.add_child(&wake);
+        // Not on the ship: the water does not roll with it.
+        parent.add_child(&wake);
         let lamps = lamps(&mut root, 13.0, 1.6);
+        paint(&root);
         Ok(Self {
             root,
             solid,
@@ -263,6 +282,14 @@ impl Ship {
                 solid.place(at * ramp.local());
             }
         }
+    }
+
+    /// Shuts both doors at once, for pictures.
+    pub fn close(&mut self) {
+        for ramp in self.ramps.iter_mut().flatten() {
+            ramp.up = 1.0;
+        }
+        self.place_solids(DVec2::ZERO);
     }
 
     pub fn is_open(&self) -> bool {
@@ -670,6 +697,18 @@ impl Harbour {
         let port = self.frame().at;
         self.terminal.root.set_visible(away(port) < SEEN);
         let speed = self.voyage().map_or(0.0, Voyage::speed) as f32;
+        let f = mount.turn * Vec3::NEG_Z;
+        let flat = Mount {
+            at: WorldPos::new(mount.at.east, mount.at.north, 0.08),
+            turn: Quat::from_rotation_y((-f.x).atan2(-f.z)),
+            origin: mount.origin,
+        };
+        let mut lies = flat.transform();
+        lies.origin = to_godot(
+            flat.to_world(Vec3::Z * (WAKE / 2.0 + 48.0))
+                .to_local(flat.origin),
+        );
+        self.ship.wake.set_transform(lies);
         self.ship.wake.set_visible(speed > 0.05);
         self.ship
             .wake
@@ -682,16 +721,16 @@ impl Harbour {
 
 impl Drop for Harbour {
     fn drop(&mut self) {
+        // With the whole game closing the nodes may be gone already.
         for root in [&self.ship.root, &self.terminal.root] {
             if root.is_instance_valid() {
                 root.clone().queue_free();
             }
         }
-        if let Some(shore) = &self.shore {
-            for (hill, _) in &shore.hills {
-                if hill.is_instance_valid() {
-                    hill.clone().queue_free();
-                }
+        let hills = self.shore.iter().flat_map(|s| &s.hills);
+        for node in hills.map(|(hill, _)| hill).chain([&self.ship.wake]) {
+            if node.is_instance_valid() {
+                node.clone().queue_free();
             }
         }
     }

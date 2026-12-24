@@ -549,6 +549,8 @@ impl Car {
         let t = self.vehicle.telemetry();
         let raining = raining && self.vehicle.ignition();
         let head = head && self.vehicle.ignition();
+        // Not stepped while a ship carries the car.
+        let rpm = if self.vehicle.ignition() { t.rpm } else { 0.0 };
         let lights = Lights {
             head,
             brake: self.brake > 0.02,
@@ -558,10 +560,10 @@ impl Car {
         let speed = t.speed.abs() * 3.6;
         match &mut self.model {
             Model::Car(m) => {
-                m.set_dials(speed, t.rpm, head);
+                m.set_dials(speed, rpm, head);
                 m.wipe(raining, dt);
             }
-            Model::Bike(m) => m.set_dials(speed, t.rpm, head),
+            Model::Bike(m) => m.set_dials(speed, rpm, head),
         }
     }
 
