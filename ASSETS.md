@@ -26,12 +26,12 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 
 ## Data peta
 
-Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyataan lisensi lengkap ada di `data/bakauheni/region.toml` dan tampil di layar loading.
+Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyataan lisensi lengkap ada di `region.toml` tiap ruas asli dan tampil di layar loading.
 
 | Data | Dipakai untuk | Sumber | Lisensi |
 |---|---|---|---|
-| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah | `data/bakauheni` | [OpenStreetMap](https://www.openstreetmap.org/copyright), dipotong lewat BBBike | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
-| Copernicus DEM GLO-30 | `data/bakauheni` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
+| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/sitinjau` | [OpenStreetMap](https://www.openstreetmap.org/copyright), dipotong lewat BBBike | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
+| Copernicus DEM GLO-30 | `data/bakauheni`, `data/sitinjau` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
 
 ## Bahan dari luar
 

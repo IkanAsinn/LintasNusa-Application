@@ -1,6 +1,6 @@
 # Format Map
 
-Versi format: **6**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+Versi format: **7**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
 
 ## Isi folder hasil build
 
@@ -151,6 +151,10 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 Untuk nomor 0, 1, dan 17 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
 
 Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah membacanya.
+
+### `RAIL`: pagar pengaman
+
+Satu catatan per potongan di antara dua penampang jalan: dua titik kaki di tepi bahu, arah ke jalan di kedua titik (u16, seperti arah benda), dan satu byte yang bernilai 1 kalau tidak ada potongan sesudahnya. Potongan disimpan di chunk yang memuat titik tengahnya.
 
 ### `WIRE`: bentangan kabel listrik
 

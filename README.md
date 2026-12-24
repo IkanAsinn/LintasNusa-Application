@@ -65,6 +65,33 @@ Main, mulai di kota Kalianda. `--start` menerima lintang dan bujur mana pun, dan
 godot --path godot -- --map=../data/build/bakauheni --start=-5.735,105.593
 ```
 
+### Ruas asli Sitinjau Lauik
+
+Butuh dua file, di folder yang sama:
+
+| File | Dari mana |
+|---|---|
+| `data/raw/osm/sitinjau-lauik.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 0,99 sampai 0,91 LS dan 100,46 sampai 100,57 BT |
+| `data/raw/dem/Copernicus_DSM_COG_10_S01_00_E100_00_DEM.tif` (42 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S01_00_E100_00_DEM/Copernicus_DSM_COG_10_S01_00_E100_00_DEM.tif) |
+
+Bangun:
+
+```bash
+cargo run --release -p map-builder -- build --source data/sitinjau --out data/build/sitinjau
+```
+
+Main, mulai sekitar 3 km sebelum tikungan Panorama 1:
+
+```bash
+godot --path godot -- --map=../data/build/sitinjau
+```
+
+Main, langsung di tikungan Panorama 1:
+
+```bash
+godot --path godot -- --map=../data/build/sitinjau --start=-0.9515,100.5047
+```
+
 ### Tombol
 
 Di mobil:

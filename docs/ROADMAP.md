@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Ruas asli pertama, Bakauheni-Kalianda, sudah bisa dikendarai. Isi Milestone 3, 4, dan 5 dikerjakan di area contoh, dan pelabuhannya belum dipasang di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Dua ruas asli, Bakauheni-Kalianda dan Sitinjau Lauik, sudah bisa dikendarai. Isi Milestone 3, 4, dan 5 dikerjakan di area contoh, dan pelabuhannya belum dipasang di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -9,7 +9,7 @@ Status: Milestone 0 dan 1 selesai. Ruas asli pertama, Bakauheni-Kalianda, sudah 
 | 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan Copernicus (D38), divalidasi terhadap sumber | Jadi dan lolos tes otomatis. Rasa menyetir dan fps belum dicek manusia |
 | 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, garasi, peta, mode foto, Menara Siger | Sebagian besar selesai di area contoh. Menara Siger dan rumah khas daerah menunggu map asli |
 | 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil, dua truk, dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
-| 3c. Sitinjau Lauik | Tanjakan Padang-Solok sebagai area pilihan pertama setelah ruas asli pertama jadi | Berikutnya. File OSM dan Copernicus sudah ada |
+| 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara dua pulau contoh dan lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Merak dan Bakauheni asli belum dibuat |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
@@ -26,13 +26,14 @@ Status: Milestone 0 dan 1 selesai. Ruas asli pertama, Bakauheni-Kalianda, sudah 
 
 ## Sitinjau Lauik
 
-Diminta pemilik proyek. **Belum ada di game.** Peta contoh hanya punya tikungan jepit buatan dengan tanjakan 18,1%, dan itu bukan Sitinjau Lauik.
+Diminta pemilik proyek. Dibuat dari OSM dan Copernicus, dengan keputusan di D42 sampai D44.
 
-- Letak: jalan Padang-Solok, Sumatera Barat, sekitar 0,952° LS 100,504° BT ([Wikipedia](https://id.wikipedia.org/wiki/Sitinjau_Lauik)). Area DEMNAS yang disarankan: 0,90° sampai 1,00° LS dan 100,42° sampai 100,60° BT.
-- Acuan: tanjakan sampai sekitar 26% dan radius tikungan 15 sampai 16 m menurut [Antara](https://sumbar.antaranews.com/berita/725921/fly-over-sitinjau-lauik-akan-atasi-masalah-gradien-dan-radius-tikungan). Banyak media menulis 45 derajat, tetapi itu sama dengan 100% dan tidak cocok dengan angka tadi.
-- Sudah siap: batas tanjakan bisa dinaikkan per ruas lewat `max_grade` di override. Raizan bisa berhenti dan jalan lagi di tanjakan 26% (tes `vehicle-core`, jalan kering).
-- File OSM dan Copernicus untuk area ini sudah ada. Jarak titik Copernicus sekitar 30 m, jadi tinggi di tikungan sempit perlu dicocokkan dengan sumber kedua, misalnya DEMNAS (sekitar 8 m) kalau situsnya pulih.
-- Risiko: jalan sedang direncanakan berubah (flyover atau pelebaran). Versi yang dibuat harus menyebut tahun datanya.
+- Isi: 16,9 km jalan Padang-Solok di sekitar 0,952° LS 100,504° BT ([Wikipedia](https://id.wikipedia.org/wiki/Sitinjau_Lauik)), termasuk Panorama 1 dan 2. Jalannya versi sebelum jalan layang, data Desember 2026.
+- Yang mengikuti sumber: letak jalan, jumlah lajur, tinggi tanah, letak bangunan, dan empat garis pagar.
+- Yang perkiraan: lebar jalan, pelebaran di tikungan, sisa pagar, dan hutan yang belum dipetakan.
+- Banyak media menulis 45 derajat. Itu sama dengan 100% dan tidak cocok dengan 26% yang disebut Antara.
+- Yang belum ada: tempat pandang Panorama, pemandu lalu lintas di tikungan, dan truk mogok.
+- Kalau DEMNAS bisa didapat, tinggi di tikungan sempit bisa diperiksa lagi (titiknya sekitar 8 m, Copernicus sekitar 30 m).
 
 ## Risiko terbesar
 
@@ -71,13 +72,31 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, di ruas Bakauhe
 | Garis jalan jadi terhadap OSM | 298 km. Selisih mendatar: median 0,14 m, 95% di bawah 1,03 m, 99% di bawah 2,00 m, terbesar 6,36 m | Titik tiap 5 m, tes `roads_lie_where_the_map_has_them` |
 | Jalan OSM yang tidak dibuat | 0,6%, satu jalan yang tidak tersambung | Sama |
 | Persilangan tidak sebidang | 34, beda tinggi terkecil 6,5 m | `report.txt` |
-| Bangunan | 21.511 berdiri. Dilewati: 1.064 terlalu kecil, 1.685 menutup jalan atau bangunan lain, 769 di tanah miring, 329 terlalu besar | `report.txt` |
+| Bangunan | 21.141 berdiri. Dilewati: 1.379 terlalu kecil, 1.694 menutup jalan atau bangunan lain, 803 di tanah miring, 341 terlalu besar | `report.txt` |
 | Tanah menembus jalan, celah antar-chunk, bangunan di jalan | 0 | `real_region.rs` |
 | Autopilot | 65,5 km rute terpanjang satu arah dan 9,4 km arah sebaliknya, tidak pernah jatuh. Suspensi mentok 21 langkah di satu tempat | `--drive-test` headless, dibagi empat |
 | Lama build | 43 detik, RAM puncak 486 MB, 1.465 chunk, 72 MB | Build release, 4 inti. Dua build menghasilkan file yang sama persis |
 | Beban gambar | 239 sampai 688 draw call, 0,60 sampai 1,77 juta segitiga | Kualitas rendah, sembilan sudut pandang, tanpa lalu lintas |
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
+
+## Hasil ukur Sitinjau Lauik
+
+Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Garis jalan jadi terhadap OSM | 28,4 km. Selisih mendatar: median 0,12 m, 95% di bawah 0,73 m, 99% di bawah 1,10 m. Terbesar 23 m di samping penggal jalan yang tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
+| Jalan OSM yang tidak dibuat | 4,7%, semuanya penggal satu jalan kampung yang hanya tersambung lewat jalan kecil | Sama |
+| Tanjakan jembatan Panorama 1 sampai Panorama 2 | 4,8 km, naik dari 393 ke 865 m. 2,2 km di atas 10%, 0,65 km di atas 15%, paling curam 21,8% di garis tengah (rata-rata 20 m) | `cargo run --example climb` |
+| Berhenti di tanjakan 23,6% di lajur | Raizan dan bus bergeser 0 sampai 4,5 mm dalam 12 detik | `--drive-test` headless |
+| Autopilot | 16,9 km naik dan 13,6 km turun dengan mobil, dibagi beberapa bagian. Bus dan truk tiga sumbu naik dan turun lewat tikungan Panorama 1 dan 2. Penyimpangan dari lajur di tikungan jepit paling besar 1,58 m (bus) | Sama |
+| Lalu lintas padat di tikungan | Lolos dari dua titik mulai | `traffic_test.tscn` |
+| Tanah menembus jalan, celah antar-chunk, bangunan atau pagar di jalan | 0. Jarak terkecil tanah ke permukaan jalan 4,9 cm | `real_region.rs` |
+| Bangunan dan pagar | 5.006 bangunan, 4,2 km pagar | `report.txt` |
+| Lama build | 8,8 detik, RAM puncak 165 MB, 184 chunk, 13 MB | Build release. Dua build menghasilkan file yang sama persis |
+
+**Belum diukur:** fps dan hentakan di hutan lebat pada GPU sungguhan.
 
 ## Hasil ukur Milestone 4
 
@@ -117,8 +136,9 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di d
 - Bakauheni-Kalianda: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan. Jalan berhenti begitu saja di batas area.
 - Bakauheni-Kalianda: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
+- Di luar batas area Sitinjau Lauik tidak ada data, jadi kota Padang di kejauhan tampak sebagai laut.
 - Gerbang tol, rambu, pelabuhan asli, dan Menara Siger belum ada.
-- Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng. Relasi multipolygon belum dibaca.
+- Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.
 - Orang lain hanya ada di dalam dan di atas kendaraan: SPBU dan warung kosong, dan tidak ada pejalan kaki.

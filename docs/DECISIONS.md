@@ -266,8 +266,34 @@ OSM memberi denah bangunan, hampir selalu tanpa jenis dan tinggi. Tiap denah dig
 
 Yang dilewati dihitung di laporan: terlalu kecil, menutup jalan, di tanah miring, atau terlalu besar. Kalau region punya bangunan dari peta, rumah karangan tidak ditambahkan. Warung, bengkel, pagar, dan tempat singgah tambahan di tepi jalan utama masih karangan.
 
-Penggunaan lahan dari OSM dipakai kalau ada. Sebagian besar area belum dipetakan, dan di sana jenis lahan tetap ditebak dari tinggi dan lereng. Multipolygon (relasi) belum dibaca.
+Penggunaan lahan dari OSM dipakai kalau ada. Sebagian besar area belum dipetakan, dan di sana jenis lahan tetap ditebak dari tinggi dan lereng. Relasi multipolygon dibaca sejak D44.
 
 ## D41. Medan jauh per petak besar
 
 Region asli punya ribuan chunk medan jauh. Satu mesh per chunk terlalu banyak untuk digambar satu per satu, jadi medan jauh digabung per 8 x 8 chunk dan dibentuk ulang saat chunk rinci di dalamnya muncul atau hilang.
+
+## D42. Sitinjau Lauik: jalan lama, curam seperti sumbernya
+
+Yang dibangun adalah **jalan sebelum jalan layang selesai**. Di data OSM yang dipakai (suntingan sampai Desember 2026), jalan layang masih bertanda sedang dibangun dan direncanakan, dan tool tidak membuat jalan seperti itu. Tahun datanya disebut di layar loading.
+
+Batas biasa jalan nasional (10%) meratakan tanjakannya, jadi `data/sitinjau/overrides.toml` menaikkannya:
+
+- Dari jembatan sebelum Panorama 1 sampai Panorama 2, garis tengah dibatasi 22%. Acuannya [Antara](https://sumbar.antaranews.com/berita/725921/fly-over-sitinjau-lauik-akan-atasi-masalah-gradien-dan-radius-tikungan): tanjakan paling besar 26%, radius tikungan sekitar 15 m. Di sisi dalam tikungan jepit jalurnya lebih pendek, sehingga lebih curam dari garis tengahnya.
+- Tinggi tanah dirata-ratakan sejauh 25 m (`profile_smoothing_m`, setelan baru per ruas). Dengan 15 m, pucuk pohon di data Copernicus terbaca sebagai naik turun kecil dan 5% jalan malah menurun. Dengan 25 m tinggal sekitar 1%.
+- Ruas di bawah dan di atasnya dibatasi 14%. Angka ini pertimbangan sendiri, tanpa sumber.
+
+Satu pembanding tinggi: dokumen desain jalan layang ([JICE](https://riset.unisma.ac.id/index.php/JICE/article/view/25099/17687)) menyebut titik awalnya 379,2 m, dan Copernicus memberi 382,9 m di sekitar tempat itu. Satu titik belum membuktikan seluruh tanjakan.
+
+Lebar 7 m dan bahu 1,4 m adalah nilai baku, karena tidak ada sumber yang menyebut lebar aslinya. Jumlah lajur mengikuti OSM: dua lajur di tanjakan, empat lajur di atas Panorama 2.
+
+## D43. Jalan utama melebar di tikungan tajam
+
+Roda belakang truk memotong tikungan, jadi jalan nasional dan primer dilebarkan di sana. Tambahannya per lajur `8² / 2R` meter, dari 0,4 sampai 2,5 m, untuk paling banyak dua lajur. Tepi dalam tetap di tempatnya dan garis tengah bergeser ke luar, sehingga radiusnya ikut membesar. Di tikungan Panorama 1, lebarnya menjadi 11,4 m dan radius garis tengahnya 11 m. Ini **perkiraan** dari ukuran truk umum, bukan pengukuran di tempat. Di dekat simpangan dan jembatan tidak ada pelebaran.
+
+Perkerasan yang lebar di tikungan menanjak terpuntir, dan segitiga tanah tidak mengikutinya dengan tepat. Tanah di bawahnya diturunkan sedikit lebih dalam sesuai besarnya puntiran.
+
+## D44. Pagar pengaman dan hutan
+
+**Pagar** disimpan per potongan jalan di bagian `RAIL` chunk (format 7) dan mengikuti kemiringan jalan. Letaknya dari `barrier=guard_rail` di OSM kalau ada. Itu baru empat garis di Sitinjau Lauik dan tidak ada di Bakauheni, jadi sisanya **perkiraan**: di jalan utama yang tanahnya, 12 m di belakang pagar, turun lebih dari 6 m, atau lebih dari 3 m di sisi luar tikungan. Pagarnya menahan mobil dari kedua sisi. Alternatifnya, model pagar yang dipasang satu per satu, ditolak karena sambungannya bertangga di tanjakan 20%.
+
+**Hutan.** Relasi multipolygon dibaca, dan yang garis luarnya tidak lengkap di file dilewati dan disebut di laporan. Di region dengan bangunan asli, lahan kosong yang belum dipetakan di atas 250 m dianggap hutan. Lereng berhutan baru gundul di atas kemiringan yang lebih besar, kecuali dekat jalan yang memotong bukit. Kelapa tidak tumbuh di atas 600 m.
