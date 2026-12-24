@@ -3,7 +3,9 @@
 //! Everything here is a guess for looks, repeatable for a given seed. Mapped
 //! buildings and trees will replace it where real data has them.
 
+use crate::Result;
 use crate::build::yaw_units;
+use crate::config::Buildings;
 use crate::landmark;
 use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
@@ -130,7 +132,10 @@ fn choose_lot(pick: f64, home: f64) -> Lot {
 }
 
 /// A model that can stand in for a mapped building.
+#[derive(Clone, Copy)]
 struct Shape {
+    /// What the data of a region call it.
+    name: &'static str,
     kind: ObjectKind,
     share: f64,
     /// Half its width, then how far it reaches back and forward, in metres.
@@ -141,38 +146,76 @@ struct Shape {
     shop: bool,
 }
 
-const SHAPES: [Shape; 10] = {
+impl Shape {
+    /// Typical of one region only. These stand alone and keep their looks.
+    fn is_regional(&self) -> bool {
+        use ObjectKind::*;
+        matches!(self.kind, HouseLampung | HouseSunda | HouseMinang)
+    }
+}
+
+/// Shares hold everywhere, unless the data of a region say otherwise.
+const SHAPES: [Shape; 13] = {
     use ObjectKind::*;
-    const fn shape(kind: ObjectKind, share: f64, size: [f64; 3], shop: bool) -> Shape {
+    const fn shape(name: &'static str, kind: ObjectKind, share: f64, size: [f64; 3]) -> Shape {
         let [half, back, front] = size;
         Shape {
+            name,
             kind,
             share,
             half,
             back,
             front,
-            shop,
+            shop: false,
+        }
+    }
+    const fn shop(shape: Shape) -> Shape {
+        Shape {
+            shop: true,
+            ..shape
         }
     }
     [
-        shape(HouseGable, 0.34, [4.7, 4.3, 4.9], false),
-        shape(HouseHip, 0.30, [5.1, 4.5, 4.7], false),
+        shape("house_gable", HouseGable, 0.34, [4.7, 4.3, 4.9]),
+        shape("house_hip", HouseHip, 0.30, [5.1, 4.5, 4.7]),
         // With its carport.
-        shape(HouseModern, 0.16, [5.1, 4.6, 6.6], false),
-        shape(HouseStilts, 0.06, [4.2, 3.8, 5.4], false),
-        shape(Shophouse, 0.22, [4.8, 5.2, 4.8], true),
-        shape(Workshop, 0.12, [3.8, 3.0, 3.9], true),
-        shape(Warung, 0.20, [2.5, 1.8, 2.7], true),
-        shape(Kiosk, 0.12, [1.5, 0.9, 2.4], true),
-        shape(GuardPost, 0.02, [1.4, 1.2, 1.2], true),
-        shape(Hall, 0.30, [8.1, 6.1, 6.9], false),
+        shape("house_modern", HouseModern, 0.16, [5.1, 4.6, 6.6]),
+        shape("house_stilts", HouseStilts, 0.06, [4.2, 3.8, 5.4]),
+        shape("house_lampung", HouseLampung, 0.0, [4.9, 4.4, 5.1]),
+        shape("house_sunda", HouseSunda, 0.0, [4.3, 3.8, 3.9]),
+        shape("house_minang", HouseMinang, 0.0, [6.8, 3.6, 5.9]),
+        shop(shape("shophouse", Shophouse, 0.22, [4.8, 5.2, 4.8])),
+        shop(shape("workshop", Workshop, 0.12, [3.8, 3.0, 3.9])),
+        shop(shape("warung", Warung, 0.20, [2.5, 1.8, 2.7])),
+        shop(shape("kiosk", Kiosk, 0.12, [1.5, 0.9, 2.4])),
+        shop(shape("guard_post", GuardPost, 0.02, [1.4, 1.2, 1.2])),
+        shape("hall", Hall, 0.30, [8.1, 6.1, 6.9]),
     ]
 };
+
+/// The models of a region with their shares.
+fn shapes_of(buildings: &Buildings) -> Result<Vec<Shape>> {
+    if let Some((name, share)) = buildings.share.iter().find(|(name, share)| {
+        !SHAPES.iter().any(|s| s.name == name.as_str()) || !(0.0..=1.0).contains(*share)
+    }) {
+        return Err(format!(
+            "buildings: {name} = {share} is no known model with a share from 0 to 1"
+        ));
+    }
+    let own = |s: &Shape| *buildings.share.get(s.name).unwrap_or(&s.share);
+    let shapes = SHAPES.iter().map(|s| Shape {
+        share: own(s),
+        ..*s
+    });
+    Ok(shapes.filter(|s| s.share > 0.0).collect())
+}
 
 /// Shops are at most this far behind the edge of a road.
 const SHOP_DISTANCE: f64 = 16.0;
 /// Models are not stretched beyond this, in either direction.
 const STRETCH: [f64; 2] = [0.55, 1.45];
+/// Houses of a region keep more of their proportions.
+const REGIONAL_STRETCH: [f64; 2] = [0.72, 1.35];
 /// Eaves and steps stick out a little.
 const BESIDE_THE_ROAD: f64 = 0.8;
 /// Foundations reach this far down.
@@ -191,6 +234,9 @@ enum Fate {
 /// Houses and power lines along the roads.
 pub struct Village {
     island: Island,
+    shapes: Vec<Shape>,
+    /// Share of the prayer rooms with a horned roof, and the seed for it.
+    horned: (f64, u64),
     houses: BTreeMap<ChunkId, Vec<House>>,
     /// Fences, pavement and other small things around them.
     props: BTreeMap<ChunkId, Vec<ObjectPlacement>>,
@@ -205,6 +251,8 @@ pub struct Village {
     /// How many mapped buildings stand, and how many do not because they are
     /// too small, in the way, on a slope or too large for any model.
     pub mapped: [usize; 5],
+    /// How many of those have a look of the region.
+    pub regional: usize,
 }
 
 impl Village {
@@ -222,9 +270,12 @@ impl Village {
         signals: &[Pole],
         mapped: &Mapped,
         wanted: &BTreeSet<ChunkId>,
-    ) -> Self {
+        buildings: &Buildings,
+    ) -> Result<Self> {
         let mut village = Self {
             island,
+            shapes: shapes_of(buildings)?,
+            horned: (buildings.horned_prayer_rooms, seed),
             houses: BTreeMap::new(),
             props: BTreeMap::new(),
             taken: BTreeMap::new(),
@@ -232,6 +283,7 @@ impl Village {
             links: Vec::new(),
             stops: 0,
             mapped: [0; 5],
+            regional: 0,
         };
         for pole in signals {
             village.take(pole.at.plane(), 2.5);
@@ -251,7 +303,7 @@ impl Village {
         for road in roads {
             village.raise_poles(road, net, ground);
         }
-        village
+        Ok(village)
     }
 
     fn add(&mut self, kind: ObjectKind, at: DVec2, up: f64, front: DVec2) {
@@ -266,6 +318,16 @@ impl Village {
                 size: [100; 3],
                 reach: HOUSE_CLEARANCE,
             });
+    }
+
+    fn prayer_room(&self, p: DVec2) -> ObjectKind {
+        let (share, seed) = self.horned;
+        let place = p.round();
+        if hash01(place.x as i64, place.y as i64, seed.wrapping_mul(173)) < share {
+            ObjectKind::Surau
+        } else {
+            ObjectKind::PrayerRoom
+        }
     }
 
     fn place_stops(
@@ -295,13 +357,13 @@ impl Village {
             }
             if !has(PoiKind::PrayerRoom) {
                 let p = base - left * 18.0 + court.away * 27.5;
-                self.add(ObjectKind::PrayerRoom, p, court.level, front_of_prayer(p));
+                self.add(self.prayer_room(p), p, court.level, front_of_prayer(p));
             }
         }
         for poi in pois {
             let kind = match poi.kind {
                 PoiKind::Fuel => continue,
-                PoiKind::PrayerRoom => ObjectKind::PrayerRoom,
+                PoiKind::PrayerRoom => self.prayer_room(poi.at),
                 PoiKind::Toilet => ObjectKind::Restroom,
             };
             let Some(up) = self.building_ground(poi.at, ground) else {
@@ -314,8 +376,8 @@ impl Village {
                     .min_by(|a, b| a.1.distance.total_cmp(&b.1.distance));
                 nearest.map_or(DVec2::Y, |(r, n)| r.at(n.interval, n.t).pos - poi.at)
             };
-            let front = match kind {
-                ObjectKind::PrayerRoom => front_of_prayer(poi.at),
+            let front = match poi.kind {
+                PoiKind::PrayerRoom => front_of_prayer(poi.at),
                 _ => to_road(),
             };
             self.add(kind, poi.at, up, front);
@@ -401,26 +463,33 @@ impl Village {
         };
 
         // How well each model fits, alone or in a row of equal ones.
-        let fits = SHAPES.iter().filter_map(|s| {
+        let fits = self.shapes.iter().filter_map(|s| {
             if s.shop && !shop {
                 return None;
             }
             let row = (wide / (2.0 * s.half)).round().max(1.0);
             // Deep ones are two, back to back.
             let rows = (deep / (s.back + s.front)).round().max(1.0);
-            let most = if s.kind == ObjectKind::Shophouse {
+            let limits = if s.is_regional() {
+                REGIONAL_STRETCH
+            } else {
+                STRETCH
+            };
+            let most = if s.is_regional() {
+                1.0
+            } else if s.kind == ObjectKind::Shophouse {
                 8.0
             } else {
                 2.0
             };
-            if row > most || rows > 2.0 {
+            if row > most || rows > most.min(2.0) {
                 return None;
             }
             let stretch = [
                 wide / row / (2.0 * s.half),
                 deep / rows / (s.back + s.front),
             ];
-            if stretch.iter().any(|v| *v < STRETCH[0] || *v > STRETCH[1]) {
+            if stretch.iter().any(|v| *v < limits[0] || *v > limits[1]) {
                 return None;
             }
             let odd: f64 = stretch.iter().map(|v| v.ln().powi(2)).sum();
@@ -437,7 +506,7 @@ impl Village {
             left -= f.3;
             left <= 0.0
         });
-        let Some(&(shape, [row, rows], stretch, _)) = chosen.or(fits.last()) else {
+        let Some(&(&shape, [row, rows], stretch, _)) = chosen.or(fits.last()) else {
             return if wide * deep > 60.0 {
                 Fate::TooLarge
             } else {
@@ -505,6 +574,7 @@ impl Village {
                 reach: step.hypot(part) / 2.0,
             });
         }
+        self.regional += usize::from(shape.is_regional());
         let origin = at + front * (deep / 2.0 - shape.front * depth);
 
         // Yards and paths, where the building faces a road close by.
@@ -574,8 +644,9 @@ impl Village {
             return;
         }
         let kind = match (lot.kind, random(5)) {
-            (HouseStilts, v) if v < 0.55 => Some(FenceWood),
-            (HouseStilts, _) => None,
+            (HouseStilts | HouseLampung | HouseSunda | HouseMinang, v) => {
+                (v < 0.55).then_some(FenceWood)
+            }
             (_, v) if v < 0.42 => Some(FenceWall),
             (_, v) if v < 0.66 => Some(FenceWood),
             _ => None,

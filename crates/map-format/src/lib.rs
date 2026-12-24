@@ -32,7 +32,7 @@ pub use terrain::{
 };
 
 /// Version of the binary chunk and far-terrain files.
-pub const FORMAT_VERSION: u16 = 7;
+pub const FORMAT_VERSION: u16 = 8;
 
 /// Positions are stored as integers of this many metres (1/1024 m). Both the
 /// step and every coordinate inside a chunk are exact in `f32`, so two chunks

@@ -221,7 +221,8 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &poles,
         &mapped,
         &wanted,
-    );
+        &source.buildings,
+    )?;
     let mut spans = village.spans();
     let rails = Rails::plan(
         &network,
@@ -307,6 +308,11 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             report,
             "Bangunan dari peta: {stand} berdiri. Dilewati: {small} terlalu kecil, {blocked} \
              menutup jalan atau bangunan lain, {steep} di tanah miring, {large} terlalu besar"
+        );
+        let _ = writeln!(
+            report,
+            "Rumah khas daerah: {} dari bangunan itu, rupanya tebakan",
+            village.regional
         );
     }
     for l in &source.landmarks {
@@ -399,7 +405,7 @@ fn draw_atlas(
         for o in &chunk.objects {
             let kind = match o.kind {
                 ObjectKind::FuelStation => PlaceKind::Fuel,
-                ObjectKind::PrayerRoom => PlaceKind::Prayer,
+                ObjectKind::PrayerRoom | ObjectKind::Surau => PlaceKind::Prayer,
                 ObjectKind::Restroom => PlaceKind::Toilet,
                 _ => continue,
             };

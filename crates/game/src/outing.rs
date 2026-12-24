@@ -790,7 +790,7 @@ impl Drive {
         for (chunk, o) in self.streamer.objects_near(here.plane(), SIGHT) {
             let name = match o.kind {
                 ObjectKind::FuelStation => tr("SPBU"),
-                ObjectKind::PrayerRoom => tr("Musholla"),
+                ObjectKind::PrayerRoom | ObjectKind::Surau => tr("Musholla"),
                 ObjectKind::Restroom => tr("Toilet"),
                 _ => continue,
             };

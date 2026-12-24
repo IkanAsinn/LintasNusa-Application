@@ -70,3 +70,9 @@ at = { lat = -5.8653476, lon = 105.7497984 }
 heading_deg = 110.0
 level_m = 60.0
 note = "Tempat dari OSM (node 11007638844), arah dan tinggi pelataran perkiraan"
+
+# Rupa rumah adalah tebakan; OSM hanya punya garis luarnya. Angka ini peluang sebuah
+# model dipilih di antara yang muat, sebelum dikalikan kecocokan ukurannya. Rumah
+# panggung kayu Lampung (nuwo) masih ada di kampung lama, di antara rumah biasa.
+[buildings.share]
+house_lampung = 0.07
