@@ -48,6 +48,8 @@ pub struct Passing {
     /// Metres per second towards the listener.
     pub approach: f32,
     pub horn: bool,
+    /// As [`Scene::horn_kind`].
+    pub horn_kind: u8,
     pub heavy: bool,
 }
 
@@ -69,7 +71,8 @@ pub struct Scene {
     /// 1 in the cabin, 0 behind the car.
     pub inside: f32,
     pub horn: bool,
-    /// 0 standard, 1 a tune, 2 a ship, 3 a duck.
+    /// An option of the slot `Horn`: 0 standard, 2 a ship, 3 a duck, and the
+    /// rest are tunes of a bus.
     pub horn_kind: u8,
     /// Open exhaust pipes, from 0 to 1.
     pub loud: f32,
@@ -315,6 +318,200 @@ struct Singer {
     song: [f32; 4],
 }
 
+/// A real bus horn: 16-bit mono behind a header of 44 bytes. See `ASSETS.md`.
+static TELOLET: &[u8] = include_bytes!("../assets/telolet.wav");
+const TELOLET_RATE: f32 = 32_000.0;
+
+enum Tune {
+    /// Part of the recording, from silence to silence, in seconds.
+    Played { from: f32, to: f32 },
+    /// Our own, put together from single notes of the recording.
+    Arranged {
+        beats_per_second: f32,
+        /// Semitones above the lowest horn, and beats.
+        notes: &'static [(u8, f32)],
+    },
+}
+
+/// The tune behind an option of the slot `Horn`.
+fn tune_of(kind: u8) -> Option<&'static Tune> {
+    const ROLLING: Tune = Tune::Played {
+        from: 1.42,
+        to: 3.62,
+    };
+    // What gave it its name: te, lo, let.
+    const THREE: Tune = Tune::Played {
+        from: 4.02,
+        to: 4.88,
+    };
+    const STACCATO: Tune = Tune::Played {
+        from: 9.17,
+        to: 10.75,
+    };
+    const FAST: Tune = Tune::Played {
+        from: 4.99,
+        to: 6.38,
+    };
+    const LONG: Tune = Tune::Played {
+        from: 10.84,
+        to: 14.22,
+    };
+    const DANCE: Tune = Tune::Arranged {
+        beats_per_second: 10.0,
+        notes: &[
+            (4, 3.0),
+            (0, 3.0),
+            (4, 2.0),
+            (7, 3.0),
+            (9, 3.0),
+            (7, 2.0),
+            (2, 3.0),
+            (4, 3.0),
+            (0, 2.0),
+            (2, 2.0),
+            (2, 2.0),
+            (0, 4.0),
+        ],
+    };
+    match kind {
+        1 => Some(&ROLLING),
+        4 => Some(&THREE),
+        5 => Some(&STACCATO),
+        6 => Some(&FAST),
+        7 => Some(&LONG),
+        8 => Some(&DANCE),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+pub fn is_tune(kind: u8) -> bool {
+    tune_of(kind).is_some()
+}
+
+impl Tune {
+    /// Until it starts again.
+    fn seconds(&self) -> f32 {
+        match self {
+            Self::Played { from, to } => to - from,
+            Self::Arranged {
+                beats_per_second,
+                notes,
+            } => notes.iter().map(|n| n.1).sum::<f32>() / beats_per_second,
+        }
+    }
+
+    fn at(&self, t: f32) -> f32 {
+        let t = t % self.seconds();
+        match self {
+            Self::Played { from, .. } => recorded(from + t),
+            Self::Arranged {
+                beats_per_second,
+                notes,
+            } => {
+                let mut left = t;
+                for (tone, beats) in *notes {
+                    let long = beats / beats_per_second;
+                    if left < long {
+                        // Cut short without a click.
+                        let fade = ((long - left) / 0.008).min(1.0);
+                        return single_note(*tone, left) * fade;
+                    }
+                    left -= long;
+                }
+                0.0
+            }
+        }
+    }
+}
+
+/// One horn for as long as it sounds in the recording. The highest ones are a
+/// lower one played faster.
+fn single_note(tone: u8, t: f32) -> f32 {
+    const NOTES: [(u8, f32, f32); 3] = [(0, 11.22, 11.58), (2, 12.07, 12.44), (4, 11.67, 11.98)];
+    let nearest = NOTES.iter().rfind(|n| n.0 <= tone).unwrap_or(&NOTES[0]);
+    let &(own, from, to) = nearest;
+    let at = from + t * 2f32.powf(f32::from(tone - own) / 12.0);
+    if at < to { recorded(at) } else { 0.0 }
+}
+
+/// The recording at a time in seconds.
+fn recorded(seconds: f32) -> f32 {
+    let place = seconds * TELOLET_RATE;
+    let sample = |i: usize| {
+        let at = 44 + 2 * i;
+        let bytes = TELOLET.get(at..at + 2);
+        bytes.map_or(0.0, |b| {
+            f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0
+        })
+    };
+    let (a, b) = (sample(place as usize), sample(place as usize + 1));
+    a + (b - a) * place.fract()
+}
+
+/// The option of the slot `Horn` that plays a sound of the player.
+pub const OWN: u8 = 9;
+
+/// How long a horn sounds. One with a tune plays it to the end, however short
+/// the button was pressed.
+#[derive(Clone, Copy, Debug, Default)]
+struct Blow {
+    kind: u8,
+    held: bool,
+    /// Seconds since it began, as somebody hears it who rides along.
+    clock: f32,
+    until: f32,
+}
+
+impl Blow {
+    /// `pitch` is above 1 for a horn that comes closer.
+    fn next(&mut self, held: bool, kind: u8, pitch: f32) -> bool {
+        if kind != self.kind {
+            *self = Self::default();
+        }
+        if held && let Some(tune) = tune_of(kind) {
+            let long = tune.seconds();
+            self.until = ((self.clock / long).floor() + 1.0) * long;
+        }
+        let on = held || self.clock < self.until;
+        self.go_on(on, held, kind, pitch)
+    }
+
+    /// For a sound that may be a whole song: it plays once, and another press
+    /// stops it.
+    fn next_own(&mut self, held: bool, seconds: f32) -> bool {
+        if self.kind != OWN {
+            *self = Self::default();
+        }
+        if held && !self.held {
+            self.until = if self.clock > 0.0 {
+                self.until.min(self.clock + FADE_S)
+            } else {
+                seconds
+            };
+        }
+        self.go_on(self.clock < self.until, held, OWN, 1.0)
+    }
+
+    fn go_on(&mut self, on: bool, held: bool, kind: u8, pitch: f32) -> bool {
+        let (clock, until) = if on {
+            (self.clock + pitch / RATE, self.until)
+        } else {
+            (0.0, 0.0)
+        };
+        *self = Self {
+            kind,
+            held,
+            clock,
+            until,
+        };
+        on
+    }
+}
+
+/// A sound of the player ends this softly.
+const FADE_S: f32 = 0.03;
+
 /// Engine, tyres and horn of somebody else.
 struct Passer {
     now: Passing,
@@ -322,6 +519,7 @@ struct Passer {
     tyres: Rush,
     horn: [f32; 2],
     horn_level: f32,
+    blow: Blow,
 }
 
 impl Passer {
@@ -332,6 +530,7 @@ impl Passer {
             tyres: Rush::new(seed, Kind::Band),
             horn: [0.0; 2],
             horn_level: 0.0,
+            blow: Blow::default(),
         }
     }
 
@@ -353,6 +552,10 @@ impl Passer {
         follow(&mut now.speed, to.speed, 0.1);
         follow(&mut now.approach, to.approach.clamp(-60.0, 60.0), 0.08);
         now.horn = to.horn;
+        // Nobody changes the tune halfway.
+        if self.blow.clock == 0.0 {
+            now.horn_kind = to.horn_kind;
+        }
         let pitch = 343.0 / (343.0 - now.approach);
         let low = if now.heavy { 330.0 } else { 520.0 };
         let tone = (low + 11.0 * now.speed) * pitch;
@@ -377,18 +580,23 @@ impl Passer {
         let pace = (now.speed / 25.0).min(1.4);
         let weight = if now.heavy { 1.5 } else { 1.0 };
         let tyres = self.tyres.next() * pace.powf(1.4) * weight * (0.62 + 0.5 * s.wet);
-        let blow = if now.horn { 1.0 } else { 0.0 };
+        let on = self.blow.next(now.horn, now.horn_kind, pitch);
+        let blow = if on { 1.0 } else { 0.0 };
         self.horn_level += (blow - self.horn_level) / (0.012 * RATE);
         let mut horn = 0.0;
         if self.horn_level > 0.002 {
-            let notes = if now.heavy {
-                [233.0, 294.0]
+            if let Some(tune) = tune_of(now.horn_kind) {
+                horn = tune.at(self.blow.clock) * 0.9;
             } else {
-                [392.0, 494.0]
-            };
-            for (phase, tone) in self.horn.iter_mut().zip(notes) {
-                *phase = (*phase + tone * pitch / RATE).fract();
-                horn += ((*phase * TAU).sin() * 2.6).tanh() * 0.30;
+                let notes = if now.heavy {
+                    [233.0, 294.0]
+                } else {
+                    [392.0, 494.0]
+                };
+                for (phase, tone) in self.horn.iter_mut().zip(notes) {
+                    *phase = (*phase + tone * pitch / RATE).fract();
+                    horn += ((*phase * TAU).sin() * 2.6).tanh() * 0.30;
+                }
             }
         }
         let sum = (engine + tyres + horn * self.horn_level) * now.gain * (1.0 - 0.62 * s.inside);
@@ -408,8 +616,10 @@ pub struct Synth {
     squeal_phase: f32,
     horn: [f32; 3],
     horn_level: f32,
-    horn_clock: f32,
+    blow: Blow,
     horn_chord: [f32; 3],
+    /// One channel at [`RATE`]; empty without a file.
+    own_horn: Vec<f32>,
     birds: [Singer; 3],
     crickets: [Singer; 3],
     clock: f32,
@@ -444,8 +654,9 @@ impl Synth {
             squeal_phase: 0.0,
             horn: [0.0; 3],
             horn_level: 0.0,
-            horn_clock: 0.0,
+            blow: Blow::default(),
             horn_chord: [0.0; 3],
+            own_horn: Vec::new(),
             birds: [
                 singer(2900.0, 0.25, 1.0),
                 singer(3700.0, 0.80, 2.0),
@@ -470,6 +681,10 @@ impl Synth {
     }
 
     /// Adds sound for `out.len()` stereo samples.
+    pub fn set_own_horn(&mut self, sound: Vec<f32>) {
+        self.own_horn = sound;
+    }
+
     pub fn fill(&mut self, out: &mut [[f32; 2]], target: &Scene) {
         for block in out.chunks_mut(64) {
             self.approach(target, block.len() as f32 / RATE);
@@ -557,13 +772,14 @@ impl Synth {
             0.0
         };
 
-        let blow = if s.horn { 1.0 } else { 0.0 };
-        self.horn_level += (blow - self.horn_level) * (1.0 / (0.012 * RATE));
-        self.horn_clock = if self.horn_level > 0.002 {
-            self.horn_clock + 1.0 / RATE
+        let on = if s.horn_kind == OWN && !self.own_horn.is_empty() {
+            let seconds = self.own_horn.len() as f32 / RATE;
+            self.blow.next_own(s.horn, seconds)
         } else {
-            0.0
+            self.blow.next(s.horn, s.horn_kind, 1.0)
         };
+        let blow = if on { 1.0 } else { 0.0 };
+        self.horn_level += (blow - self.horn_level) * (1.0 / (0.012 * RATE));
         let horn = if self.horn_level > 0.001 {
             self.sound_horn(s) * self.horn_level * (1.0 - 0.4 * s.inside)
         } else {
@@ -675,42 +891,16 @@ impl Synth {
     }
 
     fn sound_horn(&mut self, s: &Scene) -> f32 {
-        // Our own tune: root of the chord in semitones above A, and beats.
-        const TUNE: [(f32, f32); 12] = [
-            (0.0, 1.0),
-            (4.0, 1.0),
-            (7.0, 1.0),
-            (12.0, 2.0),
-            (7.0, 1.0),
-            (9.0, 1.0),
-            (7.0, 2.0),
-            (4.0, 1.0),
-            (5.0, 1.0),
-            (2.0, 1.0),
-            (0.0, 3.0),
-            (-100.0, 1.0),
-        ];
-        let t = self.horn_clock;
+        let t = self.blow.clock;
+        if let Some(tune) = tune_of(s.horn_kind) {
+            return tune.at(t) * 0.7;
+        }
+        if s.horn_kind == OWN && !self.own_horn.is_empty() {
+            let sample = self.own_horn.get((t * RATE).round() as usize);
+            let fade = ((self.blow.until - t) / FADE_S).clamp(0.0, 1.0);
+            return sample.copied().unwrap_or(0.0) * fade * 0.6;
+        }
         let (chord, level) = match s.horn_kind {
-            1 => {
-                let beats: f32 = TUNE.iter().map(|n| n.1).sum();
-                let mut at = (t * 7.5) % beats;
-                let mut note = (0.0, 0.0);
-                for (tone, length) in TUNE {
-                    if at < length {
-                        let gap = (length - at).min(at * 6.0 + 0.2).min(0.25) * 4.0;
-                        note = (tone, gap.clamp(0.0, 1.0));
-                        break;
-                    }
-                    at -= length;
-                }
-                if note.0 < -50.0 {
-                    (self.horn_chord, 0.0)
-                } else {
-                    let root = 440.0 * 2f32.powf(note.0 / 12.0);
-                    ([root, root * 1.26, root * 1.5], note.1 * 0.13)
-                }
-            }
             2 => ([87.0, 110.0, 131.0], 0.24),
             3 => {
                 // Quack: the tone falls within each of three calls a second.
@@ -723,7 +913,7 @@ impl Synth {
         };
         // Pipes cannot change their note at once.
         for (now, to) in self.horn_chord.iter_mut().zip(chord) {
-            *now += (to - *now) * if s.horn_kind == 1 { 0.02 } else { 0.2 };
+            *now += (to - *now) * 0.2;
         }
         let mut out = 0.0;
         for (phase, frequency) in self.horn.iter_mut().zip(self.horn_chord) {
@@ -788,6 +978,7 @@ impl Synth {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::custom::{SLOTS, Slot};
 
     fn render(scene: Scene, seconds: f32) -> Vec<[f32; 2]> {
         let mut synth = Synth::new();
@@ -867,6 +1058,7 @@ mod tests {
             pan,
             approach: 0.0,
             horn: id == 2,
+            horn_kind: 0,
             heavy: id == 3,
         }
     }
@@ -883,6 +1075,73 @@ mod tests {
         let sound = render(scene, 1.5);
         assert!(side(&sound, 1) > 1.4 * side(&sound, 0));
         assert!(loudness(&sound) > 1.2 * loudness(&quiet));
+    }
+
+    #[test]
+    fn tunes_begin_and_end_in_silence() {
+        assert_eq!(&TELOLET[..4], b"RIFF");
+        assert_eq!(TELOLET[24..28], (TELOLET_RATE as u32).to_le_bytes());
+        for kind in 0..=u8::MAX {
+            let Some(tune) = tune_of(kind) else { continue };
+            let level = |from: f32, to: f32| {
+                let n = 2000;
+                let at = |i: i32| tune.at(from + (to - from) * i as f32 / n as f32);
+                ((0..n).map(|i| at(i).powi(2)).sum::<f32>() / n as f32).sqrt()
+            };
+            let long = tune.seconds();
+            assert!(level(0.0, 0.005) < 0.03, "{kind} begins with a click");
+            assert!(level(long - 0.005, long - 0.0001) < 0.03, "{kind} is cut");
+            assert!(level(0.0, long) > 0.1, "{kind} is silent");
+        }
+    }
+
+    #[test]
+    fn a_sound_of_the_player_plays_once_and_another_press_stops_it() {
+        let second = RATE as usize;
+        // How long it is heard, in seconds, with presses at these times.
+        let heard = |presses: &[f32], sound: usize| {
+            let mut synth = Synth::new();
+            synth.set_own_horn((0..sound).map(|i| (i as f32 * 0.2).sin()).collect());
+            let mut loud = 0;
+            for i in 0..5 * second / 441 {
+                let now = i as f32 * 441.0 / RATE;
+                let mut out = [[0.0; 2]; 441];
+                let scene = Scene {
+                    horn: presses.iter().any(|p| (*p..*p + 0.1).contains(&now)),
+                    horn_kind: OWN,
+                    ..Scene::default()
+                };
+                synth.fill(&mut out, &scene);
+                loud += usize::from(out.iter().any(|v| v[0].abs() > 0.05));
+            }
+            loud as f32 / 100.0
+        };
+        let whole = heard(&[0.5], 2 * second);
+        assert!((whole - 2.0).abs() < 0.05, "{whole} s");
+        let stopped = heard(&[0.5, 1.5], 2 * second);
+        assert!((stopped - 1.0).abs() < 0.08, "{stopped} s");
+        // Without a file it is a plain horn, as long as somebody presses.
+        let plain = heard(&[0.5], 0);
+        assert!((0.08..0.25).contains(&plain), "{plain} s");
+    }
+
+    #[test]
+    fn a_tap_plays_the_whole_tune() {
+        let sounds_for = |kind: u8| {
+            let mut blow = Blow::default();
+            let taps = (0..(6.0 * RATE) as usize).filter(|i| blow.next(*i < 100, kind, 1.0));
+            taps.count() as f32 / RATE
+        };
+        for kind in 0..SLOTS[Slot::Horn as usize].2.len() as u8 {
+            let long = sounds_for(kind);
+            match tune_of(kind) {
+                Some(tune) => {
+                    assert!((long - tune.seconds()).abs() < 0.01, "{kind}: {long}");
+                    assert!((0.8..3.5).contains(&long), "{kind}: {long}");
+                }
+                None => assert!(long < 0.01, "{kind}: {long}"),
+            }
+        }
     }
 
     #[test]
@@ -910,7 +1169,19 @@ mod tests {
             ship_horn: true,
             others: [1, 2, 3].map(|id| passing(id, 0.0)),
         };
-        for scene in [Scene::default(), full] {
+        let tunes = [4, 5, 6, 7, 8].map(|horn_kind| {
+            let others = full.others.map(|o| Passing {
+                horn: true,
+                horn_kind,
+                ..o
+            });
+            Scene {
+                horn_kind,
+                others,
+                ..full
+            }
+        });
+        for scene in [Scene::default(), full].into_iter().chain(tunes) {
             let sound = render(scene, 1.0);
             assert!(
                 sound

@@ -497,11 +497,15 @@ pub enum ResetStep {
     Wait,
     /// Move the car this far east and north, turned over, then reset it.
     Throw(glam::DVec2),
+    /// Drop the car with its roof this way, and leave it alone.
+    Tip(glam::Vec3),
     Over(bool),
 }
 
 impl ResetTest {
     const CASES: usize = 24;
+    /// On the roof and on either side, seen from the car.
+    const TIPS: [glam::Vec3; 3] = [glam::Vec3::NEG_Y, glam::Vec3::X, glam::Vec3::NEG_X];
     const SECONDS: f64 = 2.5;
 
     /// `road` and `ride` as for [`off_the_road`].
@@ -514,14 +518,20 @@ impl ResetTest {
         dt: f64,
     ) -> ResetStep {
         self.time += dt;
-        if self.time < Self::SECONDS {
+        // It has to fall and lie for a while before help comes.
+        let patience = if self.case > Self::CASES {
+            4.0 * Self::SECONDS
+        } else {
+            Self::SECONDS
+        };
+        if self.time < patience {
             return ResetStep::Wait;
         }
         self.time = 0.0;
         if let Some(wrong) = off_the_road(state, position, road, ride) {
             self.failures.push(format!("case {}: {wrong}", self.case));
         }
-        if self.case == Self::CASES {
+        if self.case == Self::CASES + Self::TIPS.len() {
             let passed = self.failures.is_empty();
             println!(
                 "{}",
@@ -530,6 +540,9 @@ impl ResetTest {
             return ResetStep::Over(passed);
         }
         self.case += 1;
+        if self.case > Self::CASES {
+            return ResetStep::Tip(Self::TIPS[self.case - Self::CASES - 1]);
+        }
         let turn = self.case as f64 * 2.4;
         ResetStep::Throw(glam::DVec2::from_angle(turn) * (30.0 + 25.0 * self.case as f64))
     }

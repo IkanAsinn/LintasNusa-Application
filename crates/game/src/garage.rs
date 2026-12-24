@@ -1,11 +1,12 @@
 //! Choosing a vehicle and changing its looks: the list of choices, the turning camera and
 //! the file that remembers them.
 
-use crate::custom::{Look, PRESETS, SLOTS, Slot};
+use crate::custom::{Look, OWN_HORN, PRESETS, SLOTS, Slot};
 use crate::drive_world::Drive;
 use crate::interlude::Shot;
 use crate::lang::tr;
 use crate::machine::Params;
+use crate::own_horn::{self, OwnHorn};
 use crate::vehicles::{self, VEHICLES};
 use geo::WorldPos;
 use godot::classes::FileAccess;
@@ -51,17 +52,17 @@ pub struct Garage {
 }
 
 /// The ready-made look that this one is.
-fn preset_of(look: &Look) -> Option<usize> {
+fn preset_of(look: &Look, air_horns: bool) -> Option<usize> {
     PRESETS
         .iter()
-        .position(|p| Look::preset(p.0).as_ref() == Some(look))
+        .position(|p| Look::preset(p.0).map(|l| l.with_air_horns(air_horns)) == Some(*look))
 }
 
 impl Garage {
-    pub fn new(look: &Look) -> Self {
+    pub fn new(look: &Look, air_horns: bool) -> Self {
         Self {
             row: VEHICLE,
-            preset: preset_of(look).unwrap_or(0),
+            preset: preset_of(look, air_horns).unwrap_or(0),
             dice: 1,
             turn: 0.6,
             height: 1.1,
@@ -69,8 +70,10 @@ impl Garage {
         }
     }
 
-    fn preset_look(&self) -> Look {
-        Look::preset(PRESETS[self.preset].0).unwrap_or_else(Look::stock)
+    fn preset_look(&self, air_horns: bool) -> Look {
+        Look::preset(PRESETS[self.preset].0)
+            .unwrap_or_else(Look::stock)
+            .with_air_horns(air_horns)
     }
 
     /// Camera on a circle around the car, which stands beside the list.
@@ -92,20 +95,23 @@ impl Garage {
     }
 
     /// Lines for the HUD and the chosen one.
-    pub fn rows(&self, params: &Params, look: &Look) -> (Vec<String>, usize) {
+    pub fn rows(&self, params: &Params, look: &Look, own_horn: OwnHorn) -> (Vec<String>, usize) {
         let pair = |title, value| format!("{}:  ‹ {} ›", tr(title), tr(value));
         let car = format!("{}:  ‹ {} ›", tr("Kendaraan"), params.title());
         let mut rows = vec![
             car,
             pair(
                 "Paket jadi",
-                preset_of(look).map_or("Racikan sendiri", |i| PRESETS[i].0),
+                preset_of(look, params.air_horns()).map_or("Racikan sendiri", |i| PRESETS[i].0),
             ),
         ];
         rows.extend(
             SLOTS
                 .iter()
-                .map(|(slot, title, _)| pair(title, look.option(*slot))),
+                .map(|(slot, title, _)| match look.option(*slot) {
+                    OWN_HORN => format!("{}:  ‹ {} ›", tr(title), own_horn.describe()),
+                    option => pair(title, option),
+                }),
         );
         rows.push(tr("Acak semuanya").into());
         rows.push(tr("Selesai, siap jalan").into());
@@ -184,16 +190,17 @@ impl Drive {
             let next = at.unwrap_or(0) as isize + if ok { 1 } else { by };
             save_look(self.car.id, self.car.look);
             self.change_car(VEHICLES[next.rem_euclid(VEHICLES.len() as isize) as usize]);
-            g.preset = preset_of(&self.car.look).unwrap_or(0);
+            g.preset = preset_of(&self.car.look, self.car.params.air_horns()).unwrap_or(0);
         }
         let mut look = self.car.look;
+        let air_horns = self.car.params.air_horns();
         match g.row {
             PRESET if by != 0 => {
                 let count = PRESETS.len() as isize;
                 g.preset = (g.preset as isize + by).rem_euclid(count) as usize;
-                look = g.preset_look();
+                look = g.preset_look(air_horns);
             }
-            PRESET if ok => look = g.preset_look(),
+            PRESET if ok => look = g.preset_look(air_horns),
             RANDOM if ok || by != 0 => {
                 g.dice = g
                     .dice
@@ -201,11 +208,19 @@ impl Drive {
                 look = Look::random(g.dice);
             }
             DONE => leave |= ok,
+            row if ok
+                && SLOTS
+                    .get(row.wrapping_sub(FIRST_SLOT))
+                    .is_some_and(|s| s.0 == Slot::Horn)
+                && look.option(Slot::Horn) == OWN_HORN =>
+            {
+                own_horn::show_folder();
+            }
             row if (FIRST_SLOT..RANDOM).contains(&row) => {
                 let by = if ok { 1 } else { by };
                 look.step(row - FIRST_SLOT, by);
                 if by != 0 && SLOTS[row - FIRST_SLOT].0 == Slot::Horn {
-                    g.honk = 2.2;
+                    g.honk = 0.8;
                 }
             }
             _ => {}

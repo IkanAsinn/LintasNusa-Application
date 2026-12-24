@@ -246,7 +246,7 @@ impl Drive {
     }
 
     pub fn enter_garage(&mut self) {
-        self.outing.garage = Some(Garage::new(&self.car.look));
+        self.outing.garage = Some(Garage::new(&self.car.look, self.car.params.air_horns()));
         self.outing.big_map = false;
         self.parked = true;
         self.inputs.walk(true);
@@ -361,7 +361,9 @@ impl Drive {
                 return;
             }
         };
-        car.set_look(saved_look(id).unwrap_or_else(Look::stock));
+        car.set_look(
+            saved_look(id).unwrap_or_else(|| Look::stock().with_air_horns(car.params.air_horns())),
+        );
         let q = old.pose().orientation;
         let road = old.beside(Vec3::NEG_Y * old.vehicle.ride_height());
         car.place(road, q * Vec3::NEG_Z, q * Vec3::Y, self.origin.origin());
@@ -887,7 +889,8 @@ impl Drive {
         };
         let (title, items, selected) = match &o.garage {
             Some(g) => {
-                let (rows, selected) = g.rows(&self.car.params, &self.car.look);
+                let (rows, selected) =
+                    g.rows(&self.car.params, &self.car.look, self.sound.own_horn);
                 let rows = rows.iter().map(GString::from).collect();
                 (tr("Garasi"), rows, selected as i64)
             }

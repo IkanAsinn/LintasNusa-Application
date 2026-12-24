@@ -1,6 +1,7 @@
 //! Plays what the synthesizer computes.
 
-use crate::synth::{RATE, Scene, Synth};
+use crate::own_horn::{self, OwnHorn};
+use crate::synth::{OWN, RATE, Scene, Synth};
 use godot::classes::{
     AudioStreamGenerator, AudioStreamGeneratorPlayback, AudioStreamPlayer, ProjectSettings,
 };
@@ -13,6 +14,9 @@ pub struct Sound {
     player: Gd<AudioStreamPlayer>,
     synth: Synth,
     samples: Vec<[f32; 2]>,
+    pub own_horn: OwnHorn,
+    /// Seconds since the last look for its file.
+    looked: f32,
 }
 
 impl Sound {
@@ -35,11 +39,33 @@ impl Sound {
             player,
             synth: Synth::new(),
             samples: Vec::new(),
+            own_horn: OwnHorn::default(),
+            looked: 0.0,
         }
     }
 
+    /// The file may come while the game runs.
+    fn look_for_own_horn(&mut self) {
+        if self.own_horn != OwnHorn::Unread && self.looked < 1.0 {
+            return;
+        }
+        self.looked = 0.0;
+        self.own_horn = match own_horn::read() {
+            Ok(sound) => {
+                let seconds = sound.len() as f32 / RATE;
+                self.synth.set_own_horn(sound);
+                OwnHorn::Ready { seconds }
+            }
+            Err(trouble) => trouble,
+        };
+    }
+
     /// Call once per frame.
-    pub fn update(&mut self, scene: &Scene) {
+    pub fn update(&mut self, scene: &Scene, dt: f32) {
+        self.looked += dt;
+        if scene.horn_kind == OWN && !matches!(self.own_horn, OwnHorn::Ready { .. }) {
+            self.look_for_own_horn();
+        }
         if !self.player.is_playing() {
             self.player.play();
         }

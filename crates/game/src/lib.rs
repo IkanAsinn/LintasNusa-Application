@@ -27,6 +27,7 @@ mod lang;
 mod machine;
 mod minimap;
 mod outing;
+mod own_horn;
 mod photo;
 mod port_hooks;
 mod route;

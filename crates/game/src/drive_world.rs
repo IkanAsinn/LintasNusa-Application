@@ -3,7 +3,7 @@
 use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
 use crate::car::{Car, Way, nearest_road_spot};
-use crate::controls::{Device, Inputs, help, help_photo};
+use crate::controls::{Device, Inputs, help, help_photo, key_of};
 use crate::convert::{to_glam, to_godot};
 use crate::convoy::Mount;
 use crate::crossing::Crossing;
@@ -76,11 +76,52 @@ pub struct Drive {
     pub started: bool,
     /// Brakes stay on after a start or reset until the player drives off.
     pub parked: bool,
+    trouble: Trouble,
     pub outing: Outing,
     /// Only on maps with a port.
     pub harbour: Option<Harbour>,
     pub crossing: Crossing,
     pub parent: Gd<Node3D>,
+}
+
+/// Notices a car that cannot go on by itself.
+#[derive(Default)]
+struct Trouble {
+    /// Seconds it has been lying on its side or roof.
+    over: f64,
+    /// Seconds with the foot down and no way made.
+    stuck: f64,
+    told: bool,
+}
+
+enum Help {
+    /// Back on the road at once.
+    Lift,
+    /// Tell the player about the button.
+    Hint,
+}
+
+impl Trouble {
+    /// `up` is 1 for a car on its wheels and -1 on its roof.
+    fn watch(&mut self, up: f32, speed: f32, throttle: f32, dt: f64) -> Option<Help> {
+        const LIES_S: f64 = 2.5;
+        const STUCK_S: f64 = 4.0;
+        // Steeper than any road or slope a car can stand on.
+        let lies = up < 0.5 && speed < 1.5;
+        self.over = if lies { self.over + dt } else { 0.0 };
+        if self.over > LIES_S {
+            *self = Self::default();
+            return Some(Help::Lift);
+        }
+        let stuck = throttle > 0.3 && speed < 0.4;
+        self.stuck = if stuck { self.stuck + dt } else { 0.0 };
+        self.told &= speed < 3.0;
+        if self.stuck > STUCK_S && !self.told {
+            self.told = true;
+            return Some(Help::Hint);
+        }
+        None
+    }
 }
 
 /// What changes before one more picture of the same place.
@@ -359,6 +400,14 @@ impl INode3D for DriveWorld {
                     d.put_on_road();
                     return;
                 }
+                ResetStep::Tip(up) => {
+                    let up = state.orientation * up;
+                    let mut to = position;
+                    to.up += 1.5;
+                    let forward = d.car.forward();
+                    d.car.place(to, forward, up, d.origin.origin());
+                    return;
+                }
                 ResetStep::Over(passed) => {
                     d.started = false;
                     let code = i32::from(!passed);
@@ -387,6 +436,26 @@ impl INode3D for DriveWorld {
                 input
             }
         };
+        if d.test.is_none() {
+            let up = (state.orientation * Vec3::Y).y;
+            let throttle = if d.parked { 0.0 } else { input.throttle };
+            let speed = state.velocity.length();
+            match d.trouble.watch(up, speed, throttle, dt) {
+                Some(Help::Lift) => {
+                    d.put_on_road();
+                    d.outing.say(tr("Terguling. Kembali ke jalan terdekat."));
+                    return;
+                }
+                Some(Help::Hint) => {
+                    let key = key_of(d.inputs.device(), "drive_reset", "R");
+                    d.outing.say(fill(
+                        "Tersangkut? Tekan {} untuk kembali ke jalan.",
+                        &[&key],
+                    ));
+                }
+                None => {}
+            }
+        }
         let controls = d
             .filter
             .update(&input, speed, wheelbase, max_steer, dt as f32);
@@ -600,7 +669,7 @@ impl INode3D for DriveWorld {
                 let hard = ground.is_none_or(|h| feet.up > h + 0.05);
                 (w.steps, f32::from(u8::from(!hard)))
             });
-            d.sound.update(&Scene {
+            let scene = Scene {
                 motor: d.car.motor(),
                 steps,
                 soft,
@@ -627,7 +696,8 @@ impl INode3D for DriveWorld {
                 shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
                 ship: d.hears_ship(eye.eye),
                 ship_horn: d.crossing.hoot > 0.0,
-            });
+            };
+            d.sound.update(&scene, dt as f32);
         }
         let active = [position, d.player_position()];
         d.scenery
@@ -895,6 +965,7 @@ impl DriveWorld {
         vdict! {
             "count" => r.count as i64,
             "hits" => r.hits as i64,
+            "tunes" => i64::from(r.tunes),
             "adrift" => r.adrift as i64,
             "near" => r.near as i64,
             "off_lane" => r.off_lane,
@@ -1099,7 +1170,9 @@ impl DriveWorld {
         // --look=PRESET, as in the garage, with _ for spaces.
         let preset = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
         let own = saved_look(vehicle).filter(|_| !self.is_unattended());
-        car.set_look(preset.or(own).unwrap_or_else(Look::stock));
+        let ready = preset.or(own.is_none().then(Look::stock));
+        let ready = ready.map(|l| l.with_air_horns(car.params.air_horns()));
+        car.set_look(ready.or(own).unwrap_or_default());
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
         // A long vehicle put level on a climb would start halfway in the road.
         let normal = (Vec3::Y - forward * climb as f32).normalize();
@@ -1164,6 +1237,7 @@ impl DriveWorld {
             edge_test: argument("edge-test").map(|_| EdgeTest::default()),
             started: false,
             parked: false,
+            trouble: Trouble::default(),
             outing: Outing::default(),
             harbour,
             crossing: Crossing::default(),
@@ -1310,6 +1384,7 @@ impl Drive {
         let (sin, cos) = f64::from(shot.yaw).sin_cos();
         let here = self.player_position();
         Player {
+            calls: self.outing.is_driving() && self.inputs.held("drive_horn"),
             body: self.car.rid(),
             car: Actor {
                 front: at + forward * (ahead + half),

@@ -229,6 +229,38 @@ impl Traffic {
         Ok(())
     }
 
+    /// Back to where it left its way, for one that cannot get there by itself.
+    /// Fails as long as somebody is in that place.
+    pub fn put_home(&mut self, mut v: Box<Vehicle>, actors: &[Actor]) -> Result<(), Box<Vehicle>> {
+        const SPACE: Space = Space {
+            room: 3.0,
+            beside: 2.5,
+            junction: 0.0,
+        };
+        let kind = &self.config.kinds[v.kind];
+        if self.is_taken(&v.path, v.s, kind.length_m, SPACE, actors) {
+            return Err(v);
+        }
+        let front = v.s - kind.front_overhang_m;
+        let at = [front, front - kind.wheelbase_m].map(|s| v.path.at(s).0);
+        v.offset = 0.0;
+        self.put_back(v, at[0], at[1])
+    }
+
+    /// Is there somebody within `space` of a vehicle `long` metres in length
+    /// at `s` of a path?
+    fn is_taken(&self, path: &Path, s: f64, long: f64, space: Space, actors: &[Actor]) -> bool {
+        let others = self.vehicles.iter().map(|v| v.reaches(&self.config));
+        others
+            .chain(actors.iter().map(|a| (a.front, a.rear)))
+            .any(|(f, r)| {
+                let (here, along) = path.at(s);
+                let away = (f + r) / 2.0 - here;
+                let side = away.truncate().perp_dot(along).abs();
+                side < space.beside && away.length() < space.room + (long + f.distance(r)) / 2.0
+            })
+    }
+
     pub fn update(&mut self, dt: f64, eye: Eye, hour: f64, actors: &[Actor]) {
         self.clock += dt;
         self.come_and_go(eye, hour, actors);
@@ -549,17 +581,7 @@ impl Traffic {
         }
         let model = &self.config.kinds[kind];
         let class = model.class;
-        let long = model.length_m;
-        let others = self.vehicles.iter().map(|v| v.reaches(&self.config));
-        let taken = others
-            .chain(actors.iter().map(|a| (a.front, a.rear)))
-            .any(|(f, r)| {
-                let (here, along) = path.at(s);
-                let away = (f + r) / 2.0 - here;
-                let side = away.truncate().perp_dot(along).abs();
-                side < space.beside && away.length() < space.room + (long + f.distance(r)) / 2.0
-            });
-        if taken {
+        if self.is_taken(&path, s, model.length_m, space, actors) {
             return None;
         }
         let m = self.config.manners(class);

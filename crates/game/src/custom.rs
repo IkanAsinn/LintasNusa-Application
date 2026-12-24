@@ -57,6 +57,9 @@ pub enum Slot {
     Horn,
 }
 
+/// Read from a file of the player, see `own_horn`.
+pub const OWN_HORN: &str = "Klakson sendiri";
+
 pub const SLOTS: [(Slot, &str, &[&str]); 15] = [
     (Slot::Paint, "Warna cat", &COLOR_NAMES),
     (Slot::Accent, "Warna kedua", &COLOR_NAMES),
@@ -148,7 +151,19 @@ pub const SLOTS: [(Slot, &str, &[&str]); 15] = [
     (
         Slot::Horn,
         "Klakson",
-        &["Standar", "Telolet", "Kapal feri", "Bebek"],
+        // In the order `synth` knows them.
+        &[
+            "Standar",
+            "Telolet",
+            "Kapal feri",
+            "Bebek",
+            "Telolet tiga nada",
+            "Telolet putus-putus",
+            "Telolet cepat",
+            "Telolet panjang",
+            "Telolet joget",
+            OWN_HORN,
+        ],
     ),
 ];
 
@@ -304,6 +319,15 @@ impl Look {
         look
     }
 
+    /// Where there are air horns, they play a tune unless somebody asks for the
+    /// plain sound.
+    pub fn with_air_horns(mut self, air_horns: bool) -> Self {
+        if air_horns && self.get(Slot::Horn) == 0 {
+            self.choose(Slot::Horn, "Telolet tiga nada");
+        }
+        self
+    }
+
     pub fn preset(name: &str) -> Option<Self> {
         let (_, choices) = PRESETS.iter().find(|p| p.0 == name)?;
         let mut look = Self::stock();
@@ -418,6 +442,12 @@ mod tests {
             assert_eq!(*slot as usize, i);
             assert!(!options.is_empty());
         }
+    }
+
+    #[test]
+    fn the_horn_of_the_player_is_where_the_synthesizer_expects_it() {
+        let (_, _, options) = SLOTS.iter().find(|s| s.0 == Slot::Horn).unwrap();
+        assert_eq!(options[crate::synth::OWN as usize], OWN_HORN);
     }
 
     #[test]

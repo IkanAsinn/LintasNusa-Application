@@ -38,6 +38,10 @@ impl Params {
         format!("{name} (real life: {})", real.join(", "))
     }
 
+    pub fn air_horns(&self) -> bool {
+        matches!(self, Self::Car(p) if p.air_horns)
+    }
+
     pub fn body(&self) -> &Body {
         of!(self, body)
     }

@@ -284,6 +284,14 @@ const WORDS: &[(&str, &str)] = &[
     ("Waktu nyata, sekitar {}", "Real time, about {}"),
     ("Lewati, langsung sampai", "Skip, arrive at once"),
     (
+        "Terguling. Kembali ke jalan terdekat.",
+        "Rolled over. Back on the nearest road.",
+    ),
+    (
+        "Tersangkut? Tekan {} untuk kembali ke jalan.",
+        "Stuck? Press {} to get back on the road.",
+    ),
+    (
         "Peta berakhir di sini. Mobil diputar balik.",
         "The map ends here. The car was turned around.",
     ),
@@ -480,6 +488,21 @@ const WORDS: &[(&str, &str)] = &[
     ("Stiker kaca", "Window sticker"),
     ("Klakson", "Horn"),
     ("Telolet", "Telolet"),
+    ("Telolet tiga nada", "Three-note telolet"),
+    ("Telolet putus-putus", "Staccato telolet"),
+    ("Telolet cepat", "Fast telolet"),
+    ("Telolet panjang", "Long telolet"),
+    ("Telolet joget", "Dance telolet"),
+    ("Klakson sendiri", "Your own horn"),
+    (
+        "Klakson sendiri (belum ada file)",
+        "Your own horn (no file yet)",
+    ),
+    (
+        "Klakson sendiri (file tidak terbaca)",
+        "Your own horn (cannot read the file)",
+    ),
+    ("Klakson sendiri ({} detik)", "Your own horn ({} seconds)"),
     ("Kapal feri", "Ferry"),
     ("Bebek", "Duck"),
 ];

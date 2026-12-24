@@ -361,6 +361,14 @@ pub fn help_words() -> impl Iterator<Item = &'static str> {
     words.filter(move |w| !is_key(w) && !matches!(*w, "Shift"))
 }
 
+/// The key or the button, whichever the player uses.
+pub fn key_of(device: Device, action: &str, key: &'static str) -> &'static str {
+    match device {
+        Device::Keyboard => key,
+        pad => button_of(pad, action),
+    }
+}
+
 fn button_of(device: Device, action: &str) -> &'static str {
     BINDINGS
         .iter()

@@ -233,6 +233,33 @@ fn nobody_appears_or_vanishes_in_plain_sight() {
 }
 
 #[test]
+fn a_vehicle_that_was_pushed_far_away_gets_back_to_its_lane() {
+    let mut t = traffic(&[straight(3000.0, true)], &[]);
+    only(&mut t, 1);
+    let eye = eye(DVec3::new(0.0, 300.0, 0.0));
+    let id = t.put(kind("akari_7"), lane(0), 200.0, &[]).unwrap();
+    t.update(STEP, eye, 0.0, &[]);
+    let v = t.take(id).expect("it was there");
+    let (front, rear) = (v.front_axle, v.rear_axle);
+    let down = DVec3::new(30.0, 0.0, -12.0);
+    let v = t.put_back(v, front + down, rear + down);
+    let v = v.expect_err("it lies beside the road, far below");
+    let player = Actor {
+        front,
+        rear,
+        velocity: DVec2::ZERO,
+        width: 1.8,
+    };
+    let v = t.put_home(v, &[player]).expect_err("the player is there");
+    assert!(t.put_home(v, &[]).is_ok());
+    assert!(t.vehicles[0].front_axle.distance(front) < 1.0);
+    for _ in 0..MINUTE / 6 {
+        t.update(STEP, eye, 0.0, &[]);
+    }
+    assert!(t.vehicles[0].speed > 8.0, "{}", t.vehicles[0].speed);
+}
+
+#[test]
 fn a_vehicle_that_was_pushed_drives_on() {
     let mut t = traffic(&[straight(3000.0, true)], &[]);
     only(&mut t, 1);

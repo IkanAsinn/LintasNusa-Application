@@ -8,6 +8,9 @@ pub struct VehicleParams {
     pub name: String,
     /// Real vehicles of the same class, told to the player as a comparison.
     pub real_life: Vec<String>,
+    /// Horns that play a tune, as on a coach. The physics does not use it.
+    #[serde(default)]
+    pub air_horns: bool,
     /// Outer size for the model and the garage. The physics does not use it.
     #[serde(default)]
     pub size: Option<Size>,

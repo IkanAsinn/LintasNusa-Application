@@ -56,6 +56,7 @@ func _ready() -> void:
 	await _tap(KEY_RIGHT)
 	await _seconds(0.5)
 	_check("Right brings the car back", world.hud().menu_items[0] == first, world.hud().menu_items[0])
+	await _own_horn()
 	await _tap(KEY_DOWN)
 
 	# Ready-made looks: the seventh is as low as it goes.
@@ -136,6 +137,33 @@ func _ready() -> void:
 	_put_back(LANGUAGE, spoken)
 	print("garage test: %s" % ("passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures else 0)
+
+
+## The horn is the third row from the end, and the player's file its last option.
+func _own_horn() -> void:
+	for ending: String in ["mp3", "ogg", "wav"]:
+		if FileAccess.file_exists("user://klakson." + ending):
+			print("skip  there is a horn of the player already")
+			return
+	var row := func() -> String: return world.hud().menu_items[-3]
+	for i in 3:
+		await _tap(KEY_UP)
+	await _tap(KEY_LEFT)
+	await _seconds(0.2)
+	_check("the horn of the player waits for a file", row.call().contains("belum ada file"), row.call())
+	FileAccess.open("user://klakson.mp3", FileAccess.WRITE).store_string("not a sound")
+	await _seconds(1.5)
+	_check("a broken file is named as such", row.call().contains("tidak terbaca"), row.call())
+	DirAccess.remove_absolute("user://klakson.mp3")
+	var sound := ProjectSettings.globalize_path("res://").path_join("../crates/game/assets/telolet.wav")
+	DirAccess.copy_absolute(sound, "user://klakson.wav")
+	await _seconds(1.5)
+	_check("a good one is read while the game runs", row.call().contains("(14 detik)"), row.call())
+	DirAccess.remove_absolute("user://klakson.wav")
+	await _tap(KEY_RIGHT)
+	_check("and the plain horn comes after it", row.call().contains("Standar"), row.call())
+	for i in 3:
+		await _tap(KEY_DOWN)
 
 
 func _put_back(path: String, text: String) -> void:

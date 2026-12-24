@@ -35,6 +35,15 @@ const BEAM_M: f64 = 140.0;
 const REST_S: f64 = 6.0;
 /// And if it stands badly, it turns for so long at most.
 const TURN_S: f64 = 9.0;
+/// Seconds after which somebody who was hit and cannot get back alone, from a
+/// ditch or the foot of a bridge, is put back on the lane.
+const LOST_S: f64 = 25.0;
+/// A bus answers a horn from this far.
+const CALL_M: f64 = 70.0;
+/// And greets somebody who stands this close to its road.
+const WAVE_M: f64 = 30.0;
+/// Horns of buses, as options of the slot `Horn` in the garage.
+const TUNES: [u8; 6] = [4, 1, 5, 6, 7, 8];
 const CHOICE: &str = "user://traffic.txt";
 
 /// How busy the roads are, in the order of `counts` in `traffic.toml`.
@@ -55,6 +64,8 @@ pub fn save_level(level: usize) {
 
 /// What the others have to know about the player.
 pub struct Player {
+    /// Sounds the horn.
+    pub calls: bool,
     pub body: Rid,
     pub car: Actor,
     pub walker: Option<Actor>,
@@ -91,6 +102,38 @@ struct Adrift {
     rest: f64,
     /// Seconds left to turn into the lane, for those that stand badly.
     turns: f64,
+    /// Seconds since it was hit.
+    since: f64,
+}
+
+/// When a bus plays its tune for somebody who asks.
+#[derive(Clone, Copy, Debug, Default)]
+struct Greeting {
+    /// Seconds until it does, once it was asked.
+    wait: Option<f64>,
+    /// Seconds until it can be asked again.
+    rests: f64,
+}
+
+impl Greeting {
+    /// True once for each answer. `slow` from 0 to 1 is how long the driver
+    /// takes to think of it.
+    fn step(&mut self, asked: bool, slow: f64, dt: f64) -> bool {
+        self.rests = (self.rests - dt).max(0.0);
+        if asked && self.rests == 0.0 {
+            self.wait = Some(0.5 + 0.9 * slow);
+            self.rests = 12.0;
+        }
+        match &mut self.wait {
+            Some(left) if *left > dt => *left -= dt,
+            Some(_) => {
+                self.wait = None;
+                return true;
+            }
+            None => {}
+        }
+        false
+    }
 }
 
 struct Other {
@@ -108,6 +151,9 @@ struct Other {
     blinker: Blinker,
     brakes: bool,
     horn: bool,
+    /// As in the slot `Horn` of [`Look`].
+    horn_kind: u8,
+    greeting: Greeting,
     speed: f64,
     acceleration: f64,
 }
@@ -126,6 +172,8 @@ impl Other {
             blinker: Blinker::Off,
             brakes: false,
             horn: false,
+            horn_kind: 0,
+            greeting: Greeting::default(),
             speed: 0.0,
             acceleration: 0.0,
         }
@@ -148,6 +196,8 @@ pub struct Others {
     ticks: u32,
     /// Collisions so far.
     pub hits: usize,
+    /// Tunes that buses played for somebody.
+    pub tunes: u32,
 }
 
 fn local(p: DVec3, origin: DVec2) -> Vec3 {
@@ -293,6 +343,7 @@ impl Others {
             guests: Vec::new(),
             ticks: 0,
             hits: 0,
+            tunes: 0,
         })
     }
 
@@ -485,24 +536,8 @@ impl Others {
         }
         self.notice_hits(player.body);
         self.drift(origin, player, dt);
-        let mut actors = actors(player);
+        let mut actors = self.actors(player, None, dt);
         actors.append(&mut self.guests);
-        for o in self.others.values().filter(|o| o.adrift.is_some()) {
-            let design = &self.designs[o.kind];
-            let kind = &self.core.config.kinds[o.kind];
-            let end = |z: f32| {
-                let at = o.now.orientation * Vec3::new(0.0, design.ground, z);
-                o.now.position + DVec3::new(at.x.into(), (-at.z).into(), at.y.into())
-            };
-            let nose = design.axles[0] - kind.front_overhang_m as f32;
-            let velocity = (o.now.position - o.before.position).truncate() / dt;
-            actors.push(Actor {
-                front: end(nose),
-                rear: end(nose + kind.length_m as f32),
-                velocity,
-                width: kind.width_m,
-            });
-        }
         self.core.update(dt, player.eye, hour, &actors);
 
         let mut physics = space.get_direct_space_state().expect("world has a space");
@@ -538,6 +573,19 @@ impl Others {
             o.blinker = v.blinker;
             o.brakes = v.brakes;
             o.horn = v.horn;
+            o.horn_kind = 0;
+            if design.params.air_horns() {
+                // Children beside the road get it without asking.
+                let asked = player.calls && away < CALL_M
+                    || player.walker.is_some() && away < WAVE_M && v.speed > 3.0;
+                let greets = o.greeting.step(asked, o.phase, dt);
+                // In a queue the plain horn says enough.
+                if greets || v.horn && v.speed > 5.0 {
+                    o.horn = true;
+                    o.horn_kind = TUNES[v.seed as usize % TUNES.len()];
+                    self.tunes += u32::from(greets);
+                }
+            }
             o.speed = v.speed;
             o.acceleration = v.acceleration;
             if away > SOLID_M {
@@ -560,6 +608,29 @@ impl Others {
             let o = self.others.remove(&id).expect("it was listed");
             self.designs[o.kind].put_away(o.shell);
         }
+    }
+
+    /// Whoever is not steered by `core`, but for `except`.
+    fn actors(&self, player: &Player, except: Option<u32>, dt: f64) -> Vec<Actor> {
+        let mut actors = actors(player);
+        let others = self.others.iter();
+        for (_, o) in others.filter(|(id, o)| o.adrift.is_some() && Some(**id) != except) {
+            let design = &self.designs[o.kind];
+            let kind = &self.core.config.kinds[o.kind];
+            let end = |z: f32| {
+                let at = o.now.orientation * Vec3::new(0.0, design.ground, z);
+                o.now.position + DVec3::new(at.x.into(), (-at.z).into(), at.y.into())
+            };
+            let nose = design.axles[0] - kind.front_overhang_m as f32;
+            let velocity = (o.now.position - o.before.position).truncate() / dt;
+            actors.push(Actor {
+                front: end(nose),
+                rear: end(nose + kind.length_m as f32),
+                velocity,
+                width: kind.width_m,
+            });
+        }
+        actors
     }
 
     /// Whoever was touched by the player, or by somebody who was, is on its own.
@@ -593,6 +664,7 @@ impl Others {
                 driver,
                 rest: 0.0,
                 turns: 0.0,
+                since: 0.0,
             });
             let is_bike = self.designs[o.kind].is_bike;
             o.solid.as_ref().expect("it was hit").let_go(is_bike);
@@ -602,6 +674,7 @@ impl Others {
     /// Those that were hit: they slide, stand, and drive on if they can.
     fn drift(&mut self, origin: DVec2, player: &Player, dt: f64) {
         let mut over = Vec::new();
+        let mut lost = Vec::new();
         for (id, o) in self.others.iter_mut().filter(|o| o.1.adrift.is_some()) {
             let (Some(a), Some(solid)) = (&mut o.adrift, &o.solid) else {
                 continue;
@@ -612,6 +685,7 @@ impl Others {
             o.now.position = world(at, origin);
             o.now.orientation = orientation;
             o.now.tilt = o.now.tilt.map(|t| t * 0.9);
+            a.since += dt;
             let moved = (o.now.position - o.before.position).length();
             let forward = orientation * Vec3::NEG_Z;
             let step = o.now.position - o.before.position;
@@ -625,6 +699,8 @@ impl Others {
             let behind = away.truncate().dot(player.eye.direction) < 0.0;
             if away.length() > SOLID_M * 4.0 || away.length() > 60.0 && behind {
                 over.push((*id, false));
+            } else if a.since > LOST_S {
+                lost.push(*id);
             } else if a.turns > 0.0 {
                 a.turns -= dt;
                 if let Some((way, right)) = Traffic::way_of(&a.driver, o.now.position) {
@@ -635,6 +711,19 @@ impl Others {
                 over.push((*id, true));
             } else if a.rest > REST_S && (orientation * Vec3::Y).y > 0.94 {
                 over.push((*id, true));
+            }
+        }
+        for id in lost {
+            let actors = self.actors(player, Some(id), dt);
+            let o = self.others.get_mut(&id).expect("it was listed");
+            let Some(a) = o.adrift.take() else { continue };
+            match self.core.put_home(a.driver, &actors) {
+                Ok(()) => (o.solid, o.ground) = (None, None),
+                Err(driver) => {
+                    // Somebody stands there.
+                    let since = LOST_S - 2.0;
+                    o.adrift = Some(Adrift { driver, since, ..a });
+                }
             }
         }
         for (id, drives_on) in over {
@@ -661,6 +750,7 @@ impl Others {
                         driver,
                         rest: 0.0,
                         turns,
+                        since: a.since,
                     });
                 }
             }
@@ -751,6 +841,7 @@ impl Others {
                 pan: way.normalize_or_zero().dot(right),
                 approach: toward * 60.0,
                 horn: o.horn,
+                horn_kind: o.horn_kind,
                 heavy: matches!(
                     self.core.config.kinds[o.kind].class,
                     Class::Truck | Class::Bus
@@ -766,6 +857,7 @@ impl Others {
         Report {
             count: self.others.len(),
             hits: self.hits,
+            tunes: self.tunes,
             adrift: self.others.values().filter(|o| o.adrift.is_some()).count(),
             near: self.others.values().filter(near).count(),
             off_lane: self
@@ -798,6 +890,8 @@ impl Others {
 pub struct Report {
     pub count: usize,
     pub hits: usize,
+    /// Tunes that buses played for somebody.
+    pub tunes: u32,
     pub adrift: usize,
     pub near: usize,
     /// Largest height between lane and ground below an axle nearby.
@@ -1011,5 +1105,30 @@ impl Solid {
         let server = PhysicsServer3D::singleton();
         let at: Transform3D = server.body_get_state(self.body, BodyState::TRANSFORM).to();
         (to_glam(at.origin), quat_to_glam(at.basis.get_quaternion()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bus_answers_once_and_after_a_moment() {
+        let mut greeting = Greeting::default();
+        let dt = 1.0 / 60.0;
+        // The horn is held for eleven seconds, and again later.
+        let asked = |s: f64| s < 11.0 || (20.0..20.1).contains(&s);
+        let answers: Vec<f64> = (0..30 * 60)
+            .map(|i| f64::from(i) * dt)
+            .filter(|s| greeting.step(asked(*s), 0.5, dt))
+            .collect();
+        assert_eq!(answers.len(), 2, "{answers:?}");
+        assert!((answers[0] - 0.95).abs() < 0.1, "{answers:?}");
+        assert!((answers[1] - 20.95).abs() < 0.1, "{answers:?}");
+    }
+
+    #[test]
+    fn buses_only_play_tunes() {
+        assert!(TUNES.iter().all(|t| crate::synth::is_tune(*t)));
     }
 }
