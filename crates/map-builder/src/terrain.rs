@@ -19,6 +19,9 @@ use std::collections::BTreeMap;
 pub const PAVEMENT_CLEARANCE: f64 = 0.12;
 /// A little more where the pavement is bent in two directions.
 const MOUTH_CLEARANCE: f64 = 0.18;
+/// More for wide pavement in a hairpin, which is twisted on a climb. Reached
+/// where the inner edge would be a point.
+const TURN_CLEARANCE: f64 = 0.15;
 /// Ground directly under a bridge deck stays at least this far below it.
 const DECK_CLEARANCE: f64 = 0.5;
 /// Diagonal of a refined cell: a triangle touching the shoulder has all its
@@ -48,6 +51,8 @@ pub struct Ground<'a> {
     harbours: &'a Harbours,
     mapped: &'a Mapped,
     index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
+    /// What [`turn_clearance`] says for every interval of every road.
+    turns: Vec<Vec<f64>>,
     reach: f64,
 }
 
@@ -55,6 +60,22 @@ pub struct Ground<'a> {
 enum Structure {
     None,
     Bridge,
+}
+
+/// Extra clearance where flat triangles follow the pavement badly: in hairpins
+/// ([`TURN_CLEARANCE`]) and where the banking changes quickly.
+fn turn_clearance(road: &Road, i: usize) -> f64 {
+    let last = road.stations.len() - 2;
+    let around = i.saturating_sub(1)..=(i + 1).min(last);
+    let extra = around.map(|i| {
+        let [a, b] = [&road.stations[i], &road.stations[i + 1]];
+        let turned = a.right.angle_to(b.right).abs();
+        let tightness = turned * a.half_width / (b.along - a.along).max(1.0);
+        let left = (a.left_slope - b.left_slope).abs();
+        let twist = left.max((a.right_slope - b.right_slope).abs()) * a.half_width;
+        TURN_CLEARANCE * ((tightness - 0.2) / 0.8).clamp(0.0, 1.0) + twist / 2.0
+    });
+    extra.fold(0.0, f64::max)
 }
 
 impl<'a> Ground<'a> {
@@ -107,6 +128,14 @@ impl<'a> Ground<'a> {
             harbours,
             mapped,
             index,
+            turns: roads
+                .iter()
+                .map(|r| {
+                    (0..r.intervals.len())
+                        .map(|i| turn_clearance(r, i))
+                        .collect()
+                })
+                .collect(),
             reach,
         }
     }
@@ -169,7 +198,7 @@ impl<'a> Ground<'a> {
                 let high = surface - DECK_CLEARANCE + CUT_SLOPE * x;
                 limits.push((rank, Structure::Bridge, f64::NEG_INFINITY, high));
             } else {
-                let target = surface - PAVEMENT_CLEARANCE;
+                let target = surface - PAVEMENT_CLEARANCE - self.turns[r as usize][i as usize];
                 // Only the part of the road that is beside this point: further
                 // along, a steep road is much lower.
                 if x == 0.0 && (road.drawn[0]..road.drawn[1]).contains(&(i as usize)) {

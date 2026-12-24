@@ -6,6 +6,7 @@ use crate::network::{Chain, Crossing, Network, WayAttrs};
 use crate::port::{self, RoadEnd};
 use crate::profile::{ProfileInput, solve};
 use glam::DVec2;
+use map_format::RoadClass;
 use std::collections::BTreeMap;
 
 /// Distance between cross-sections.
@@ -16,6 +17,12 @@ const MAX_SUPERELEVATION: f64 = 0.06;
 /// Side roads are kept nearly level where they meet the main road.
 const LANDING_LENGTH: f64 = 18.0;
 const LANDING_GRADE: f64 = 0.04;
+/// From the front bumper to the rear axle of a common truck.
+const TRUCK: f64 = 8.0;
+/// Extra width per lane that is worth building, and the most there is.
+const LEAST_WIDENING: f64 = 0.4;
+const MOST_WIDENING: f64 = 2.5;
+const WIDENING_BLEND: f64 = 15.0;
 /// Pavement slope is continued at most this far past its edge.
 const EXTENSION: f64 = 6.0;
 /// A road that leaves another at a smaller angle than this (its sine) runs
@@ -578,20 +585,20 @@ fn lay_out(net: &Network, c: usize, field: &HeightField, at_port: [bool; 2]) -> 
     let length: f64 = chain.points.windows(2).map(|w| w[0].distance(w[1])).sum();
     let spacing = STATION_SPACING.min(length / FEWEST_INTERVALS);
     let plan = smooth_plan(&chain.points, &rules, &joint, &key, spacing);
-    let intervals = plan.interval_span.iter().map(|&s| chain.spans[s]).collect();
+    let intervals: Vec<_> = plan.interval_span.iter().map(|&s| chain.spans[s]).collect();
     let passes = (1..last)
         .filter(|&i| joint[i])
         .map(|i| (chain.nodes[i], plan.node_point[i].expect("joints are keys")))
         .collect();
-    let ground = plan.points.iter().map(|&p| field.sample(p)).collect();
+    let mut points = plan.points;
+    let fixed: Vec<usize> = (0..=last)
+        .filter(|&i| joint[i] || i == 0 || i == last)
+        .filter_map(|i| plan.node_point[i])
+        .collect();
+    let widened = widen_turns(&mut points, &intervals, &fixed, &net.attrs);
+    let ground = points.iter().map(|&p| field.sample(p)).collect();
     cross_sections(
-        plan.points,
-        intervals,
-        ground,
-        passes,
-        chain,
-        at_port,
-        &net.attrs,
+        points, &widened, intervals, ground, passes, chain, at_port, &net.attrs,
     )
 }
 
@@ -820,8 +827,10 @@ fn solve_heights(
     road.grade_excess = profile.grade_excess;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cross_sections(
     points: Vec<DVec2>,
+    widened: &[f64],
     intervals: Vec<(usize, bool)>,
     ground: Vec<f64>,
     passes: BTreeMap<i64, usize>,
@@ -831,10 +840,7 @@ fn cross_sections(
 ) -> Road {
     let ends = chain.ends;
     let n = points.len();
-    let mut along = vec![0.0; n];
-    for i in 1..n {
-        along[i] = along[i - 1] + points[i].distance(points[i - 1]);
-    }
+    let along = lengths(&points);
     // Neighbours of a station; a ring goes on past its seam.
     let around = |i: usize| match i {
         0 if chain.closed => (n - 2, 1),
@@ -847,25 +853,18 @@ fn cross_sections(
             (points[b] - points[a]).normalize()
         })
         .collect();
-    let bend: Vec<f64> = (0..n)
-        .map(|i| {
-            if i == 0 || i == n - 1 {
-                return 0.0;
-            }
-            let a = (points[i] - points[i - 1]).normalize();
-            let b = (points[i + 1] - points[i]).normalize();
-            // Positive when turning right.
-            -a.perp_dot(b) / (0.5 * (along[i + 1] - along[i - 1]))
-        })
-        .collect();
-    let bend = average(&bend, &along, 12.0);
+    let bend = bends(&points, &along);
     let per_station = |f: &dyn Fn(&WayAttrs) -> f64| -> Vec<f64> {
         let raw: Vec<f64> = (0..n)
             .map(|i| f(&attrs[intervals[i.min(n - 2)].0]))
             .collect();
         average(&raw, &along, 12.0)
     };
-    let half_width = per_station(&|a| a.half_width);
+    let half_width: Vec<f64> = per_station(&|a| a.half_width)
+        .iter()
+        .zip(widened)
+        .map(|(usual, more)| usual + more)
+        .collect();
     let shoulder = per_station(&|a| a.shoulder);
     let speed = per_station(&|a| f64::from(a.speed_kmh) / 3.6);
 
@@ -920,6 +919,79 @@ fn cross_sections(
         passing: vec![[false; 2]; n],
         stops: Vec::new(),
     }
+}
+
+/// Metres from the first point.
+fn lengths(points: &[DVec2]) -> Vec<f64> {
+    let mut along = vec![0.0; points.len()];
+    for i in 1..points.len() {
+        along[i] = along[i - 1] + points[i].distance(points[i - 1]);
+    }
+    along
+}
+
+/// One over the radius at every point. Positive when turning right.
+fn bends(points: &[DVec2], along: &[f64]) -> Vec<f64> {
+    let last = points.len() - 1;
+    let bend: Vec<f64> = (0..=last)
+        .map(|i| {
+            if i == 0 || i == last {
+                return 0.0;
+            }
+            let a = (points[i] - points[i - 1]).normalize();
+            let b = (points[i + 1] - points[i]).normalize();
+            -a.perp_dot(b) / (0.5 * (along[i + 1] - along[i - 1]))
+        })
+        .collect();
+    average(&bend, along, 12.0)
+}
+
+/// The rear wheels of long vehicles cut the corner, so main roads are wider in
+/// sharp turns. The map only knows the usual width. The inner edge stays where
+/// it is and the centre line moves outward. Returns what to add to each side.
+fn widen_turns(
+    points: &mut [DVec2],
+    intervals: &[(usize, bool)],
+    fixed: &[usize],
+    attrs: &[WayAttrs],
+) -> Vec<f64> {
+    let last = points.len() - 1;
+    let along = lengths(points);
+    let extra: Vec<f64> = bends(points, &along)
+        .iter()
+        .enumerate()
+        .map(|(i, &bend)| {
+            let a = &attrs[intervals[i.min(last - 1)].0];
+            // Nothing moves at places that other roads or bridges hold on to.
+            let near = fixed.iter().map(|&f| (along[f] - along[i]).abs());
+            let free = near.fold(f64::INFINITY, f64::min) - WIDENING_BLEND;
+            widening(bend, a).copysign(bend) / 2.0 * (free / WIDENING_BLEND).clamp(0.0, 1.0)
+        })
+        .collect();
+    let size: Vec<f64> = extra.iter().map(|e| e.abs()).collect();
+    let outward = average(&extra, &along, WIDENING_BLEND);
+    let before = points.to_vec();
+    for i in 1..last {
+        let forward = (before[i + 1] - before[i - 1]).normalize();
+        points[i] -= DVec2::new(forward.y, -forward.x) * outward[i];
+    }
+    average(&size, &along, WIDENING_BLEND)
+}
+
+/// How much wider than usual the pavement is in a turn of this curvature: what
+/// a truck needs in every lane, `length² / 2 radius`.
+fn widening(bend: f64, a: &WayAttrs) -> f64 {
+    let built_to_standard = matches!(a.class, RoadClass::Trunk | RoadClass::Primary);
+    if !built_to_standard || a.link || a.roundabout || a.lanes < 2 || a.bridge {
+        return 0.0;
+    }
+    let lane = TRUCK * TRUCK * bend.abs() / 2.0;
+    // Gentle turns are not widened at all.
+    if lane < LEAST_WIDENING {
+        return 0.0;
+    }
+    // Trucks in four lanes do not all turn at once.
+    lane.min(MOST_WIDENING) * f64::from(a.lanes.min(2))
 }
 
 /// Plain average within `reach` metres.

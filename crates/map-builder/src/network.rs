@@ -274,7 +274,9 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
             .and_then(|f| f.max_shift_m)
             .unwrap_or(defaults.max_shift_m),
         curve_smoothing: base.curve_smoothing_m,
-        profile_smoothing: base.profile_smoothing_m,
+        profile_smoothing: fix
+            .and_then(|f| f.profile_smoothing_m)
+            .unwrap_or(base.profile_smoothing_m),
         bridge,
         tunnel,
         oneway,

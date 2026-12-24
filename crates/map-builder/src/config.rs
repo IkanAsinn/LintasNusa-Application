@@ -109,6 +109,9 @@ pub struct WayOverride {
     pub lanes: Option<u8>,
     pub shoulder_m: Option<f64>,
     pub max_shift_m: Option<f64>,
+    /// How far bumps of the elevation data are averaged along the road. Less
+    /// keeps short steep pieces.
+    pub profile_smoothing_m: Option<f64>,
     #[serde(default)]
     pub note: String,
 }

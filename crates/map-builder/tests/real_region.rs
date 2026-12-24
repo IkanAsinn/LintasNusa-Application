@@ -1,4 +1,4 @@
-//! The same checks on the first real stretch. Its sources are too large for
+//! The same checks on the real stretches. Their sources are too large for
 //! Git, so without them (see `docs/ROADMAP.md`) there is nothing to check.
 //!
 //! `cargo test --release -p map-builder --test real_region -- --ignored`
@@ -8,46 +8,62 @@ mod common;
 use common::*;
 use std::sync::OnceLock;
 
-fn region() -> &'static Region {
-    static REGION: OnceLock<Region> = OnceLock::new();
-    REGION.get_or_init(|| load("bakauheni"))
+/// Every check on one region. `$step` is the highest wall allowed between
+/// roads close to each other, in metres. `$cut` is the share of the mapped roads
+/// that only roads outside the region, or too small for it, connect to the rest.
+macro_rules! checks {
+    ($name:ident, $osm:literal, $step:literal, $cut:literal) => {
+        mod $name {
+            use super::*;
+
+            fn region() -> &'static Region {
+                static REGION: OnceLock<Region> = OnceLock::new();
+                REGION.get_or_init(|| load(stringify!($name)))
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn neighbouring_chunks_fit_together() {
+                check_neighbours(region());
+                check_triangles(region());
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn road_pieces_join_exactly() {
+                check_joints(region());
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn terrain_never_covers_the_pavement() {
+                check_clearance(region(), $step);
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn village_things_stay_off_the_pavement() {
+                check_village(region());
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn roads_lie_where_the_map_has_them() {
+                check_against_source(region(), $osm, $cut);
+            }
+        }
+    };
 }
 
-#[test]
-#[ignore = "needs the raw data"]
-fn neighbouring_chunks_fit_together() {
-    check_neighbours(region());
-    check_triangles(region());
-}
-
-#[test]
-#[ignore = "needs the raw data"]
-fn road_pieces_join_exactly() {
-    check_joints(region());
-}
-
-#[test]
-#[ignore = "needs the raw data"]
-fn terrain_never_covers_the_pavement() {
-    // Walls of up to 3.7 m stand between roads close to each other.
-    check_clearance(region(), 3.0);
-}
-
-#[test]
-#[ignore = "needs the raw data"]
-fn village_things_stay_off_the_pavement() {
-    check_village(region());
-}
+checks!(bakauheni, "selat-sunda.osm.gz", 3.0, 0.01);
+checks!(sitinjau, "sitinjau-lauik.osm.gz", 3.0, 0.05);
 
 /// Points of the source every few metres against the finished centre lines.
-#[test]
-#[ignore = "needs the raw data"]
-fn roads_lie_where_the_map_has_them() {
+fn check_against_source(r: &Region, osm: &str, cut_off: f64) {
     use geo::ChunkId;
-    let r = region();
     let island = r.built.manifest.island;
     let projection = island.projection();
-    let path = source_dir("bakauheni").join("../raw/osm/selat-sunda.osm.gz");
+    let path = source_dir("raw/osm").join(osm);
     let osm = map_builder::osm::read(&path).unwrap();
     let mut stations: std::collections::HashMap<ChunkId, Vec<[glam::DVec2; 2]>> =
         Default::default();
@@ -110,6 +126,5 @@ fn roads_lie_where_the_map_has_them() {
         missing.first().map(|&p| r.describe(p)),
     );
     assert!(at(0.5) < 0.5 && at(0.99) < 3.0);
-    // One mapped road is not connected to any other.
-    assert!((missing.len() as f64) < 0.01 * offsets.len() as f64);
+    assert!((missing.len() as f64) < cut_off * offsets.len() as f64);
 }
