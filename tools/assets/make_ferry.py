@@ -180,6 +180,17 @@ def lamp(zone, at, along, power=8.0, reach=9.0, size=(1.2, 0.14), drop=0.0, stre
     lamps.append((*(low - (0, 0.05, 0)), power, reach))
 
 
+def flood(zone, at, way, power, reach):
+    """Small floodlight on a wall at `at`, shining along `way`."""
+    a, d = np.array(at, float), norm(np.array(way, float))
+    side = norm(np.cross(d, (0, 1.0, 0)))
+    up = np.cross(side, d)
+    zone.steel.beveled(a + d * 0.12, np.array([0.17, 0.12, 0.07]), np.stack([side, up, -d]), 0.02, DARK, PAINT, 0.2)
+    f = a + d * 0.194
+    zone.steel.poly([f - side * 0.14 - up * 0.09, f + side * 0.14 - up * 0.09, f + side * 0.14 + up * 0.09, f - side * 0.14 + up * 0.09], WHITE, LAMP, 0.9, d)
+    lamps.append((*(a + d * 0.5), power, reach))
+
+
 # --- Hull -------------------------------------------------------------------------
 
 
@@ -937,7 +948,7 @@ def lifeboat(b, x, z, number):
         w = math.copysign(abs(w) ** 0.72, w) * wide / 2 * k**0.8
         h = (math.copysign(abs(h) ** (0.85 if h < 0 else 0.62), h)) * (1.0 if h < 0 else 1.22) * (0.35 + 0.65 * k)
         return x + w, y + h, z + u * long / 2
-    us = np.sin(np.linspace(-math.pi / 2, math.pi / 2, 17)) * 0.9995
+    us = np.sin(np.linspace(-math.pi / 2, math.pi / 2, 15)) * 0.9995
     for turn in (0, 1):
         vs = np.linspace(0, 1, 11) if not turn else np.linspace(1, 2, 11)
         half = Mesh()
@@ -986,9 +997,9 @@ def lifeboat(b, x, z, number):
 
 def raft(b, at):
     x, y, z = at
-    b.tube([(x, y + 0.62, z + k) for k in (-0.70, -0.66, -0.5, -0.03, 0.03, 0.5, 0.66, 0.70)], [0.18, 0.28, 0.33, 0.34, 0.34, 0.33, 0.28, 0.18], WHITE, GELCOAT, 0.2, 14)
+    b.tube([(x, y + 0.62, z + k) for k in (-0.70, -0.66, -0.5, -0.03, 0.03, 0.5, 0.66, 0.70)], [0.18, 0.28, 0.33, 0.34, 0.34, 0.33, 0.28, 0.18], WHITE, GELCOAT, 0.2, 12)
     for k in (-0.42, 0.0, 0.42):
-        b.ring((x, y + 0.62, z + k), (0, 0, 1), 0.338, 0.014, BLACK, RUBBER, 0, 14, 4)
+        b.ring((x, y + 0.62, z + k), (0, 0, 1), 0.338, 0.014, BLACK, RUBBER, 0, 12, 4)
     for k in (-0.42, 0.42):
         for s in (-1, 1):
             b.beam((x + s * 0.32, y, z + k), (x + s * 0.24, y + 0.42, z + k), 0.05, 0.05, WHITE, PAINT, 0.6)
@@ -1019,6 +1030,12 @@ def build_top():
     for x, z in ((4.6, 6.2), (4.6, 30.6), (-4.6, 31.0), (6.4, 31.2)):
         mushroom(b, (x, SUN, z))
     wheelhouse(b)
+    # Floodlights on the funnels, the boats and the open deck.
+    for s in (-1, 1):
+        flood(top, (3.2, 13.8, 1.0 + s * 0.7), (1, 0.5, s * 0.4), 9.0, 9.0)
+        for z in (10.8, 16.2):
+            # On the inner side of the davits.
+            flood(top, (6.98, 14.6, s * z), (-0.3, -1, 0), 3.5, 8.0)
     # A locker and a bin here and there.
     for x, z in ((-5.6, 24.0), (5.4, 21.5)):
         b.add(vest_locker(), (x, SUN, z), math.pi / 2)
@@ -1068,8 +1085,11 @@ def wheelhouse(b):
             m = top.glass
             m.poly([at(*q, -0.06) for q in outline(h)], (0.5, 0.5, 0.5), out=n)
             b.room = SALOON
-            b.poly([at(*q, -0.10) for q in outline(h)], [(0.62, 0.52, 0.36), (0.30, 0.42, 0.45), (0.55, 0.30, 0.22)][int(h[0] * 7) % 3], CLOTH, 0, n)
+            b.poly([at(*q, -0.10) for q in outline(h)], [(0.62, 0.52, 0.36), (0.30, 0.42, 0.45), (0.55, 0.30, 0.22)][int(h[0] * 7) % 3], LAMP if int(h[0] * 5) % 3 else CLOTH, 0.30, n)
             b.room = OPEN
+    for s in (-1, 1):
+        flood(top, (s * 3.4, floor - 0.2, front), (0, -1, 1.1), 7.0, 12.0)
+        flood(top, (s * w, floor - 0.2, 35.6), (s, -1.2, 0), 5.0, 10.0)
     closed_door(top, (2.9, SUN, back), (-1, 0, 0), (0, 0, -1), (0.80, 0.52, 0.14))
     sign(top, "crew", (2.9, SUN + 2.1, back), (-1, 0, 0), 0.8)
     solid.box((-w, SUN, back), (w, floor, front), WHITE)
@@ -1126,7 +1146,9 @@ def wheelhouse(b):
         b.tube([(x, y0, 38.75), (x, y0 + 0.5, 38.75)], 0.05, STEEL, ZINC, sides=8)
     b.poly([(x, y2 - 0.03, z) for x, z in grow(-0.02)], (0.80, 0.80, 0.76), PANEL, 0, (0, -1, 0))
     b.room = OPEN
-    lamps.append((0, y2 - 0.3, 38.0, 0.8, 5.0))
+    lamps.append((0, y2 - 0.3, 38.0, 2.0, 6.0))
+    # What the floodlights below throw back on the name.
+    lamps.append((0, y0 + 0.4, zf + 1.6, 2.5, 7.0))
     # Wipers on the front panes.
     for i in range(5):
         x = (i - 2) * 1.3
