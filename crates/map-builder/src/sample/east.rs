@@ -246,6 +246,7 @@ fn draw(canvas: &Canvas, to_port: &[[f64; 3]]) -> OsmData {
         previous = Some(sketch.line(&Line {
             way: -(index as i64 + 2),
             points,
+            around: [None, None],
             tags,
             start: previous,
             sloppy: true,
@@ -294,6 +295,7 @@ fn draw(canvas: &Canvas, to_port: &[[f64; 3]]) -> OsmData {
     sketch.line(&Line {
         way: -9,
         points: to_port,
+        around: [Some(COAST_SOUTH[1]), None],
         tags: &port,
         start: Some(dead_end),
         sloppy: false,

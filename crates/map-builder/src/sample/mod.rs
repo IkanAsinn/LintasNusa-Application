@@ -191,6 +191,8 @@ struct Sketch<'a> {
 struct Line<'a> {
     way: i64,
     points: &'a [[f64; 3]],
+    /// Where the road comes from and goes on to, so it has no kink there.
+    around: [Option<[f64; 3]>; 2],
     tags: &'a [(&'a str, &'a str)],
     /// Node of another way to start from.
     start: Option<i64>,
@@ -237,7 +239,15 @@ impl<'a> Sketch<'a> {
     /// A curve through all control points. Returns its last node.
     fn line(&mut self, line: &Line) -> i64 {
         let count = line.points.len() as isize;
-        let point = |i: isize| DVec3::from(line.points[i.clamp(0, count - 1) as usize]).truncate();
+        let point = |i: isize| {
+            let end = line.points[i.clamp(0, count - 1) as usize];
+            let beyond = match i {
+                -1 => line.around[0],
+                i if i == count => line.around[1],
+                _ => None,
+            };
+            DVec3::from(beyond.unwrap_or(end)).truncate()
+        };
         let mut nodes = Vec::new();
         for i in 0..count - 1 {
             let [a, b, c, d] = [point(i - 1), point(i), point(i + 1), point(i + 2)];

@@ -17,16 +17,23 @@ const PORT: PortSite = PortSite {
     at: DVec2::new(3580.0, 1600.0),
     heading_deg: 100.0,
 };
-const JUNCTION: [f64; 3] = [2900.0, 1800.0, 9.0];
+const JUNCTION: [f64; 3] = [2900.0, 1790.0, 9.0];
 
 /// Road shape as east, north, height in metres from the area's corner. The
-/// loop runs clockwise from the junction.
+/// loop runs clockwise. It starts as the straight continuation of the road from
+/// the port and ends as a side road at the same junction, because the builder
+/// cannot join the two ends of a ring yet.
 const SHORE_ROAD: &[[f64; 3]] = &[
     JUNCTION,
-    [2935.0, 1500.0, 8.0],
-    [2890.0, 1210.0, 7.5],
-    [2730.0, 980.0, 8.0],
-    [2500.0, 850.0, 8.5],
+    [2839.0, 1791.0, 9.0],
+    [2786.0, 1766.0, 8.8],
+    [2749.0, 1721.0, 8.6],
+    [2736.0, 1664.0, 8.4],
+    [2734.0, 1600.0, 8.3],
+    [2734.0, 1480.0, 8.0],
+    [2715.0, 1260.0, 7.5],
+    [2630.0, 1040.0, 8.0],
+    [2470.0, 870.0, 8.5],
     [2250.0, 800.0, 9.0],
 ];
 const STRAIGHT: &[[f64; 3]] = &[
@@ -60,7 +67,7 @@ const HILLS: &[[f64; 3]] = &[
     [2650.0, 2850.0, 25.0],
     [2830.0, 2690.0, 17.0],
     [2890.0, 2440.0, 12.0],
-    [2870.0, 2120.0, 10.0],
+    [2885.0, 2120.0, 10.0],
     JUNCTION,
 ];
 const TO_PORT: &[[f64; 3]] = &[JUNCTION, [3060.0, 1745.0, 7.5], [3220.0, 1690.0, 5.0]];
@@ -83,7 +90,7 @@ pub(super) fn write(dir: &Path) -> Result<()> {
                 .into(),
             "Kapal feri di game ini punya pintu di kedua ujung, jadi kendaraan masuk dan keluar tanpa mundur."
                 .into(),
-            "Di simpangan tanpa lampu di pulau ini, kendaraan dari arah pelabuhan memberi jalan kepada kendaraan di jalan lingkar."
+            "Di simpangan tanpa lampu di pulau ini, kendaraan dari arah perbukitan memberi jalan kepada kendaraan di jalan utama."
                 .into(),
             "Dengan jarak dua detik dari kendaraan di depan, ada waktu untuk bereaksi kalau kendaraan itu mengerem."
                 .into(),
@@ -95,7 +102,7 @@ pub(super) fn write(dir: &Path) -> Result<()> {
                     .into(),
                 "The ferries in this game have a door at both ends, so nobody has to reverse on or off."
                     .into(),
-                "At the junction without lights on this island, traffic from the port gives way to the ring road."
+                "At the junction without lights on this island, traffic from the hills gives way to the main road."
                     .into(),
                 "Staying two seconds behind the vehicle ahead leaves time to react when it brakes."
                     .into(),
@@ -123,7 +130,12 @@ fn land(guide: &Guide, p: DVec2) -> f64 {
     let wiggle = value_noise(q / 520.0) - 0.5 + 0.35 * (value_noise(q / 150.0) - 0.5);
     let d = ((p - DVec2::new(1850.0, 1960.0)) / DVec2::new(1660.0, 1600.0)).abs();
     let radius = libm::pow(libm::pow(d.x, 2.5) + libm::pow(d.y, 2.5), 0.4) + 0.07 * wiggle;
-    let inland = 1.0 - radius;
+    // A wide bay in the north-east and a cape in the south-west.
+    let bump = |x: f64, y: f64, width: f64| {
+        libm::exp(-p.distance_squared(DVec2::new(x, y)) / (2.0 * width * width))
+    };
+    let inland =
+        1.0 - radius - 1.15 * bump(3330.0, 3500.0, 400.0) + 0.16 * bump(330.0, 560.0, 330.0);
     let mut h = 34.0 * inland;
     let fade = (inland / 0.4).clamp(0.0, 1.0);
     for (x, y, height, width) in [
@@ -143,45 +155,53 @@ fn land(guide: &Guide, p: DVec2) -> f64 {
 }
 
 fn draw(canvas: &Canvas, to_port: &[[f64; 3]]) -> OsmData {
-    let ring = |name| {
+    let main = |name, speed| {
+        [
+            ("highway", "primary"),
+            ("lanes", "2"),
+            ("width", "7"),
+            ("surface", "asphalt"),
+            ("maxspeed", speed),
+            ("name", name),
+        ]
+    };
+    let side = |name, speed| {
         [
             ("highway", "secondary"),
             ("lanes", "2"),
             ("width", "6.5"),
             ("surface", "asphalt"),
-            ("maxspeed", "60"),
+            ("maxspeed", speed),
             ("name", name),
         ]
     };
     let mut sketch = Sketch::new(canvas, &[DVec2::new(JUNCTION[0], JUNCTION[1])]);
-    let mut previous = None;
-    let parts = [
-        (SHORE_ROAD, "Jalan Lingkar Contoh"),
-        (STRAIGHT, "Jalan Kebun Contoh"),
-        (VILLAGE, "Jalan Kampung Contoh"),
-        (HILLS, "Jalan Bukit Contoh"),
+    let ring: [(&[_], _); 4] = [
+        (SHORE_ROAD, main("Jalan Lingkar Contoh", "60")),
+        (STRAIGHT, main("Jalan Kebun Contoh", "60")),
+        (VILLAGE, side("Jalan Kampung Contoh", "50")),
+        (HILLS, side("Jalan Bukit Contoh", "50")),
     ];
-    for (index, (points, name)) in parts.into_iter().enumerate() {
+    let mut previous = None;
+    for (i, (points, tags)) in ring.iter().enumerate() {
+        let before = match i {
+            0 => TO_PORT[1],
+            _ => ring[i - 1].0[ring[i - 1].0.len() - 2],
+        };
         previous = Some(sketch.line(&Line {
-            way: -(index as i64 + 2),
+            way: -(i as i64 + 2),
             points,
-            tags: &ring(name),
+            around: [Some(before), ring.get(i + 1).map(|r| r.0[1])],
+            tags,
             start: previous,
             sloppy: true,
         }));
     }
-    let port = [
-        ("highway", "primary"),
-        ("lanes", "2"),
-        ("width", "7"),
-        ("surface", "asphalt"),
-        ("maxspeed", "50"),
-        ("name", "Jalan Pelabuhan Contoh"),
-    ];
     sketch.line(&Line {
         way: -1,
         points: to_port,
-        tags: &port,
+        around: [Some(SHORE_ROAD[1]), None],
+        tags: &main("Jalan Pelabuhan Contoh", "50"),
         start: None,
         sloppy: false,
     });

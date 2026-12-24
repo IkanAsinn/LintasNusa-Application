@@ -1,39 +1,13 @@
-//! Checks on the complete sample region, from source files to encoded chunks.
+//! Checks on the complete sample regions, from source files to encoded chunks.
 
+mod common;
+
+use common::*;
 use geo::ChunkId;
 use glam::{DVec2, Vec3};
-use map_builder::build::{Built, build_region};
-use map_builder::config::RoadDefaults;
+use map_builder::sample::{EAST, WEST};
 use map_format::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
-use std::sync::OnceLock;
-
-fn source_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/sample")
-}
-
-fn build() -> Built {
-    build_region(&source_dir(), &RoadDefaults::load(None).unwrap()).unwrap()
-}
-
-/// Chunks as the game sees them, after a trip through the file format.
-fn region() -> &'static (Built, BTreeMap<ChunkId, Chunk>) {
-    static REGION: OnceLock<(Built, BTreeMap<ChunkId, Chunk>)> = OnceLock::new();
-    REGION.get_or_init(|| {
-        let built = build();
-        let chunks = built
-            .chunks
-            .iter()
-            .map(|c| (c.id, decode_chunk(&encode_chunk(c)).unwrap()))
-            .collect();
-        (built, chunks)
-    })
-}
-
-fn chunks() -> &'static BTreeMap<ChunkId, Chunk> {
-    &region().1
-}
 
 type Key = (i64, i64, i64);
 
@@ -54,7 +28,7 @@ fn world_key(id: ChunkId, p: Vec3) -> Key {
 
 #[test]
 fn sample_covers_the_required_features() {
-    let (built, chunks) = region();
+    let Region { built, chunks } = east();
     assert_eq!(chunks.len(), 100);
     assert!(built.manifest.synthetic && chunks.values().all(|c| c.synthetic));
     assert!(built.manifest.attribution.contains("buatan"));
@@ -66,11 +40,47 @@ fn sample_covers_the_required_features() {
 }
 
 #[test]
+fn the_western_island_is_smaller_lower_and_has_a_ring_road() {
+    let Region { built, chunks } = west();
+    assert_eq!(chunks.len(), 64);
+    assert!(built.manifest.synthetic && chunks.values().all(|c| c.synthetic));
+    assert_eq!(built.manifest.island, geo::Island::Sumatra);
+    assert!(built.manifest.attribution.contains("buatan"));
+    assert_eq!(built.network.junctions.len(), 1);
+    assert!(chunks.values().all(|c| c.signals.is_empty()));
+    // Whoever comes down from the hills gives way to the road from the port.
+    let mut controls: Vec<_> = chunks
+        .values()
+        .flat_map(|c| &c.lanes)
+        .filter(|l| l.junction != NO_JUNCTION && l.kind == LaneKind::Drive)
+        .map(|l| l.control)
+        .collect();
+    controls.sort_by_key(|&c| c == LaneControl::GiveWay);
+    use LaneControl::{Free, GiveWay};
+    assert_eq!(controls, [Free, Free, GiveWay]);
+    // One road: from the port and once around.
+    assert_eq!(built.roads.len(), 1);
+    let node = built.roads[0].passes.values().next().unwrap();
+    let to_port = built.roads[0].stations[*node].along;
+    let long = built.roads[0].length() - to_port;
+    let long = long.max(to_port);
+    assert!((8_000.0..10_000.0).contains(&long), "{long} m");
+    let heights = chunks.values().flat_map(|c| &c.terrain.heights);
+    let top = f64::from(*heights.max().unwrap()) / 1024.0;
+    println!("ring road {long:.0} m, highest ground {top:.0} m");
+    assert!((80.0..125.0).contains(&top));
+}
+
+#[test]
 fn terrain_edges_of_neighbouring_chunks_are_identical() {
+    both().into_iter().for_each(check_neighbours);
+}
+
+fn check_neighbours(r: &Region) {
     let mut checked = 0;
-    for (id, a) in chunks() {
+    for (id, a) in &r.chunks {
         for (dx, dy) in [(1, 0), (0, 1)] {
-            let Some(b) = chunks().get(&id.offset(dx, dy)) else {
+            let Some(b) = r.chunks.get(&id.offset(dx, dy)) else {
                 continue;
             };
             let n = BASE_CELLS;
@@ -88,15 +98,21 @@ fn terrain_edges_of_neighbouring_chunks_are_identical() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 180);
+    // Neighbours in a square of chunks.
+    let side = r.chunks.len().isqrt();
+    assert_eq!(checked, 2 * side * (side - 1));
 }
 
 #[test]
 fn drawn_terrain_has_no_open_edge_between_chunks() {
+    both().into_iter().for_each(check_triangles);
+}
+
+fn check_triangles(r: &Region) {
     // Every edge of every triangle in the region needs a partner running the
     // other way, except on the outer border of the region.
     let mut open: HashSet<(Key, Key)> = HashSet::new();
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         for t in terrain_mesh(&chunk.terrain).triangles() {
             let k = t.map(|p| world_key(*id, p));
             for i in 0..3 {
@@ -107,7 +123,7 @@ fn drawn_terrain_has_no_open_edge_between_chunks() {
             }
         }
     }
-    let ids = || chunks().keys();
+    let ids = || r.chunks.keys();
     let side = |v: i32| i64::from(v) * 512 * 4096;
     let (x0, x1) = (
         side(ids().map(|c| c.x).min().unwrap()),
@@ -126,12 +142,16 @@ fn drawn_terrain_has_no_open_edge_between_chunks() {
 
 #[test]
 fn road_pieces_join_exactly_across_chunks() {
+    both().into_iter().for_each(check_joints);
+}
+
+fn check_joints(r: &Region) {
     // Every drawn interval is stored once, and the cross-section shared by two
     // pieces has identical vertices in both chunks.
     let mut intervals: BTreeSet<(u32, u32)> = BTreeSet::new();
     let mut sections: HashMap<(u32, u32), Vec<Key>> = HashMap::new();
     let mut shared = 0;
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         for strip in &chunk.roads {
             let mesh = road_mesh(strip);
             let per_station = mesh.positions.len() / strip.stations.len();
@@ -152,7 +172,7 @@ fn road_pieces_join_exactly_across_chunks() {
             }
         }
     }
-    for (r, road) in region().0.roads.iter().enumerate() {
+    for (r, road) in r.built.roads.iter().enumerate() {
         for i in road.drawn[0]..road.drawn[1] {
             assert!(intervals.contains(&(r as u32, i as u32)), "gap in road {r}");
         }
@@ -160,20 +180,17 @@ fn road_pieces_join_exactly_across_chunks() {
     assert!(shared > 20, "the road should cross many chunk borders");
 }
 
-/// Ground height from whichever chunk holds the point.
-fn ground_at(p: DVec2) -> f64 {
-    let id = ChunkId::containing(geo::Island::Java, p);
-    let local = p - id.origin();
-    chunks()[&id].terrain.height_at(local.x, local.y)
-}
-
 #[test]
 fn terrain_never_covers_the_pavement() {
+    both().into_iter().for_each(check_clearance);
+}
+
+fn check_clearance(r: &Region) {
     let mut points = 0;
     let mut smallest = f64::INFINITY;
     let mut largest: f64 = 0.0;
     let mut largest_at = DVec2::ZERO;
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         let mut check = |t: [Vec3; 3], bridge: bool| {
             // A grid of points on the triangle, corners included.
             for i in 0..=6 {
@@ -181,7 +198,7 @@ fn terrain_never_covers_the_pavement() {
                     let (u, v) = (i as f32 / 6.0, j as f32 / 6.0);
                     let p = t[0] + (t[1] - t[0]) * u + (t[2] - t[0]) * v;
                     let world = id.origin() + DVec2::new(f64::from(p.x), -f64::from(p.z));
-                    let gap = f64::from(p.y) - ground_at(world);
+                    let gap = f64::from(p.y) - r.ground_at(world);
                     points += 1;
                     smallest = smallest.min(gap);
                     if !bridge && gap > largest {
@@ -248,8 +265,12 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
 
 #[test]
 fn village_things_stay_off_the_pavement() {
+    both().into_iter().for_each(check_village);
+}
+
+fn check_village(r: &Region) {
     let mut roads = Vec::new();
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         for strip in &chunk.roads {
             for pair in strip.stations.windows(2) {
                 let [a, b] = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
@@ -259,7 +280,7 @@ fn village_things_stay_off_the_pavement() {
         }
     }
     let (mut things, mut closest, mut on_road) = (0, f64::INFINITY, Vec::new());
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         for o in &chunk.objects {
             let Some([half, back, front]) = outline(o) else {
                 continue;
@@ -299,7 +320,11 @@ fn village_things_stay_off_the_pavement() {
 
 #[test]
 fn grades_respect_limits_and_the_steep_override_is_kept() {
-    let built = &region().0;
+    both().into_iter().for_each(check_grades);
+}
+
+fn check_grades(r: &Region) {
+    let built = &r.built;
     let mut steepest = BTreeMap::new();
     for road in &built.roads {
         assert_eq!(road.grade_excess, 1.0);
@@ -315,19 +340,21 @@ fn grades_respect_limits_and_the_steep_override_is_kept() {
             *entry = entry.max(grade);
         }
     }
-    assert!(steepest[&-7] > 0.15, "steep section was flattened");
+    if r.built.manifest.name == east().built.manifest.name {
+        assert!(steepest[&-7] > 0.15, "steep section was flattened");
+    }
 }
 
 #[test]
 fn bridge_deck_stays_above_the_flooded_valley() {
     let mut lowest = f64::INFINITY;
     let mut deepest: f64 = 0.0;
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &east().chunks {
         for s in chunk.roads.iter().flat_map(|r| &r.stations) {
             if s.has(station_flags::BRIDGE) {
                 let p = s.center.to_world(id.origin());
                 lowest = lowest.min(p.up);
-                deepest = deepest.max(p.up - ground_at(p.plane()));
+                deepest = deepest.max(p.up - east().ground_at(p.plane()));
             }
         }
     }
@@ -340,8 +367,12 @@ fn bridge_deck_stays_above_the_flooded_valley() {
 
 #[test]
 fn lane_graph_is_connected_and_drives_on_the_left() {
+    both().into_iter().for_each(check_lanes);
+}
+
+fn check_lanes(r: &Region) {
     let mut pieces: HashMap<LaneRef, (ChunkId, &LanePiece)> = HashMap::new();
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         for l in &chunk.lanes {
             let key = LaneRef {
                 chunk: (id.x, id.y),
@@ -376,7 +407,7 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
         let (a, b) = (piece.points[middle - 1], piece.points[middle]);
         let direction = DVec2::new(f64::from(b.east - a.east), f64::from(b.north - a.north));
         let p = b.to_world(id.origin()).plane();
-        let nearest = chunks()[id]
+        let nearest = r.chunks[id]
             .roads
             .iter()
             .filter(|r| r.road == piece.road)
@@ -417,12 +448,19 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
         .collect();
     loops.sort_unstable();
     loops.dedup();
-    assert_eq!(loops.len(), 6, "the sample loop must be closed both ways");
+    // The eastern loop has two junctions and a change of width.
+    let wanted = if r.built.network.junctions.len() == 1 {
+        2
+    } else {
+        6
+    };
+    assert_eq!(loops.len(), wanted, "the loop must be closed both ways");
 }
 
 /// The lights of the sample, with the chunk they are stored in.
 fn sample_lights() -> (ChunkId, &'static SignalPlan) {
-    let mut plans = chunks()
+    let mut plans = east()
+        .chunks
         .iter()
         .flat_map(|(id, c)| c.signals.iter().map(|s| (*id, s)));
     let only = plans.next().expect("the sample has traffic lights");
@@ -438,7 +476,7 @@ fn junction_lanes_obey_lights_or_signs() {
     let mut numbers = BTreeSet::new();
     let (mut free, mut giving_way) = (0, 0);
     let (mut painted, mut stops) = (BTreeSet::new(), 0);
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &east().chunks {
         for lane in &chunk.lanes {
             assert_eq!(lane.passing.len() + 1, lane.points.len());
             if lane.junction == NO_JUNCTION {
@@ -496,17 +534,17 @@ fn signal_poles_stand_on_the_ground_beside_the_road() {
     let (id, plan) = sample_lights();
     for h in &plan.heads {
         let at = h.position.to_world(id.origin());
-        let gap = at.up - ground_at(at.plane());
+        let gap = at.up - east().ground_at(at.plane());
         assert!(
             (-0.35..0.05).contains(&gap),
             "foot {gap} m above the ground"
         );
-        for road in &region().0.roads {
+        for road in &east().built.roads {
             let n = road.nearest_in(0..road.intervals.len(), at.plane());
             let s = road.at(n.interval, n.t);
             assert!(n.distance > s.half_width + s.shoulder.min(0.8));
         }
-        for o in chunks().values().flat_map(|c| {
+        for o in east().chunks.values().flat_map(|c| {
             let origin = c.id.origin();
             c.objects
                 .iter()
@@ -520,17 +558,21 @@ fn signal_poles_stand_on_the_ground_beside_the_road() {
 
 #[test]
 fn passing_marks_agree_with_the_lanes() {
+    both().into_iter().for_each(check_passing);
+}
+
+fn check_passing(r: &Region) {
     // The painted line and the lanes of both directions tell the same story.
-    let built = &region().0;
+    let built = &r.built;
     let mut flags: HashMap<(u32, u32), u8> = HashMap::new();
-    for strip in chunks().values().flat_map(|c| &c.roads) {
+    for strip in r.chunks.values().flat_map(|c| &c.roads) {
         for (i, s) in strip.stations.iter().enumerate() {
             let old = flags.insert((strip.road, strip.first_station + i as u32), s.flags);
             assert!(old.is_none_or(|o| o == s.flags));
         }
     }
     let (mut open, mut closed) = (0.0, 0.0);
-    for (id, chunk) in chunks() {
+    for (id, chunk) in &r.chunks {
         for lane in chunk.lanes.iter().filter(|l| l.kind == LaneKind::Drive) {
             let road = &built.roads[lane.road as usize];
             for (pair, &allowed) in lane.points.windows(2).zip(&lane.passing) {
@@ -565,14 +607,18 @@ fn passing_marks_agree_with_the_lanes() {
 
 #[test]
 fn the_atlas_follows_every_road() {
-    let atlas = &region().0.atlas;
+    both().into_iter().for_each(check_atlas);
+}
+
+fn check_atlas(r: &Region) {
+    let atlas = &r.built.atlas;
     let at = |p: [i32; 2]| DVec2::new(f64::from(p[0]), f64::from(p[1]));
     let segments: Vec<[DVec2; 2]> = atlas
         .roads
         .iter()
         .flat_map(|r| r.points.windows(2).map(|w| [at(w[0]), at(w[1])]))
         .collect();
-    for chunk in chunks().values() {
+    for chunk in r.chunks.values() {
         for s in chunk.roads.iter().flat_map(|r| &r.stations) {
             let p = s.center.to_world(chunk.id.origin()).plane();
             let near = segments.iter().any(|[a, b]| {
@@ -590,12 +636,14 @@ fn the_atlas_follows_every_road() {
 
 #[test]
 fn building_twice_gives_identical_files() {
-    let (first, second) = (&region().0, build());
-    assert_eq!(first.report, second.report);
-    assert_eq!(first.atlas, second.atlas);
-    assert_eq!(first.far.encode(), second.far.encode());
-    for (a, b) in first.chunks.iter().zip(&second.chunks) {
-        assert_eq!(encode_chunk(a), encode_chunk(b), "chunk {}", a.id);
+    for (r, name) in both().into_iter().zip([EAST, WEST]) {
+        let (first, second) = (&r.built, build(name));
+        assert_eq!(first.report, second.report);
+        assert_eq!(first.atlas, second.atlas);
+        assert_eq!(first.far.encode(), second.far.encode());
+        for (a, b) in first.chunks.iter().zip(&second.chunks) {
+            assert_eq!(encode_chunk(a), encode_chunk(b), "chunk {}", a.id);
+        }
     }
 }
 
@@ -603,8 +651,8 @@ fn building_twice_gives_identical_files() {
 fn committed_samples_match_the_generator() {
     let dir = std::env::temp_dir().join(format!("lintas-nusa-sample-{}", std::process::id()));
     map_builder::sample::write_samples(&dir).unwrap();
-    for name in [map_builder::sample::EAST, map_builder::sample::WEST] {
-        let committed = source_dir().join("..").join(name);
+    for name in [EAST, WEST] {
+        let committed = source_dir(name);
         for entry in std::fs::read_dir(dir.join(name)).unwrap() {
             let file = entry.unwrap().file_name();
             let fresh = std::fs::read(dir.join(name).join(&file)).unwrap();
@@ -619,7 +667,7 @@ fn committed_samples_match_the_generator() {
 
 #[test]
 fn glb_export_is_well_formed() {
-    let some: Vec<Chunk> = chunks().values().take(3).cloned().collect();
+    let some: Vec<Chunk> = east().chunks.values().take(3).cloned().collect();
     let glb = map_builder::glb::export(&some).unwrap();
     assert_eq!(&glb[0..4], b"glTF");
     let word = |at: usize| u32::from_le_bytes(glb[at..at + 4].try_into().unwrap()) as usize;

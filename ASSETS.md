@@ -6,6 +6,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 |---|---|---|---|---|
 | Gambar layar loading, dua lapisan per adegan | `godot/assets/loading/` | Diambil dari game ini sendiri dengan `--layers`, dipotong dengan `tools/assets/loading_layers.py` | Proyek Lintas Nusa | CC0 |
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
+| Data contoh "Pulau Contoh Barat" | `data/sample_west/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
 | Mobil "Raizan" | `godot/assets/cars/raizan/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Mobil Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, Hakobi, dan bus Tenryu Liner | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_cars.py`, `carkit.py`, dan `cars/` | Proyek Lintas Nusa | CC0 |
 | Truk Goriki 6 dan Daitetsu 26 | `godot/assets/cars/goriki_6/`, `godot/assets/cars/daitetsu_26/` | Dibuat untuk proyek ini dengan `tools/assets/make_cars.py`, `carkit.py`, `truckkit.py`, dan `cars/` | Proyek Lintas Nusa | CC0 |
