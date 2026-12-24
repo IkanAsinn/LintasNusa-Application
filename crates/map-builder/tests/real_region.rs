@@ -67,7 +67,7 @@ macro_rules! checks {
     };
 }
 
-checks!(bakauheni, "selat-sunda.osm.gz", 3.0, 0.01);
+checks!(bakauheni, "lampung.osm.pbf", 3.0, 0.01);
 checks!(merak, "selat-sunda.osm.gz", 3.0, 0.03);
 checks!(sitinjau, "sitinjau-lauik.osm.gz", 3.0, 0.05);
 
@@ -200,13 +200,30 @@ fn the_ferry_keeps_clear_of_land() {
     }
 }
 
+/// The source itself, without what the build adds to it.
+fn read_around(r: &Region, path: &std::path::Path) -> map_builder::osm::OsmData {
+    use map_builder::{osm, pbf};
+    if path.extension().is_none_or(|e| e != "pbf") {
+        return osm::read(path).unwrap();
+    }
+    let projection = r.built.manifest.island.projection();
+    let origins = r.chunks.keys().map(|id| id.origin());
+    let (low, high) = origins.fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(a, b), p| {
+        (a.min(p), b.max(p + geo::CHUNK_SIZE))
+    });
+    let wanted = pbf::Wanted {
+        area: osm::Area([low, high].map(|p| projection.inverse(p))),
+        along: None,
+    };
+    pbf::read(&[path.to_owned()], &wanted).unwrap()
+}
+
 /// Points of the source every few metres against the finished centre lines.
 fn check_against_source(r: &Region, osm: &str, cut_off: f64) {
     use geo::ChunkId;
     let island = r.built.manifest.island;
     let projection = island.projection();
-    let path = source_dir("raw/osm").join(osm);
-    let osm = map_builder::osm::read(&path).unwrap();
+    let osm = read_around(r, &source_dir("raw/osm").join(osm));
     let mut stations: std::collections::HashMap<ChunkId, Vec<[glam::DVec2; 2]>> =
         Default::default();
     for road in &r.built.roads {

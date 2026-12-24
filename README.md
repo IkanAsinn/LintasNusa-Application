@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Kalianda** di Lampung dan **Merak** di Banten yang dihubungkan feri, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Panjang** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak** di Banten yang dihubungkan feri, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -38,17 +38,18 @@ Main:
 godot --path godot
 ```
 
-### Ruas asli Bakauheni-Kalianda dan Merak
+### Ruas asli Bakauheni-Panjang dan Merak
 
-Butuh tiga file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
+Butuh empat file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
 
 | File | Dari mana |
 |---|---|
-| `data/raw/osm/selat-sunda.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 5,985 sampai 5,67 LS dan 105,55 sampai 106,05 BT |
+| `data/raw/osm/lampung.osm.pbf` (35 MB) | Provinsi Lampung dari [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/indonesia/lampung.osm.pbf), untuk Bakauheni |
+| `data/raw/osm/selat-sunda.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 5,985 sampai 5,875 LS dan 105,97 sampai 106,05 BT, untuk Merak |
 | `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif` (30 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E105_00_DEM/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif) |
 | `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif` (1 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E106_00_DEM/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif) |
 
-Bangun Bakauheni:
+Bangun Bakauheni, sekitar dua setengah menit di 4 inti:
 
 ```bash
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
@@ -70,6 +71,12 @@ Main, mulai di kota Kalianda. `--start` menerima lintang dan bujur mana pun, dan
 
 ```bash
 godot --path godot -- --map=../data/build/bakauheni --start=-5.735,105.593
+```
+
+Main, mulai di jalan tol ke arah Bandar Lampung:
+
+```bash
+godot --path godot -- --map=../data/build/bakauheni --start=-5.60125,105.55361
 ```
 
 Main, mulai di pelataran pelabuhan Bakauheni, siap naik feri ke Merak. `--port` berisi meter ke kanan, meter ke arah laut, dan arah hadap:
@@ -198,6 +205,12 @@ godot --headless --path godot --fixed-fps 60 -- --reset-test
 
 ```bash
 godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
+```
+
+Ujung peta, mulai dekat batasnya. Mobil harus diputar balik ke jalan:
+
+```bash
+godot --headless --path godot --fixed-fps 60 -- --edge-test --map=../data/build/bakauheni --start=-5.494831,105.327227
 ```
 
 Jalan kaki, isi solar, toilet, wudu, sholat, dan tidur:

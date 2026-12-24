@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauheni-Kalianda, Merak, dan Sitinjau Lauik. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauheni-Panjang, Merak, dan Sitinjau Lauik. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -12,7 +12,7 @@ Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauhe
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
-| 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
+| 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Mulai. Tahap pertama jadi dan lolos tes otomatis: tol dan jalan lama dari Bakauheni sampai tepi Bandar Lampung. Belum dicek manusia |
 
 ## Rencana Milestone 0 dan 1
 
@@ -80,13 +80,32 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, di ruas Bakauhe
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
 
+## Hasil ukur Milestone 6, tahap Bakauheni-Panjang
+
+Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Bakauheni-Kalianda, jadi tabel Milestone 2 di atas menggambarkan peta yang lama.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Garis jalan jadi terhadap OSM | 818 km. Selisih mendatar: median 0,10 m, 95% di bawah 0,81 m, 99% di bawah 1,85 m. Terbesar 25 m di jalur tol yang digambar menyatu dengan jalan utamanya | Tes `roads_lie_where_the_map_has_them` |
+| Jalan OSM yang tidak dibuat | 0,2% | Sama |
+| Persilangan tidak sebidang | 62, beda tinggi terkecil 6,3 m | `report.txt` |
+| Bangunan | 78.481 berdiri. Dilewati: 7.098 terlalu kecil, 4.015 menutup jalan atau bangunan lain, 2.108 di tanah miring, 1.312 terlalu besar | `report.txt` |
+| Tanah menembus jalan, celah antar-chunk, bangunan atau pagar di jalan | 0 | `real_region.rs` |
+| Tinggi lajur terhadap aspal | Selisih paling besar 0,15 m, kecuali di 593 dari 1,6 juta titik yang berada di bahu dalam belokan | Tes `there_is_road_under_every_lane` |
+| Autopilot, rute terpanjang | 195 km, tidak pernah jatuh | `--drive-test --other-way` headless, dibagi empat bagian yang saling tumpang tindih |
+| Autopilot, dari jalan tol | 38,8 km ke utara, dan 119,9 km dimulai dari jalur sebaliknya. Tidak pernah jatuh | `--drive-test --start`, yang kedua dibagi empat |
+| Lama build | 142 detik, RAM puncak 1,3 GB, 4.754 chunk, 218 MB | Build release, 4 inti |
+| Beban gambar | 342 sampai 386 draw call, 1,3 sampai 1,8 juta segitiga | Kualitas rendah, tiga tempat, tanpa lalu lintas |
+
+**Belum diukur:** fps dan hentakan pada GPU sungguhan.
+
 ## Hasil ukur Sitinjau Lauik
 
 Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Garis jalan jadi terhadap OSM | 28,4 km. Selisih mendatar: median 0,12 m, 95% di bawah 0,73 m, 99% di bawah 1,10 m. Terbesar 23 m di samping penggal jalan yang tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
+| Garis jalan jadi terhadap OSM | 28,4 km. Selisih mendatar: median 0,11 m, 95% di bawah 0,68 m, 99% di bawah 1,08 m. Terbesar 23 m di samping penggal jalan yang tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Jalan OSM yang tidak dibuat | 4,7%, semuanya penggal satu jalan kampung yang hanya tersambung lewat jalan kecil | Sama |
 | Tanjakan jembatan Panorama 1 sampai Panorama 2 | 4,8 km, naik dari 393 ke 865 m. 2,2 km di atas 10%, 0,65 km di atas 15%, paling curam 21,8% di garis tengah (rata-rata 20 m) | `cargo run --example climb` |
 | Berhenti di tanjakan 23,6% di lajur | Raizan dan bus tidak bergerak, truk tiga sumbu bergeser 4,5 mm dalam 12 detik | `--drive-test` headless |
@@ -158,8 +177,10 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Lereng tanah di bawah ujung timbunan simpang susun Merak tampak bergerigi dari udara.
 
 - Terowongan belum memotong lereng di mulutnya.
-- Bakauheni-Kalianda: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan. Jalan berhenti begitu saja di batas area.
-- Bakauheni-Kalianda: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
+- Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
+- Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
+- Kota Bandar Lampung belum masuk. Peta percobaannya bisa dibangun, tetapi autopilot masih gagal di persimpangan yang sangat rapat, dan beberapa tempat tertutup tanah.
+- Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
 - Di luar batas area Sitinjau Lauik tidak ada data, jadi kota Padang di kejauhan tampak sebagai laut.
 - Gerbang tol, rambu, dan Menara Siger belum ada.

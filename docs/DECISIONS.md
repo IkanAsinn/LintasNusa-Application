@@ -356,3 +356,21 @@ Peta sampai Bandar Lampung berhasil dibangun, tetapi jembatan layangnya salah. A
 - **Angkatannya terbatas**, paling tinggi 14 m. Kalau masih kurang, berturut-turut: jembatan diberi tumpuan di titik lintasnya sehingga bentuknya naik lalu turun, opritnya boleh 1,4 kali lebih curam dari batas kelasnya, dan simpang di ujungnya dinaikkan paling tinggi 5 m.
 
 Di antara 121 persilangan pada peta percobaan itu, ruang terendah naik dari -28 m menjadi 6,36 m. Bentuk jembatannya hasil hitungan dari letak di peta, bukan data tinggi asli.
+
+## D51. Tahap pertama perluasan berhenti di tepi Bandar Lampung
+
+Region `bakauheni` diperluas ke utara dan barat sampai Panjang dan gerbang tol Kota Baru, dari provinsi Lampung di OpenStreetMap France. Nama foldernya tetap, karena feri dan perintah yang sudah ada memakainya.
+
+Pusat kota sengaja belum masuk. Peta percobaan yang memuatnya gagal di empat pemeriksaan data asli: persimpangannya lebih rapat daripada bentuk mulut simpang yang dibuat sekarang. Semua contoh kegagalannya ada di dalam atau di pinggir kota, jadi bagian luarnya bisa dipakai lebih dulu.
+
+Tiga hal dibenahi untuk ruas ini, dan berlaku juga di peta lain:
+
+- **Jalan lurus tetap lurus.** Di OSM, ruas lurus 1,7 km hanya punya dua titik, sedangkan tikungannya rapat. Kurva yang melewati titik-titik itu melebar sampai 5 m di ruas lurus dan 12 m di sudut jalan. Sekarang ruas panjang diberi titik bantu di dekat ujungnya. Selisih 99% titik turun dari 3,40 m menjadi 1,85 m.
+- **Lajur di persimpangan mengikuti aspal.** Sebelumnya tingginya lurus dari ujung ke ujung, sampai 0,34 m di atas aspal. Batas di tes diperketat dari 0,35 m menjadi 0,15 m.
+- **Pagar jembatan kembar** tidak lagi berdiri di jalur sebelahnya, di tempat salah satu jembatan mulai lebih dulu.
+
+## D52. Mobil diputar balik di ujung peta
+
+Peta berakhir di batas chunk, dan mobil yang lewat jatuh ke laut. Sekarang mobil ditaruh lagi di jalan yang mengarah kembali, dengan pesan. Di jalan satu arah dipakai jalur sebaliknya. Tombol reset juga tidak menaruh mobil lebih dekat dari 12 m ke batas.
+
+Dinding atau portal di jalan ditolak untuk sekarang: di jalan tol 100 km/jam itu berarti tabrakan, dan letaknya berubah setiap kali peta diperluas.

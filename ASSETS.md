@@ -30,7 +30,7 @@ Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyata
 
 | Data | Dipakai untuk | Sumber | Lisensi |
 |---|---|---|---|
-| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/merak`, `data/sitinjau` | [OpenStreetMap](https://www.openstreetmap.org/copyright), dipotong lewat BBBike | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
+| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/merak`, `data/sitinjau` | [OpenStreetMap](https://www.openstreetmap.org/copyright), lewat [OpenStreetMap France](https://download.openstreetmap.fr/extracts/) (Lampung) dan BBBike (Selat Sunda, Sitinjau Lauik) | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
 | Copernicus DEM GLO-30 | `data/bakauheni`, `data/merak`, `data/sitinjau` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
 
 ## Bahan dari luar
