@@ -6,7 +6,7 @@ mod writer;
 use geo::LatLon;
 use map_builder::build::build_into;
 use map_builder::config::RoadDefaults;
-use map_builder::osm::{Area, OsmData, Relation, Way};
+use map_builder::osm::{Area, OsmData, Relation, Tags, Way};
 use map_builder::pbf::{Along, Wanted, read};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ fn way(id: i64, nodes: &[i64], tags: &[(&str, &str)]) -> Way {
     }
 }
 
-fn texts(tags: &[(&str, &str)]) -> BTreeMap<String, String> {
+fn texts(tags: &[(&str, &str)]) -> Tags {
     let owned = tags.iter().map(|(k, v)| ((*k).into(), (*v).into()));
     owned.collect()
 }
@@ -111,7 +111,7 @@ fn only_what_touches_the_area_is_kept_and_stays_whole() {
 #[test]
 fn along_a_road_only_land_and_water_are_kept_further_away() {
     let path = file("along", &writer::write(&map(), true, &NEEDS));
-    let is_road = |_: i64, tags: &BTreeMap<String, String>| tags.contains_key("highway");
+    let is_road = |_: i64, tags: &Tags| tags.contains_key("highway");
     let wanted = Wanted {
         area: area(-6.0, 104.9, -5.0, 105.3),
         along: Some(Along {

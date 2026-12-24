@@ -4,6 +4,7 @@
 //! buildings and trees will replace it where real data has them.
 
 use crate::build::yaw_units;
+use crate::in_parallel_near;
 use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
 use crate::place::Extents;
@@ -188,6 +189,19 @@ enum Fate {
     TooLarge,
 }
 
+/// What a building needs for itself.
+struct Room {
+    at: DVec2,
+    /// See [`Village::near_house`].
+    from_houses: f64,
+    /// See [`Village::is_taken`].
+    reach: f64,
+}
+
+/// So many buildings are planned at once. More take more memory, fewer mean
+/// going through the elevation of the region more often.
+const AT_ONCE: usize = 200_000;
+
 /// Houses and power lines along the roads.
 pub struct Village {
     island: Island,
@@ -225,26 +239,36 @@ impl Village {
         mapped: &Mapped,
         wanted: &BTreeSet<ChunkId>,
     ) -> Self {
-        let mut village = Self {
-            island,
-            houses: BTreeMap::new(),
-            props: BTreeMap::new(),
-            taken: BTreeMap::new(),
-            poles: Vec::new(),
-            poles_in: BTreeMap::new(),
-            links: Vec::new(),
-            stops: 0,
-            mapped: [0; 5],
-        };
+        let mut village = Self::empty(island);
         for pole in signals {
             village.take(pole.at.plane(), 2.5);
         }
         village.place_stops(projection, roads, ground, courts, pois);
         village.furnish_ports(projection, harbours);
-        for f in &mapped.buildings {
-            if wanted.contains(&ChunkId::containing(island, f.at)) {
-                let result = village.stand(seed, f, ground);
-                village.mapped[result as usize] += 1;
+        let buildings: Vec<&Footprint> = mapped
+            .buildings
+            .iter()
+            .filter(|f| wanted.contains(&ChunkId::containing(island, f.at)))
+            .collect();
+        for some in buildings.chunks(AT_ONCE) {
+            // Each as if it were alone, on all cores. Then one by one, as who
+            // comes first takes the room.
+            let place = |f: &&Footprint| f.at;
+            let found = in_parallel_near(some, place, |f| {
+                let mut alone = Self::empty(island);
+                let result = alone.stand(seed, f, ground);
+                (alone, result)
+            });
+            for (alone, (fate, room)) in found {
+                let fate = if room.is_some_and(|r| village.has_no(&r)) {
+                    Fate::Blocked
+                } else {
+                    fate
+                };
+                village.mapped[fate as usize] += 1;
+                if matches!(fate, Fate::Stands) {
+                    village.absorb(alone);
+                }
             }
         }
         let invented = mapped.buildings.is_empty();
@@ -255,6 +279,38 @@ impl Village {
             village.raise_poles(road, net, ground);
         }
         village
+    }
+
+    fn empty(island: Island) -> Self {
+        Self {
+            island,
+            houses: BTreeMap::new(),
+            props: BTreeMap::new(),
+            taken: BTreeMap::new(),
+            poles: Vec::new(),
+            poles_in: BTreeMap::new(),
+            links: Vec::new(),
+            stops: 0,
+            mapped: [0; 5],
+        }
+    }
+
+    /// Is something else in the room that a building needs?
+    fn has_no(&self, room: &Room) -> bool {
+        self.near_house(room.at, room.from_houses) || self.is_taken(room.at, room.reach)
+    }
+
+    /// Takes over a building that was planned alone.
+    fn absorb(&mut self, alone: Self) {
+        for (id, list) in alone.houses {
+            self.houses.entry(id).or_default().extend(list);
+        }
+        for (id, list) in alone.props {
+            self.props.entry(id).or_default().extend(list);
+        }
+        for (id, list) in alone.taken {
+            self.taken.entry(id).or_default().extend(list);
+        }
     }
 
     fn add(&mut self, kind: ObjectKind, at: DVec2, up: f64, front: DVec2) {
@@ -378,8 +434,9 @@ impl Village {
         }
     }
 
-    /// Puts the model that fits best on a mapped building, or a row of them.
-    fn stand(&mut self, seed: u64, f: &Footprint, ground: &Ground) -> Fate {
+    /// Puts the model that fits best on a mapped building, or a row of them. It
+    /// only stands if the room is free that comes second, if any.
+    fn stand(&mut self, seed: u64, f: &Footprint, ground: &Ground) -> (Fate, Option<Room>) {
         let random = |salt: u64| hash01(f.id, 11, seed.wrapping_mul(151) + salt);
         let road = ground.toward_road(f.at);
         let shop = road.is_some_and(|(_, distance)| distance - f.short / 2.0 < SHOP_DISTANCE);
@@ -439,11 +496,13 @@ impl Village {
             left <= 0.0
         });
         let Some(&(shape, [row, rows], stretch, _)) = chosen.or(fits.last()) else {
-            return if wide * deep > 60.0 {
-                Fate::TooLarge
-            } else {
+            let small = wide * deep <= 60.0;
+            let fate = if small {
                 Fate::TooSmall
+            } else {
+                Fate::TooLarge
             };
+            return (fate, None);
         };
 
         // Outlines are some metres off at times: give way to the road.
@@ -466,15 +525,17 @@ impl Village {
         let away = road.map_or(DVec2::ZERO, |r| -r.0);
         let mut tries = (0..=4).map(|i| f.at + away * f64::from(i));
         let Some(at) = tries.find(clear) else {
-            return Fate::Blocked;
+            return (Fate::Blocked, None);
         };
         let reach = wide.hypot(deep) / 2.0;
-        if self.near_house(at, HOUSE_CLEARANCE + 0.6 * wide.min(deep) - 3.0)
-            || self.is_taken(at, reach)
-            || ground.port_distance(at) < reach
-        {
-            return Fate::Blocked;
+        if ground.port_distance(at) < reach {
+            return (Fate::Blocked, None);
         }
+        let room = Some(Room {
+            at,
+            from_houses: HOUSE_CLEARANCE + 0.6 * wide.min(deep) - 3.0,
+            reach,
+        });
         let [across, depth] = stretch;
         let tall = (across * depth).sqrt().clamp(0.88, 1.15);
         let size = [across, tall, depth].map(|v| (v * 100.0).round() as u16);
@@ -488,7 +549,7 @@ impl Village {
             let low = heights.into_iter().fold(f64::INFINITY, f64::min);
             let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
             if low < 0.4 || high - low > 2.0 * FOUNDATION {
-                return Fate::Steep;
+                return (Fate::Steep, room);
             }
             units.push((middle, y, high.min(low + FOUNDATION)));
         }
@@ -532,7 +593,7 @@ impl Village {
                 );
             }
         }
-        Fate::Stands
+        (Fate::Stands, room)
     }
 
     /// What people put between their house and the road. `edge` is how far the

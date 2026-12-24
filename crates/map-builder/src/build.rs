@@ -137,7 +137,7 @@ fn read_osm(
     let corners = [min - 2.0 * BORDER, max + 2.0 * BORDER];
     let area = osm::Area(corners.map(|p| projection.inverse(p)));
     let classes = source.road_classes()?;
-    let is_road = |id: i64, tags: &BTreeMap<String, String>| {
+    let is_road = |id: i64, tags: &osm::Tags| {
         let class = tags.get("highway").and_then(|c| named_class(c));
         let chosen = |c| classes.as_ref().is_none_or(|all| all.contains(&c));
         overrides.ways.contains_key(&id.to_string()) || class.is_some_and(chosen)

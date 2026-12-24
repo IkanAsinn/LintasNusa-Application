@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 /// roads close to each other, in metres. `$cut` is the share of the mapped roads
 /// that only roads outside the region, or too small for it, connect to the rest.
 macro_rules! checks {
-    ($name:ident, $osm:literal, $step:literal, $cut:literal) => {
+    ($name:ident, $osm:expr, $step:literal, $cut:literal) => {
         mod $name {
             use super::*;
 
@@ -67,15 +67,15 @@ macro_rules! checks {
             #[test]
             #[ignore = "needs the raw data"]
             fn roads_lie_where_the_map_has_them() {
-                check_against_source(region(), $osm, $cut);
+                check_against_source(region(), &$osm, $cut);
             }
         }
     };
 }
 
-checks!(bakauheni, "lampung.osm.pbf", 3.0, 0.01);
-checks!(merak, "banten.osm.pbf", 3.0, 0.03);
-checks!(sitinjau, "sitinjau-lauik.osm.gz", 3.0, 0.05);
+checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01);
+checks!(merak, ["banten.osm.pbf", "jakarta.osm.pbf"], 3.0, 0.03);
+checks!(sitinjau, ["sitinjau-lauik.osm.gz"], 3.0, 0.05);
 
 #[test]
 #[ignore = "needs the raw data"]
@@ -219,9 +219,11 @@ fn the_ferry_keeps_clear_of_land() {
 }
 
 /// The source itself, without what the build adds to it.
-fn read_around(r: &Region, path: &std::path::Path) -> map_builder::osm::OsmData {
+fn read_around(r: &Region, paths: &[std::path::PathBuf]) -> map_builder::osm::OsmData {
     use map_builder::{osm, pbf};
-    if path.extension().is_none_or(|e| e != "pbf") {
+    if let [path] = paths
+        && path.extension().is_none_or(|e| e != "pbf")
+    {
         return osm::read(path).unwrap();
     }
     let projection = r.built.manifest.island.projection();
@@ -233,15 +235,16 @@ fn read_around(r: &Region, path: &std::path::Path) -> map_builder::osm::OsmData 
         area: osm::Area([low, high].map(|p| projection.inverse(p))),
         along: None,
     };
-    pbf::read(&[path.to_owned()], &wanted).unwrap()
+    pbf::read(paths, &wanted).unwrap()
 }
 
 /// Points of the source every few metres against the finished centre lines.
-fn check_against_source(r: &Region, osm: &str, cut_off: f64) {
+fn check_against_source(r: &Region, osm: &[&str], cut_off: f64) {
     use geo::ChunkId;
     let island = r.built.manifest.island;
     let projection = island.projection();
-    let osm = read_around(r, &source_dir("raw/osm").join(osm));
+    let paths: Vec<_> = osm.iter().map(|f| source_dir("raw/osm").join(f)).collect();
+    let osm = read_around(r, &paths);
     let mut stations: std::collections::HashMap<ChunkId, Vec<[glam::DVec2; 2]>> =
         Default::default();
     for road in &r.built.roads {

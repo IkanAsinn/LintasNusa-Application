@@ -7,10 +7,10 @@
 //!
 //! Format: <https://wiki.openstreetmap.org/wiki/PBF_Format>
 
-use crate::osm::{Area, OsmData, Relation, Way};
+use crate::osm::{Area, OsmData, Relation, Tags, Way};
 use crate::{Result, in_file, in_parallel};
 use geo::LatLon;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -260,7 +260,7 @@ impl<'a> Block<'a> {
         std::str::from_utf8(text).map_err(|e| e.to_string())
     }
 
-    fn tags(&self, keys: &[u64], values: &[u64]) -> Result<BTreeMap<String, String>> {
+    fn tags(&self, keys: &[u64], values: &[u64]) -> Result<Tags> {
         let pair = |(&k, &v)| Ok((self.text(k)?.to_owned(), self.text(v)?.to_owned()));
         keys.iter().zip(values).map(pair).collect()
     }
@@ -375,6 +375,7 @@ impl<'a> Block<'a> {
             }
             let tags = self.tags(&keys, &values)?;
             if and(id, &tags) {
+                nodes.shrink_to_fit();
                 out.push(Way { id, nodes, tags });
             }
         }
@@ -459,8 +460,6 @@ impl Files<'_> {
         in_parallel(blobs, one).into_iter().collect()
     }
 }
-
-type Tags = BTreeMap<String, String>;
 
 /// What to take out of the files.
 pub struct Wanted<'a> {

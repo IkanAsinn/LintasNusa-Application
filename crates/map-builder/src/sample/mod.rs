@@ -282,7 +282,7 @@ impl<'a> Sketch<'a> {
     }
 }
 
-fn invented(tags: Tags) -> std::collections::BTreeMap<String, String> {
+fn invented(tags: Tags) -> crate::osm::Tags {
     let tags = tags.iter().chain(&[("synthetic", "yes")]);
     tags.map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }

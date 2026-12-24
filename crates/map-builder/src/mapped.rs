@@ -3,7 +3,7 @@
 //! Where a region has mapped buildings, they decide where people live. The
 //! synthetic samples have none and fall back to noise.
 
-use crate::osm::{OsmData, Way};
+use crate::osm::{OsmData, Tags, Way};
 use crate::terrain::value_noise;
 use geo::Mercator;
 use glam::DVec2;
@@ -204,7 +204,7 @@ fn join_rings<'a>(lines: impl Iterator<Item = Option<&'a [i64]>>) -> (Vec<Vec<i6
     (rings, whole)
 }
 
-fn land_of(tags: &BTreeMap<String, String>) -> Option<u8> {
+fn land_of(tags: &Tags) -> Option<u8> {
     let tag = |key: &str| tags.get(key).map(String::as_str);
     if let Some(natural) = tag("natural") {
         return Some(match natural {

@@ -1,6 +1,6 @@
 //! Writes `.osm.pbf` files for tests.
 
-use map_builder::osm::OsmData;
+use map_builder::osm::{OsmData, Tags};
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -58,9 +58,9 @@ impl Texts {
         })
     }
 
-    fn tags(&mut self, out: &mut Vec<u8>, tags: &BTreeMap<String, String>) {
-        let keys: Vec<u64> = tags.keys().map(|k| self.index(k)).collect();
-        let values: Vec<u64> = tags.values().map(|v| self.index(v)).collect();
+    fn tags(&mut self, out: &mut Vec<u8>, tags: &Tags) {
+        let keys: Vec<u64> = tags.iter().map(|t| self.index(t.0)).collect();
+        let values: Vec<u64> = tags.iter().map(|t| self.index(t.1)).collect();
         bytes(out, 2, &packed(keys));
         bytes(out, 3, &packed(values));
     }
@@ -101,7 +101,7 @@ pub fn write(data: &OsmData, dense: bool, needs: &[&str]) -> Vec<u8> {
         .for_each(|n| bytes(&mut header, 4, n.as_bytes()));
     blob(&mut out, "OSMHeader", &header);
 
-    let none = BTreeMap::new();
+    let none = Tags::default();
     let nodes: Vec<_> = data.nodes.iter().collect();
     for part in nodes.chunks(BLOCK) {
         let units = |v: f64| (v * 1e7).round() as i64;
@@ -114,7 +114,7 @@ pub fn write(data: &OsmData, dense: bool, needs: &[&str]) -> Vec<u8> {
             bytes(&mut list, 9, &deltas(part.iter().map(|n| units(n.1.lon))));
             let mut pairs = Vec::new();
             for (id, _) in part {
-                for (k, v) in tags(id) {
+                for (k, v) in tags(id).iter() {
                     pairs.extend([texts.index(k), texts.index(v)]);
                 }
                 pairs.push(0);

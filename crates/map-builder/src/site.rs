@@ -42,7 +42,7 @@ pub struct Poi {
 
 /// Points and closed outlines with a known tag, in order of their ids.
 pub fn read_pois(osm: &OsmData, projection: &Mercator) -> Vec<Poi> {
-    let kind = |tags: &BTreeMap<String, String>| {
+    let kind = |tags: &crate::osm::Tags| {
         let tag = |k: &str| tags.get(k).map(String::as_str);
         Some(match (tag("amenity")?, tag("religion")) {
             ("fuel", _) => PoiKind::Fuel,

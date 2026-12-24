@@ -5,7 +5,7 @@ use crate::dem::HeightField;
 use crate::network::{Chain, Crossing, Network, WayAttrs};
 use crate::port::{self, RoadEnd};
 use crate::profile::{ProfileInput, solve};
-use crate::{in_parallel, in_parallel_near};
+use crate::{clock, in_parallel, in_parallel_near};
 use glam::DVec2;
 use map_format::RoadClass;
 use std::collections::BTreeMap;
@@ -274,6 +274,7 @@ pub fn build_roads(
     let start = |&c: &usize| net.chains[c].points[0];
     let mut roads = in_parallel_near(&chains, start, |&c| lay_out(net, c, field, at_port(c)));
     find_merges(net, &mut roads);
+    clock::mark("road plans");
 
     let mut overpasses: Vec<Lift> = net
         .crossings
@@ -286,6 +287,7 @@ pub fn build_roads(
     }
 
     let companions = find_companions(&roads, &net.attrs, &overpasses);
+    clock::mark("roads beside each other");
     let mut pulled: Vec<Vec<f64>> = roads.iter().map(|r| vec![0.0; r.stations.len()]).collect();
 
     // Side roads end at the height of the road they join. That road may itself
@@ -393,6 +395,7 @@ pub fn build_roads(
             break;
         }
     }
+    clock::mark("heights agree");
     narrow_shoulders(&mut roads);
     let overpasses = overpasses
         .iter()

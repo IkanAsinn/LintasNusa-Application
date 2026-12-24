@@ -158,7 +158,7 @@ impl Overrides {
                         }),
                 });
             }
-            let mut tags = BTreeMap::from([
+            let mut tags = crate::osm::Tags::from([
                 ("highway".to_owned(), link.class.clone()),
                 ("name".to_owned(), link.name.clone()),
             ]);

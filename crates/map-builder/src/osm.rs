@@ -12,9 +12,63 @@ pub struct OsmData {
     pub nodes: BTreeMap<i64, LatLon>,
     pub ways: Vec<Way>,
     /// Tags of points of interest. Most nodes have none.
-    pub node_tags: BTreeMap<i64, BTreeMap<String, String>>,
+    pub node_tags: BTreeMap<i64, Tags>,
     /// Only areas (`type=multipolygon`).
     pub relations: Vec<Relation>,
+}
+
+/// Keys and values, sorted by key. Of buildings there are millions, each with
+/// one or two: a map for each would take several times the memory.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tags(Vec<(String, String)>);
+
+impl Tags {
+    fn find(&self, key: &str) -> std::result::Result<usize, usize> {
+        self.0.binary_search_by(|t| t.0.as_str().cmp(key))
+    }
+
+    pub fn get(&self, key: &str) -> Option<&String> {
+        self.find(key).ok().map(|i| &self.0[i].1)
+    }
+
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.find(key).is_ok()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn insert(&mut self, key: String, value: String) {
+        match self.find(&key) {
+            Ok(i) => self.0[i].1 = value,
+            Err(i) => self.0.insert(i, (key, value)),
+        }
+    }
+
+    pub fn remove(&mut self, key: &str) -> Option<String> {
+        self.find(key).ok().map(|i| self.0.remove(i).1)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &String)> {
+        self.0.iter().map(|(k, v)| (k, v))
+    }
+}
+
+/// The last of several values for a key counts.
+impl FromIterator<(String, String)> for Tags {
+    fn from_iter<I: IntoIterator<Item = (String, String)>>(all: I) -> Self {
+        let all = all.into_iter();
+        let mut tags = Self(Vec::with_capacity(all.size_hint().0));
+        all.for_each(|(k, v)| tags.insert(k, v));
+        tags
+    }
+}
+
+impl<const N: usize> From<[(String, String); N]> for Tags {
+    fn from(all: [(String, String); N]) -> Self {
+        all.into_iter().collect()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -22,14 +76,14 @@ pub struct Relation {
     pub id: i64,
     /// Ways, and whether they surround a hole.
     pub members: Vec<(i64, bool)>,
-    pub tags: BTreeMap<String, String>,
+    pub tags: Tags,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Way {
     pub id: i64,
     pub nodes: Vec<i64>,
-    pub tags: BTreeMap<String, String>,
+    pub tags: Tags,
 }
 
 /// A rectangle on the map: south-west and north-east corner.
@@ -78,7 +132,7 @@ pub fn parse_xml(text: &str) -> Result<OsmData> {
                 let p = LatLon::new(number(attr(e, "lat")?)?, number(attr(e, "lon")?)?);
                 let id = id(attr(e, "id")?)?;
                 data.nodes.insert(id, p);
-                let mut tags = BTreeMap::new();
+                let mut tags = Tags::default();
                 for c in e.children().filter(|n| n.has_tag_name("tag")) {
                     tags.insert(attr(c, "k")?, attr(c, "v")?);
                 }
@@ -153,7 +207,7 @@ pub fn write_xml(data: &OsmData, comment: &str) -> String {
             p.lat, p.lon
         );
         if let Some(tags) = tags {
-            for (k, v) in tags {
+            for (k, v) in tags.iter() {
                 let _ = writeln!(out, "    <tag k=\"{}\" v=\"{}\"/>", escape(k), escape(v));
             }
             out.push_str("  </node>\n");
@@ -164,7 +218,7 @@ pub fn write_xml(data: &OsmData, comment: &str) -> String {
         for n in &w.nodes {
             let _ = writeln!(out, "    <nd ref=\"{n}\"/>");
         }
-        for (k, v) in &w.tags {
+        for (k, v) in w.tags.iter() {
             let _ = writeln!(out, "    <tag k=\"{}\" v=\"{}\"/>", escape(k), escape(v));
         }
         out.push_str("  </way>\n");
@@ -178,7 +232,7 @@ pub fn write_xml(data: &OsmData, comment: &str) -> String {
                 "    <member type=\"way\" ref=\"{way}\" role=\"{role}\"/>"
             );
         }
-        for (k, v) in &r.tags {
+        for (k, v) in r.tags.iter() {
             let _ = writeln!(out, "    <tag k=\"{}\" v=\"{}\"/>", escape(k), escape(v));
         }
         out.push_str("  </relation>\n");

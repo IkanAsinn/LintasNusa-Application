@@ -526,7 +526,7 @@ mod tests {
     /// Flat land with nodes given in metres.
     fn town(nodes: &[(i64, f64, f64, Tags)], ways: &[(&[i64], Tags)]) -> Town {
         let projection = Island::Java.projection();
-        let own = |tags: Tags| -> BTreeMap<String, String> {
+        let own = |tags: Tags| -> crate::osm::Tags {
             tags.iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect()
