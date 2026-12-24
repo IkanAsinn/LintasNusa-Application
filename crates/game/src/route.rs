@@ -149,6 +149,16 @@ impl Route {
         (self.at(s + 2.0).plane() - self.at(s - 2.0).plane()).normalize_or(DVec2::Y)
     }
 
+    /// Distance along the route of its point nearest to `p`, up to `until`.
+    pub fn nearest(&self, p: DVec2, until: f64) -> f64 {
+        let steps = until.min(self.length()) as u32;
+        let distance = |s: &f64| self.at(*s).plane().distance_squared(p);
+        (0..steps)
+            .map(f64::from)
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .unwrap_or(0.0)
+    }
+
     /// Distance along the route of the point nearest to `p`, close to `from`.
     pub fn project(&self, p: DVec2, from: f64) -> (f64, f64) {
         let (first, _) = self.interval(from - 15.0);

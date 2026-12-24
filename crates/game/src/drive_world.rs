@@ -2,13 +2,13 @@
 
 use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
-use crate::car::{Car, nearest_road_spot};
+use crate::car::{Car, Way, nearest_road_spot};
 use crate::controls::{Device, Inputs, help, help_photo};
 use crate::convert::{to_glam, to_godot};
 use crate::convoy::Mount;
 use crate::crossing::Crossing;
 use crate::custom::{Look, PRESETS, Slot};
-use crate::drive_test::{DriveTest, Observation, Options, ResetStep, ResetTest};
+use crate::drive_test::{DriveTest, EdgeTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
 use crate::ferry::Harbour;
 use crate::garage::saved_look;
@@ -46,6 +46,8 @@ const BUDGET_DRIVING_MS: f64 = 2.0;
 const BUDGET_LOADING_MS: f64 = 14.0;
 /// Below this height the car is in the sea and gets put back on the road.
 const DROWNED: f64 = -1.0;
+/// No piece of a lane is longer: a chunk from corner to corner, with bends.
+const FIRST_LANE: f64 = 1000.0;
 
 pub struct Drive {
     pub streamer: Streamer,
@@ -70,6 +72,7 @@ pub struct Drive {
     pub filter: ControlFilter,
     pub test: Option<DriveTest>,
     pub reset_test: Option<ResetTest>,
+    edge_test: Option<EdgeTest>,
     pub started: bool,
     /// Brakes stay on after a start or reset until the player drives off.
     pub parked: bool,
@@ -325,7 +328,23 @@ impl INode3D for DriveWorld {
             d.put_on_road();
             return;
         }
+        if d.test.is_none() && d.leaves_the_map(position, state.velocity) {
+            d.turn_around(state.velocity);
+            return;
+        }
 
+        if let Some(test) = &mut d.edge_test
+            && let Some((center, station, _)) = d.streamer.nearest_station(position.plane())
+        {
+            let road = (center, station.half_width_m());
+            let ride = d.car.vehicle.ride_height();
+            if let Some(passed) = test.step(&state, position, road, ride, dt) {
+                d.started = false;
+                let code = i32::from(!passed);
+                self.base().get_tree().quit_ex().exit_code(code).done();
+                return;
+            }
+        }
         if let Some(test) = &mut d.reset_test
             && let Some((center, station, _)) = d.streamer.nearest_station(position.plane())
         {
@@ -352,9 +371,10 @@ impl INode3D for DriveWorld {
         let wheelbase = d.car.params.wheelbase();
         let max_steer = d.car.vehicle.max_steer();
         let speed = d.car.vehicle.telemetry().speed;
-        let input = match &mut d.test {
-            Some(test) => test.control(position, d.car.forward(), speed, wheelbase, max_steer),
-            None => {
+        let input = match (&mut d.test, &d.edge_test) {
+            (Some(test), _) => test.control(position, d.car.forward(), speed, wheelbase, max_steer),
+            (None, Some(test)) => test.input(),
+            (None, None) => {
                 let mut input = d.inputs.read();
                 d.parked &= input.throttle < 0.05 && !input.shift_up && !input.shift_down;
                 if d.outing.menu.is_some() || d.outing.garage.is_some() {
@@ -400,6 +420,10 @@ impl INode3D for DriveWorld {
             },
             dt,
         );
+        // Long routes need more than one tank, and nobody stops at a station.
+        if d.car.vehicle.telemetry().fuel_l < 2.0 {
+            d.car.vehicle.refuel(20.0);
+        }
         if over && self.screenshot.is_none() {
             let passed = test.finish(d.streamer.times, &d.streamer.errors);
             d.started = false;
@@ -723,7 +747,7 @@ impl DriveWorld {
     /// Tests and screenshots skip the pauses meant for people.
     #[func]
     fn is_unattended(&self) -> bool {
-        ["drive-test", "reset-test", "screenshot"]
+        ["drive-test", "reset-test", "edge-test", "screenshot"]
             .iter()
             .any(|name| argument(name).is_some())
     }
@@ -891,7 +915,8 @@ impl DriveWorld {
         let along = velocity.normalize();
         let from = rear.truncate() - along * 9.0;
         let forward = Vec3::new(along.x as f32, 0.0, -along.y as f32);
-        let Some((spot, _, normal)) = nearest_road_spot(&d.streamer, from, forward) else {
+        let Some((spot, _, normal)) = nearest_road_spot(&d.streamer, from, forward, Way::Nearest)
+        else {
             return false;
         };
         let spot = WorldPos::new(from.x, from.y, spot.up);
@@ -992,7 +1017,10 @@ impl DriveWorld {
                 Some(Route::cover(&chunks, other_way, wanted).ok_or("map has no lanes")?)
             }
         };
-        let place = route.as_ref().map(|r| (r.at(0.0), r.direction_at(0.0)));
+        let place = route.as_ref().map(|r| {
+            let s = wanted.map_or(0.0, |p| r.nearest(p, FIRST_LANE));
+            (r.at(s), r.direction_at(s))
+        });
         let first = number("from", 0.0);
         let climb = route
             .as_ref()
@@ -1133,6 +1161,7 @@ impl DriveWorld {
             filter: ControlFilter::default(),
             test,
             reset_test: argument("reset-test").map(|_| ResetTest::default()),
+            edge_test: argument("edge-test").map(|_| EdgeTest::default()),
             started: false,
             parked: false,
             outing: Outing::default(),
@@ -1298,9 +1327,32 @@ impl Drive {
 
     /// Puts the car on the nearest loaded road, at rest.
     pub fn put_on_road(&mut self) {
+        self.place_on_road(self.car.forward(), Way::Nearest);
+    }
+
+    /// Does the road ahead run off the map? The sea beside a port does not count.
+    fn leaves_the_map(&self, position: WorldPos, velocity: Vec3) -> bool {
+        /// From the middle of a car to its bumper, and some.
+        const AHEAD: f64 = 4.0;
+        let v = DVec2::new(f64::from(velocity.x), -f64::from(velocity.z));
+        let to = position.plane() + v.clamp_length_max(1.0) * AHEAD;
+        !self.streamer.has_map(to) && !self.harbour.as_ref().is_some_and(|h| h.is_paved(position))
+    }
+
+    /// The map has to end somewhere. Back the way the car came.
+    fn turn_around(&mut self, velocity: Vec3) {
+        let outward = velocity.try_normalize().unwrap_or(self.car.forward());
+        self.place_on_road(-outward, Way::Facing);
+        self.outing
+            .say(tr("Peta berakhir di sini. Mobil diputar balik."));
+        if let Some(test) = &mut self.edge_test {
+            test.turned();
+        }
+    }
+
+    fn place_on_road(&mut self, facing: Vec3, way: Way) {
         let here = self.car.pose().position.plane();
-        let Some((spot, forward, normal)) =
-            nearest_road_spot(&self.streamer, here, self.car.forward())
+        let Some((spot, forward, normal)) = nearest_road_spot(&self.streamer, here, facing, way)
         else {
             godot_warn!("no loaded road near the car");
             return;

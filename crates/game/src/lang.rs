@@ -284,6 +284,10 @@ const WORDS: &[(&str, &str)] = &[
     ("Waktu nyata, sekitar {}", "Real time, about {}"),
     ("Lewati, langsung sampai", "Skip, arrive at once"),
     (
+        "Peta berakhir di sini. Mobil diputar balik.",
+        "The map ends here. The car was turned around.",
+    ),
+    (
         "Berangkat ke {}. Kamu boleh turun dan naik ke dek atas.",
         "Bound for {}. You may get out and go up to the upper deck.",
     ),

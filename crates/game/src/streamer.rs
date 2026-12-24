@@ -579,6 +579,21 @@ impl Streamer {
     /// Nearest road cross-section among loaded chunks.
     /// The closest cross-section of a road, and how many lanes it has.
     pub fn nearest_station(&self, p: DVec2) -> Option<(WorldPos, Station, u8)> {
+        self.nearest_station_where(p, |_, _| true)
+    }
+
+    /// Is there a map here at all, loaded or not?
+    pub fn has_map(&self, p: DVec2) -> bool {
+        let id = ChunkId::containing(self.island.manifest.island, p);
+        self.known.contains(&id)
+    }
+
+    /// The same among the cross-sections that `fits` accepts.
+    pub fn nearest_station_where(
+        &self,
+        p: DVec2,
+        fits: impl Fn(DVec2, &Station) -> bool,
+    ) -> Option<(WorldPos, Station, u8)> {
         self.live
             .values()
             .flat_map(|l| {
@@ -590,6 +605,7 @@ impl Streamer {
                     .flat_map(|r| r.stations.iter().map(|s| (s, r.lanes)))
                     .map(move |(s, lanes)| (s.center.to_world(origin), *s, lanes))
             })
+            .filter(|(center, station, _)| fits(center.plane(), station))
             .min_by(|a, b| {
                 let distance = |w: &WorldPos| w.plane().distance_squared(p);
                 distance(&a.0).total_cmp(&distance(&b.0))

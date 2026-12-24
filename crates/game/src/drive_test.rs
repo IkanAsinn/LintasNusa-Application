@@ -64,7 +64,11 @@ pub struct DriveTest {
     max_error: f64,
     max_error_at: f64,
     lowest_clearance: f64,
+    lowest_at: f64,
     fell_through: u32,
+    /// Litres when last seen, and how many were used so far.
+    fuel: Option<f32>,
+    fuel_used: f32,
     missing_ground: u32,
     airborne_steps: u64,
     lowest_up: f32,
@@ -112,7 +116,10 @@ impl DriveTest {
             max_error: 0.0,
             max_error_at: 0.0,
             lowest_clearance: f64::INFINITY,
+            lowest_at: 0.0,
             fell_through: 0,
+            fuel: None,
+            fuel_used: 0.0,
             missing_ground: 0,
             airborne_steps: 0,
             lowest_up: 1.0,
@@ -227,7 +234,10 @@ impl DriveTest {
         self.bike = o.wheels.len() == 2;
         // Against the lane itself, which also counts on the bridge.
         let clearance = o.position.up - self.route.at(self.s).up;
-        self.lowest_clearance = self.lowest_clearance.min(clearance);
+        if clearance < self.lowest_clearance {
+            self.lowest_clearance = clearance;
+            self.lowest_at = self.s;
+        }
         self.fell_through += u32::from(clearance < f64::from(o.ride_height) - 0.38);
         self.missing_ground += u32::from(!o.solid);
         let on_ground = o.wheels.iter().filter(|w| w.grounded).count();
@@ -237,6 +247,9 @@ impl DriveTest {
         }
         self.lowest_up = self.lowest_up.min(o.up);
         self.max_speed = self.max_speed.max(o.telemetry.speed);
+        let fuel = o.telemetry.fuel_l;
+        self.fuel_used += self.fuel.map_or(0.0, |before| (before - fuel).max(0.0));
+        self.fuel = Some(fuel);
         if self.last_gear.is_some_and(|g| g != o.telemetry.gear) {
             self.gear_changes += 1;
         }
@@ -322,9 +335,9 @@ impl DriveTest {
             .hold
             .as_ref()
             .is_none_or(|h| h["moved_mm"].as_f64().is_some_and(|m| m < 10.0));
-        let worst = {
-            let p = self.route.at(self.max_error_at).plane();
-            let kmh = self.route.speed_at(self.max_error_at) * 3.6;
+        let place = |s: f64| {
+            let p = self.route.at(s).plane();
+            let kmh = self.route.speed_at(s) * 3.6;
             format!("{:.1}, {:.1} at {kmh:.0} km/h", p.x, p.y)
         };
         // Some real corners are tighter than the car can steer; there it swings
@@ -357,11 +370,14 @@ impl DriveTest {
             "max_speed_kmh": self.max_speed * 3.6,
             "max_lane_error_m": self.max_error,
             "max_lane_error_at_m": self.max_error_at.round(),
-            "max_lane_error_at": worst,
+            "max_lane_error_at": place(self.max_error_at),
+            "fuel_used_l": self.fuel_used,
             "largest_lean_deg": self.lowest_up.min(1.0).acos().to_degrees(),
             "fell_through_steps": self.fell_through,
             "steps_without_ground_loaded": self.missing_ground,
             "lowest_body_clearance_m": self.lowest_clearance,
+            "lowest_body_clearance_at_m": self.lowest_at.round(),
+            "lowest_body_clearance_at": place(self.lowest_at),
             "steps_with_wheel_in_air_percent": self.airborne_steps as f64 / self.steps.max(1) as f64 * 100.0,
             "steps_at_bump_stop": self.bottomed,
             "gear_changes": self.gear_changes,
@@ -395,6 +411,79 @@ impl DriveTest {
     }
 }
 
+/// What is wrong with a car that was just put on the road, if anything. `road`
+/// is the nearest road centre and half the road width there; `ride` is how high
+/// the centre of mass stands on level ground.
+fn off_the_road(
+    state: &vehicle_core::ChassisState,
+    position: WorldPos,
+    road: (WorldPos, f64),
+    ride: f32,
+) -> Option<String> {
+    let up = (state.orientation * glam::Vec3::Y).y;
+    let height = position.up - road.0.up;
+    let aside = position.plane().distance(road.0.plane());
+    let speed = state.velocity.length();
+    let level = 0.2..f64::from(ride) + 0.35;
+    let fine = up > 0.95 && level.contains(&height) && aside < road.1 + 1.0 && speed < 1.0;
+    (!fine).then(|| {
+        format!("up {up:.2}, height {height:.2} m, {aside:.1} m from centre, {speed:.2} m/s")
+    })
+}
+
+/// Drives straight on past the end of the map and checks that the car is
+/// turned around on the road. Started with `-- --edge-test --start=LAT,LON`.
+#[derive(Default)]
+pub struct EdgeTest {
+    time: f64,
+    first: Option<glam::Vec3>,
+    turned_at: Option<f64>,
+}
+
+impl EdgeTest {
+    const PATIENCE: f64 = 60.0;
+    const SECONDS: f64 = 2.5;
+
+    pub fn turned(&mut self) {
+        self.turned_at = Some(self.time);
+    }
+
+    /// Full throttle until the map ends, then nothing.
+    pub fn input(&self) -> DriverInput {
+        DriverInput {
+            throttle: if self.turned_at.is_some() { 0.0 } else { 0.7 },
+            brake: if self.turned_at.is_some() { 1.0 } else { 0.0 },
+            ..DriverInput::default()
+        }
+    }
+
+    /// Whether it passed, once it is over.
+    pub fn step(
+        &mut self,
+        state: &vehicle_core::ChassisState,
+        position: WorldPos,
+        road: (WorldPos, f64),
+        ride: f32,
+        dt: f64,
+    ) -> Option<bool> {
+        self.time += dt;
+        let forward = state.orientation * glam::Vec3::NEG_Z;
+        let first = *self.first.get_or_insert(forward);
+        let wrong = match self.turned_at {
+            None if self.time < Self::PATIENCE => return None,
+            None => Some("never turned around".to_owned()),
+            Some(at) if self.time < at + Self::SECONDS => return None,
+            Some(_) if first.dot(forward) > -0.5 => Some("still points outward".to_owned()),
+            Some(_) => off_the_road(state, position, road, ride),
+        };
+        println!(
+            "{}",
+            json!({"passed": wrong.is_none(), "seconds": self.time.round(), "wrong": wrong})
+        );
+        Some(wrong.is_none())
+    }
+}
+
 /// Throws the car around and checks that a reset always puts it back on the
 /// road, upright and at rest. Started with `-- --reset-test`.
 #[derive(Default)]
@@ -415,8 +504,7 @@ impl ResetTest {
     const CASES: usize = 24;
     const SECONDS: f64 = 2.5;
 
-    /// `road` is the nearest road centre and half the road width there; `ride` is
-    /// how high the centre of mass stands on level ground.
+    /// `road` and `ride` as for [`off_the_road`].
     pub fn step(
         &mut self,
         state: &vehicle_core::ChassisState,
@@ -430,16 +518,8 @@ impl ResetTest {
             return ResetStep::Wait;
         }
         self.time = 0.0;
-        let up = (state.orientation * glam::Vec3::Y).y;
-        let height = position.up - road.0.up;
-        let aside = position.plane().distance(road.0.plane());
-        let speed = state.velocity.length();
-        let level = 0.2..f64::from(ride) + 0.35;
-        if !(up > 0.95 && level.contains(&height) && aside < road.1 + 1.0 && speed < 1.0) {
-            self.failures.push(format!(
-                "case {}: up {up:.2}, height {height:.2} m, {aside:.1} m from centre, {speed:.2} m/s",
-                self.case
-            ));
+        if let Some(wrong) = off_the_road(state, position, road, ride) {
+            self.failures.push(format!("case {}: {wrong}", self.case));
         }
         if self.case == Self::CASES {
             let passed = self.failures.is_empty();

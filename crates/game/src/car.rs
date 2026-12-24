@@ -15,7 +15,7 @@ use glam::{DVec2, Mat3, Quat, Vec3};
 use godot::classes::physics_server_3d::{BodyMode, BodyParameter, BodyState};
 use godot::classes::{PhysicsRayQueryParameters3D, PhysicsServer3D, World3D};
 use godot::prelude::*;
-use map_format::station_flags;
+use map_format::{Station, station_flags};
 use vehicle_core::*;
 
 pub const CAR_LAYER: u32 = 2;
@@ -597,16 +597,43 @@ impl Drop for Car {
     }
 }
 
+/// Which road to look for when a car needs one.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Way {
+    /// The nearest, even when it only leads the other way.
+    Nearest,
+    /// One that leads where the car points, so maybe the other carriageway.
+    Facing,
+}
+
+/// Room on every side of a car put on the road where the map ends.
+const ROOM_AT_THE_EDGE: f64 = 12.0;
+
 /// Spot in the left lane of the nearest loaded road, facing the way the car
 /// already points: position, forward and surface normal.
 pub fn nearest_road_spot(
     streamer: &Streamer,
     near: DVec2,
     facing: Vec3,
+    way: Way,
 ) -> Option<(WorldPos, Vec3, Vec3)> {
-    let (center, station, lanes) = streamer.nearest_station(near)?;
-    let along = station.forward_vec();
     let facing = DVec2::new(f64::from(facing.x), -f64::from(facing.z));
+    // Not where the map ends, with a wheel over nothing.
+    let has_room = |p: DVec2, s: &Station| {
+        let ways = [s.forward_vec(), s.right_vec()].map(|d| d * ROOM_AT_THE_EDGE);
+        let around = ways.iter().flat_map(|&d| [p + d, p - d]);
+        around.into_iter().all(|p| streamer.has_map(p))
+    };
+    let leads_there = |p: DVec2, s: &Station| {
+        let along = s.forward_vec().dot(facing);
+        has_room(p, s) && (!s.has(station_flags::ONEWAY) || along > 0.0)
+    };
+    let (center, station, lanes) = match way {
+        Way::Nearest => None,
+        Way::Facing => streamer.nearest_station_where(near, leads_there),
+    }
+    .or_else(|| streamer.nearest_station_where(near, has_room))?;
+    let along = station.forward_vec();
     let sign = if station.has(station_flags::ONEWAY) || along.dot(facing) >= 0.0 {
         1.0
     } else {
