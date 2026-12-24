@@ -89,11 +89,16 @@ void fragment() {
 		float drip = texture(surface_noise, vec2(along * 0.85, place.y * 0.045)).g;
 		float thin = texture(surface_noise, vec2(along * 3.1, place.y * 0.09) + 0.5).r;
 		float streak = 0.0;
+		float seam = 0.0;
+		float below = 0.4;
 		if (kind == HULL && upright) {
 			// Plates of 6 by 1.9 m with welds, dished between the frames.
 			vec2 plate = vec2(along / 6.0, place.y / 1.9);
 			plate.x += 0.5 * mod(floor(plate.y), 2.0);
 			float weld = max(line_at(plate.x, 0.0020), line_at(plate.y, 0.0063));
+			vec2 off = abs(fract(plate + 0.5) - 0.5) * vec2(6.0, 1.9);
+			seam = smoothstep(0.09, 0.02, min(off.x, off.y));
+			below = smoothstep(0.30, 1.0, fract(plate.y));
 			float shade = fract(sin(dot(floor(plate), vec2(12.99, 78.23))) * 43758.5);
 			albedo *= (0.96 + 0.07 * shade) * (1.0 - 0.22 * weld);
 			slope.x += sin(along * 6.2832 / 0.75) * 0.016 * (0.4 + big.g);
@@ -107,11 +112,11 @@ void fragment() {
 			roughness += 0.25 * salt;
 		}
 		// Rust breaks through where the value is high, and runs down.
-		// Small chips, gathered in a few places; fewer of them indoors.
+		// Small chips along the welds, hardly any on the flat of a plate.
 		float spot = texture(surface_noise, metres / 0.19 + 0.7).g;
 		float place_for_it = smoothstep(0.50, 0.85, mid.g * 0.6 + big.a * 0.4 + 0.12 * value);
-		float chip = smoothstep(0.86, 0.95, spot * 0.66 + fine.g * 0.24 + (room > 0 ? 0.10 : 0.12) * place_for_it + 0.07 * value);
-		float run = upright ? smoothstep(0.92 - 0.42 * value, 1.05 - 0.30 * value, drip * 0.55 + thin * 0.55) : 0.0;
+		float chip = smoothstep(0.96 - 0.09 * seam, 1.02 - 0.07 * seam, spot * 0.66 + fine.g * 0.24 + (room > 0 ? 0.10 : 0.12) * place_for_it + 0.07 * value);
+		float run = upright ? smoothstep(0.92 - 0.42 * value, 1.05 - 0.30 * value, drip * 0.55 + thin * 0.55) * below : 0.0;
 		float rust = clamp(chip * step(0.02, value) + run * value * 0.75, 0.0, 1.0);
 		albedo = mix(albedo, RUST * (0.7 + 0.9 * fine.r), rust * (kind == HULL ? 0.75 : 0.65));
 		roughness = mix(roughness, 0.9, rust);
