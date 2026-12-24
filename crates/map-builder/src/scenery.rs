@@ -8,7 +8,6 @@ use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
 use crate::port::{self, Harbours};
 use crate::road::Road;
-use crate::signals::Pole;
 use crate::site::{Forecourts, Poi, PoiKind, qibla};
 use crate::terrain::{Ground, hash01};
 use geo::{CHUNK_SIZE, ChunkId, Island, Mercator, WorldPos};
@@ -218,7 +217,7 @@ impl Village {
         courts: &Forecourts,
         harbours: &Harbours,
         pois: &[Poi],
-        signals: &[Pole],
+        occupied: &[DVec2],
         mapped: &Mapped,
         wanted: &BTreeSet<ChunkId>,
     ) -> Self {
@@ -232,8 +231,8 @@ impl Village {
             stops: 0,
             mapped: [0; 5],
         };
-        for pole in signals {
-            village.take(pole.at.plane(), 2.5);
+        for &p in occupied {
+            village.take(p, 2.5);
         }
         village.place_stops(projection, roads, ground, courts, pois);
         village.furnish_ports(projection, harbours);
@@ -359,7 +358,7 @@ impl Village {
                 }
                 let lot = choose_lot(random(2), ground.settled(s.pos));
                 let setback = lot.setback[0] + lot.setback[1] * random(3);
-                let at = s.offset(side * (s.half_width + s.shoulder + setback));
+                let at = s.offset(side * (s.outer(side) + setback));
                 let Some(up) = self.building_ground(at, ground) else {
                     continue;
                 };
@@ -370,8 +369,8 @@ impl Village {
                 }
                 self.add(lot.kind, at, up, front);
                 let front = front.normalize();
-                let edge = (at - s.pos).dot(-front) - s.half_width - s.shoulder;
-                self.furnish(&lot, at, front, edge, s.shoulder, ground, &random);
+                let edge = (at - s.pos).dot(-front) - s.outer(side);
+                self.furnish(&lot, at, front, edge, s.shoulder(side), ground, &random);
             }
         }
     }
@@ -743,7 +742,7 @@ impl Village {
             if s.along < next || attrs.bridge || in_mouth {
                 continue;
             }
-            let p = s.offset(-(s.half_width + s.shoulder + 1.4));
+            let p = s.offset(-(s.outer(-1.0) + 1.4));
             let up = ground.height(p);
             if up < 0.8
                 || ground.road_distance(p) < 1.0

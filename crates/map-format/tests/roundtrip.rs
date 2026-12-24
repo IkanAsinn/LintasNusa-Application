@@ -40,7 +40,8 @@ fn sample_chunk() -> Chunk {
                 center: point(1234),
                 right: [-32767, 5],
                 half_width: 3584,
-                shoulder: 1024,
+                shoulder: [1024, 900],
+                paved: [800, 0],
                 edge_rise: [-70, 80],
                 flags: station_flags::BRIDGE,
                 along: 123.5,
@@ -111,6 +112,26 @@ fn sample_chunk() -> Chunk {
                 group: 2,
                 over_road: true,
             }],
+        }],
+        tolls: vec![TollGate {
+            position: point(40),
+            yaw: 512,
+            half_width_cm: 1234,
+            pitch_cm: 510,
+            name: "Contoh".into(),
+            islands: vec![TollIsland {
+                position: point(41),
+                yaw: 513,
+                grade: -12,
+                booth: true,
+            }],
+        }],
+        signs: vec![RoadSign {
+            kind: SignKind::Exit,
+            position: point(50),
+            yaw: 700,
+            value: 400,
+            lines: vec!["Uji".into(), "Kota Contoh".into()],
         }],
     }
 }

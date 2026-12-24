@@ -365,7 +365,7 @@ pub fn place_poles(
         let end = &road.stations[a.station];
         let ahead = end.forward() * a.sense();
         let free = |p: DVec2, poles: &[Pole]| {
-            ground.road_distance(p) >= end.shoulder.min(0.8) + 0.3
+            ground.road_distance(p) >= end.shoulders[0].min(0.8) + 0.3
                 && courts.distance(p) > 0.5
                 && poles.iter().all(|o| o.at.plane().distance(p) > 1.0)
         };
@@ -390,8 +390,8 @@ pub fn place_poles(
             let last = road.stations.len() as isize - 1;
             let i = (from as isize + steps * sense as isize).clamp(0, last) as usize;
             let s = &road.stations[i];
-            let far = s.half_width + s.shoulder + POLE_CLEARANCE;
-            (s.offset(-left * sense * far), i)
+            let side = -left * sense;
+            (s.offset(side * (s.outer(side) + POLE_CLEARANCE)), i)
         };
         let on_bridge = |road: &Road, i: usize| {
             let i = i.min(road.intervals.len() - 1);
@@ -437,7 +437,7 @@ pub fn place_poles(
                     .map(|k| {
                         let i = at.saturating_add_signed(k * to_left as isize);
                         let s = &main.stations[i.min(main.stations.len() - 1)];
-                        s.offset(side * (s.half_width + s.shoulder + POLE_CLEARANCE))
+                        s.offset(side * (s.outer(side) + POLE_CLEARANCE))
                     })
                     .find(|&p| free(p, &poles))
             }),
@@ -636,7 +636,7 @@ mod tests {
                 assert_eq!(own.iter().filter(|p| p.over_road).count(), 1);
                 let end = &self.roads[a.road].stations[a.station];
                 let left = (own[0].at.plane() - end.pos).dot(own[0].ahead.perp());
-                assert!(left > end.half_width + end.shoulder, "{left}");
+                assert!(left > end.outer(-1.0), "{left}");
                 for l in &a.lanes {
                     assert_eq!(self.lanes[*l].control, LaneControl::Signal(g as u8));
                 }

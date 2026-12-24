@@ -60,6 +60,9 @@ pub struct MeshData {
     /// (on one-way roads: where the left and the right edge have no line),
     /// and which of them stop there (1.0 with, -1.0 against, 0.0 nobody).
     pub rules: Vec<[f32; 4]>,
+    /// Road only: metres to the end of the pavement, where earth begins;
+    /// negative beyond it.
+    pub margins: Vec<f32>,
     pub indices: Vec<u32>,
 }
 
@@ -77,6 +80,7 @@ impl MeshData {
         self.uvs.push(uv);
         self.uv2s.push(uv2);
         self.rules.push([0.0; 4]);
+        self.margins.push(0.0);
         self.positions.len() as u32 - 1
     }
 
@@ -102,6 +106,7 @@ impl MeshData {
         self.uvs.extend(&other.uvs);
         self.uv2s.extend(&other.uv2s);
         self.rules.extend(&other.rules);
+        self.margins.extend(&other.margins);
         self.indices.extend(other.indices.iter().map(|i| i + base));
     }
 
@@ -323,15 +328,25 @@ fn shoulder_paint(outer: bool) -> Paint {
 
 /// Cross-section points from left to right, as exact unit offsets.
 struct Section {
-    /// Left skirt, left shoulder, left edge, centre, right edge, right shoulder, right skirt.
-    points: [QPoint; 7],
-    lateral: [f64; 7],
+    /// On the left the foot of the skirt, the outer edge of the shoulder, the
+    /// end of the pavement and the edge of the lanes, then the centre and the
+    /// same on the right.
+    points: [QPoint; 9],
+    lateral: [f64; 9],
+    margins: [f64; 9],
 }
+
+/// Strips of a road between two neighbouring points of a [`Section`]: skirt,
+/// earth of the shoulder, paved shoulder, lanes, and the same back.
+const BANDS: usize = 8;
+const PAVED_BANDS: std::ops::Range<usize> = 2..6;
+const CENTRE: usize = 4;
 
 fn section(s: &Station) -> Section {
     let right = s.right_vec();
     let half = s.half_width_m();
-    let outer = half + f64::from(s.shoulder) * UNIT;
+    let outer = s.shoulder.map(|v| half + f64::from(v) * UNIT);
+    let paved = s.paved_width_m();
     let bridge = s.has(station_flags::BRIDGE);
     let drop = if bridge { 0.0 } else { SHOULDER_DROP };
     let skirt = drop
@@ -350,20 +365,30 @@ fn section(s: &Station) -> Section {
             up: s.center.up + up,
         }
     };
-    let [l, r] = s.edge_rise.map(i32::from);
-    let lateral = [-outer, -outer, -half, 0.0, half, outer, outer];
-    let rise = [
-        l - to_units(skirt),
-        l - to_units(drop),
-        l,
-        0,
-        r,
-        r - to_units(drop),
-        r - to_units(skirt),
-    ];
+    let edge = s.edge_rise.map(i32::from);
+    // The pavement goes on with the same slope.
+    let end = [0, 1].map(|k| match s.paved[k] {
+        0 => edge[k],
+        p => edge[k] + (f64::from(edge[k]) * f64::from(p) / f64::from(s.half_width)).round() as i32,
+    });
+    let half_section = |k: usize| {
+        [
+            (outer[k], end[k] - to_units(skirt), paved[k] - outer[k]),
+            (outer[k], end[k] - to_units(drop), paved[k] - outer[k]),
+            (paved[k], end[k], 0.0),
+            (half, edge[k], paved[k] - half),
+        ]
+    };
+    let [left, right] = [half_section(0), half_section(1)];
+    let all: [(f64, i32, f64); 9] = std::array::from_fn(|i| match i {
+        0..CENTRE => (-left[i].0, left[i].1, left[i].2),
+        CENTRE => (0.0, 0, half),
+        _ => right[8 - i],
+    });
     Section {
-        points: std::array::from_fn(|i| at(lateral[i], rise[i])),
-        lateral,
+        points: all.map(|(lateral, rise, _)| at(lateral, rise)),
+        lateral: all.map(|p| p.0),
+        margins: all.map(|p| p.2),
     }
 }
 
@@ -413,22 +438,12 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
     let mut m = MeshData::default();
     let sections: Vec<Section> = strip.stations.iter().map(section).collect();
     let pavement = surface_paint(strip.surface, painted_lanes(strip));
-    // (left point, right point, colour) of each band; bands do not share
-    // vertices, which keeps the edges between materials sharp.
-    let bands = [
-        (0, 1, false),
-        (1, 2, false),
-        (2, 3, true),
-        (3, 4, true),
-        (4, 5, false),
-        (5, 6, false),
-    ];
     let rules = road_rules(strip);
     for (i, s) in strip.stations.iter().enumerate() {
         let sec = &sections[i];
         let before = &sections[i.saturating_sub(1)];
         let after = &sections[(i + 1).min(sections.len() - 1)];
-        let forward = after.points[3].to_local() - before.points[3].to_local();
+        let forward = after.points[CENTRE].to_local() - before.points[CENTRE].to_local();
         let bridge = s.has(station_flags::BRIDGE);
         let edge = if bridge { CONCRETE } else { ROAD_VERGE };
         let plain = if s.has(station_flags::JUNCTION) {
@@ -436,34 +451,66 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
         } else {
             0.0
         };
-        for (a, b, paved) in bands {
+        // Bands do not share vertices, which keeps the edges between materials
+        // sharp.
+        for a in 0..BANDS {
+            let b = a + 1;
             let (pa, pb) = (sec.points[a].to_local(), sec.points[b].to_local());
             let normal = (pb - pa).cross(forward).normalize_or(Vec3::Y);
-            let sinks = !bridge && matches!((a, b), (1, 2) | (4, 5));
+            let paved = PAVED_BANDS.contains(&a);
+            let sinks = !bridge && matches!(a, 1 | 6);
             for (k, p) in [(a, pa), (b, pb)] {
                 m.push(
                     p,
                     normal,
                     match (paved, sinks) {
                         (true, _) => pavement,
-                        (_, true) => shoulder_paint(matches!(k, 1 | 5)),
+                        (_, true) => shoulder_paint(matches!(k, 1 | 7)),
                         _ => edge,
                     },
                     [sec.lateral[k] as f32, s.along],
                     [s.half_width_m() as f32, plain],
                 );
                 *m.rules.last_mut().expect("just pushed") = rules[i];
+                *m.margins.last_mut().expect("just pushed") = match k {
+                    // To the end of the pavement on the side of this band.
+                    CENTRE => s.paved_width_m()[a / CENTRE],
+                    _ => sec.margins[k],
+                } as f32;
             }
         }
     }
-    let stride = (bands.len() * 2) as u32;
-    for i in 0..strip.stations.len().saturating_sub(1) as u32 {
-        for band in 0..bands.len() as u32 {
-            let a = i * stride + band * 2;
-            m.quad(a, a + 1, a + stride + 1, a + stride);
-        }
+    let stride = (BANDS * 2) as u32;
+    for (i, band) in road_quads(strip) {
+        let a = i as u32 * stride + band as u32 * 2;
+        m.quad(a, a + 1, a + stride + 1, a + stride);
     }
     m
+}
+
+/// Interval and band of every quad of a strip. Most roads have no paved
+/// shoulder, so its bands are left out where they have no width.
+fn road_quads(strip: &RoadStrip) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let wide = |i: usize, band: usize| match band {
+        2 => strip.stations[i].paved[0] > 0,
+        5 => strip.stations[i].paved[1] > 0,
+        _ => true,
+    };
+    (0..strip.stations.len().saturating_sub(1))
+        .flat_map(|i| (0..BANDS).map(move |band| (i, band)))
+        .filter(move |&(i, band)| wide(i, band) || wide(i + 1, band))
+}
+
+/// Only the pavement of a strip, hard shoulders included, with the interval
+/// that each triangle belongs to.
+pub fn road_pavement(strip: &RoadStrip) -> Vec<(usize, [Vec3; 3])> {
+    let mesh = road_mesh(strip);
+    let quads = road_quads(strip).flat_map(|q| [q; 2]);
+    quads
+        .zip(mesh.triangles())
+        .filter(|((_, band), _)| PAVED_BANDS.contains(band))
+        .map(|((i, _), t)| (i, t))
+        .collect()
 }
 
 /// Underside and railings of the bridge parts of a strip. Where another road
@@ -476,10 +523,10 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
         }
         let [a, b] = [section(&pair[0]), section(&pair[1])];
         let p = |s: &Section, i: usize| s.points[i].to_local();
-        m.flat_quad([p(&a, 6), p(&a, 0), p(&b, 0), p(&b, 6)], CONCRETE);
+        m.flat_quad([p(&a, 8), p(&a, 0), p(&b, 0), p(&b, 8)], CONCRETE);
         for (outer, sign, open) in [
             (1, 1.0, station_flags::OPEN_LEFT),
-            (5, -1.0, station_flags::OPEN_RIGHT),
+            (7, -1.0, station_flags::OPEN_RIGHT),
         ] {
             // Another road joins here.
             let centre = |s: &Station| s.has(station_flags::NO_PASSING);
@@ -589,6 +636,9 @@ pub fn rail_walls(rails: &[RailSpan]) -> MeshData {
     m
 }
 
+/// Margin of pavement that is nowhere near the earth.
+const INSIDE_PATCH: f32 = 10.0;
+
 /// Flared mouth of a side road.
 pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
     let mut m = MeshData::default();
@@ -604,6 +654,24 @@ pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
         };
         let p = p.to_local();
         m.push(p, Vec3::ZERO, color, [p.x, -p.z], [0.0; 2]);
+    }
+    // Where earth begins: the inner vertices of the shoulders, in pairs that lie
+    // next to each other.
+    let is = |i: usize, part| patch.vertices.get(i).is_some_and(|v| v.1 == part);
+    let rim = |i: usize| is(i, PatchPart::Shoulder) && is(i + 1, PatchPart::Shoulder);
+    let rims: Vec<[Vec3; 2]> = (0..patch.vertices.len().saturating_sub(4))
+        .filter(|&i| rim(i) && rim(i + 4))
+        .map(|i| [i, i + 4].map(|k| m.positions[k]))
+        .collect();
+    for (i, &(_, part)) in patch.vertices.iter().enumerate() {
+        if part == PatchPart::Pavement {
+            let p = m.positions[i];
+            let away = rims.iter().map(|&[a, b]| {
+                let t = (p - a).dot(b - a) / (b - a).length_squared().max(1e-9);
+                p.distance(a + (b - a) * t.clamp(0.0, 1.0))
+            });
+            m.margins[i] = away.fold(INSIDE_PATCH, f32::min);
+        }
     }
     m.indices = patch.indices.iter().map(|&i| u32::from(i)).collect();
     for t in m.indices.chunks_exact(3) {
@@ -779,7 +847,8 @@ mod tests {
             },
             right: [32767, 0],
             half_width: 3 * 1024,
-            shoulder: 1024,
+            shoulder: [1024; 2],
+            paved: [0; 2],
             edge_rise: [-60, -60],
             flags,
             along: 3.0 * i as f32,
@@ -868,9 +937,36 @@ mod tests {
             .triangles()
             .filter(|t| (t[1] - t[0]).cross(t[2] - t[0]).y > 1e-6)
             .count();
-        // Four of the six bands are walkable; skirts are vertical.
+        // Without hard shoulders six bands are left, and skirts are vertical.
         assert_eq!(up, 8);
         assert!(mesh.normals.iter().all(|n| n.y >= -1e-6));
+    }
+
+    #[test]
+    fn hard_shoulders_go_on_with_the_slope_of_the_lanes() {
+        let mut road = strip(&[0, 0, 0]);
+        for (s, paved) in road
+            .stations
+            .iter_mut()
+            .zip([[0, 0], [1024, 0], [2048, 512]])
+        {
+            (s.shoulder, s.paved) = ([3072, 1024], paved);
+        }
+        let mesh = road_mesh(&road);
+        let up = |t: &[Vec3; 3]| (t[1] - t[0]).cross(t[2] - t[0]).y;
+        assert!(mesh.triangles().all(|t| up(&t) > -1e-6));
+        let area: f32 = road_pavement(&road).iter().map(|(_, t)| up(t) / 2.0).sum();
+        // 6 m of lanes over 6 m, and what the shoulders add on both sides.
+        let shoulders = 3.0 * (0.5 + 1.5) + 3.0 * 0.25;
+        assert!((area - 36.0 - shoulders).abs() < 1e-3, "{area}");
+        // 60 units down over 3 m, so 40 more over the 2 m of the last station.
+        let low = road_pavement(&road)
+            .iter()
+            .flat_map(|(_, t)| t.map(|p| p.y))
+            .fold(f32::MAX, f32::min);
+        assert_eq!(low, 5.0 - 100.0 / 1024.0);
+        let widest = mesh.margins.iter().copied().fold(0.0, f32::max);
+        assert_eq!(widest, 5.0);
     }
 
     /// Rails must stop cars from the road and from behind, whichever way the

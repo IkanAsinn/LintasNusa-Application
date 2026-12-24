@@ -7,13 +7,16 @@ use crate::junction::{Mouth, build_mouths, settle_connectors};
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::Mapped;
 use crate::network::{Network, Selection, build_network, named_class};
+use crate::paving::fit_shoulders;
 use crate::port::Harbours;
 use crate::rails::Rails;
 use crate::road::{Opening, Overpass, Road, find_shared_decks};
 use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
+use crate::signs::{Board, SignRules, plan_signs, store_signs};
 use crate::site::{Forecourts, read_pois};
 use crate::terrain::{Ground, far_position};
+use crate::tolls::place_gates;
 use crate::{Result, in_file, in_parallel, osm, pbf};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
 use glam::DVec2;
@@ -89,6 +92,7 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         area: source.roads.is_some().then(|| [min - BORDER, max + BORDER]),
     };
     let mut network = build_network(&osm, &projection, defaults, &overrides, &selection)?;
+    crate::tolls::plan_gates(&osm, &mut network, &defaults.toll);
     let harbours = Harbours::read(&source.ports, &projection);
     let road_ends = harbours.connect(&mut network)?;
     let (mut roads, overpasses) = crate::road::build_roads(&network, &field, &road_ends);
@@ -163,10 +167,12 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let clusters = cluster_junctions(&network, &roads);
     let mut graph = build_lanes(&network, &roads, &clusters);
     settle_connectors(&mut graph, &roads, &mouths);
-    let signs = read_signs(&osm, &projection, &network, &clusters);
-    let (lights, too_big) = control_junctions(&network, &mut roads, &mut graph, &signs, &clusters);
+    let controls = read_signs(&osm, &projection, &network, &clusters);
+    let (lights, too_big) =
+        control_junctions(&network, &mut roads, &mut graph, &controls, &clusters);
     let pois = read_pois(&osm, &projection);
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
+    fit_shoulders(&mut roads, &courts);
     let mapped = Mapped::read(&osm, &projection);
     let ground = Ground::new(
         &field,
@@ -187,6 +193,13 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         signals.entry(id).or_default().push(plan);
         poles.extend(new);
     }
+
+    let rules = SignRules::load(None)?;
+    let boards = plan_signs(&osm, &network, &roads, &ground, &courts, &rules);
+    let mut signs = store_signs(&boards, island);
+    let mut tolls = place_gates(&network, &roads, &defaults.toll, island);
+    let feet = boards.iter().map(|b| b.at.plane());
+    let occupied: Vec<DVec2> = poles.iter().map(|p| p.at.plane()).chain(feet).collect();
 
     let wanted: BTreeSet<ChunkId> = ids.iter().copied().collect();
     let mut lanes = cut_into_chunks(&graph, island, &wanted);
@@ -215,7 +228,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &courts,
         &harbours,
         &pois,
-        &poles,
+        &occupied,
         &mapped,
         &wanted,
     );
@@ -229,7 +242,9 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &mapped.guard_rails,
     );
     let mut rail_spans = rails.spans(island, &roads, &mouths);
-    let mut objects = place_objects(island, &network, &roads, &ground, &courts, &poles, &rails);
+    let mut objects = place_objects(
+        island, &network, &roads, &ground, &courts, &occupied, &rails,
+    );
     let tiles = in_parallel(&ids, |&id| {
         let tile = ground.tile(id);
         let plants = scatter_plants(id, source.seed, &ground, &tile, &village);
@@ -255,6 +270,8 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
                 power_spans: spans.remove(&id).unwrap_or_default(),
                 rails: rail_spans.remove(&id).unwrap_or_default(),
                 signals: signals.remove(&id).unwrap_or_default(),
+                tolls: tolls.remove(&id).unwrap_or_default(),
+                signs: signs.remove(&id).unwrap_or_default(),
             }
         })
         .collect();
@@ -317,6 +334,22 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         lights.len(),
         poles.len(),
         100.0 * share[0] / share[1]
+    );
+    let count = |f: &dyn Fn(&Board) -> bool| boards.iter().filter(|b| f(b)).count();
+    let _ = writeln!(
+        report,
+        "Gerbang tol: {} arah, {} gardu. Rambu: {} ({} petunjuk, {} batas kecepatan, {} tikungan, {} patok km)",
+        network.gates.len(),
+        network
+            .gates
+            .iter()
+            .map(|g| u32::from(g.lanes))
+            .sum::<u32>(),
+        boards.len(),
+        count(&|b| !b.lines.is_empty()),
+        count(&|b| matches!(b.kind, SignKind::SpeedLimit | SignKind::LeastSpeed)),
+        count(&|b| (SignKind::BendLeft..=SignKind::BendsRight).contains(&b.kind)),
+        count(&|b| b.kind == SignKind::KmPost),
     );
     for node in too_big {
         let _ = writeln!(
@@ -547,7 +580,8 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
         center: QPoint::from_world(WorldPos::new(s.pos.x, s.pos.y, s.up), id.origin()),
         right: [s.right.x, s.right.y].map(|v| (v * 32767.0).round() as i16),
         half_width: units(s.half_width),
-        shoulder: units(s.shoulder),
+        shoulder: s.shoulders.map(units),
+        paved: s.paved.map(units),
         edge_rise: [s.left_slope, s.right_slope].map(|v| to_units(v * s.half_width) as i16),
         flags,
         along: s.along as f32,
@@ -584,7 +618,7 @@ fn place_objects(
     roads: &[Road],
     ground: &Ground,
     courts: &Forecourts,
-    signals: &[Pole],
+    occupied: &[DVec2],
     rails: &Rails,
 ) -> BTreeMap<ChunkId, Vec<ObjectPlacement>> {
     let mut out: BTreeMap<ChunkId, Vec<ObjectPlacement>> = BTreeMap::new();
@@ -632,10 +666,11 @@ fn place_objects(
             if s.along >= next_post && !in_mouth && !attrs.tunnel {
                 next_post = s.along + POST_SPACING;
                 for side in [-1.0, 1.0] {
-                    let p = s.offset(side * (s.half_width + s.shoulder + 0.3));
-                    let at_lights = signals.iter().any(|s| s.at.plane().distance(p) < 1.5);
+                    let p = s.offset(side * (s.outer(side) + 0.3));
+                    let at_lights = occupied.iter().any(|o| o.distance(p) < 1.5);
                     if courts.distance(p) < 1.0
                         || ground.port_distance(p) < 1.0
+                        || ground.road_distance(p) < 0.15
                         || at_lights
                         || rails.beside(r, i, side)
                     {
@@ -754,14 +789,15 @@ fn write_report(
             let earth = || (start..=end).map(|i| road.stations[i].up - road.ground[i]);
             let _ = writeln!(
                 out,
-                "  way {}: {}{}, {:.0} m, lebar {:.1} m ({} lajur, bahu {:.1} m), naik {:.0} -> {:.0} m, tanjakan maks {:.1}% (batas {:.0}%), radius min {:.0} m, timbunan {:.1} m, galian {:.1} m{}",
+                "  way {}: {}{}, {:.0} m, lebar {:.1} m ({} lajur, bahu {:.1} m{}), naik {:.0} -> {:.0} m, tanjakan maks {:.1}% (batas {:.0}%), radius min {:.0} m, timbunan {:.1} m, galian {:.1} m{}",
                 a.way,
                 class_name(a.class),
                 if a.bridge { " (jembatan)" } else { "" },
                 s[s.len() - 1].along - s[0].along,
                 a.half_width * 2.0,
                 a.lanes,
-                a.shoulder,
+                a.shoulders[0],
+                paved_note(a.paved),
                 s[0].up,
                 s[s.len() - 1].up,
                 grade * 100.0,
@@ -814,6 +850,14 @@ fn write_crossings(
     }
     for note in &net.notes {
         let _ = writeln!(out, "Catatan: {note}");
+    }
+}
+
+fn paved_note([outer, inner]: [f64; 2]) -> String {
+    if outer.max(inner) > 0.0 {
+        format!(", beraspal paling lebar {outer:.2} m di luar dan {inner:.2} m di dalam")
+    } else {
+        String::new()
     }
 }
 

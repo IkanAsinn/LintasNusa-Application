@@ -17,6 +17,7 @@ mod mapped;
 pub mod network;
 pub mod osm;
 pub mod passing;
+mod paving;
 pub mod pbf;
 pub mod port;
 pub mod profile;
@@ -25,8 +26,10 @@ pub mod road;
 pub mod sample;
 pub mod scenery;
 pub mod signals;
+pub mod signs;
 pub mod site;
 pub mod terrain;
+pub mod tolls;
 
 /// Errors are for a person at a terminal, so plain text is enough.
 pub type Result<T> = std::result::Result<T, String>;

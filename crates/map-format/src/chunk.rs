@@ -57,6 +57,8 @@ pub struct Chunk {
     pub rails: Vec<RailSpan>,
     /// Junctions with traffic lights whose middle lies in this chunk.
     pub signals: Vec<SignalPlan>,
+    pub tolls: Vec<TollGate>,
+    pub signs: Vec<RoadSign>,
 }
 
 /// Matches the OSM `highway` hierarchy. Order is importance, highest first.
@@ -150,10 +152,14 @@ pub struct Station {
     pub center: QPoint,
     /// Unit vector to the right of the road direction (east, north), times 32767.
     pub right: [i16; 2],
-    /// Half of the paved width, in [`UNIT`]s.
+    /// Half of the width of all lanes, in [`UNIT`]s.
     pub half_width: u16,
-    pub shoulder: u16,
-    /// Height of the left and right pavement edge relative to the centre, in [`UNIT`]s.
+    /// Left and right shoulder, from the edge of the lanes.
+    pub shoulder: [u16; 2],
+    /// How much of the left and right shoulder is paved like the lanes.
+    pub paved: [u16; 2],
+    /// Height of the left and right edge of the lanes relative to the centre,
+    /// in [`UNIT`]s. Paved shoulders go on with the same slope.
     pub edge_rise: [i16; 2],
     pub flags: u8,
     /// Distance from the start of the road in metres.
@@ -173,6 +179,13 @@ impl Station {
 
     pub fn half_width_m(&self) -> f64 {
         f64::from(self.half_width) * UNIT
+    }
+
+    /// From the centre line to the left and right end of the pavement, hard
+    /// shoulders included.
+    pub fn paved_width_m(&self) -> [f64; 2] {
+        self.paved
+            .map(|p| self.half_width_m() + f64::from(p) * UNIT)
     }
 
     pub fn has(&self, flag: u8) -> bool {
@@ -409,6 +422,93 @@ pub struct RailSpan {
     pub yaw: [u16; 2],
     /// Nothing follows: `to` needs a post as well.
     pub last: bool,
+}
+
+/// Toll plaza: one roof over the booths of one or both directions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TollGate {
+    /// Middle of the roof, at the height of the highest pavement below it.
+    pub position: QPoint,
+    /// Driving direction of the first islands, like [`ObjectPlacement::yaw`].
+    pub yaw: u16,
+    /// Half the length of the roof across the road.
+    pub half_width_cm: u16,
+    /// From the middle of one island to that of the next.
+    pub pitch_cm: u16,
+    /// Of the place, without the words for "toll gate". May be empty.
+    pub name: String,
+    pub islands: Vec<TollIsland>,
+}
+
+/// One island. Its booth and barrier serve the lane on its left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TollIsland {
+    /// Middle of the island on the pavement.
+    pub position: QPoint,
+    /// Driving direction, like [`ObjectPlacement::yaw`].
+    pub yaw: u16,
+    /// Rise of the road in this direction, in thousandths.
+    pub grade: i8,
+    /// Without one it only stands beside the last lane.
+    pub booth: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum SignKind {
+    /// `value` km/h.
+    SpeedLimit,
+    LeastSpeed,
+    BendLeft,
+    BendRight,
+    /// First to the left, or first to the right.
+    BendsLeft,
+    BendsRight,
+    /// Board before an exit, `value` metres ahead. The first line is the name
+    /// of the exit, the others are the places it leads to.
+    ExitAhead,
+    /// The same where the ramp begins, with an arrow.
+    Exit,
+    /// Before a fork of ramps: where the left and the right one lead.
+    GuideLeft,
+    GuideRight,
+    /// Exits that follow: lines come in pairs of a name and whole kilometres.
+    Distances,
+    /// `value` metres before a toll gate; the line is its name.
+    TollAhead,
+    /// `value` is the kilometre.
+    KmPost,
+}
+
+impl SignKind {
+    pub const ALL: [Self; 13] = [
+        Self::SpeedLimit,
+        Self::LeastSpeed,
+        Self::BendLeft,
+        Self::BendRight,
+        Self::BendsLeft,
+        Self::BendsRight,
+        Self::ExitAhead,
+        Self::Exit,
+        Self::GuideLeft,
+        Self::GuideRight,
+        Self::Distances,
+        Self::TollAhead,
+        Self::KmPost,
+    ];
+}
+
+/// A traffic sign beside a road.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoadSign {
+    pub kind: SignKind,
+    /// Where its post stands, at the height of the edge of the pavement. The
+    /// ground may be lower.
+    pub position: QPoint,
+    /// Driving direction of those who read it, like [`ObjectPlacement::yaw`].
+    pub yaw: u16,
+    pub value: u16,
+    pub lines: Vec<String>,
 }
 
 /// Placement of an instanced object. `position` is the bottom centre.

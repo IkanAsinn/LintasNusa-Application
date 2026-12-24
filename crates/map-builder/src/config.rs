@@ -16,6 +16,7 @@ pub struct RoadDefaults {
     pub corner_radius_m: f64,
     /// Ramps and slip roads (`highway=*_link`) differ from the road they serve.
     pub link: LinkDefaults,
+    pub toll: TollDefaults,
     class: BTreeMap<String, ClassDefaults>,
 }
 
@@ -25,6 +26,8 @@ pub struct ClassDefaults {
     pub lanes: u8,
     pub lane_width_m: f64,
     pub shoulder_m: f64,
+    #[serde(default)]
+    pub carriageway: Option<CarriagewayDefaults>,
     pub speed_kmh: u8,
     pub max_grade: f64,
     /// Standard deviation of the plan smoothing.
@@ -34,6 +37,18 @@ pub struct ClassDefaults {
     pub surface: String,
 }
 
+/// One-way roads with hard shoulders. Outer is the side of the slow lane, inner
+/// the side of the median.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarriagewayDefaults {
+    /// Whole width of the inner shoulder; `shoulder_m` is that of the outer one.
+    pub inner_shoulder_m: f64,
+    /// How much of each shoulder is asphalt, from the edge of the lanes.
+    pub paved_outer_m: f64,
+    pub paved_inner_m: f64,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkDefaults {
@@ -41,6 +56,20 @@ pub struct LinkDefaults {
     pub lane_width_m: f64,
     pub shoulder_m: f64,
     pub speed_kmh: u8,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TollDefaults {
+    pub least_lanes: u8,
+    pub pitch_m: f64,
+    pub island_m: f64,
+    pub speed_kmh: u8,
+    pub max_grade: f64,
+    pub surface: String,
+    pub reach_m: f64,
+    pub flare: f64,
+    pub max_shift_m: f64,
 }
 
 pub fn class_name(class: RoadClass) -> &'static str {
@@ -74,6 +103,9 @@ impl RoadDefaults {
             Some(p) => in_file(toml::from_str(&in_file(std::fs::read_to_string(p), p)?), p)?,
             None => toml::from_str(BUILT_IN_DEFAULTS).map_err(|e| e.to_string())?,
         };
+        if parse_surface(&config.toll.surface).is_none() {
+            return Err("road defaults: unknown surface in [toll]".into());
+        }
         for class in RoadClass::ALL {
             let name = class_name(class);
             let c = config

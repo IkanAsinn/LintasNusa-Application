@@ -66,6 +66,12 @@ macro_rules! checks {
 
             #[test]
             #[ignore = "needs the raw data"]
+            fn gates_and_signs_stand_beside_the_lanes() {
+                check_roadside(region());
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
             fn roads_lie_where_the_map_has_them() {
                 check_against_source(region(), $osm, $cut);
             }

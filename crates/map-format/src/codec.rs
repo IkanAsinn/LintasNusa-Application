@@ -227,6 +227,21 @@ pub fn encode_chunk(chunk: &Chunk) -> Vec<u8> {
         w.len(chunk.signals.len());
         chunk.signals.iter().for_each(|s| put_signal(w, s));
     });
+    w.section(b"TOLL", |w| {
+        w.len(chunk.tolls.len());
+        chunk.tolls.iter().for_each(|t| put_toll(w, t));
+    });
+    w.section(b"SIGN", |w| {
+        w.len(chunk.signs.len());
+        for s in &chunk.signs {
+            w.u8(s.kind as u8);
+            put_point(w, s.position);
+            w.u16(s.yaw);
+            w.u16(s.value);
+            w.len(s.lines.len());
+            s.lines.iter().for_each(|l| w.text(l));
+        }
+    });
     seal(
         CHUNK_MAGIC,
         chunk.id.island,
@@ -242,7 +257,7 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
     let mut r = Reader::new(&file.payload);
     let (mut terrain, mut roads, mut junctions) = (None, None, None);
     let (mut lanes, mut water, mut objects, mut spans) = (None, None, None, None);
-    let (mut signals, mut rails) = (None, None);
+    let (mut signals, mut rails, mut tolls, mut signs) = (None, None, None, None);
     while !r.is_empty() {
         let (tag, mut s) = r.section()?;
         match &tag {
@@ -255,6 +270,8 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
             b"WIRE" => spans = Some(many(&mut s, 28, get_span)?),
             b"RAIL" => rails = Some(many(&mut s, 29, get_rail)?),
             b"SIGL" => signals = Some(many(&mut s, 27, get_signal)?),
+            b"TOLL" => tolls = Some(many(&mut s, 26, get_toll)?),
+            b"SIGN" => signs = Some(many(&mut s, 21, get_sign)?),
             _ => {}
         }
     }
@@ -270,7 +287,9 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
         objects: objects.ok_or(missing.clone())?,
         power_spans: spans.ok_or(missing.clone())?,
         rails: rails.ok_or(missing.clone())?,
-        signals: signals.ok_or(missing)?,
+        signals: signals.ok_or(missing.clone())?,
+        tolls: tolls.ok_or(missing.clone())?,
+        signs: signs.ok_or(missing)?,
     })
 }
 
@@ -338,7 +357,8 @@ fn put_strip(w: &mut Writer, s: &RoadStrip) {
         put_point(w, st.center);
         st.right.iter().for_each(|&v| w.i16(v));
         w.u16(st.half_width);
-        w.u16(st.shoulder);
+        st.shoulder.iter().for_each(|&v| w.u16(v));
+        st.paved.iter().for_each(|&v| w.u16(v));
         st.edge_rise.iter().for_each(|&v| w.i16(v));
         w.u8(st.flags);
         w.f32(st.along);
@@ -353,12 +373,13 @@ fn get_strip(r: &mut Reader) -> Result<RoadStrip> {
         lanes: r.u8()?,
         estimated: r.u8()?,
         first_station: r.u32()?,
-        stations: many(r, 29, |r| {
+        stations: many(r, 35, |r| {
             Ok(Station {
                 center: get_point(r)?,
                 right: [r.i16()?, r.i16()?],
                 half_width: r.u16()?,
-                shoulder: r.u16()?,
+                shoulder: [r.u16()?, r.u16()?],
+                paved: [r.u16()?, r.u16()?],
                 edge_rise: [r.i16()?, r.i16()?],
                 flags: r.u8()?,
                 along: r.f32()?,
@@ -500,6 +521,49 @@ fn get_signal(r: &mut Reader) -> Result<SignalPlan> {
                 over_road: r.u8()? != 0,
             })
         })?,
+    })
+}
+
+fn put_toll(w: &mut Writer, t: &TollGate) {
+    put_point(w, t.position);
+    w.u16(t.yaw);
+    w.u16(t.half_width_cm);
+    w.u16(t.pitch_cm);
+    w.text(&t.name);
+    w.len(t.islands.len());
+    for i in &t.islands {
+        put_point(w, i.position);
+        w.u16(i.yaw);
+        w.u8(i.grade as u8);
+        w.u8(i.booth.into());
+    }
+}
+
+fn get_toll(r: &mut Reader) -> Result<TollGate> {
+    Ok(TollGate {
+        position: get_point(r)?,
+        yaw: r.u16()?,
+        half_width_cm: r.u16()?,
+        pitch_cm: r.u16()?,
+        name: r.text()?,
+        islands: many(r, 16, |r| {
+            Ok(TollIsland {
+                position: get_point(r)?,
+                yaw: r.u16()?,
+                grade: r.u8()? as i8,
+                booth: r.u8()? != 0,
+            })
+        })?,
+    })
+}
+
+fn get_sign(r: &mut Reader) -> Result<RoadSign> {
+    Ok(RoadSign {
+        kind: pick(&SignKind::ALL, r.u8()?.into(), "sign kind")?,
+        position: get_point(r)?,
+        yaw: r.u16()?,
+        value: r.u16()?,
+        lines: many(r, 4, |r| r.text())?,
     })
 }
 
