@@ -11,7 +11,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 godot --headless --path godot --import        # sekali setelah clone atau aset baru
 godot --headless --path godot res://scenes/empty.tscn -- --smoke
-cargo run --release -p map-builder -- build   # map contoh ke data/build/sample
+cargo run --release -p map-builder -- build   # kedua pulau contoh ke data/build
 godot --path godot                            # main
 # Tes di engine, masing-masing sekitar 20 detik. Boleh dijalankan bersamaan.
 godot --headless --path godot --fixed-fps 60 -- --drive-test
@@ -21,6 +21,8 @@ godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
 godot --headless --path godot --fixed-fps 60 res://scenes/garage_test.tscn
 godot --headless --path godot --fixed-fps 60 res://scenes/walk_test.tscn -- --hour=12.5 --park=FuelStation:-3:7.7
 godot --headless --path godot --fixed-fps 60 res://scenes/traffic_test.tscn -- --traffic=3
+# --part: queue, short, real, skip, atau travel
+godot --headless --path godot --fixed-fps 60 res://scenes/ferry_test.tscn -- --traffic=2 --hour=9 --part=short
 ```
 
 ## Konvensi

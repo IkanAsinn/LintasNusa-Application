@@ -107,6 +107,7 @@ const WORDS: &[(&str, &str)] = &[
     ("U", "N"),
     ("SPBU", "Fuel"),
     ("Musholla", "Prayer room"),
+    ("Pelabuhan", "Port"),
     ("Toilet", "Toilet"),
     (
         "Map belum bisa dibuka.\n{}\n\nBangun dulu dengan:\ncargo run --release -p map-builder -- build",

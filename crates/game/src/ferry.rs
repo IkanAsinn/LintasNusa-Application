@@ -424,8 +424,9 @@ impl Harbour {
             .filter_map(|n| Some((child(&root, n)?, 0.0)))
             .collect();
         let lights = ["LampRed", "LampAmber", "LampGreen"].map(|n| child(&root, n));
+        paint(&root);
         let terminal = Terminal {
-            lamps: lamps(&mut root, 34.0, 3.0),
+            lamps: lamps(&mut root, 34.0, 4.0),
             solid,
             barriers,
             lights,

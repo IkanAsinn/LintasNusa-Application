@@ -113,7 +113,8 @@ func _ready() -> void:
 	_check("morning comes at half past five", v.mode == "car" and absf(v.hour - 5.5) < 0.1, v.hour)
 	_check("of the next day", v.day == day + 1, v.day)
 
-	await _hold(KEY_W, 4.0)
+	# Not longer: what grows behind the station changes with the map.
+	await _hold(KEY_W, 2.0)
 	_check("and the car drives again", world.hud().speed_kmh > 15.0, world.hud().speed_kmh)
 	print("walk test: %s" % ("passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures else 0)

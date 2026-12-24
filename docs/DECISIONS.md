@@ -215,3 +215,27 @@ Kabin truk dibuat dengan `carkit.py` seperti mobil lain, jadi cat, kaca, lampu, 
 Lukisan bak dan tulisannya digambar kode (`truckart.py`). Pemandangan dan kalimatnya karangan sendiri, bukan salinan lukisan truk yang ada.
 
 Truk tiga sumbu tetap memakai fisika empat roda, dan sumbu belakang kedua hanya digambar. Alternatifnya, enam titik roda di `vehicle-core`, ditolak untuk sekarang: setiap bagian yang memakai `[_; 4]` ikut berubah, sedangkan bedanya di jalan santai hampir tidak terasa. Yang hilang ditulis di `docs/VEHICLES.md`.
+
+## D37. Penyeberangan di area contoh lebih dulu
+
+Milestone 5 memakai dua pulau buatan, karena ruas Bakauheni belum bisa dibangun tanpa file sumber. Pulau kedua (`data/sample_west`) dibuat lewat jalur data yang sama dan ditandai buatan. Letaknya di bidang proyeksi Sumatera, jauh dari lintang skala-benarnya, jadi galat skalanya 0,94%. Di pulau contoh pertama 0,32%. Setelah Merak dan Bakauheni asli dibangun, yang diganti hanya `region.toml` dan modelnya kalau perlu.
+
+**Pelabuhan ada di `region.toml`, bukan di chunk.** Jumlahnya sedikit dan game harus mengenalnya sebelum chunk dimuat, jadi versi format tidak naik. Tanah pelataran adalah fungsi murni dari posisi, sama seperti jalan, sehingga tepi chunk tetap sama persis. Ujung jalan dipasang tepat ke pelataran, dan build berhenti kalau tidak ada jalan yang sampai ke sana. Ukurannya ditulis di `MAP_FORMAT.md`.
+
+**Kapalnya simetris.** KMP Selat Mayang punya ramp dan anjungan di kedua ujung. Kendaraan masuk dari satu ujung dan keluar dari ujung lain tanpa mundur, dan kapal tidak perlu berputar di pelabuhan. Setelah tiba, nama kedua ujungnya ditukar, dan pelabuhan berikutnya melihat keadaan yang sama lagi. Separuh modelnya dipakai dua kali.
+
+**Geladak yang diam untuk fisika.** Selama berlayar, mobil dan pejalan sebenarnya berada di salinan kapal yang tidak bergerak, 600 m di bawah dunia. Gambarnya dipindahkan ke kapal yang bergerak dan sedikit oleng. Alternatifnya, menggerakkan badan fisika kapal dengan mobil di atasnya, ditolak karena mobil akan merayap di geladak dan setiap pergeseran origin ikut mengguncangnya.
+
+**Pindah pulau di tengah laut.** Tiap pulau punya bidang proyeksi sendiri. Di setengah perjalanan, saat tidak ada daratan di dekat kapal, seluruh posisi dipindahkan ke bidang pulau tujuan lewat lintang dan bujur, lalu map lama ditutup dan map baru dibuka. Bukit pulau seberang digambar dari `far.lnf` miliknya sebelum perpindahan itu.
+
+**Kendaraan lain mengikuti garis.** Di pelataran dan di kapal mereka bukan lalu lintas dari D35, melainkan rombongan yang menempuh jalur tetap dan menjaga jarak. Setelah turun dari kapal, mereka diserahkan ke `traffic-core` begitu ada tempat di jalan. Lalu lintas yang tiba di ujung jalan pelabuhan berhenti di loket, ikut antre, atau berbalik kalau antreannya sudah penuh.
+
+**Tiga pilihan dengan waktu game yang sama.** Skip, versi singkat, dan waktu nyata memajukan jam game sama jauh. Jam berangkat dan lamanya berasal dari jarak dan kecepatan 9 knot, bukan jadwal asli. Versi singkat menampilkan keberangkatan dan kedatangan dalam waktu nyata, dengan tiga adegan di antaranya. Perjalanan nyata boleh dilanjutkan dengan skip kapan saja.
+
+**Fast travel** memakai layar loading yang sama. Waktu tempuhnya perkiraan: jarak lurus kali 1,35 dengan 38 km/jam, ditambah penyeberangan kalau beda pulau.
+
+**Lampu kapal dan terminal dilukis di model.** Puluhan lampu sungguhan terlalu berat, jadi terang malamnya disimpan di vertex. Lampu sungguhan yang sedikit jumlahnya hanya menerangi kendaraan, dan mengabaikan kapal serta terminal supaya tidak terang dua kali.
+
+Dua perbaikan cahaya ikut masuk. Warna kabut sebelumnya terlalu gelap karena Godot menganggapnya sRGB. `specular_occlusion` dimatikan karena memadamkan pantulan langit di laut dan jalan basah saat malam.
+
+Yang belum bisa: jalan melingkar tertutup dalam satu way OSM, dan jam berangkat di papan terminal hanya gambar.

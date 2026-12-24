@@ -263,7 +263,8 @@ impl Atmosphere {
         e.set_fog_sky_affect(0.0);
         e.set_fog_aerial_perspective(0.45 * (1.0 - smooth(0.000_2, 0.001, self.now.fog)));
         let grey = 1.0 - night;
-        e.set_fog_light_color(Color::from_rgb(fog.x, fog.y, fog.z));
+        // The engine takes colours for the eye and turns them into light itself.
+        e.set_fog_light_color(Color::from_rgb(fog.x, fog.y, fog.z).linear_to_srgb());
         e.set_fog_sun_scatter(0.15 * grey * cloud_shade);
         // Eyes adapt to the dark, up to a point.
         let exposure = 0.82 + 2.73 * night + 0.35 * self.now.dark;

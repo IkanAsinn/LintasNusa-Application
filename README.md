@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Saat ini baru ada satu area contoh **buatan** (bukan tempat asli) untuk menguji fondasinya.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Saat ini baru ada dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri, untuk menguji fondasinya.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -20,7 +20,7 @@ Bangun ekstensi Rust:
 cargo build
 ```
 
-Bangun map contoh:
+Bangun map kedua pulau contoh:
 
 ```bash
 cargo run --release -p map-builder -- build
@@ -77,7 +77,11 @@ SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil han
 
 **Lalu lintas.** Mobil, motor, truk, dan bus lain ikut di jalan. Kepadatannya diganti di menu kendaraan: Kosong, Sepi, Sedang, atau Ramai. Mereka menyalip, memberi jalan di simpangan, dan berhenti di lampu merah. Jumlah dan perilakunya perkiraan, bukan data lalu lintas asli.
 
-**Peta.** Peta kecil berbentuk petak di pojok kiri bawah berputar mengikuti arahmu, huruf U menunjuk utara, dan garis di bawahnya menunjukkan sisa bahan bakar. Peta besar menampilkan jalan, namanya, SPBU, musholla, dan toilet.
+**Peta.** Peta kecil berbentuk petak di pojok kiri bawah berputar mengikuti arahmu, huruf U menunjuk utara, dan garis di bawahnya menunjukkan sisa bahan bakar. Peta besar menampilkan jalan, namanya, SPBU, musholla, toilet, dan pelabuhan.
+
+**Feri.** Pelabuhan ditandai huruf F di peta. Masuk lewat loket, berhenti di salah satu jalur antrean, dan tunggu sampai lampu jalurnya hijau. Naik ke geladak, parkir, lalu tekan F untuk memilih: lewati dengan layar loading, versi singkat beberapa menit, atau waktu nyata sekitar 1 jam 50 menit. Di waktu nyata kamu boleh turun dari mobil dan naik ke dek atas, dan sisanya bisa dilewati kapan saja. Jam di game maju sama jauh di ketiga pilihan.
+
+**Fast travel.** Pilih tujuan dari menu kendaraan. Jam di game maju sesuai perkiraan waktu tempuhnya.
 
 **Mode foto.** Waktu berhenti dan kamera bisa terbang sampai 45 m dari pemain. Ada zoom, enam filter warna, dan latar buram. Foto disimpan ke folder "Lintas Nusa" di Pictures. Tempatnya ditulis di layar setelah foto diambil.
 
@@ -133,10 +137,16 @@ Kendaraan lain: mengikuti lajur, memutari mobil yang parkir, dan tabrakan:
 godot --headless --path godot --fixed-fps 60 res://scenes/traffic_test.tscn -- --traffic=3
 ```
 
+Pelabuhan dan feri. `--part` diisi `queue`, `short`, `real`, `skip`, atau `travel`:
+
+```bash
+godot --headless --path godot --fixed-fps 60 res://scenes/ferry_test.tscn -- --traffic=2 --hour=9 --part=short
+```
+
 Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan menulis `frame_ms` ke `hasil.json`:
 
 ```bash
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--traffic=0..3` (kosong sampai ramai; tes tanpa opsi ini memakai 0), `--traffic-seed=ANGKA`, `--traffic-warm=DETIK` (lalu lintas berjalan dulu sebelum terlihat), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|rain|mist`, `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--traffic=0..3` (kosong sampai ramai; tes tanpa opsi ini memakai 0), `--traffic-seed=ANGKA`, `--traffic-warm=DETIK` (lalu lintas berjalan dulu sebelum terlihat), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`. Untuk gambar di pelabuhan dan kapal, lihat penjelasan di awal fungsi `begin_in_port` di `crates/game/src/port_hooks.rs`.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dan 4 dikerjakan lebih dulu di area contoh, karena Milestone 2 menunggu file OSM dan DEMNAS dari pemilik proyek. Rasa menyetir, jalan kaki, suara, lalu lintas, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Isi Milestone 3, 4, dan 5 dikerjakan lebih dulu di area contoh, karena Milestone 2 menunggu file OSM dan DEMNAS dari pemilik proyek. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -11,7 +11,7 @@ Status: Milestone 0 dan 1 selesai. Isi Milestone 3 dan 4 dikerjakan lebih dulu d
 | 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil, dua truk, dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok sebagai area pilihan pertama setelah ruas asli pertama jadi | Menunggu file sumber |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
-| 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Belum |
+| 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara dua pulau contoh dan lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Merak dan Bakauheni asli menunggu file sumber |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Belum |
 
 ## Rencana Milestone 0 dan 1

@@ -35,7 +35,7 @@ func show_map(world: DriveWorld, v: Dictionary) -> void:
 		# Close together from afar: the filling station lies on top.
 		_stops.reverse()
 	_north = world.words("U")
-	_legend = [["S", world.words("SPBU")], ["M", world.words("Musholla")], ["T", world.words("Toilet")]]
+	_legend = [["S", world.words("SPBU")], ["M", world.words("Musholla")], ["T", world.words("Toilet")], ["F", world.words("Pelabuhan")]]
 	_at = v.map_at
 	_yaw = v.map_yaw
 	_car = v.map_car
