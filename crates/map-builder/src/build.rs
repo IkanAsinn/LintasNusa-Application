@@ -5,6 +5,7 @@ use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml
 use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths};
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
+use crate::mapped::Mapped;
 use crate::network::{Network, Selection, build_network};
 use crate::port::Harbours;
 use crate::road::{Opening, Overpass, Road};
@@ -130,6 +131,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let (lights, too_big) = control_junctions(&network, &mut roads, &mut graph, &signs, &clusters);
     let pois = read_pois(&osm, &projection);
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
+    let mapped = Mapped::read(&osm, &projection);
     let ground = Ground::new(
         &field,
         &roads,
@@ -137,6 +139,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &mouths,
         &courts,
         &harbours,
+        &mapped,
         defaults.earthwork_reach_m,
     );
 
@@ -178,6 +181,8 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &harbours,
         &pois,
         &poles,
+        &mapped,
+        &wanted,
     );
     let mut spans = village.spans();
     let tiles = in_parallel(&ids, |&id| {
@@ -234,6 +239,14 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         courts.list.len(),
         village.stops
     );
+    if !mapped.buildings.is_empty() {
+        let [stand, small, blocked, steep, large] = village.mapped;
+        let _ = writeln!(
+            report,
+            "Bangunan dari peta: {stand} berdiri. Dilewati: {small} terlalu kecil, {blocked} \
+             menutup jalan atau bangunan lain, {steep} di tanah miring, {large} terlalu besar"
+        );
+    }
     let passing = roads.iter().flat_map(|r| r.stations.iter().zip(&r.passing));
     let share = passing.fold([0.0, 0.0], |[open, all], (_, p)| {
         let ways = p.iter().filter(|&&p| p).count() as f64;

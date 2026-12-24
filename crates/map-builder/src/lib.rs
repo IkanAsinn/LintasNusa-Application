@@ -13,6 +13,7 @@ pub mod dem;
 pub mod glb;
 pub mod junction;
 pub mod lanes;
+mod mapped;
 pub mod network;
 pub mod osm;
 pub mod passing;

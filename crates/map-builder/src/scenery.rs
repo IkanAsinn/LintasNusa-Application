@@ -4,16 +4,17 @@
 //! buildings and trees will replace it where real data has them.
 
 use crate::build::yaw_units;
+use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
 use crate::port::{self, Harbours};
 use crate::road::Road;
 use crate::signals::Pole;
 use crate::site::{Forecourts, Poi, PoiKind, qibla};
-use crate::terrain::{Ground, hash01, value_noise};
+use crate::terrain::{Ground, hash01};
 use geo::{CHUNK_SIZE, ChunkId, Island, Mercator, WorldPos};
 use glam::DVec2;
 use map_format::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const POLE_SPACING: f64 = 45.0;
 /// Poles further apart than this get no wire.
@@ -46,16 +47,15 @@ fn placement(
     }
 }
 
-/// Where people live: 0 is wilderness, 1 the middle of a village.
-fn settled(p: DVec2) -> f64 {
-    ((value_noise(p / 620.0 + DVec2::splat(37.5)) - 0.46) / 0.22).clamp(0.0, 1.0)
-}
-
 struct House {
     kind: ObjectKind,
     at: DVec2,
     up: f64,
     yaw: u16,
+    /// Scale of the model, in percent.
+    size: [u16; 3],
+    /// Radius that holds the walls.
+    reach: f64,
 }
 
 /// How a building stands on its lot, in metres.
@@ -116,6 +116,61 @@ fn choose_lot(pick: f64, home: f64) -> Lot {
     }
 }
 
+/// A model that can stand in for a mapped building.
+struct Shape {
+    kind: ObjectKind,
+    share: f64,
+    /// Half its width, then how far it reaches back and forward, in metres.
+    half: f64,
+    back: f64,
+    front: f64,
+    /// Where goods are sold, it stands beside a road.
+    shop: bool,
+}
+
+const SHAPES: [Shape; 9] = {
+    use ObjectKind::*;
+    const fn shape(kind: ObjectKind, share: f64, size: [f64; 3], shop: bool) -> Shape {
+        let [half, back, front] = size;
+        Shape {
+            kind,
+            share,
+            half,
+            back,
+            front,
+            shop,
+        }
+    }
+    [
+        shape(HouseGable, 0.34, [4.7, 4.3, 4.9], false),
+        shape(HouseHip, 0.30, [5.1, 4.5, 4.7], false),
+        shape(HouseModern, 0.16, [5.0, 4.6, 4.0], false),
+        shape(HouseStilts, 0.06, [4.2, 3.8, 5.4], false),
+        shape(Shophouse, 0.22, [4.8, 5.2, 4.8], true),
+        shape(Workshop, 0.12, [3.8, 3.0, 3.9], true),
+        shape(Warung, 0.20, [2.5, 1.8, 2.7], true),
+        shape(Kiosk, 0.12, [1.5, 0.9, 2.4], true),
+        shape(GuardPost, 0.02, [1.2, 0.9, 1.2], true),
+    ]
+};
+
+/// Shops are at most this far behind the edge of a road.
+const SHOP_DISTANCE: f64 = 16.0;
+/// Models are not stretched beyond this, in either direction.
+const STRETCH: [f64; 2] = [0.55, 1.45];
+/// Foundations reach this far down.
+const FOUNDATION: f64 = 1.3;
+
+/// What became of a mapped building, as an index of [`Village::mapped`].
+#[derive(Clone, Copy)]
+enum Fate {
+    Stands,
+    TooSmall,
+    Blocked,
+    Steep,
+    TooLarge,
+}
+
 /// Houses and power lines along the roads.
 pub struct Village {
     island: Island,
@@ -124,11 +179,15 @@ pub struct Village {
     props: BTreeMap<ChunkId, Vec<ObjectPlacement>>,
     /// Where those leave no room for trees and poles.
     taken: BTreeMap<ChunkId, Vec<(DVec2, f64)>>,
-    poles: Vec<(DVec2, f64, u16)>,
+    /// Place, height, direction, and whether a lamp hangs there.
+    poles: Vec<(DVec2, f64, u16, bool)>,
     /// Indices of neighbouring poles.
     links: Vec<(usize, usize)>,
     /// Filling stations, prayer rooms and toilets.
     pub stops: usize,
+    /// How many mapped buildings stand, and how many do not because they are
+    /// too small, in the way, on a slope or too large for any model.
+    pub mapped: [usize; 5],
 }
 
 impl Village {
@@ -144,6 +203,8 @@ impl Village {
         harbours: &Harbours,
         pois: &[Poi],
         signals: &[Pole],
+        mapped: &Mapped,
+        wanted: &BTreeSet<ChunkId>,
     ) -> Self {
         let mut village = Self {
             island,
@@ -153,13 +214,21 @@ impl Village {
             poles: Vec::new(),
             links: Vec::new(),
             stops: 0,
+            mapped: [0; 5],
         };
         for pole in signals {
             village.take(pole.at.plane(), 2.5);
         }
         village.place_stops(projection, roads, ground, courts, pois);
         village.furnish_ports(projection, harbours);
-        for (r, road) in roads.iter().enumerate() {
+        for (i, f) in mapped.buildings.iter().enumerate() {
+            if wanted.contains(&ChunkId::containing(island, f.at)) {
+                let result = village.stand(seed, i, f, ground);
+                village.mapped[result as usize] += 1;
+            }
+        }
+        let invented = mapped.buildings.is_empty();
+        for (r, road) in roads.iter().enumerate().filter(|_| invented) {
             village.build_houses(seed, r, road, net, ground);
         }
         for road in roads {
@@ -177,6 +246,8 @@ impl Village {
                 at,
                 up,
                 yaw: yaw_units(front.normalize()),
+                size: [100; 3],
+                reach: HOUSE_CLEARANCE,
             });
     }
 
@@ -267,10 +338,10 @@ impl Village {
             for side in [-1.0, 1.0] {
                 let key = (i as i64 * 2 + i64::from(side > 0.0), r as i64);
                 let random = |salt: u64| hash01(key.0, key.1, seed.wrapping_mul(131) + salt);
-                if random(1) > (settled(s.pos) * 1.4).min(0.92) {
+                if random(1) > (ground.settled(s.pos) * 1.4).min(0.92) {
                     continue;
                 }
-                let lot = choose_lot(random(2), settled(s.pos));
+                let lot = choose_lot(random(2), ground.settled(s.pos));
                 let setback = lot.setback[0] + lot.setback[1] * random(3);
                 let at = s.offset(side * (s.half_width + s.shoulder + setback));
                 let Some(up) = self.building_ground(at, ground) else {
@@ -287,6 +358,159 @@ impl Village {
                 self.furnish(&lot, at, front, edge, s.shoulder, ground, &random);
             }
         }
+    }
+
+    /// Puts the model that fits best on a mapped building, or a row of them.
+    fn stand(&mut self, seed: u64, index: usize, f: &Footprint, ground: &Ground) -> Fate {
+        let random = |salt: u64| hash01(index as i64, 11, seed.wrapping_mul(151) + salt);
+        let road = ground.toward_road(f.at);
+        let shop = road.is_some_and(|(_, distance)| distance - f.short / 2.0 < SHOP_DISTANCE);
+        // The door is on the side of the road, or else on a long side.
+        let sides = [f.along.perp(), -f.along.perp(), f.along, -f.along];
+        let front = match road {
+            Some((way, distance)) if distance < 60.0 => {
+                let facing = |d: &DVec2| way.dot(*d) + 0.05 * d.dot(sides[0]).abs();
+                let best = sides
+                    .into_iter()
+                    .max_by(|a, b| facing(a).total_cmp(&facing(b)));
+                best.expect("four sides")
+            }
+            _ => sides[usize::from(random(1) < 0.5)],
+        };
+        let [wide, deep] = if front.dot(f.along).abs() > 0.5 {
+            [f.short, f.long]
+        } else {
+            [f.long, f.short]
+        };
+
+        // How well each model fits, alone or in a row of equal ones.
+        let fits = SHAPES.iter().filter_map(|s| {
+            if s.shop && !shop {
+                return None;
+            }
+            let row = (wide / (2.0 * s.half)).round().max(1.0);
+            // Deep ones are two, back to back.
+            let rows = (deep / (s.back + s.front)).round().max(1.0);
+            let most = if s.kind == ObjectKind::Shophouse {
+                8.0
+            } else {
+                2.0
+            };
+            if row > most || rows > 2.0 {
+                return None;
+            }
+            let stretch = [
+                wide / row / (2.0 * s.half),
+                deep / rows / (s.back + s.front),
+            ];
+            if stretch.iter().any(|v| *v < STRETCH[0] || *v > STRETCH[1]) {
+                return None;
+            }
+            let odd: f64 = stretch.iter().map(|v| v.ln().powi(2)).sum();
+            let tall = f.levels.is_some_and(|l| l > 1)
+                && !matches!(s.kind, ObjectKind::Shophouse | ObjectKind::HouseModern);
+            let share = s.share * (-9.0 * odd).exp() * if tall { 0.01 } else { 1.0 };
+            Some((s, [row, rows], stretch, share / (row * rows)))
+        });
+        let fits: Vec<_> = fits.collect();
+        let mut left = random(2) * fits.iter().map(|f| f.3).sum::<f64>();
+        let chosen = fits.iter().find(|f| {
+            left -= f.3;
+            left <= 0.0
+        });
+        let Some(&(shape, [row, rows], stretch, _)) = chosen.or(fits.last()) else {
+            return if wide * deep > 60.0 {
+                Fate::TooLarge
+            } else {
+                Fate::TooSmall
+            };
+        };
+
+        // Outlines are some metres off at times: give way to the road.
+        let right = DVec2::new(front.y, -front.x);
+        let corners = |at: DVec2| {
+            let (x, y) = (right * wide / 2.0, front * deep / 2.0);
+            [
+                at - x - y,
+                at - y,
+                at + x - y,
+                at - x,
+                at,
+                at + x,
+                at - x + y,
+                at + y,
+                at + x + y,
+            ]
+        };
+        let clear = |at: &DVec2| corners(*at).iter().all(|&c| ground.road_distance(c) > 0.5);
+        let away = road.map_or(DVec2::ZERO, |r| -r.0);
+        let mut tries = (0..=4).map(|i| f.at + away * f64::from(i));
+        let Some(at) = tries.find(clear) else {
+            return Fate::Blocked;
+        };
+        let reach = wide.hypot(deep) / 2.0;
+        if self.near_house(at, HOUSE_CLEARANCE + 0.6 * wide.min(deep) - 3.0)
+            || self.is_taken(at, reach)
+            || ground.port_distance(at) < reach
+        {
+            return Fate::Blocked;
+        }
+        let heights = corners(at).map(|c| ground.height(c));
+        let low = heights.into_iter().fold(f64::INFINITY, f64::min);
+        let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        if low < 0.4 || high - low > 2.0 * FOUNDATION {
+            return Fate::Steep;
+        }
+        let up = high.min(low + FOUNDATION);
+
+        let [across, depth] = stretch;
+        let tall = (across * depth).sqrt().clamp(0.88, 1.15);
+        let size = [across, tall, depth].map(|v| (v * 100.0).round() as u16);
+        let [step, part] = [wide / row, deep / rows];
+        for i in 0..(row * rows) as usize {
+            let (x, y) = ((i % row as usize) as f64, (i / row as usize) as f64);
+            let facing = if y > 0.0 { -front } else { front };
+            // The origin of a model is not in its middle.
+            let p = at + right * step * (x - (row - 1.0) / 2.0)
+                - front * part * (y - (rows - 1.0) / 2.0)
+                - facing * (shape.front - shape.back) / 2.0 * depth;
+            let id = ChunkId::containing(self.island, p);
+            self.houses.entry(id).or_default().push(House {
+                kind: shape.kind,
+                at: p,
+                up,
+                yaw: yaw_units(facing),
+                size,
+                reach: step.hypot(part) / 2.0,
+            });
+        }
+        let origin = at + front * (deep / 2.0 - shape.front * depth);
+
+        // Yards and paths, where the building faces a road close by.
+        if let Some((way, distance)) = ground.toward_road(origin)
+            && way.dot(front) > 0.97
+            && distance < 24.0
+        {
+            let lot = Lot {
+                kind: shape.kind,
+                setback: [0.0; 2],
+                front: shape.front * depth,
+                court: if shape.shop { wide } else { 0.0 },
+            };
+            let shoulder = 1.0;
+            if distance - shoulder > lot.front + 0.5 {
+                self.furnish(
+                    &lot,
+                    origin,
+                    front,
+                    distance - shoulder,
+                    shoulder,
+                    ground,
+                    &random,
+                );
+            }
+        }
+        Fate::Stands
     }
 
     /// What people put between their house and the road. `edge` is how far the
@@ -477,9 +701,10 @@ impl Village {
         let id = ChunkId::containing(self.island, p);
         (-1..=1).any(|dx| {
             (-1..=1).any(|dy| {
-                self.houses
-                    .get(&id.offset(dx, dy))
-                    .is_some_and(|list| list.iter().any(|h| h.at.distance(p) < distance))
+                self.houses.get(&id.offset(dx, dy)).is_some_and(|list| {
+                    let near = |h: &House| h.at.distance(p) < distance - HOUSE_CLEARANCE + h.reach;
+                    list.iter().any(near)
+                })
             })
         })
     }
@@ -509,7 +734,8 @@ impl Village {
             }
             next = s.along + POLE_SPACING;
             let index = self.poles.len();
-            self.poles.push((p, up - 0.1, yaw_units(s.forward())));
+            let lit = ground.settled(p) > 0.25;
+            self.poles.push((p, up - 0.1, yaw_units(s.forward()), lit));
             if let Some(before) = last
                 && self.poles[before].0.distance(p) < MAX_SPAN
             {
@@ -523,12 +749,15 @@ impl Village {
     pub fn objects_in(&self, id: ChunkId) -> Vec<ObjectPlacement> {
         let houses = self.houses.get(&id).into_iter().flatten();
         let mut out: Vec<_> = houses
-            .map(|h| placement(h.kind, h.at, h.up, h.yaw, 1.0, id))
+            .map(|h| ObjectPlacement {
+                size_cm: h.size,
+                ..placement(h.kind, h.at, h.up, h.yaw, 1.0, id)
+            })
             .collect();
-        for &(p, up, yaw) in &self.poles {
+        for &(p, up, yaw, lit) in &self.poles {
             if ChunkId::containing(self.island, p) == id {
                 out.push(placement(ObjectKind::PowerPole, p, up, yaw, 1.0, id));
-                if settled(p) > 0.25 {
+                if lit {
                     out.push(placement(ObjectKind::StreetLamp, p, up, yaw, 1.0, id));
                 }
             }
@@ -542,7 +771,7 @@ impl Village {
         for &(a, b) in &self.links {
             let id = ChunkId::containing(self.island, self.poles[a].0);
             let foot = |i: usize| {
-                let (p, up, _) = self.poles[i];
+                let (p, up, ..) = self.poles[i];
                 QPoint::from_world(WorldPos::new(p.x, p.y, up), id.origin())
             };
             out.entry(id).or_default().push(PowerSpan {
@@ -588,7 +817,7 @@ pub fn scatter_plants(
                 _ => (0.0, 0.0, [0.0; 6]),
             };
             // People plant along roads and around their homes.
-            let home = settled(p);
+            let home = ground.settled(p);
             if trees > 0.0 && class != land::FOREST && from_road < 32.0 {
                 trees += 0.07 + 0.16 * home;
                 bushes += 0.10;

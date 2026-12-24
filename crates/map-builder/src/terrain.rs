@@ -2,6 +2,7 @@
 
 use crate::dem::HeightField;
 use crate::junction::Mouth;
+use crate::mapped::Mapped;
 use crate::network::WayAttrs;
 use crate::port::Harbours;
 use crate::road::Road;
@@ -45,6 +46,7 @@ pub struct Ground<'a> {
     mouth_index: BTreeMap<(i32, i32), Vec<u32>>,
     courts: &'a Forecourts,
     harbours: &'a Harbours,
+    mapped: &'a Mapped,
     index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
     reach: f64,
 }
@@ -64,6 +66,7 @@ impl<'a> Ground<'a> {
         mouths: &'a [Mouth],
         courts: &'a Forecourts,
         harbours: &'a Harbours,
+        mapped: &'a Mapped,
         reach: f64,
     ) -> Self {
         let mut index: BTreeMap<(i32, i32), Vec<(u32, u32)>> = BTreeMap::new();
@@ -102,6 +105,7 @@ impl<'a> Ground<'a> {
             mouth_index,
             courts,
             harbours,
+            mapped,
             index,
             reach,
         }
@@ -224,6 +228,23 @@ impl<'a> Ground<'a> {
         h.min(self.harbours.basin(p))
     }
 
+    /// Where people live: 0 is wilderness, 1 the middle of a village.
+    pub fn settled(&self, p: DVec2) -> f64 {
+        self.mapped.settled(p)
+    }
+
+    /// Direction to the nearest road within reach, and how far its pavement is.
+    pub fn toward_road(&self, p: DVec2) -> Option<(DVec2, f64)> {
+        let near = self.near(p).iter().map(|&(r, i)| {
+            let road = &self.roads[r as usize];
+            let n = road.nearest_on(i as usize, p);
+            let s = road.at(n.interval, n.t);
+            (s.pos - p, n.distance - s.half_width)
+        });
+        let (way, distance) = near.min_by(|a, b| a.1.total_cmp(&b.1))?;
+        Some((way.normalize_or_zero(), distance))
+    }
+
     /// Distance from the nearest road, forecourt or port, up to the reach.
     pub fn road_distance(&self, p: DVec2) -> f64 {
         self.pavement_distance(p).min(self.harbours.distance(p))
@@ -330,6 +351,8 @@ impl<'a> Ground<'a> {
             land::VERGE
         } else if steep > 0.62 {
             land::ROCK
+        } else if let Some(class) = self.mapped.land(p) {
+            class
         } else if h < 35.0 && steep < 0.08 && patchy > 0.65 {
             land::FARMLAND
         } else if patchy > 0.62 || steep > 0.35 {

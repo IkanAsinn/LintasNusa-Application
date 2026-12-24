@@ -801,7 +801,14 @@ impl NearScenery {
             let turn = yaw_angle(o.yaw);
             let p = world.to_local(origin) + Vec3::Y * lift;
             let basis = Basis::from_axis_angle(Vector3::UP, -turn);
-            server.body_add_shape(slot.body, shape);
+            // Mapped buildings are models stretched to their real size.
+            let size = o.size_cm.map(|v| f32::from(v) / 100.0);
+            let stretch = if lift == 0.0 { size } else { [1.0; 3] };
+            let stretch = Basis::from_scale(Vector3::from_array(stretch));
+            server
+                .body_add_shape_ex(slot.body, shape)
+                .transform(Transform3D::new(stretch, Vector3::ZERO))
+                .done();
             server.body_set_state(
                 slot.body,
                 BodyState::TRANSFORM,
