@@ -14,6 +14,7 @@ geo.workspace = true
 glam.workspace = true
 libm.workspace = true
 map-format.workspace = true
+mimalloc = { version = "3.7.3", default-features = false }
 roxmltree = "0.21"
 serde.workspace = true
 serde_json.workspace = true

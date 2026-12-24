@@ -55,7 +55,10 @@ pub struct Mapped {
 }
 
 impl Mapped {
-    pub fn read(osm: &OsmData, projection: &Mercator) -> Self {
+    /// Takes the buildings out of `osm`: two lists of all of them would be large.
+    pub fn read(osm: &mut OsmData, projection: &Mercator) -> Self {
+        let buildings = std::mem::take(&mut osm.buildings);
+        let osm = &*osm;
         let mut mapped = Self::default();
         let line = |nodes: &[i64]| -> Vec<DVec2> {
             let nodes = nodes.iter().filter_map(|id| osm.nodes.get(id));
@@ -83,7 +86,7 @@ impl Mapped {
                 mapped.add_area(class, line(&ring[1..]), holes.clone());
             }
         }
-        mapped.buildings.clone_from(&osm.buildings);
+        mapped.buildings = buildings;
         for way in &osm.ways {
             if way.tag("barrier") == Some("guard_rail") {
                 mapped.guard_rails.push(line(&way.nodes));

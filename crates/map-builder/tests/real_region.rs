@@ -114,7 +114,15 @@ macro_rules! checks {
     };
 }
 
-checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, []);
+// In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
+const BANDAR_LAMPUNG: [(&str, usize); 5] = [
+    ("clearance", 10),
+    ("lane bumps", 17),
+    ("lane ground", 4),
+    ("lane walls", 7),
+    ("village", 1),
+];
+checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
 const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 70),
@@ -228,6 +236,7 @@ fn the_ferry_keeps_clear_of_land() {
         area: osm::Area([corner(-6.1, 105.6), corner(-5.7, 106.1)]),
         along: None,
         shorten: None,
+        nodes: Vec::new(),
     };
     let files = ["lampung", "banten"];
     let files = files.map(|f| source_dir("raw/osm").join(f).with_extension("osm.pbf"));
@@ -313,9 +322,11 @@ fn roads_around(island: geo::Island, ids: &BTreeSet<ChunkId>, paths: &[PathBuf])
         area: osm::Area([low, high].map(|p| projection.inverse(p))),
         along: Some(pbf::Along {
             is_road: &|_, tags| is_road(tags),
+            is_left_out: &|_, _| false,
             reach_m: 1.0,
         }),
         shorten: Some(&|way, _| (!is_road(&way.tags)).then_some(None)),
+        nodes: Vec::new(),
     };
     pbf::read(paths, &wanted).unwrap()
 }

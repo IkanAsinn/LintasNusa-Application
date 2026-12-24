@@ -86,6 +86,7 @@ fn both_forms_of_nodes_give_the_whole_map_back() {
         area: area(-90.0, -180.0, 90.0, 180.0),
         along: None,
         shorten: None,
+        nodes: Vec::new(),
     };
     for dense in [true, false] {
         let path = file(
@@ -106,6 +107,7 @@ fn only_what_touches_the_area_is_kept_and_stays_whole() {
             area,
             along: None,
             shorten: None,
+            nodes: Vec::new(),
         },
     )
     .unwrap();
@@ -125,9 +127,11 @@ fn along_a_road_only_land_and_water_are_kept_further_away() {
         area: area(-6.0, 104.9, -5.0, 105.3),
         along: Some(Along {
             is_road: &is_road,
+            is_left_out: &|_, _| false,
             reach_m: 3000.0,
         }),
         shorten: None,
+        nodes: Vec::new(),
     };
     let found = read(&[path], &wanted).unwrap();
     assert_eq!(ids(&found), [10, 12, 13, 14, 15]);
@@ -146,6 +150,7 @@ fn files_side_by_side_become_one_map() {
         area: area(-90.0, -180.0, 90.0, 180.0),
         along: None,
         shorten: None,
+        nodes: Vec::new(),
     };
     assert_eq!(read(&paths, &everything).unwrap(), map());
     // Alone, the west lacks the last node of the road.
@@ -159,6 +164,7 @@ fn broken_and_unknown_files_are_refused() {
         area: area(-90.0, -180.0, 90.0, 180.0),
         along: None,
         shorten: None,
+        nodes: Vec::new(),
     };
     let error = |name: &str, content: &[u8]| {
         let error = read(&[file(name, content)], &everything).unwrap_err();

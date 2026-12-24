@@ -599,7 +599,11 @@ impl Harbour {
         let folder = here.map_or(PathBuf::from(&port.to), |p| p.join(&port.to));
         let to_port = port.to_port;
         let known = self.islands.iter().find(|i| i.folder == folder).cloned();
-        let shore = known.map_or_else(|| Island::read(&folder), Ok);
+        let port_at = |ports: &[Port]| {
+            let port = ports.get(to_port);
+            port.map_or(DVec2::ZERO, |p| DVec2::new(p.east, p.north))
+        };
+        let shore = known.map_or_else(|| Island::read(&folder, |m| port_at(&m.ports)), Ok);
         let shore = shore.and_then(|island| {
             let Some(port) = island.manifest.ports.get(to_port) else {
                 return Err(format!("{}: no port {to_port}", folder.display()));
@@ -608,12 +612,15 @@ impl Harbour {
             let to_here = |p: DVec2| here.forward(there.inverse(p));
             let quay = Quay::from(port).mapped(to_here);
             let mut hills = Vec::new();
-            for (id, mesh) in &island.blocks {
+            for id in island.blocks_near(port_at(&island.manifest.ports)) {
+                let Some(mesh) = island.mesh(id) else {
+                    continue;
+                };
                 let corner = to_here(id.origin());
                 let next = id.offset(1, 0).origin();
                 let scale = to_here(next).distance(corner) / next.distance(id.origin());
                 let mut block = MeshInstance3D::new_alloc();
-                block.set_mesh(mesh);
+                block.set_mesh(&mesh);
                 block.set_material_override(self.look.terrain.as_ref());
                 block.set_scale(Vector3::new(scale as f32, 1.0, scale as f32));
                 self.parent.add_child(&block);

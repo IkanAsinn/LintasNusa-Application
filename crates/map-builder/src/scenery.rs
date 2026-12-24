@@ -263,7 +263,7 @@ struct Room {
 
 /// So many buildings are planned at once. More take more memory, fewer mean
 /// going through the elevation of the region more often.
-const AT_ONCE: usize = 200_000;
+const AT_ONCE: usize = 1 << 20;
 
 /// Houses and power lines along the roads.
 pub struct Village {

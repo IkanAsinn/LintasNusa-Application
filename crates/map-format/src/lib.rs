@@ -17,7 +17,9 @@ mod wire;
 pub use atlas::{ATLAS_FILE, Atlas, AtlasPlace, AtlasRoad, PlaceKind, simplify};
 pub use chunk::*;
 pub use codec::{FormatError, decode_chunk, encode_chunk};
-pub use far::{FAR_CELLS_PER_CHUNK, FAR_SPACING, FarTerrain};
+pub use far::{
+    FAR_BLOCK, FAR_CELLS_PER_CHUNK, FAR_REACH, FAR_SIDE, FAR_SPACING, FarBlock, FarTerrain,
+};
 pub use mesh::{
     MeshData, SHOULDER_DROP, bridge_sides_mesh, far_tile_mesh, junction_mesh, rail_mesh,
     rail_walls, road_mesh, road_pavement, terrain_mesh,

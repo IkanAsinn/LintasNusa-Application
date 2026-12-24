@@ -18,7 +18,7 @@ use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
 use crate::signs::{Board, SignRules, plan_signs, store_signs};
 use crate::site::{Forecourts, read_pois};
-use crate::terrain::{Ground, far_position};
+use crate::terrain::Ground;
 use crate::tolls::place_gates;
 use crate::{Result, in_file, in_parallel, in_parallel_near, osm, pbf};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
@@ -35,6 +35,8 @@ const REPORT_FILE: &str = "report.txt";
 const BORDER: f64 = 60.0;
 /// The map is read this much further from the roads than chunks are built.
 const BESIDE_CORRIDOR: f64 = 2000.0;
+/// Buildings this many chunks away still count.
+const NEARBY: i32 = 1;
 /// A pier keeps this far from the pavement of the road below.
 const PIER_CLEARANCE: f64 = 2.0;
 const PIER_SPACING: f64 = 24.0;
@@ -147,8 +149,13 @@ fn read_osm(
         let chosen = |c| classes.as_ref().is_none_or(|all| all.contains(&c));
         overrides.ways.contains_key(&id.to_string()) || class.is_some_and(chosen)
     };
+    let is_left_out = |id: i64, tags: &osm::Tags| {
+        let class = tags.get("highway").and_then(|c| named_class(c));
+        class.is_some() && !is_road(id, tags)
+    };
     let along = source.corridor_m.map(|reach| pbf::Along {
         is_road: &is_road,
+        is_left_out: &is_left_out,
         reach_m: reach + BESIDE_CORRIDOR,
     });
     let shorten = |way: &osm::Way, places: &[LatLon]| only_a_building(way, places, &projection);
@@ -156,6 +163,7 @@ fn read_osm(
         area,
         along,
         shorten: Some(&shorten),
+        nodes: overrides.linked_nodes(),
     };
     pbf::read(&paths, &wanted)
 }
@@ -203,7 +211,7 @@ fn build(
     let RoadPlan {
         source,
         overrides,
-        osm,
+        mut osm,
         ids,
         corners: [first, last],
         field,
@@ -228,7 +236,8 @@ fn build(
     let pois = read_pois(&osm, &projection);
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
     fit_shoulders(&mut roads, &courts);
-    let mapped = Mapped::read(&osm, &projection);
+    drop_distant_buildings(&mut osm, &ids);
+    let mapped = Mapped::read(&mut osm, &projection);
     let landmarks = Landmarks::read(&source.landmarks, &projection);
     clock::mark("map data");
     let ground = Ground::new(
@@ -355,7 +364,7 @@ fn build(
     let places = places.into_iter().collect::<Result<Vec<_>>>()?;
     let places = places.into_iter().flatten().collect();
     clock::mark("chunks");
-    let far = draw_far(&source, [first, last], &ground);
+    let far = draw_far(&source, [first, last], &ids, &ground);
     clock::mark("far terrain");
 
     let spawn = find_spawn(&source, &roads)?;
@@ -474,41 +483,42 @@ fn whole(p: DVec2) -> [i32; 2] {
 }
 
 /// The ground of the whole rectangle, for the horizon.
-fn draw_far(source: &RegionSource, [first, last]: [ChunkId; 2], ground: &Ground) -> FarTerrain {
-    let mut far = FarTerrain {
-        island: source.island,
-        synthetic: source.synthetic,
-        first_chunk: [first.x, first.y],
-        chunks: [last.x - first.x + 1, last.y - first.y + 1].map(|v| v as u16),
-        heights: Vec::new(),
-        classes: Vec::new(),
-    };
-    let (rows, columns) = (far.rows(), far.columns());
-    // In squares: places close together need the same elevation data.
-    const SQUARE: usize = 32;
-    let corners: Vec<[usize; 2]> = (0..columns)
-        .step_by(SQUARE)
-        .flat_map(|c| (0..rows).step_by(SQUARE).map(move |r| [c, r]))
-        .collect();
-    let cells = |&[c, r]: &[usize; 2]| {
-        let rows = r..(r + SQUARE).min(rows);
-        rows.flat_map(move |r| (c..(c + SQUARE).min(columns)).map(move |c| r * columns + c))
-    };
-    let found = in_parallel(&corners, |corner| {
-        let place = |i: usize| far_position(far.first_chunk, i % columns, i / columns);
-        let seen = cells(corner).map(place);
-        seen.map(|p| {
+fn draw_far(
+    source: &RegionSource,
+    [first, last]: [ChunkId; 2],
+    ids: &[ChunkId],
+    ground: &Ground,
+) -> FarTerrain {
+    let chunks = [last.x - first.x + 1, last.y - first.y + 1].map(|v| v as u16);
+    let corner = [first.x, first.y];
+    let mut far = FarTerrain::new(source.island, source.synthetic, corner, chunks);
+
+    // Blocks with chunks in them, then all from where somebody can be close.
+    let size = FAR_BLOCK as i32;
+    let home = |id: &ChunkId| [(id.x - first.x) / size, (id.y - first.y) / size];
+    let used: BTreeSet<[i32; 2]> = ids.iter().map(home).collect();
+    let reach = (FAR_REACH / (FAR_BLOCK as f64 * CHUNK_SIZE)).ceil() as i32 + 1;
+    let [wide, high] = far.size().map(i32::from);
+    let mut near: BTreeSet<[u16; 2]> = BTreeSet::new();
+    for [x, y] in used {
+        for i in (x - reach).max(0)..=(x + reach).min(wide - 1) {
+            let rows = (y - reach).max(0)..=(y + reach).min(high - 1);
+            near.extend(rows.map(|j| [i as u16, j as u16]));
+        }
+    }
+    let near: Vec<[u16; 2]> = near.into_iter().collect();
+    let found = in_parallel(&near, |&at| {
+        let seen = (0..FAR_SIDE * FAR_SIDE).map(|i| {
+            let p = far.place(at, i);
             let height = ground.height(p);
             (to_units(height), ground.land_class_at(p, height, [0, 0]))
-        })
-        .collect::<Vec<_>>()
+        });
+        let (heights, classes) = seen.unzip();
+        FarBlock { heights, classes }
     });
-    far.heights = vec![0; rows * columns];
-    far.classes = vec![0; rows * columns];
-    for (corner, found) in corners.iter().zip(found) {
-        for (i, (height, class)) in cells(corner).zip(found) {
-            far.heights[i] = height;
-            far.classes[i] = class;
+    for (at, block) in near.iter().zip(&found) {
+        if !block.is_deep() {
+            far.insert(*at, block);
         }
     }
     far
@@ -586,6 +596,23 @@ fn chunk_ids(source: &RegionSource) -> Vec<ChunkId> {
         }
     }
     ids
+}
+
+/// Buildings outside of all chunks still tell how lively a place is, but only
+/// nearby.
+fn drop_distant_buildings(osm: &mut osm::OsmData, ids: &[ChunkId]) {
+    let ids: BTreeSet<[i32; 2]> = ids.iter().map(|id| [id.x, id.y]).collect();
+    let mut near = BTreeSet::new();
+    for [x, y] in &ids {
+        for dx in -NEARBY..=NEARBY {
+            near.extend((-NEARBY..=NEARBY).map(|dy| [x + dx, y + dy]));
+        }
+    }
+    osm.buildings.retain(|b| {
+        let home = (b.at / CHUNK_SIZE).floor();
+        near.contains(&[home.x as i32, home.y as i32])
+    });
+    osm.buildings.shrink_to_fit();
 }
 
 /// Chunks of which some part is at most `reach` away from a road.

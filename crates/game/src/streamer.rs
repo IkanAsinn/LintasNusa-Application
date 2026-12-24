@@ -319,6 +319,7 @@ impl Streamer {
         }
 
         let here = focus.plane();
+        self.far.update(here);
         let mut near = self.nearby(here, VISUAL_RADIUS);
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         for &(_, id) in &near {

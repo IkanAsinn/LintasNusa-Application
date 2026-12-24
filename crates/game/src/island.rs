@@ -9,84 +9,147 @@ use geo::{CHUNK_SIZE, ChunkId};
 use glam::{DVec2, Vec3};
 use godot::classes::ArrayMesh;
 use godot::prelude::*;
-use map_format::{Atlas, FAR_CELLS_PER_CHUNK, FarTerrain, MeshData, RegionManifest, far_tile_mesh};
+use map_format::{
+    Atlas, FAR_BLOCK, FAR_REACH, FarBlock, FarTerrain, MeshData, RegionManifest, far_tile_mesh,
+};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// Side of a block of coarse ground in chunks.
-pub const BLOCK: i32 = 8;
-/// Ground lower than this is under opaque water.
-const DEEP: f64 = -2.0;
+/// Side of a block of coarse ground in metres.
+const BLOCK_SIZE: f64 = FAR_BLOCK as f64 * CHUNK_SIZE;
+/// Coarse ground this far beyond the reach stays, so that it does not come and
+/// go when somebody turns around.
+const KEEP: f64 = 6_000.0;
 
 pub struct Island {
     pub folder: PathBuf,
     pub manifest: RegionManifest,
     pub atlas: Atlas,
     far: FarTerrain,
-    /// The coarse ground, by the south-west chunk of each block.
-    pub blocks: Vec<(ChunkId, Gd<ArrayMesh>)>,
+    /// Finished blocks of coarse ground, by their south-west chunk.
+    meshes: RefCell<HashMap<ChunkId, Gd<ArrayMesh>>>,
 }
 
 impl Island {
-    pub fn read(folder: &Path) -> Result<Rc<Self>, String> {
+    /// Makes the coarse ground around a place already.
+    pub fn read(
+        folder: &Path,
+        around: impl FnOnce(&RegionManifest) -> DVec2,
+    ) -> Result<Rc<Self>, String> {
         let manifest = read_manifest(folder)?;
-        let mut island = Self {
+        let around = around(&manifest);
+        let island = Self {
             atlas: read_atlas(folder)?,
             far: read_far(folder, &manifest)?,
             folder: folder.to_owned(),
             manifest,
-            blocks: Vec::new(),
+            meshes: RefCell::default(),
         };
-        let [wide, high] = island.far.chunks.map(i32::from);
-        for y in (0..high).step_by(BLOCK as usize) {
-            for x in (0..wide).step_by(BLOCK as usize) {
-                let corner = island.id(x, y);
-                let mut mesh = MeshData::default();
-                for id in island.tiles_of(corner) {
-                    append(&mut mesh, island.tile(id), id.origin() - corner.origin());
-                }
-                if !mesh.is_empty() {
-                    let mesh = Surface::from(&mesh).to_mesh();
-                    island.blocks.push((corner, mesh));
-                }
-            }
+        for corner in island.blocks_near(around) {
+            island.mesh(corner);
         }
         Ok(Rc::new(island))
     }
 
-    fn id(&self, x: i32, y: i32) -> ChunkId {
+    fn id(&self, [x, y]: [u16; 2]) -> ChunkId {
         let [east, north] = self.far.first_chunk;
+        let size = FAR_BLOCK as i32;
+        let (x, y) = (i32::from(x) * size, i32::from(y) * size);
         ChunkId::new(self.far.island, east + x, north + y)
+    }
+
+    /// Column and row of the block with this chunk.
+    fn block_of(&self, id: ChunkId) -> [u16; 2] {
+        let [east, north] = self.far.first_chunk;
+        [id.x - east, id.y - north].map(|v| (v / FAR_BLOCK as i32) as u16)
     }
 
     /// South-west chunk of the block around a chunk.
     pub fn corner(&self, id: ChunkId) -> ChunkId {
-        let [east, north] = self.far.first_chunk;
-        let (x, y) = (id.x - east, id.y - north);
-        self.id(x - x.rem_euclid(BLOCK), y - y.rem_euclid(BLOCK))
+        self.id(self.block_of(id))
     }
 
-    /// Chunks of a block that are not all deep water.
-    pub fn tiles_of(&self, corner: ChunkId) -> Vec<ChunkId> {
+    /// Blocks that can be seen from here, the nearest first.
+    pub fn blocks_near(&self, here: DVec2) -> Vec<ChunkId> {
+        let home = ((here - self.far.origin()) / BLOCK_SIZE).floor();
+        let reach = (FAR_REACH / BLOCK_SIZE).ceil() as i32 + 1;
+        let mut near = Vec::new();
+        for y in home.y as i32 - reach..=home.y as i32 + reach {
+            for x in home.x as i32 - reach..=home.x as i32 + reach {
+                let (Ok(x), Ok(y)) = (u16::try_from(x), u16::try_from(y)) else {
+                    continue;
+                };
+                let corner = self.id([x, y]);
+                let away = distance(corner, here);
+                if away < FAR_REACH && self.far.has([x, y]) {
+                    near.push((away, corner));
+                }
+            }
+        }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        near.into_iter().map(|n| n.1).collect()
+    }
+
+    fn unpack(&self, corner: ChunkId) -> Option<FarBlock> {
+        let block = self.far.block(self.block_of(corner));
+        block.unwrap_or_else(|e| {
+            godot_error!("coarse ground at {corner:?}: {e}");
+            None
+        })
+    }
+
+    /// Coarse ground of the chunks in a block that are not all deep water.
+    pub fn tiles(&self, corner: ChunkId) -> Vec<(ChunkId, MeshData)> {
+        let Some(block) = self.unpack(corner) else {
+            return Vec::new();
+        };
         let [east, north] = self.far.first_chunk;
         let [wide, high] = self.far.chunks.map(i32::from);
-        let inside = |id: &ChunkId| id.x - east < wide && id.y - north < high;
-        (0..BLOCK * BLOCK)
-            .map(|i| corner.offset(i % BLOCK, i / BLOCK))
-            .filter(inside)
-            .filter(|id| {
-                let n = FAR_CELLS_PER_CHUNK;
-                let (c, r) = ((id.x - east) as usize * n, (id.y - north) as usize * n);
-                (0..=n).any(|j| (0..=n).any(|i| self.far.height(c + i, r + j) > DEEP))
-            })
-            .collect()
+        let mut tiles = Vec::new();
+        for (y, x) in (0..FAR_BLOCK).flat_map(|y| (0..FAR_BLOCK).map(move |x| (y, x))) {
+            let id = corner.offset(x as i32, y as i32);
+            if id.x - east < wide && id.y - north < high && block.shows(x, y) {
+                tiles.push((id, far_tile_mesh(&block, x, y)));
+            }
+        }
+        tiles
     }
 
-    /// Coarse ground of one chunk.
-    pub fn tile(&self, id: ChunkId) -> MeshData {
-        let [east, north] = self.far.first_chunk;
-        far_tile_mesh(&self.far, (id.x - east) as usize, (id.y - north) as usize)
+    /// Coarse ground of a whole block, unless it is all deep water.
+    pub fn mesh(&self, corner: ChunkId) -> Option<Gd<ArrayMesh>> {
+        if let Some(mesh) = self.meshes.borrow().get(&corner) {
+            return Some(mesh.clone());
+        }
+        let mut all = MeshData::default();
+        for (id, tile) in self.tiles(corner) {
+            append(&mut all, tile, id.origin() - corner.origin());
+        }
+        if all.is_empty() {
+            return None;
+        }
+        let mesh = Surface::from(&all).to_mesh();
+        self.meshes.borrow_mut().insert(corner, mesh.clone());
+        Some(mesh)
     }
+
+    /// Lets go of coarse ground that is far away from here, and says which.
+    pub fn forget(&self, here: DVec2) -> Vec<ChunkId> {
+        let mut meshes = self.meshes.borrow_mut();
+        let is_far = |id: &&ChunkId| distance(**id, here) > FAR_REACH + KEEP;
+        let gone: Vec<ChunkId> = meshes.keys().filter(is_far).copied().collect();
+        for id in &gone {
+            meshes.remove(id);
+        }
+        gone
+    }
+}
+
+/// From a place to the nearest point of a block.
+fn distance(corner: ChunkId, here: DVec2) -> f64 {
+    let low = corner.origin();
+    here.clamp(low, low + BLOCK_SIZE).distance(here)
 }
 
 /// Adds a tile that lies `by` metres east and north of the corner.

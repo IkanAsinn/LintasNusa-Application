@@ -169,6 +169,16 @@ impl Overrides {
         self.links.get(k)
     }
 
+    /// Nodes of the map that links refer to.
+    pub fn linked_nodes(&self) -> Vec<i64> {
+        let points = self.links.iter().flat_map(|l| &l.points);
+        let nodes = points.filter_map(|p| match *p {
+            LinkPoint::Node(node) => Some(node),
+            LinkPoint::At(_) => None,
+        });
+        nodes.collect()
+    }
+
     /// Puts the links into the map, as if somebody had drawn them there.
     pub fn add_links(&self, osm: &mut OsmData) -> Result<()> {
         let mut id = FIRST_ADDED;

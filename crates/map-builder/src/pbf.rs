@@ -471,12 +471,16 @@ pub struct Wanted<'a> {
     /// nothing at all, can stand in for it. Then nodes that no other way has
     /// are left out as well: most of a map is the corners of buildings.
     pub shorten: Option<&'a Shorten<'a>>,
+    /// Nodes to keep in any case.
+    pub nodes: Vec<i64>,
 }
 
 pub type Shorten<'a> = dyn Fn(&Way, &[LatLon]) -> Option<Option<Footprint>> + Sync + 'a;
 
 pub struct Along<'a> {
     pub is_road: &'a (dyn Fn(i64, &Tags) -> bool + Sync),
+    /// Ways that nobody will ask for: there are millions of small streets.
+    pub is_left_out: &'a (dyn Fn(i64, &Tags) -> bool + Sync),
     pub reach_m: f64,
 }
 
@@ -519,6 +523,44 @@ fn strip(lines: &[Vec<LatLon>], area: &Area, reach_m: f64) -> BTreeSet<(i32, i32
         (-reach..=reach).flat_map(move |i| (-reach..=reach).map(move |j| (lat + i, lon + j)))
     };
     on_road.into_iter().flat_map(around).collect()
+}
+
+/// Nodes with their places, by file and block. There can be a hundred million:
+/// they stay as they were read, without a second list.
+struct Inside(Vec<Vec<Vec<(i64, LatLon)>>>);
+
+impl Inside {
+    /// Blocks of a file come one after the other.
+    fn add(&mut self, file: usize, mut places: Vec<(i64, LatLon)>) {
+        let Some(&(first, _)) = places.iter().min_by_key(|p| p.0) else {
+            return;
+        };
+        let blocks = &mut self.0[file];
+        // Files are sorted by id. If one is not, that part becomes one block.
+        while blocks
+            .last()
+            .and_then(|b| b.last())
+            .is_some_and(|l| l.0 >= first)
+        {
+            let mut before = blocks.pop().expect("there is one");
+            before.append(&mut places);
+            places = before;
+        }
+        if !places.is_sorted_by_key(|p| p.0) {
+            places.sort_by_key(|p| p.0);
+        }
+        blocks.push(places);
+    }
+
+    /// Of a node in several files the last one counts.
+    fn get(&self, id: i64) -> Option<LatLon> {
+        self.0.iter().rev().find_map(|blocks| {
+            let after = blocks.partition_point(|b| b[0].0 <= id);
+            let block = &blocks[after.checked_sub(1)?];
+            let i = block.binary_search_by_key(&id, |n| n.0).ok()?;
+            Some(block[i].1)
+        })
+    }
 }
 
 /// Everything that touches the area, with all of its nodes: a road or an
@@ -595,26 +637,25 @@ pub fn read(paths: &[PathBuf], wanted: &Wanted) -> Result<OsmData> {
             }
             Ok(())
         })?;
+        places.shrink_to_fit();
         Ok((places, tagged))
     })?;
-    let mut inside: Vec<(i64, LatLon)> = Vec::with_capacity(found.iter().map(|f| f.0.len()).sum());
-    for (places, tagged) in found {
-        inside.extend(places);
+    let mut inside = Inside(vec![Vec::new(); paths.len()]);
+    for ((places, tagged), blob) in found.into_iter().zip(&with_nodes) {
+        inside.add(blob.file, places);
         data.node_tags.extend(tagged);
     }
-    // Of a node in several files the last one counts.
-    inside.reverse();
-    inside.sort_by_key(|n| n.0);
-    inside.dedup_by_key(|n| n.0);
-    let place_of = |id: i64| {
-        let found = inside.binary_search_by_key(&id, |n| n.0);
-        found.ok().map(|i| inside[i].1)
-    };
+    let place_of = |id: i64| inside.get(id);
 
     let ways = files.go_through(&with_ways, |block| {
         let mut ways = block.ways(
             |_, nodes| nodes.iter().any(|&n| place_of(n).is_some()),
-            |_, _| true,
+            |id, tags| {
+                !wanted
+                    .along
+                    .as_ref()
+                    .is_some_and(|a| (a.is_left_out)(id, tags))
+            },
         )?;
         let mut buildings = Vec::new();
         if let Some(shorten) = wanted.shorten {
@@ -663,10 +704,12 @@ pub fn read(paths: &[PathBuf], wanted: &Wanted) -> Result<OsmData> {
     data.nodes = places_of(&outside)?.into_iter().collect();
     if wanted.shorten.is_some() {
         let tagged = data.node_tags.keys().copied().chain(near);
+        let tagged = tagged.chain(wanted.nodes.iter().copied());
         let tagged = tagged.filter_map(|n| Some((n, place_of(n)?)));
         data.nodes.extend(tagged);
     } else {
-        data.nodes.extend(inside.iter().copied());
+        data.nodes
+            .extend(inside.0.iter().flatten().flatten().copied());
     }
     for way in &mut data.ways {
         keep_known(&mut way.nodes, |n| data.nodes.contains_key(&n));

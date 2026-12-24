@@ -262,6 +262,10 @@ fn map_folder() -> PathBuf {
     }
 }
 
+/// A route is looked for this far around its start, in metres. A map can be a
+/// whole island.
+const ROUTE_REACH: f64 = 60_000.0;
+
 #[godot_api]
 impl INode3D for DriveWorld {
     fn ready(&mut self) {
@@ -1116,8 +1120,19 @@ impl DriveWorld {
                 &[&e],
             )
         };
-        let island = Island::read(&folder).map_err(rebuild)?;
+        // --start=LAT,LON begins on the lane nearest to a place.
+        let wanted = argument("start").and_then(|a| {
+            let (lat, lon) = a.split_once(',')?;
+            Some(geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?))
+        });
+        let start_of = |m: &map_format::RegionManifest| match wanted {
+            Some(place) => m.island.projection().forward(place),
+            None => DVec2::new(m.spawn.east, m.spawn.north),
+        };
+        let island = Island::read(&folder, start_of).map_err(rebuild)?;
         let manifest = &island.manifest;
+        let around = start_of(manifest);
+        let wanted = wanted.map(|_| around);
         // --vehicle=ID, as the files in data/vehicles are named.
         let vehicle = match argument("vehicle") {
             Some(id) => vehicles::known(&id).ok_or(format!("no vehicle {id}"))?,
@@ -1126,12 +1141,6 @@ impl DriveWorld {
                 .unwrap_or(VEHICLES[0]),
         };
 
-        // --start=LAT,LON begins on the lane nearest to a place.
-        let wanted = argument("start").and_then(|a| {
-            let (lat, lon) = a.split_once(',')?;
-            let place = geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?);
-            Some(manifest.island.projection().forward(place))
-        });
         let testing = argument("drive-test").is_some();
         let route = match testing || wanted.is_some() {
             false => None,
@@ -1139,7 +1148,9 @@ impl DriveWorld {
                 let chunks = manifest
                     .chunks
                     .iter()
-                    .map(|c| read_chunk(&folder, ChunkId::new(manifest.island, c[0], c[1])))
+                    .map(|c| ChunkId::new(manifest.island, c[0], c[1]))
+                    .filter(|id| id.distance_to(around) < ROUTE_REACH)
+                    .map(|id| read_chunk(&folder, id))
                     .collect::<Result<Vec<_>, _>>()?;
                 let other_way = argument("other-way").is_some();
                 Some(Route::cover(&chunks, other_way, wanted).ok_or("map has no lanes")?)

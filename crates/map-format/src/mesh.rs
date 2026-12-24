@@ -688,16 +688,12 @@ pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
 }
 
 /// Coarse ground for one chunk square, with skirts that hide the seam against
-/// detailed neighbours. `x` and `y` count chunks from the region's corner.
-pub fn far_tile_mesh(far: &FarTerrain, x: usize, y: usize) -> MeshData {
+/// detailed neighbours. `x` and `y` count chunks from the corner of the block.
+pub fn far_tile_mesh(far: &FarBlock, x: usize, y: usize) -> MeshData {
     const N: usize = FAR_CELLS_PER_CHUNK;
     let mut m = MeshData::default();
     let (c0, r0) = (x * N, y * N);
-    let height = |c: i64, r: i64| {
-        let c = c.clamp(0, far.columns() as i64 - 1) as usize;
-        let r = r.clamp(0, far.rows() as i64 - 1) as usize;
-        far.height(c, r) as f32
-    };
+    let height = |c: i64, r: i64| (f64::from(far.heights[FarBlock::index(c, r)]) * UNIT) as f32;
     let mut vertex = |i: usize, j: usize, drop: f32| {
         let (c, r) = ((c0 + i) as i64, (r0 + j) as i64);
         let span = 2.0 * FAR_SPACING as f32;
@@ -707,7 +703,7 @@ pub fn far_tile_mesh(far: &FarTerrain, x: usize, y: usize) -> MeshData {
             height(c, r + 1) - height(c, r - 1),
         );
         let (e, n) = (i as f32 * FAR_SPACING as f32, j as f32 * FAR_SPACING as f32);
-        let paint = land_paint(far.classes[(r0 + j) * far.columns() + c0 + i]);
+        let paint = land_paint(far.classes[FarBlock::index(c, r)]);
         m.push(
             Vec3::new(e, height(c, r) - drop, -n),
             normal.normalize(),

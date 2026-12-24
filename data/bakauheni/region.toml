@@ -1,4 +1,4 @@
-name = "Bakauheni-Panjang"
+name = "Bakauheni-Bandar Lampung"
 synthetic = false
 island = "sumatra"
 attribution = "Jalan dan bangunan © kontributor OpenStreetMap (ODbL). Tinggi tanah: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Pihak yang bertanggung jawab atas program Copernicus tidak menanggung akibat apa pun dari pemakaian data ini."
@@ -27,8 +27,8 @@ facts = [
 
 [bounds]
 south = -5.89
-west = 105.325
-north = -5.35
+west = 105.17
+north = -5.29
 east = 105.81
 
 [spawn]

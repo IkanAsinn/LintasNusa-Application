@@ -5,7 +5,7 @@ use geo::{ChunkId, Island};
 use std::io::{Read, Write};
 
 const CHUNK_MAGIC: &[u8; 4] = b"LNCK";
-const FAR_MAGIC: &[u8; 4] = b"LNFT";
+const FAR_MAGIC: &[u8; 4] = b"LNFB";
 const HEADER_BYTES: usize = 28;
 const FLAG_SYNTHETIC: u8 = 1;
 /// Upper bound on the unpacked size, so a corrupt header cannot exhaust memory.
@@ -602,12 +602,48 @@ fn get_object(r: &mut Reader) -> Result<ObjectPlacement> {
 }
 
 impl FarTerrain {
+    pub fn insert(&mut self, at: [u16; 2], block: &FarBlock) {
+        let mut w = Writer::default();
+        put_grid(&mut w, &block.heights, FAR_SIDE);
+        w.raw(&block.classes);
+        let mut z = ZlibEncoder::new(Vec::new(), Compression::new(6));
+        z.write_all(&w.bytes).expect("writing to memory");
+        let packed = z.finish().expect("writing to memory");
+        self.blocks.insert(at, packed);
+    }
+
+    /// Unpacks a block, if there is one here.
+    pub fn block(&self, at: [u16; 2]) -> Result<Option<FarBlock>> {
+        const COUNT: usize = FAR_SIDE * FAR_SIDE;
+        let Some(packed) = self.blocks.get(&at) else {
+            return Ok(None);
+        };
+        // Up to five bytes for a height and one for a class.
+        let mut bytes = Vec::with_capacity(2 * COUNT);
+        ZlibDecoder::new(&packed[..])
+            .take(6 * COUNT as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|_| FormatError::Truncated)?;
+        let mut r = Reader::new(&bytes);
+        let heights = get_grid(&mut r, COUNT, FAR_SIDE)?;
+        let classes = r.raw(COUNT)?.to_vec();
+        if classes.iter().any(|&c| c >= land::COUNT) {
+            return Err(FormatError::Invalid("land class"));
+        }
+        Ok(Some(FarBlock { heights, classes }))
+    }
+
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Writer::default();
         w.u16(self.chunks[0]);
         w.u16(self.chunks[1]);
-        put_grid(&mut w, &self.heights, self.columns());
-        w.raw(&self.classes);
+        w.u32(self.blocks.len() as u32);
+        for (at, packed) in &self.blocks {
+            w.u16(at[0]);
+            w.u16(at[1]);
+            w.u32(packed.len() as u32);
+            w.raw(packed);
+        }
         seal(
             FAR_MAGIC,
             self.island,
@@ -620,22 +656,12 @@ impl FarTerrain {
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let file = open(FAR_MAGIC, bytes)?;
         let mut r = Reader::new(&file.payload);
-        let mut far = Self {
-            island: file.island,
-            synthetic: file.synthetic,
-            first_chunk: file.key,
-            chunks: [r.u16()?, r.u16()?],
-            heights: Vec::new(),
-            classes: Vec::new(),
-        };
-        let count = far.columns() * far.rows();
-        if count > file.payload.len() {
-            return Err(FormatError::Truncated);
-        }
-        far.heights = get_grid(&mut r, count, far.columns())?;
-        far.classes = r.raw(count)?.to_vec();
-        if far.classes.iter().any(|&c| c >= land::COUNT) {
-            return Err(FormatError::Invalid("land class"));
+        let chunks = [r.u16()?, r.u16()?];
+        let mut far = Self::new(file.island, file.synthetic, file.key, chunks);
+        for _ in 0..r.u32()? {
+            let at = [r.u16()?, r.u16()?];
+            let length = r.u32()? as usize;
+            far.blocks.insert(at, r.raw(length)?.to_vec());
         }
         Ok(far)
     }

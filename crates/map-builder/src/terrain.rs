@@ -8,7 +8,7 @@ use crate::network::WayAttrs;
 use crate::port::Harbours;
 use crate::road::{Nearest, Road};
 use crate::site::Forecourts;
-use geo::{CHUNK_SIZE, ChunkId};
+use geo::ChunkId;
 use glam::DVec2;
 use map_format::{
     BASE_CELLS, BASE_SPACING, BASE_VERTS, FINE_PER_CELL, FINE_SPACING, FINE_VERTS, RefinedMask,
@@ -528,10 +528,4 @@ pub fn value_noise(p: DVec2) -> f64 {
     let south = hash01(x, y, 1) * (1.0 - f.x) + hash01(x + 1, y, 1) * f.x;
     let north = hash01(x, y + 1, 1) * (1.0 - f.x) + hash01(x + 1, y + 1, 1) * f.x;
     south * (1.0 - f.y) + north * f.y
-}
-
-/// Island-wide index range of the chunk's far-terrain samples.
-pub fn far_position(first_chunk: [i32; 2], column: usize, row: usize) -> DVec2 {
-    DVec2::new(f64::from(first_chunk[0]), f64::from(first_chunk[1])) * CHUNK_SIZE
-        + DVec2::new(column as f64, row as f64) * map_format::FAR_SPACING
 }

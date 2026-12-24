@@ -173,17 +173,19 @@ fn damaged_files_are_rejected_without_panicking() {
 
 #[test]
 fn far_terrain_survives_a_round_trip() {
-    let mut far = FarTerrain {
-        island: Island::Java,
-        synthetic: false,
-        first_chunk: [-5, 3],
-        chunks: [2, 3],
-        heights: vec![],
-        classes: vec![],
+    let mut far = FarTerrain::new(Island::Java, false, [-5, 3], [12, 3]);
+    assert_eq!(far.size(), [2, 1]);
+    let n = FAR_SIDE * FAR_SIDE;
+    let block = FarBlock {
+        heights: (0..n as i32).map(|i| i * 1000).collect(),
+        classes: vec![land::FOREST; n],
     };
-    let n = far.columns() * far.rows();
-    far.heights = (0..n as i32).map(|i| i * 1000).collect();
-    far.classes = vec![land::FOREST; n];
+    far.insert([1, 0], &block);
+    assert_eq!(far.block([1, 0]).unwrap(), Some(block));
+    assert_eq!(far.block([0, 0]).unwrap(), None);
+    // One height before the block, and beyond the edge the last one again.
+    assert_eq!(far.place([1, 0], FAR_SIDE).x, 3.0 * 512.0 - 64.0);
+    assert_eq!(far.place([1, 0], 2 * FAR_SIDE - 1).x, 7.0 * 512.0);
     assert_eq!(FarTerrain::decode(&far.encode()).unwrap(), far);
 }
 

@@ -19,6 +19,15 @@ struct Block {
     tiles: HashMap<ChunkId, Gd<MeshInstance3D>>,
 }
 
+impl Block {
+    fn free(mut self) {
+        self.whole.queue_free();
+        for (_, mut tile) in self.tiles {
+            tile.queue_free();
+        }
+    }
+}
+
 pub struct FarGround {
     island: Rc<Island>,
     parent: Gd<Node3D>,
@@ -26,7 +35,14 @@ pub struct FarGround {
     origin: DVec2,
     blocks: HashMap<ChunkId, Block>,
     hidden: HashSet<ChunkId>,
+    /// Where the player was when somebody last looked which blocks are near.
+    looked_from: DVec2,
+    /// Blocks to come, the nearest last.
+    missing: Vec<ChunkId>,
 }
+
+/// Metres to go before looking again.
+const LOOK_AGAIN: f64 = 500.0;
 
 impl FarGround {
     pub fn new(
@@ -36,19 +52,59 @@ impl FarGround {
         origin: DVec2,
     ) -> Self {
         let mut ground = Self {
-            island: island.clone(),
+            island,
             parent,
             material,
             origin,
             blocks: HashMap::new(),
             hidden: HashSet::new(),
+            looked_from: origin,
+            missing: Vec::new(),
         };
-        for (corner, mesh) in &island.blocks {
-            let whole = ground.show(mesh, *corner);
-            let tiles = HashMap::new();
-            ground.blocks.insert(*corner, Block { whole, tiles });
+        // The player starts close to the origin.
+        ground.look_around(origin);
+        while let Some(corner) = ground.missing.pop() {
+            ground.add(corner);
         }
         ground
+    }
+
+    /// Call once per frame. Makes at most one block.
+    pub fn update(&mut self, here: DVec2) {
+        if here.distance(self.looked_from) > LOOK_AGAIN {
+            self.look_around(here);
+        }
+        if let Some(corner) = self.missing.pop() {
+            self.add(corner);
+        }
+    }
+
+    fn look_around(&mut self, here: DVec2) {
+        self.looked_from = here;
+        for corner in self.island.forget(here) {
+            if let Some(block) = self.blocks.remove(&corner) {
+                block.free();
+            }
+        }
+        self.missing = self.island.blocks_near(here);
+        self.missing.retain(|c| !self.blocks.contains_key(c));
+        self.missing.reverse();
+    }
+
+    fn add(&mut self, corner: ChunkId) {
+        let Some(mesh) = self.island.mesh(corner) else {
+            return;
+        };
+        let whole = self.show(&mesh, corner);
+        let tiles = HashMap::new();
+        self.blocks.insert(corner, Block { whole, tiles });
+        let hidden = self.hidden.iter().copied();
+        let inside: Vec<_> = hidden
+            .filter(|&id| self.island.corner(id) == corner)
+            .collect();
+        for id in inside {
+            self.make_way(id);
+        }
     }
 
     fn show(&mut self, mesh: &Gd<ArrayMesh>, id: ChunkId) -> Gd<MeshInstance3D> {
@@ -64,14 +120,16 @@ impl FarGround {
 
     /// The chunk itself is drawn now.
     pub fn hide(&mut self, id: ChunkId) {
-        if !self.hidden.insert(id) {
-            return;
+        if self.hidden.insert(id) {
+            self.make_way(id);
         }
+    }
+
+    fn make_way(&mut self, id: ChunkId) {
         let corner = self.island.corner(id);
         if self.blocks.get(&corner).is_some_and(|b| b.tiles.is_empty()) {
-            for t in self.island.tiles_of(corner) {
-                let mesh = Surface::from(&self.island.tile(t)).to_mesh();
-                let node = self.show(&mesh, t);
+            for (t, tile) in self.island.tiles(corner) {
+                let node = self.show(&Surface::from(&tile).to_mesh(), t);
                 let block = self.blocks.get_mut(&corner).expect("just seen");
                 block.tiles.insert(t, node);
             }
@@ -115,11 +173,8 @@ impl FarGround {
     }
 
     pub fn close(&mut self) {
-        for (_, mut block) in self.blocks.drain() {
-            block.whole.queue_free();
-            for (_, mut tile) in block.tiles.drain() {
-                tile.queue_free();
-            }
+        for (_, block) in self.blocks.drain() {
+            block.free();
         }
     }
 }
