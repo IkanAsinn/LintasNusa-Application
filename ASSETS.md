@@ -23,6 +23,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Bentuk pohon, kelapa, pisang, perdu, rumput, dan gambar jauhnya | `godot/assets/plants/` | Dibuat untuk proyek ini dengan `tools/assets/make_plants.py` dan `bake_foliage.py` | Proyek Lintas Nusa | CC0 |
 | Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
 | Noise awan 3D, 64 x 64 x 64 | `godot/assets/textures/cloud_noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_cloud_noise.py` | Proyek Lintas Nusa | CC0 |
+| Suara telolet, "Klakson Telolet (Indonesian Big Bus Custom Horn)" | `crates/game/assets/telolet.wav` | [Freesound 371450](https://freesound.org/people/redafs/sounds/371450/). Diambil dari file pratinjaunya, lalu dijadikan mono 32 kHz dengan ffmpeg | redafs | CC0 |
 
 ## Data peta
 
@@ -30,7 +31,7 @@ Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyata
 
 | Data | Dipakai untuk | Sumber | Lisensi |
 |---|---|---|---|
-| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/merak`, `data/sitinjau` | [OpenStreetMap](https://www.openstreetmap.org/copyright), lewat [OpenStreetMap France](https://download.openstreetmap.fr/extracts/) (Lampung) dan BBBike (Selat Sunda, Sitinjau Lauik) | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
+| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/merak`, `data/sitinjau` | [OpenStreetMap](https://www.openstreetmap.org/copyright), lewat [OpenStreetMap France](https://download.openstreetmap.fr/extracts/) (Lampung, Banten) dan BBBike (Sitinjau Lauik) | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
 | Copernicus DEM GLO-30 | `data/bakauheni`, `data/merak`, `data/sitinjau` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
 
 ## Bahan dari luar
@@ -64,6 +65,6 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 ## Catatan
 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
-- Semua suara (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Tidak ada rekaman.
+- Suara lain (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Satu-satunya rekaman adalah telolet di tabel di atas.
 - Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Tulisannya digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
 - "SPBU Lintas Nusa", "Toko Singgah", operator feri "Lintas Nusa", dan "KMP Selat Mayang" adalah nama fiktif. Bentuk semua kendaraan tidak meniru kendaraan tertentu. Nama model asli hanya muncul sebagai teks pembanding "real life".

@@ -72,3 +72,24 @@ points = [
     4231273938,
 ]
 note = "Dari pelataran ke jalan keluar"
+
+# Simpang tol Cilegon Barat. Dua jalan penghubung berakhir di jalan kecil ini,
+# yang di OSM bertanda "unclassified" dan biasanya tidak dibangun.
+[ways."663274928"]
+class = "tertiary"
+note = "Simpang tol Cilegon Barat"
+
+[ways."692942075"]
+class = "tertiary"
+note = "Simpang tol Cilegon Barat"
+
+[ways."692942076"]
+class = "tertiary"
+note = "Simpang tol Cilegon Barat"
+
+# Sambungan 16 m di Balaraja. OSM memperkirakan lebarnya 6,5 m untuk empat
+# lajur. Untuk jalan biasa itu terlalu sempit, tetapi di sini lebarnya cocok.
+[ways."1227356326"]
+width_m = 6.5
+lanes = 2
+note = "Sambungan pendek ke jalan masuk tol Balaraja Barat"

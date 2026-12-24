@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Panjang** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak** di Banten yang dihubungkan feri, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Panjang** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak-Balaraja** di Banten (tol Merak-Jakarta sampai Balaraja, Cilegon, dan Serang) yang dihubungkan feri, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -38,24 +38,26 @@ Main:
 godot --path godot
 ```
 
-### Ruas asli Bakauheni-Panjang dan Merak
+### Ruas asli Bakauheni-Panjang dan Merak-Balaraja
 
-Butuh empat file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
+Butuh enam file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
 
 | File | Dari mana |
 |---|---|
 | `data/raw/osm/lampung.osm.pbf` (35 MB) | Provinsi Lampung dari [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/indonesia/lampung.osm.pbf), untuk Bakauheni |
-| `data/raw/osm/selat-sunda.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 5,985 sampai 5,875 LS dan 105,97 sampai 106,05 BT, untuk Merak |
+| `data/raw/osm/banten.osm.pbf` (77 MB) | Provinsi Banten dari [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/indonesia/banten.osm.pbf), untuk Merak-Balaraja |
 | `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif` (30 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E105_00_DEM/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif) |
 | `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif` (1 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E106_00_DEM/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif) |
+| `data/raw/dem/Copernicus_DSM_COG_10_S07_00_E105_00_DEM.tif` (14 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E105_00_DEM/Copernicus_DSM_COG_10_S07_00_E105_00_DEM.tif) |
+| `data/raw/dem/Copernicus_DSM_COG_10_S07_00_E106_00_DEM.tif` (46 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E106_00_DEM/Copernicus_DSM_COG_10_S07_00_E106_00_DEM.tif) |
 
-Bangun Bakauheni, sekitar dua setengah menit di 4 inti:
+Bangun Bakauheni, beberapa menit di 4 inti:
 
 ```bash
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
 ```
 
-Bangun Merak. Feri butuh kedua folder ini berdampingan:
+Bangun Merak-Balaraja, sekitar tiga menit di 4 inti. Feri butuh kedua folder ini berdampingan:
 
 ```bash
 cargo run --release -p map-builder -- build --source data/merak --out data/build/merak
@@ -89,6 +91,18 @@ Main, mulai di Merak:
 
 ```bash
 godot --path godot -- --map=../data/build/merak
+```
+
+Main, mulai di jalan tol ke arah Jakarta:
+
+```bash
+godot --path godot -- --map=../data/build/merak --start=-5.983657,106.032825
+```
+
+Main, mulai di jalan tol di Balaraja ke arah Merak:
+
+```bash
+godot --path godot -- --map=../data/build/merak --start=-6.201728,106.499775
 ```
 
 ### Ruas asli Sitinjau Lauik
@@ -132,8 +146,8 @@ Di mobil:
 | C | Y | △ | Kamera belakang atau kabin |
 | B | Stik kanan | Stik kanan | Menoleh |
 | L | B | ○ | Lampu |
-| H | Tekan stik kiri | L3 | Klakson |
-| R | View | Create/Share | Kembali ke jalan terdekat |
+| H | Tekan stik kiri | L3 | Klakson. Bus memakai telolet, dan bus lain di dekatmu menjawab |
+| R | View | Create/Share | Kembali ke jalan terdekat. Mobil yang terguling, tenggelam, atau keluar peta kembali sendiri |
 | **F** | **D-pad atas** | **D-pad atas** | **Menu kendaraan: keluar, tidur sampai pagi dan istirahat dua jam (tidak di motor), ganti dan kustom kendaraan, mode foto, peta besar** |
 | N | lewat menu mobil | lewat menu mobil | Peta besar |
 | P | lewat menu mobil | lewat menu mobil | Mode foto |
@@ -156,6 +170,8 @@ Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan sa
 SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan, Emperion, Hakobi, bus Tenryu Liner, dan kedua truk memakai solar, sisanya bensin.
 
 **Garasi.** Baris pertama mengganti kendaraan: Raizan, Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, minibus Hakobi, bus Tenryu Liner, truk Goriki 6 dan Daitetsu 26, dan motor Suzume 125, Raiko 250RR, Ryujin 1000RR. Sebelum jalan, game bertanya apakah mau memilih dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
+
+**Klakson.** Bus memakai telolet, dan garasi punya enam polanya untuk kendaraan apa pun. Untuk memakai suaramu sendiri, pilih "Klakson sendiri" di garasi lalu tekan Enter: folder data game terbuka. Taruh di sana file bernama `klakson.mp3`, `klakson.ogg`, atau `klakson.wav`, paling lama 30 detik. Tekan klakson sekali untuk memutar, sekali lagi untuk berhenti. File itu hanya ada di komputermu.
 
 **Lalu lintas.** Mobil, motor, truk, dan bus lain ikut di jalan. Kepadatannya diganti di menu kendaraan: Kosong, Sepi, Sedang, atau Ramai. Mereka menyalip, memberi jalan di simpangan, dan berhenti di lampu merah. Jumlah dan perilakunya perkiraan, bukan data lalu lintas asli.
 

@@ -374,3 +374,43 @@ Tiga hal dibenahi untuk ruas ini, dan berlaku juga di peta lain:
 Peta berakhir di batas chunk, dan mobil yang lewat jatuh ke laut. Sekarang mobil ditaruh lagi di jalan yang mengarah kembali, dengan pesan. Di jalan satu arah dipakai jalur sebaliknya. Tombol reset juga tidak menaruh mobil lebih dekat dari 12 m ke batas.
 
 Dinding atau portal di jalan ditolak untuk sekarang: di jalan tol 100 km/jam itu berarti tabrakan, dan letaknya berubah setiap kali peta diperluas.
+
+## D53. Mobil yang tidak bisa jalan sendiri ditolong
+
+Tombol kembali ke jalan sudah ada, dan mobil yang tenggelam atau berada di bawah tanah sudah dipindahkan otomatis. Tiga keadaan belum ditangani:
+
+- **Mobil pemain terguling.** Kalau miring lebih dari 60 derajat dan diam 2,5 detik, mobil ditaruh di jalan terdekat, dengan pesan. Mobil yang jatuh dari jembatan tetapi tetap berdiri di atas rodanya dibiarkan, karena tanah di luar jalan memang boleh dijelajahi.
+- **Tersangkut.** Gas diinjak empat detik tanpa bergerak memunculkan petunjuk tombolnya. Mobil tidak dipindah sendiri, supaya pemain yang sedang menahan gas di belakang truk tidak tiba-tiba hilang dari antrean.
+- **Kendaraan lain yang terlempar jauh dari lajurnya.** Sebelumnya terus berdiri dengan lampu hazard sampai pemain pergi. Sekarang, 25 detik setelah tertabrak, kendaraan itu ditaruh lagi di lajurnya begitu tempatnya kosong (`Traffic::put_home`).
+
+## D54. Telolet
+
+Bus membawa klakson angin, ditandai `air_horns` di file kendaraannya. Bawaannya telolet tiga nada, dan di garasi ada enam pola. Sekali tekan, polanya dimainkan sampai selesai.
+
+Suaranya **rekaman asli** dari Freesound berlisensi CC0 (`ASSETS.md`), bukan nada buatan seperti klakson lain. Isinya hanya tiga nada klakson dalam beberapa pola, tanpa potongan lagu. Rekaman telolet lain yang ditemukan memainkan lagu orang atau tidak punya lisensi yang jelas, jadi tidak dipakai. File WAV-nya ditanam di program (0,9 MB), karena seluruh suara dicampur di `synth.rs` tanpa Godot. Letak tiap pola di rekaman itu ditulis di kode.
+
+Pola keenam, "Telolet joget", melodinya buatan sendiri. Bunyinya tetap dari rekaman itu: tiga klakson yang terdengar sendiri-sendiri, dan dua nada tinggi dari klakson yang diputar lebih cepat. Telolet "Magic in the Air" yang diminta tidak dipakai, karena itu lagu Magic System yang masih berhak cipta.
+
+**Klakson sendiri.** Pemain boleh memakai file suaranya sendiri: `klakson.mp3`, `.ogg`, atau `.wav` di folder data game (`own_horn.rs`). File itu tetap di komputernya, tidak masuk repo, dan hanya dipakai kendaraan pemain. Paling lama 30 detik. Tekan sekali untuk memutar, tekan lagi untuk berhenti.
+
+Bus lain menjawab klakson pemain dalam jarak 70 m, dan menyapa pemain yang berdiri di dekat jalan. Satu bus paling cepat menjawab lagi setelah 12 detik. Di antrean bus tetap memakai klakson biasa.
+
+## D55. Persimpangan rapat, bundaran, dan bahu yang berdempetan
+
+Jalan di Cilegon dan Serang membuka kesalahan yang tidak muncul di Bakauheni. Semuanya dibenahi di `map-builder`, jadi berlaku di semua peta:
+
+- **Persimpangan yang berdempetan bekerja sebagai satu.** Lajur menyambung lewat semua mulut simpang di dalamnya, dan jalan keluar yang melawan arah atau memutar tajam hanya dipakai kalau tidak ada yang lain. Belokan paling sempit berjari-jari 7 m.
+- **Bundaran tidak putus di titik awalnya.** Garis jalan yang tertutup punya titik awal di peta. Kalau mulut simpang jatuh di situ, bundarannya kehilangan lajur.
+- **Bahu dibagi dua.** Dua jalan yang berdampingan dengan beda tinggi 0,2 sampai 2,5 m tidak lagi menaruh bahunya di atas aspal sebelahnya. Bahu tersempit 0,15 m.
+- **Mulut simpang yang terlipat** dibalik supaya permukaannya menghadap ke atas.
+- **Pagar** dilepas di tempat jalan lain masuk, dan di tanah berdiri paling dekat 0,32 m dari aspal.
+
+Tes baru memeriksa undakan di bawah roda: paling tinggi 0,30 m di tengah lajur dan 0,45 m di bawah roda, 0,8 m di kiri dan kanannya. Batas kedua lebih longgar karena roda bagian dalam boleh memotong bahu di belokan.
+
+## D56. Merak-Balaraja, tahap kedua perluasan
+
+Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStreetMap France: tol Merak-Jakarta sampai Balaraja (106,50 BT), jalan lama lewat Cilegon dan Serang, dan pangkal tol Serang-Panimbang. Nama foldernya tetap karena feri memakainya.
+
+**Berhenti di Balaraja, belum di Jakarta.** Peta percobaan sampai tepi Jakarta (106,72 BT) berhasil dibangun, tetapi butuh 505 detik dan 3.089 MB untuk 605.721 bangunan, dan belum diperiksa. Tangerang dan Jakarta menjadi tahap berikutnya.
+
+**Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
