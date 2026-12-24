@@ -585,6 +585,7 @@ mod tests {
         fn poles(&self) -> Vec<Pole> {
             let courts = Forecourts::default();
             let harbours = crate::port::Harbours::default();
+            let landmarks = crate::landmark::Landmarks::default();
             let mapped = crate::mapped::Mapped::default();
             let ground = Ground::new(
                 &self.field,
@@ -593,6 +594,7 @@ mod tests {
                 &self.mouths,
                 &courts,
                 &harbours,
+                &landmarks,
                 &mapped,
                 70.0,
             );

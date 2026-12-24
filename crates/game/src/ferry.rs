@@ -4,6 +4,7 @@
 use crate::convert::to_godot;
 use crate::convoy::{Convoy, Mount, QUEUES, STOP, YARD};
 use crate::island::Island;
+use crate::landmark::Monument;
 use crate::streamer::{GROUND_LAYER, Look, OBSTACLE_LAYER};
 use crate::voyage::{Frame, Voyage};
 use geo::{Mercator, WorldPos};
@@ -67,7 +68,7 @@ fn child(root: &Gd<Node3D>, name: &str) -> Option<Gd<Node3D>> {
 }
 
 /// A mesh that stops people and wheels.
-struct Solid {
+pub struct Solid {
     body: Rid,
     _shape: Gd<Shape3D>,
 }
@@ -86,6 +87,10 @@ impl Solid {
             .ok()?;
         let shape: Gd<Shape3D> = mesh.get_mesh()?.create_trimesh_shape()?.upcast();
         mesh.queue_free();
+        Some(Self::with(shape, space))
+    }
+
+    pub fn with(shape: Gd<Shape3D>, space: Rid) -> Self {
         let mut server = PhysicsServer3D::singleton();
         let body = server.body_create();
         server.body_set_mode(body, BodyMode::STATIC);
@@ -93,13 +98,13 @@ impl Solid {
         server.body_set_collision_mask(body, 0);
         server.body_add_shape(body, shape.get_rid());
         server.body_set_space(body, space);
-        Some(Self {
+        Self {
             body,
             _shape: shape,
-        })
+        }
     }
 
-    fn place(&self, at: Transform3D) {
+    pub fn place(&self, at: Transform3D) {
         PhysicsServer3D::singleton().body_set_state(
             self.body,
             BodyState::TRANSFORM,
@@ -349,6 +354,7 @@ pub struct Shore {
     there: Mercator,
     here: Mercator,
     hills: Vec<(Gd<MeshInstance3D>, DVec2)>,
+    landmarks: Vec<Monument>,
 }
 
 impl Shore {
@@ -477,6 +483,9 @@ impl Harbour {
         if let Some(shore) = self.shore.take() {
             for (mut hill, _) in shore.hills {
                 hill.queue_free();
+            }
+            for landmark in shore.landmarks {
+                landmark.close();
             }
         }
     }
@@ -610,6 +619,10 @@ impl Harbour {
                 self.parent.add_child(&block);
                 hills.push((block, corner));
             }
+            let landmarks = island.manifest.landmarks.iter();
+            let landmarks = landmarks
+                .map(|l| Monument::new(l, &self.look.landmarks, &mut self.parent, &to_here))
+                .collect();
             if !self.islands.iter().any(|i| i.folder == folder) {
                 self.islands.insert(0, island.clone());
             }
@@ -620,6 +633,7 @@ impl Harbour {
                 there,
                 here,
                 hills,
+                landmarks,
             })
         });
         match shore {
@@ -634,6 +648,9 @@ impl Harbour {
         for (hill, corner) in self.shore.iter_mut().flat_map(|s| &mut s.hills) {
             let at = WorldPos::new(corner.x, corner.y, 0.0).to_local(origin);
             hill.set_position(to_godot(at));
+        }
+        for landmark in self.shore.iter_mut().flat_map(|s| &mut s.landmarks) {
+            landmark.move_to_origin(origin);
         }
     }
 

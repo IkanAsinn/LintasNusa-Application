@@ -2,6 +2,7 @@
 
 use crate::dem::HeightField;
 use crate::junction::Mouth;
+use crate::landmark::Landmarks;
 use crate::mapped::Mapped;
 use crate::network::WayAttrs;
 use crate::port::Harbours;
@@ -53,6 +54,7 @@ pub struct Ground<'a> {
     mouth_index: BTreeMap<(i32, i32), Vec<u32>>,
     courts: &'a Forecourts,
     harbours: &'a Harbours,
+    landmarks: &'a Landmarks,
     mapped: &'a Mapped,
     index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
     /// What [`turn_clearance`] says for every interval of every road.
@@ -91,6 +93,7 @@ impl<'a> Ground<'a> {
         mouths: &'a [Mouth],
         courts: &'a Forecourts,
         harbours: &'a Harbours,
+        landmarks: &'a Landmarks,
         mapped: &'a Mapped,
         reach: f64,
     ) -> Self {
@@ -130,6 +133,7 @@ impl<'a> Ground<'a> {
             mouth_index,
             courts,
             harbours,
+            landmarks,
             mapped,
             index,
             turns: roads
@@ -236,7 +240,8 @@ impl<'a> Ground<'a> {
                 target + x * (CUT_SLOPE + SLOPE_GROWTH * x),
             ));
         }
-        for e in self.harbours.earthworks(p, self.reach) {
+        let yards = self.harbours.earthworks(p, self.reach);
+        for e in yards.chain(self.landmarks.earthworks(p, self.reach)) {
             limits.push((e.rank, Structure::None, e.low, e.high));
         }
         // The nearest road decides last. At equal distance (the end of a
@@ -281,14 +286,21 @@ impl<'a> Ground<'a> {
         Some((way.normalize_or_zero(), distance))
     }
 
-    /// Distance from the nearest road, forecourt or port, up to the reach.
+    /// Distance from the nearest road, forecourt, port or landmark, up to the
+    /// reach.
     pub fn road_distance(&self, p: DVec2) -> f64 {
-        self.pavement_distance(p).min(self.harbours.distance(p))
+        let yard = self.harbours.distance(p).min(self.landmarks.distance(p));
+        self.pavement_distance(p).min(yard)
     }
 
     /// Distance from the nearest ferry port, 0 on its yard.
     pub fn port_distance(&self, p: DVec2) -> f64 {
         self.harbours.distance(p)
+    }
+
+    /// Distance from the paving around the nearest landmark, 0 on it.
+    pub fn landmark_distance(&self, p: DVec2) -> f64 {
+        self.landmarks.distance(p)
     }
 
     fn pavement_distance(&self, p: DVec2) -> f64 {

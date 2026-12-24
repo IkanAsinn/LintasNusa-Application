@@ -54,3 +54,19 @@ channel = [
 [ports.at]
 lat = -5.8738479
 lon = 105.7502382
+
+# Tempat: node OSM 11007638844 (historic=monument, name=Menara Siger). Ukuran 50 x
+# 11 m dan tinggi 32 m ada di model. Tiga hal di bawah ini bukan data:
+# - heading_deg disimpulkan dari bentuk pelataran di OSM (way 381413132), yang
+#   memanjang ke arah sekitar 20 derajat. Sisi depannya menghadap laut.
+# - level_m dipilih dari model elevasi, yang di punggung bukit ini memberi 56 sampai
+#   65 m. Wikipedia menyebut bukit setinggi sekitar 110 m, sedangkan model elevasi
+#   tidak lebih dari 67 m dalam jarak 240 m dari menara.
+# - Teras dan lampu sorot pada model.
+[[landmarks]]
+kind = "siger_tower"
+name = "Menara Siger"
+at = { lat = -5.8653476, lon = 105.7497984 }
+heading_deg = 110.0
+level_m = 60.0
+note = "Tempat dari OSM (node 11007638844), arah dan tinggi pelataran perkiraan"

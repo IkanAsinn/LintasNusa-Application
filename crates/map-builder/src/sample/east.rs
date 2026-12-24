@@ -169,6 +169,7 @@ pub(super) fn write(dir: &Path) -> Result<()> {
         roads: None,
         corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Timur", WEST)],
+        landmarks: Vec::new(),
     };
     let overrides = "# Manual corrections per OSM way. Negative ids are synthetic ways.\n\
          [ways.\"-7\"]\nmax_grade = 0.19\n\

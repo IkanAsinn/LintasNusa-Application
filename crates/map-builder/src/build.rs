@@ -4,6 +4,7 @@ use crate::coast::Coast;
 use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
 use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths, settle_connectors};
+use crate::landmark::Landmarks;
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::Mapped;
 use crate::network::{Network, Selection, build_network, named_class};
@@ -168,6 +169,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let pois = read_pois(&osm, &projection);
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
     let mapped = Mapped::read(&osm, &projection);
+    let landmarks = Landmarks::read(&source.landmarks, &projection);
     let ground = Ground::new(
         &field,
         &roads,
@@ -175,6 +177,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &mouths,
         &courts,
         &harbours,
+        &landmarks,
         &mapped,
         defaults.earthwork_reach_m,
     );
@@ -306,6 +309,13 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
              menutup jalan atau bangunan lain, {steep} di tanah miring, {large} terlalu besar"
         );
     }
+    for l in &source.landmarks {
+        let _ = writeln!(
+            report,
+            "Tengara: {} di {:.6}, {:.6}, pelataran {:.1} m di atas laut. {}",
+            l.name, l.at.lat, l.at.lon, l.level_m, l.note
+        );
+    }
     let passing = roads.iter().flat_map(|r| r.stations.iter().zip(&r.passing));
     let share = passing.fold([0.0, 0.0], |[open, all], (_, p)| {
         let ways = p.iter().filter(|&&p| p).count() as f64;
@@ -337,6 +347,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
             far_terrain: FAR_FILE.into(),
             chunks: ids.iter().map(|id| [id.x, id.y]).collect(),
             ports: harbours.list.iter().map(|h| h.port.clone()).collect(),
+            landmarks: landmarks.placed().cloned().collect(),
         },
         atlas: draw_atlas(&osm, &network, &roads, &chunks, &harbours),
         chunks,

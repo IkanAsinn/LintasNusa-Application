@@ -6,6 +6,7 @@
 use crate::convert::{Surface, to_godot};
 use crate::far_ground::FarGround;
 use crate::island::Island;
+use crate::landmark::{LandmarkModels, Monument};
 use crate::scenery::*;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
@@ -159,6 +160,7 @@ pub struct Look {
     road: Option<Gd<Material>>,
     plain: Option<Gd<Material>>,
     models: Models,
+    pub landmarks: LandmarkModels,
 }
 
 impl Look {
@@ -170,6 +172,7 @@ impl Look {
             road: load_material("res://materials/road.tres"),
             plain: load_material("res://materials/car.tres"),
             models,
+            landmarks: LandmarkModels::load()?,
         }))
     }
 }
@@ -180,6 +183,7 @@ pub struct Streamer {
     live: HashMap<ChunkId, Live>,
     requested: HashSet<ChunkId>,
     far: FarGround,
+    landmarks: Vec<Monument>,
     pub look: Rc<Look>,
     parent: Gd<Node3D>,
     space: Rid,
@@ -224,7 +228,7 @@ pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk, String> {
 impl Streamer {
     pub fn new(
         island: Rc<Island>,
-        parent: Gd<Node3D>,
+        mut parent: Gd<Node3D>,
         space: Rid,
         origin: DVec2,
         look: Rc<Look>,
@@ -258,12 +262,25 @@ impl Streamer {
             .collect();
         let material = look.terrain.clone();
         let far = FarGround::new(island.clone(), parent.clone(), material, origin);
+        let mut landmarks: Vec<Monument> = manifest
+            .landmarks
+            .iter()
+            .map(|l| {
+                let mut monument = Monument::new(l, &look.landmarks, &mut parent, &|p| p);
+                monument.make_solid(&look.landmarks, space);
+                monument
+            })
+            .collect();
+        for landmark in &mut landmarks {
+            landmark.move_to_origin(origin);
+        }
         Self {
             island,
             known,
             live: HashMap::new(),
             requested: HashSet::new(),
             far,
+            landmarks,
             look,
             parent,
             space,
@@ -481,6 +498,9 @@ impl Streamer {
             }
         }
         self.far.move_to_origin(origin);
+        for landmark in &mut self.landmarks {
+            landmark.move_to_origin(origin);
+        }
     }
 
     /// Takes everything out of the world, before another map comes.
@@ -490,6 +510,9 @@ impl Streamer {
             live.root.queue_free();
         }
         self.far.close();
+        for landmark in self.landmarks.drain(..) {
+            landmark.close();
+        }
     }
 
     /// Share of the chunks around a point that are ready, from 0 to 1.

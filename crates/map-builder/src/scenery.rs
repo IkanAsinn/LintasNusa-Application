@@ -4,6 +4,7 @@
 //! buildings and trees will replace it where real data has them.
 
 use crate::build::yaw_units;
+use crate::landmark;
 use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
 use crate::port::{self, Harbours};
@@ -873,6 +874,7 @@ pub fn scatter_plants(
                 continue;
             };
             if from_road < clearance
+                || ground.landmark_distance(p) < landmark::CLEARING
                 || village.near_house(p, HOUSE_CLEARANCE)
                 || village.is_taken(p, 0.3)
             {

@@ -2,7 +2,7 @@
 //!
 //! Pipeline: `osm` + `dem` -> `network` (which ways form one road) ->
 //! `alignment` (smooth plan) -> `profile` (smooth heights) -> `road` ->
-//! `junction`, `passing`, `lanes`, `signals`, `port`, `terrain`, `scenery` -> `build`
+//! `junction`, `passing`, `lanes`, `signals`, `port`, `landmark`, `terrain`, `scenery` -> `build`
 //! (chunks on disk).
 
 pub mod alignment;
@@ -12,6 +12,7 @@ pub mod config;
 pub mod dem;
 pub mod glb;
 pub mod junction;
+pub mod landmark;
 pub mod lanes;
 mod mapped;
 pub mod network;

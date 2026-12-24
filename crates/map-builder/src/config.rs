@@ -1,7 +1,7 @@
 use crate::osm::{OsmData, Way};
 use crate::{Result, in_file};
 use geo::{Island, LatLon};
-use map_format::{RegionText, RoadClass, RoadSurface};
+use map_format::{LandmarkKind, RegionText, RoadClass, RoadSurface};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -232,6 +232,22 @@ pub struct RegionSource {
     pub corridor_m: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<PortSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landmarks: Vec<LandmarkSource>,
+}
+
+/// A landmark as people write it down. See [`map_format::Landmark`].
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LandmarkSource {
+    pub kind: LandmarkKind,
+    pub name: String,
+    pub at: LatLon,
+    pub heading_deg: f64,
+    /// Height of its paving above the sea.
+    pub level_m: f64,
+    /// Where all this comes from, for the report.
+    pub note: String,
 }
 
 impl RegionSource {

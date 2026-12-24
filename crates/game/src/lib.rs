@@ -23,6 +23,7 @@ mod garage;
 mod graphics;
 mod interlude;
 mod island;
+mod landmark;
 mod lang;
 mod machine;
 mod minimap;

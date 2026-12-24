@@ -23,7 +23,7 @@ const LANDING: f64 = 30.0;
 pub const LEVEL_STRETCH: f64 = 50.0;
 
 /// Left, right, back and front, in the frame of the port.
-type Area = [f64; 4];
+pub type Area = [f64; 4];
 const APRON: Area = [-52.0, 28.0, ROAD_END, 0.0];
 /// Part of the yard with solid ground under it. Further out the model has a
 /// quay wall down to [`WALL_FOOT`].
@@ -66,7 +66,7 @@ const PLACED: [(ObjectKind, [f64; 2], [f64; 2]); 9] = [
 ];
 
 /// Distance outside an area, or how deep inside it as a negative number.
-fn signed_distance(p: DVec2, [left, right, back, front]: Area) -> f64 {
+pub fn signed_distance(p: DVec2, [left, right, back, front]: Area) -> f64 {
     let out = DVec2::new((left - p.x).max(p.x - right), (back - p.y).max(p.y - front));
     out.max(DVec2::ZERO).length() + out.max_element().min(0.0)
 }

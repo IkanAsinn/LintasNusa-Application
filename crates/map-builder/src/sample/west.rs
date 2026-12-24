@@ -121,6 +121,7 @@ pub(super) fn write(dir: &Path) -> Result<()> {
         roads: None,
         corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Barat", EAST)],
+        landmarks: Vec::new(),
     };
     write_source(dir, &source, &draw(&canvas, &to_port), &[sheet], None)
 }
