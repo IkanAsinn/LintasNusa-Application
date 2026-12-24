@@ -237,9 +237,9 @@ impl Village {
         }
         village.place_stops(projection, roads, ground, courts, pois);
         village.furnish_ports(projection, harbours);
-        for (i, f) in mapped.buildings.iter().enumerate() {
+        for f in &mapped.buildings {
             if wanted.contains(&ChunkId::containing(island, f.at)) {
-                let result = village.stand(seed, i, f, ground);
+                let result = village.stand(seed, f, ground);
                 village.mapped[result as usize] += 1;
             }
         }
@@ -377,8 +377,8 @@ impl Village {
     }
 
     /// Puts the model that fits best on a mapped building, or a row of them.
-    fn stand(&mut self, seed: u64, index: usize, f: &Footprint, ground: &Ground) -> Fate {
-        let random = |salt: u64| hash01(index as i64, 11, seed.wrapping_mul(151) + salt);
+    fn stand(&mut self, seed: u64, f: &Footprint, ground: &Ground) -> Fate {
+        let random = |salt: u64| hash01(f.id, 11, seed.wrapping_mul(151) + salt);
         let road = ground.toward_road(f.at);
         let shop = road.is_some_and(|(_, distance)| distance - f.short / 2.0 < SHOP_DISTANCE);
         // The door is on the side of the road, or else on a long side.

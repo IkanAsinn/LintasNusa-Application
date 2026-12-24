@@ -20,6 +20,9 @@ const SMALLEST: f64 = 16.0;
 /// The smallest rectangle around a mapped building.
 #[derive(Clone, Copy, Debug)]
 pub struct Footprint {
+    /// The way in OSM. Guesses about the building depend on it, and so stay
+    /// the same whatever else is in the file.
+    pub id: i64,
     pub at: DVec2,
     /// Unit vector along the long side.
     pub along: DVec2,
@@ -98,6 +101,7 @@ impl Mapped {
                 if f.long * f.short < SMALLEST {
                     continue;
                 }
+                f.id = way.id;
                 f.levels = way.tag("building:levels").and_then(|l| l.parse().ok());
                 *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
                 mapped.buildings.push(f);
@@ -249,6 +253,7 @@ fn smallest_rectangle(outline: &[DVec2]) -> Option<Footprint> {
         }
         let along = if wide >= deep { u } else { v };
         let found = Footprint {
+            id: 0,
             at: *a + u * (u0 + u1) / 2.0 + v * (v0 + v1) / 2.0,
             along,
             long: wide.max(deep),
@@ -290,6 +295,7 @@ mod tests {
             let at = DVec2::new(f64::from(i % 10) * 18.0, f64::from(i / 10) * 18.0);
             *m.density.entry(cell(at, DENSITY_CELL)).or_default() += 1;
             m.buildings.push(Footprint {
+                id: 0,
                 at,
                 along: DVec2::X,
                 long: 10.0,
