@@ -90,18 +90,33 @@ func _draw() -> void:
 	_draw_scale(font)
 
 
+## The widest roads first. A name that would lie on another one waits until the
+## map shows more room for it.
 func _draw_names(font: Font, to_view: Transform2D) -> void:
+	var taken: Array[Rect2] = [Rect2(size.x - 170.0, 0.0, 170.0, 40.0 + 28.0 * _legend.size())]
 	var done := {}
-	for road: Dictionary in _roads:
-		var points: PackedVector2Array = road.points
-		var p: Vector2 = to_view * points[points.size() / 2]
-		if road.name == "" or done.has(road.name) or not Rect2(Vector2.ZERO, size).grow(-60.0).has_point(p):
+	var roads := _roads.duplicate()
+	roads.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.width > b.width)
+	var view := Rect2(Vector2.ZERO, size).grow(-60.0)
+	for road: Dictionary in roads:
+		if road.name == "" or done.has(road.name):
 			continue
-		done[road.name] = true
 		var wide := font.get_string_size(road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		var at := Vector2(minf(p.x + 14.0, size.x - wide - 12.0), p.y - 10.0)
-		draw_string_outline(font, at, road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, EDGE)
-		draw_string(font, at, road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		var points: PackedVector2Array = road.points
+		# Its middle, else some other place along it.
+		for share: float in [0.5, 0.3, 0.7, 0.1, 0.9]:
+			var p: Vector2 = to_view * points[int((points.size() - 1) * share)]
+			if not view.has_point(p):
+				continue
+			var at := Vector2(minf(p.x + 14.0, size.x - wide - 12.0), p.y - 10.0)
+			var box := Rect2(at + Vector2(-4.0, -18.0), Vector2(wide + 8.0, 26.0))
+			if taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
+				continue
+			taken.append(box)
+			done[road.name] = true
+			draw_string_outline(font, at, road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, EDGE)
+			draw_string(font, at, road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+			break
 
 
 func _draw_legend(font: Font) -> void:

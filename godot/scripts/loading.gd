@@ -73,7 +73,9 @@ func _ready() -> void:
 	box.content_margin_bottom = 5.0
 	card.add_theme_stylebox_override("panel", box)
 	var error := world.error_message()
-	_add_header("Lintas Nusa" if error else world.region_name(), "" if error else world.attribution())
+	_add_header("Lintas Nusa" if error else world.region_name())
+	if not error:
+		_add_sources(world.attribution())
 	var inside := MarginContainer.new()
 	for side in ["left", "right"]:
 		inside.add_theme_constant_override("margin_" + side, 28)
@@ -94,9 +96,22 @@ func _ready() -> void:
 	_lines = _facts_and_tips()
 
 
-func _add_header(title: String, below: String) -> void:
+## Who made the data of the map. The licences ask for the whole text, so it has
+## the width of the screen below the bar.
+func _add_sources(text: String) -> void:
+	var words := Kit.label(text, 14, Color(Kit.CREAM, 0.8))
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	words.offset_left = 80.0
+	words.offset_right = -80.0
+	words.offset_top = -56.0
+	words.offset_bottom = -6.0
+	screen.add_child(words)
+
+
+func _add_header(title: String) -> void:
 	var header := ColorRect.new()
-	header.custom_minimum_size.y = 92.0
+	header.custom_minimum_size.y = 72.0
 	var batik := ShaderMaterial.new()
 	batik.shader = BATIK
 	batik.set_shader_parameter("slant", 0.35)
@@ -106,10 +121,7 @@ func _add_header(title: String, below: String) -> void:
 	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	words.offset_left = 28.0
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_theme_constant_override("separation", -4)
 	words.add_child(Kit.label(title, 40, Kit.CREAM, Kit.bold()))
-	if below:
-		words.add_child(Kit.label(below, 18, Color(Kit.CREAM, 0.9)))
 	header.add_child(words)
 	$Screen/Card/Rows.add_child(header)
 

@@ -968,21 +968,28 @@ impl DriveWorld {
                 .unwrap_or(VEHICLES[0]),
         };
 
-        let test = match argument("drive-test") {
-            Some(_) => {
+        // --start=LAT,LON begins on the lane nearest to a place.
+        let wanted = argument("start").and_then(|a| {
+            let (lat, lon) = a.split_once(',')?;
+            let place = geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?);
+            Some(manifest.island.projection().forward(place))
+        });
+        let testing = argument("drive-test").is_some();
+        let route = match testing || wanted.is_some() {
+            false => None,
+            true => {
                 let chunks = manifest
                     .chunks
                     .iter()
                     .map(|c| read_chunk(&folder, ChunkId::new(manifest.island, c[0], c[1])))
                     .collect::<Result<Vec<_>, _>>()?;
                 let other_way = argument("other-way").is_some();
-                // --start=LAT,LON for a map with more roads than one drive covers.
-                let start = argument("start").and_then(|a| {
-                    let (lat, lon) = a.split_once(',')?;
-                    let place = geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?);
-                    Some(manifest.island.projection().forward(place))
-                });
-                let route = Route::cover(&chunks, other_way, start).ok_or("map has no lanes")?;
+                Some(Route::cover(&chunks, other_way, wanted).ok_or("map has no lanes")?)
+            }
+        };
+        let place = route.as_ref().map(|r| (r.at(0.0), r.direction_at(0.0)));
+        let test = match route {
+            Some(route) if testing => {
                 let options = Options {
                     from: number("from", 0.0),
                     to: number("to", 1.0),
@@ -991,7 +998,7 @@ impl DriveWorld {
                 };
                 Some(DriveTest::new(route, options))
             }
-            None => None,
+            _ => None,
         };
         if let Some(path) = argument("screenshot") {
             self.screenshot = Some(Screenshot {
@@ -1008,9 +1015,10 @@ impl DriveWorld {
         }
 
         let spawn = manifest.spawn;
-        let (start, heading) = match &test {
-            Some(t) => t.start(),
-            None => {
+        let (start, heading) = match (&test, place) {
+            (Some(t), _) => t.start(),
+            (None, Some(place)) => place,
+            (None, None) => {
                 let (sin, cos) = spawn.heading_deg.to_radians().sin_cos();
                 // Behind the eye, out of the picture.
                 let start = fixed_view(|_| None).map(|v| {
