@@ -24,6 +24,11 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
 | Noise awan 3D, 64 x 64 x 64 | `godot/assets/textures/cloud_noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_cloud_noise.py` | Proyek Lintas Nusa | CC0 |
 | Suara telolet, "Klakson Telolet (Indonesian Big Bus Custom Horn)" | `crates/game/assets/telolet.wav` | [Freesound 371450](https://freesound.org/people/redafs/sounds/371450/). Diambil dari file pratinjaunya, lalu dijadikan mono 32 kHz dengan ffmpeg | redafs | CC0 |
+| Rem parkir truk, "air_brakes_loud_fade_out" | `crates/game/assets/air_turbo.wav` | [Freesound 504865](https://freesound.org/s/504865/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | rabbydaw | CC0 |
+| Rem angin bus, "bus coach ext pull up brake air release idle" | `crates/game/assets/air_turbo.wav` | [Freesound 454420](https://freesound.org/s/454420/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | kyles | CC0 |
+| Katup angin truk, "Truck Brakes" | `crates/game/assets/air_turbo.wav` | [Freesound 192170](https://freesound.org/s/192170/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | KnapfordMaster98 | CC0 |
+| Embusan turbo diesel, "Diesel Drive by #1" | `crates/game/assets/air_turbo.wav` | [Freesound 443322](https://freesound.org/s/443322/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | DAVESTALKER | CC0 |
+| Siulan turbo, "Import car revs on Chassis Dyno with Turbo" | `crates/game/assets/air_turbo.wav` | [Freesound 496171](https://freesound.org/s/496171/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | editboy23 | CC0 |
 
 ## Data peta
 
@@ -65,6 +70,6 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 ## Catatan
 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
-- Suara lain (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Satu-satunya rekaman adalah telolet di tabel di atas.
+- Suara lain (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Rekamannya hanya telolet, rem angin, dan turbo di tabel di atas.
 - Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Tulisannya digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
 - "SPBU Lintas Nusa", "Toko Singgah", operator feri "Lintas Nusa", dan "KMP Selat Mayang" adalah nama fiktif. Bentuk semua kendaraan tidak meniru kendaraan tertentu. Nama model asli hanya muncul sebagai teks pembanding "real life".

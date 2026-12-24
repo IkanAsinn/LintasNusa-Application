@@ -39,6 +39,8 @@ pub struct Senses {
     /// Mean speed of the suspension in m/s.
     pub shaking: f32,
     pub throttle: f32,
+    pub brake: f32,
+    pub handbrake: bool,
 }
 
 /// The model of either kind.
@@ -445,6 +447,8 @@ impl Car {
         server.body_apply_central_force(self.body, to_godot(out.force));
         server.body_apply_torque(self.body, to_godot(out.torque));
         self.brake = controls.brake;
+        self.senses.brake = controls.brake;
+        self.senses.handbrake = controls.handbrake > 0.5;
         self.feel(controls.throttle, grip, dt);
         self.before = self.now;
         self.record(&state, origin, controls.steer);

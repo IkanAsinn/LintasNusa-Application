@@ -680,6 +680,13 @@ impl INode3D for DriveWorld {
                     0.0
                 },
                 load: senses.throttle,
+                brake: senses.brake,
+                gear: match d.car.vehicle.telemetry().gear {
+                    Gear::Reverse => 255,
+                    Gear::Neutral => 0,
+                    Gear::Forward(gear) => gear,
+                },
+                parking_brake: d.parked || senses.handbrake,
                 speed: speed.abs(),
                 squeal: senses.sliding,
                 off_road: d.off_road,

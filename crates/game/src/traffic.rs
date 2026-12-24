@@ -831,10 +831,16 @@ impl Others {
             let way = local(o.now.position, origin) - eye;
             let toward = local(o.before.position, origin).distance(eye) - away;
             let speed = o.speed as f32;
+            let (gear, rpm) = turning(speed, design.is_bike, engine.idle_rpm, engine.max_rpm);
+            // Whoever stands keeps a foot on the brake.
+            let slowing = (-o.acceleration as f32 - 0.5) / 3.0;
+            let holding = if speed < 0.2 { 0.4 } else { 0.0 };
             *slot = Passing {
                 id: id + 1,
                 motor: design.params.motor(),
-                rpm: turning(speed, design.is_bike, engine.idle_rpm, engine.max_rpm),
+                rpm,
+                gear,
+                brake: slowing.clamp(holding, 1.0),
                 load: (0.25 + o.acceleration as f32 * 0.35).clamp(0.05, 1.0),
                 speed,
                 gain: (4.0 / away.max(2.5)).powf(1.25),
@@ -899,8 +905,8 @@ pub struct Report {
     pub fastest: f64,
 }
 
-/// Engine speed of somebody who changes gears like most people do.
-fn turning(speed: f32, bike: bool, idle: f32, most: f32) -> f32 {
+/// Gear and engine speed of somebody who changes gears like most people do.
+fn turning(speed: f32, bike: bool, idle: f32, most: f32) -> (u8, f32) {
     let (gears, top) = if bike { (4.0, 26.0) } else { (5.0, 30.0) };
     let share = (speed / top).clamp(0.0, 1.0);
     let gear = (share.powf(0.8) * gears).ceil().max(1.0);
@@ -908,7 +914,8 @@ fn turning(speed: f32, bike: bool, idle: f32, most: f32) -> f32 {
     let begins = ((gear - 1.0) / gears).powf(1.25) * top;
     let within = ((speed - begins) / (ends - begins)).clamp(0.0, 1.0);
     let low = if gear > 1.0 { 0.32 } else { idle / most };
-    (most * (low + (0.58 - low) * within)).max(idle)
+    let rpm = (most * (low + (0.58 - low) * within)).max(idle);
+    (gear as u8, rpm)
 }
 
 fn actors(player: &Player) -> Vec<Actor> {

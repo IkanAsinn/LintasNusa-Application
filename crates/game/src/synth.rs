@@ -12,6 +12,8 @@ pub struct Motor {
     pub cylinders: u8,
     pub diesel: bool,
     pub turbo: bool,
+    /// Compressed air works the brakes and helps the clutch.
+    pub air_brakes: bool,
     /// Swept volume in litres.
     pub litres: f32,
     pub max_rpm: f32,
@@ -23,6 +25,7 @@ impl Default for Motor {
             cylinders: 4,
             diesel: true,
             turbo: true,
+            air_brakes: false,
             litres: 2.4,
             max_rpm: 4300.0,
         }
@@ -40,6 +43,8 @@ pub struct Passing {
     pub motor: Motor,
     pub rpm: f32,
     pub load: f32,
+    pub brake: f32,
+    pub gear: u8,
     pub speed: f32,
     /// How loud the distance leaves it.
     pub gain: f32,
@@ -60,6 +65,11 @@ pub struct Scene {
     pub rpm: f32,
     /// How hard the engine pulls.
     pub load: f32,
+    /// How hard the foot is on the brake.
+    pub brake: f32,
+    /// Any number that differs from gear to gear.
+    pub gear: u8,
+    pub parking_brake: bool,
     /// Metres per second, never negative.
     pub speed: f32,
     /// How close the tyres are to sliding.
@@ -165,7 +175,11 @@ struct Engine {
     clatter: [Filter; 2],
     muffle: Filter,
     spool: f32,
+    /// Seconds into the recorded whistle.
     whistle: f32,
+    /// Seconds into the flutter, and how loud it is.
+    flutter: (f32, f32),
+    pulled: f32,
 }
 
 impl Engine {
@@ -186,7 +200,34 @@ impl Engine {
             muffle: Filter::new(Kind::Low, 1200.0, 0.7),
             spool: 0.0,
             whistle: 0.0,
+            flutter: (f32::MAX, 0.0),
+            pulled: 0.0,
         }
+    }
+
+    /// The turbo as recorded: a whistle that rises with the pressure, and the
+    /// flutter of the air that has nowhere to go when the throttle closes.
+    fn turbo(&mut self, load: f32) -> f32 {
+        // A diesel lives from its turbo; large ones turn slower.
+        let (strength, top) = match (self.motor.diesel, self.motor.litres) {
+            (true, litres) if litres > 4.0 => (0.34, 4300.0),
+            (true, _) => (0.24, 5600.0),
+            (false, _) => (0.10, 6800.0),
+        };
+        self.pulled += (load - self.pulled) * (4.0 / RATE);
+        if self.pulled - load > 0.30 && self.spool > 0.30 && self.flutter.0 > 1.5 {
+            self.flutter = (0.0, strength * (0.5 + self.spool));
+            self.pulled = load;
+        }
+        if self.spool < 0.02 && self.flutter.0 > 1.5 {
+            return 0.0;
+        }
+        let tone = top * (0.45 + 0.55 * self.spool);
+        let long = clips::WHISTLE.seconds();
+        self.whistle = (self.whistle + tone / clips::WHISTLE_HZ / RATE) % long;
+        let whistle = clips::WHISTLE.at(self.whistle) * self.spool * self.spool * strength;
+        self.flutter.0 = (self.flutter.0 + 1.0 / RATE).min(9.0);
+        whistle + clips::FLUTTER.at(self.flutter.0) * self.flutter.1
     }
 
     fn next(&mut self, s: &Scene, noise: &mut Noise) -> f32 {
@@ -227,8 +268,7 @@ impl Engine {
         let boost = s.load * ((share - 0.26) / 0.42).clamp(0.0, 1.0);
         let boost = if motor.turbo { boost } else { 0.0 };
         self.spool += (boost - self.spool) * (1.2 / RATE);
-        self.whistle = (self.whistle + (2600.0 + 5200.0 * self.spool) / RATE).fract();
-        let whistle = (self.whistle * TAU).sin() * self.spool * self.spool * 0.020;
+        let whistle = self.turbo(s.load);
 
         // A petrol engine opens up as it turns faster.
         let bright = 2600.0 + if motor.diesel { 0.0 } else { 2400.0 * share };
@@ -241,6 +281,148 @@ impl Engine {
         let open = 1.0 + 0.55 * s.loud * (0.4 + 0.6 * s.load);
         let bark = body * (1.0 + 0.9 * s.loud);
         (self.muffle.run(bark + clatter + shake) + whistle) * loud * open * (1.0 - 0.45 * s.inside)
+    }
+}
+
+/// Compressed air that leaves the brakes, the clutch and the dryer of a bus or
+/// truck. The sounds are recordings of real ones.
+#[derive(Clone, Copy, Debug)]
+struct Air {
+    /// The hardest the pedal was pressed since it was last let go.
+    pressed: f32,
+    gear: u8,
+    parked: bool,
+    /// Share of a full tank.
+    tank: f32,
+    /// Whether the compressor is filling the tank.
+    filling: bool,
+    /// Turns the choice between two recordings.
+    count: u32,
+    /// What escapes now: the sound, seconds into it, and how loud.
+    puffs: [Option<(&'static clips::Clip, f32, f32)>; 3],
+}
+
+impl Air {
+    fn new(s: &Scene) -> Self {
+        Self {
+            pressed: s.brake,
+            gear: s.gear,
+            parked: s.parking_brake,
+            tank: 0.95,
+            filling: false,
+            count: 0,
+            puffs: [None; 3],
+        }
+    }
+
+    fn puff(&mut self, clip: &'static clips::Clip, loud: f32) {
+        let free = self.puffs.iter().position(Option::is_none);
+        let oldest = || {
+            let clock = |i: &usize| self.puffs[*i].map_or(0.0, |p| p.1);
+            (0..self.puffs.len()).max_by(|a, b| clock(a).total_cmp(&clock(b)))
+        };
+        if let Some(slot) = free.or_else(oldest) {
+            self.puffs[slot] = Some((clip, 0.0, loud));
+        }
+    }
+
+    /// Call once per block. The compressor turns with the engine.
+    fn watch(&mut self, s: &Scene, dt: f32) {
+        self.pressed = self.pressed.max(s.brake);
+        if self.pressed > 0.12 && s.brake < self.pressed * 0.4 {
+            self.count += 1;
+            let clip = if self.count.is_multiple_of(3) {
+                &clips::DOUBLE
+            } else {
+                &clips::RELEASE
+            };
+            self.puff(clip, 0.25 + 0.75 * self.pressed.min(1.0));
+            self.tank -= 0.03 + 0.05 * self.pressed;
+            self.pressed = s.brake;
+        }
+        if s.gear != self.gear {
+            self.gear = s.gear;
+            self.puff(&clips::VALVE, 0.8);
+            self.puff(&clips::DOUBLE, 0.4);
+            self.tank -= 0.01;
+        }
+        if s.parking_brake != self.parked {
+            self.parked = s.parking_brake;
+            // Springs hold the wheels as soon as the air is gone.
+            if self.parked {
+                self.puff(&clips::DUMP, 1.0);
+                self.tank -= 0.06;
+            } else {
+                self.puff(&clips::VALVE, 0.6);
+            }
+        }
+        self.filling |= self.tank < 0.80;
+        if self.filling && s.rpm > 100.0 {
+            self.tank += dt * s.rpm / 1500.0 / 25.0;
+            if self.tank >= 1.0 {
+                (self.tank, self.filling) = (1.0, false);
+                // The dryer blows out its water.
+                self.puff(&clips::DUMP, 0.6);
+            }
+        }
+    }
+
+    fn next(&mut self, pitch: f32) -> f32 {
+        let mut out = 0.0;
+        for slot in &mut self.puffs {
+            let Some((clip, clock, loud)) = slot else {
+                continue;
+            };
+            out += clip.at(*clock) * *loud;
+            *clock += pitch / RATE;
+            if *clock >= clip.seconds() {
+                *slot = None;
+            }
+        }
+        out
+    }
+}
+
+/// Air and turbo from recordings; see `ASSETS.md`.
+mod clips {
+    static SOUND: &[u8] = include_bytes!("../assets/air_turbo.wav");
+    const SOUND_RATE: f32 = 32_000.0;
+
+    /// A part of the file, in seconds.
+    #[derive(Debug, PartialEq)]
+    pub struct Clip {
+        from: f32,
+        to: f32,
+    }
+
+    const fn clip(from: f32, to: f32) -> Clip {
+        Clip { from, to }
+    }
+
+    /// The parking brake of a truck.
+    pub static DUMP: Clip = clip(0.0, 2.0);
+    /// The pedal of a coach let go, twice.
+    pub static RELEASE: Clip = clip(2.05, 3.23);
+    pub static DOUBLE: Clip = clip(3.28, 4.2499);
+    /// A valve of a truck: a knock and a short hiss.
+    pub static VALVE: Clip = clip(4.2999, 4.9149);
+    pub static FLUTTER: Clip = clip(4.9649, 6.0449);
+    /// Goes round without a seam.
+    pub static WHISTLE: Clip = clip(6.0949, 6.9449);
+    /// Its tone when played as recorded.
+    pub const WHISTLE_HZ: f32 = 10_500.0;
+
+    impl Clip {
+        pub fn seconds(&self) -> f32 {
+            self.to - self.from
+        }
+
+        pub fn at(&self, t: f32) -> f32 {
+            if t < 0.0 || t >= self.seconds() {
+                return 0.0;
+            }
+            super::recorded(SOUND, SOUND_RATE, self.from + t)
+        }
     }
 }
 
@@ -404,7 +586,7 @@ impl Tune {
     fn at(&self, t: f32) -> f32 {
         let t = t % self.seconds();
         match self {
-            Self::Played { from, .. } => recorded(from + t),
+            Self::Played { from, .. } => recorded(TELOLET, TELOLET_RATE, from + t),
             Self::Arranged {
                 beats_per_second,
                 notes,
@@ -432,15 +614,19 @@ fn single_note(tone: u8, t: f32) -> f32 {
     let nearest = NOTES.iter().rfind(|n| n.0 <= tone).unwrap_or(&NOTES[0]);
     let &(own, from, to) = nearest;
     let at = from + t * 2f32.powf(f32::from(tone - own) / 12.0);
-    if at < to { recorded(at) } else { 0.0 }
+    if at < to {
+        recorded(TELOLET, TELOLET_RATE, at)
+    } else {
+        0.0
+    }
 }
 
-/// The recording at a time in seconds.
-fn recorded(seconds: f32) -> f32 {
-    let place = seconds * TELOLET_RATE;
+/// A recording at a time in seconds: 16-bit mono behind a header of 44 bytes.
+fn recorded(sound: &[u8], rate: f32, seconds: f32) -> f32 {
+    let place = seconds * rate;
     let sample = |i: usize| {
         let at = 44 + 2 * i;
-        let bytes = TELOLET.get(at..at + 2);
+        let bytes = sound.get(at..at + 2);
         bytes.map_or(0.0, |b| {
             f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0
         })
@@ -520,6 +706,7 @@ struct Passer {
     horn: [f32; 2],
     horn_level: f32,
     blow: Blow,
+    air: Air,
 }
 
 impl Passer {
@@ -531,6 +718,7 @@ impl Passer {
             horn: [0.0; 2],
             horn_level: 0.0,
             blow: Blow::default(),
+            air: Air::new(&Scene::default()),
         }
     }
 
@@ -551,6 +739,17 @@ impl Passer {
         follow(&mut now.load, to.load, 0.2);
         follow(&mut now.speed, to.speed, 0.1);
         follow(&mut now.approach, to.approach.clamp(-60.0, 60.0), 0.08);
+        now.brake = to.brake;
+        now.gear = to.gear;
+        if now.motor.air_brakes {
+            let scene = Scene {
+                rpm: now.rpm,
+                brake: now.brake,
+                gear: now.gear,
+                ..Scene::default()
+            };
+            self.air.watch(&scene, dt);
+        }
         now.horn = to.horn;
         // Nobody changes the tune halfway.
         if self.blow.clock == 0.0 {
@@ -599,7 +798,9 @@ impl Passer {
                 }
             }
         }
-        let sum = (engine + tyres + horn * self.horn_level) * now.gain * (1.0 - 0.62 * s.inside);
+        let air = self.air.next(pitch) * 1.1;
+        let sum =
+            (engine + tyres + air + horn * self.horn_level) * now.gain * (1.0 - 0.62 * s.inside);
         [
             sum * (0.5 - 0.42 * now.pan).sqrt(),
             sum * (0.5 + 0.42 * now.pan).sqrt(),
@@ -610,6 +811,7 @@ impl Passer {
 pub struct Synth {
     noise: Noise,
     engine: Engine,
+    air: Air,
     passers: [Passer; PASSING],
     sides: [Side; 2],
     squeal: Filter,
@@ -648,6 +850,7 @@ impl Synth {
         Self {
             noise: Noise(0x9E37_79B9),
             engine: Engine::new(Motor::default()),
+            air: Air::new(&Scene::default()),
             passers: [31, 57, 83].map(Passer::new),
             sides: [Side::new(0x1234_5678), Side::new(0x0BAD_CAFE)],
             squeal: Filter::new(Kind::Band, 950.0, 6.0),
@@ -680,11 +883,11 @@ impl Synth {
         }
     }
 
-    /// Adds sound for `out.len()` stereo samples.
     pub fn set_own_horn(&mut self, sound: Vec<f32>) {
         self.own_horn = sound;
     }
 
+    /// Fills `out` with stereo samples.
     pub fn fill(&mut self, out: &mut [[f32; 2]], target: &Scene) {
         for block in out.chunks_mut(64) {
             self.approach(target, block.len() as f32 / RATE);
@@ -735,13 +938,28 @@ impl Synth {
                     .others
                     .iter()
                     .find(|o| o.id > 0 && !played.contains(&o.id));
-                self.passers[i].now =
-                    new.map_or(Passing::default(), |o| Passing { gain: 0.004, ..*o });
+                let now = new.map_or(Passing::default(), |o| Passing { gain: 0.004, ..*o });
+                self.passers[i].now = now;
+                self.passers[i].air = Air::new(&Scene {
+                    brake: now.brake,
+                    gear: now.gear,
+                    ..Scene::default()
+                });
             }
             let to = here(self.passers[i].now.id);
             self.passers[i].approach(to, dt);
         }
+        now.brake = to.brake;
+        now.gear = to.gear;
+        now.parking_brake = to.parking_brake;
+        if now.motor != to.motor {
+            // Getting in is not braking.
+            self.air = Air::new(to);
+        }
         now.motor = to.motor;
+        if now.motor.air_brakes {
+            self.air.watch(now, dt);
+        }
         now.horn = to.horn;
         now.horn_kind = to.horn_kind;
         now.loud = to.loud;
@@ -813,6 +1031,8 @@ impl Synth {
             0.0
         };
 
+        let air = self.air.next(1.0) * 0.55 * (1.0 - 0.5 * s.inside);
+
         let ship = self.sound_ship(s);
         let gust = 0.75 + 0.25 * (self.clock * 0.9).sin() * (self.clock * 0.37).sin();
         let swell = (0.5 + 0.5 * (self.clock * 0.55).sin()).powi(3);
@@ -847,6 +1067,7 @@ impl Synth {
                 + tap
                 + step
                 + horn
+                + air
                 + ship
                 + (asphalt + rumble * 0.55) * (1.0 - 0.35 * s.inside)
                 + stones
@@ -1011,6 +1232,7 @@ mod tests {
             cylinders: 6,
             diesel: false,
             turbo: true,
+            air_brakes: false,
             litres: 3.0,
             max_rpm: 6800.0,
         };
@@ -1018,6 +1240,7 @@ mod tests {
             cylinders: 1,
             diesel: false,
             turbo: false,
+            air_brakes: false,
             litres: 0.125,
             max_rpm: 9000.0,
         };
@@ -1052,6 +1275,8 @@ mod tests {
             id,
             motor: Motor::default(),
             rpm: 2600.0,
+            brake: 0.0,
+            gear: 1,
             load: 0.7,
             speed: 20.0,
             gain: 1.0,
@@ -1149,6 +1374,9 @@ mod tests {
         let full = Scene {
             motor: Motor::default(),
             rpm: 4300.0,
+            brake: 1.0,
+            gear: 1,
+            parking_brake: false,
             load: 1.0,
             speed: 45.0,
             squeal: 1.2,
@@ -1213,5 +1441,104 @@ mod tests {
         assert!(idle > 0.01, "{idle}");
         assert!(cruise > idle * 1.2, "{cruise} against {idle}");
         assert!(flat_out > cruise * 1.2, "{flat_out} against {cruise}");
+    }
+
+    const COACH: Motor = Motor {
+        cylinders: 6,
+        diesel: true,
+        turbo: true,
+        air_brakes: true,
+        litres: 6.4,
+        max_rpm: 2400.0,
+    };
+
+    /// What a change adds to a sound that goes on otherwise.
+    fn after(before: Scene, then: Scene, seconds: f32) -> f32 {
+        let play = |then: &Scene| {
+            let mut synth = Synth::new();
+            synth.fill(&mut vec![[0.0; 2]; RATE as usize], &before);
+            let mut out = vec![[0.0; 2]; (RATE * seconds) as usize];
+            synth.fill(&mut out, then);
+            loudness(&out)
+        };
+        play(&then) / play(&before)
+    }
+
+    #[test]
+    fn air_hisses_when_a_coach_lets_go_of_its_brakes() {
+        let braking = Scene {
+            motor: COACH,
+            brake: 0.8,
+            gear: 1,
+            ..Scene::default()
+        };
+        let let_go = Scene {
+            brake: 0.0,
+            ..braking
+        };
+        let next_gear = Scene { gear: 2, ..braking };
+        let parked = Scene {
+            parking_brake: true,
+            ..braking
+        };
+        // Louder than the birds.
+        for then in [let_go, next_gear, parked] {
+            let louder = after(braking, then, 0.5);
+            assert!(louder > 3.0, "{louder}");
+        }
+        // Pressing harder keeps the air in, and a car has none.
+        let harder = Scene {
+            brake: 1.0,
+            ..braking
+        };
+        assert!((0.95..1.05).contains(&after(braking, harder, 0.5)));
+        let motor = Motor::default();
+        let car = after(Scene { motor, ..braking }, Scene { motor, ..let_go }, 0.5);
+        assert!((0.95..1.05).contains(&car), "{car}");
+    }
+
+    #[test]
+    fn the_compressor_fills_the_tank_and_blows_out_once() {
+        let mut air = Air::new(&Scene::default());
+        air.tank = 0.7;
+        let scene = Scene {
+            rpm: 1500.0,
+            ..Scene::default()
+        };
+        let mut blown = 0;
+        for _ in 0..6000 {
+            air.watch(&scene, 0.01);
+            blown += air.puffs.iter().flatten().count();
+            air.puffs = [None; 3];
+        }
+        assert_eq!((blown, air.tank), (1, 1.0));
+    }
+
+    #[test]
+    fn a_turbo_whistles_under_load_and_flutters_after() {
+        let whistling = |motor: Motor| {
+            let mut synth = Synth::new();
+            let scene = Scene {
+                motor,
+                rpm: motor.max_rpm * 0.8,
+                load: 1.0,
+                ..Scene::default()
+            };
+            synth.fill(&mut vec![[0.0; 2]; 4 * RATE as usize], &scene);
+            let spool = synth.engine.spool;
+            let whistle: f32 = (0..8820).map(|_| synth.engine.turbo(1.0).abs()).sum();
+            synth.fill(&mut vec![[0.0; 2]; 2205], &Scene { load: 0.0, ..scene });
+            (spool, whistle / 8820.0, synth.engine.flutter.0 < 1.0)
+        };
+        let (spool, whistle, flutters) = whistling(COACH);
+        assert!(
+            spool > 0.9 && whistle > 0.02 && flutters,
+            "{spool} {whistle}"
+        );
+        let none = Motor {
+            turbo: false,
+            ..COACH
+        };
+        assert_eq!(whistling(none), (0.0, 0.0, false));
     }
 }

@@ -414,3 +414,11 @@ Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStree
 **Berhenti di Balaraja, belum di Jakarta.** Peta percobaan sampai tepi Jakarta (106,72 BT) berhasil dibangun, tetapi butuh 505 detik dan 3.089 MB untuk 605.721 bangunan, dan belum diperiksa. Tangerang dan Jakarta menjadi tahap berikutnya.
 
 **Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
+
+## D66. Rem angin dan turbo
+
+Suaranya potongan **rekaman CC0** dari lima unggahan di Freesound (`ASSETS.md`), digabung dalam satu WAV 0,4 MB yang ditanam di program. Rekaman lain yang keterangannya menyebut sumber dari orang lain tidak dipakai.
+
+**Rem angin** dinyalakan dengan `air_brakes` di file kendaraan, sekarang bus Tenryu Liner dan truk Daitetsu 26. Goriki 6 tidak, karena truk seukuran itu biasanya memakai rem hidraulis. Udara mendesis saat pedal dilepas (makin keras kalau tadi diinjak dalam), saat ganti gigi, saat rem parkir ditarik, dan saat tangki penuh lagi setelah kompresor bekerja. Bus dan truk lain di jalan juga, misalnya saat berangkat dari lampu merah.
+
+**Turbo** terdengar di semua mesin bertenaga turbo, paling jelas di diesel. Siulannya rekaman yang diputar lebih cepat saat tekanannya naik. Nada tertingginya 4,3 kHz untuk mesin besar dan 5,6 kHz untuk diesel kecil, dipilih di sekitar 5 sampai 5,5 kHz yang terukur di rekaman pikap diesel. Saat gas dilepas ada embusan bergetar dari rekaman pikap itu. Keras-lemahnya perkiraan dan perlu dinilai telinga manusia.
