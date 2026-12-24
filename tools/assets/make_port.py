@@ -29,7 +29,7 @@ SPAN = 16.0
 HALL = (-50.0, -28.0, 62.0, 98.0)
 # Kinds of port_ground.gdshader.
 ASPHALT, CONCRETE, WHITE_LINE, YELLOW_LINE, QUAY, PAVING, GREEN_WAY = range(7)
-ROOF = (0.55, 0.20, 0.13)
+ROOF = (0.47, 0.20, 0.145)
 DRAFT = "--draft" in sys.argv
 
 ground, yard, buildings, link = Mesh(), Zone(), Zone(), Zone()
@@ -676,6 +676,11 @@ def build_hall():
     for s in (-1, 1):
         b.lathe((cx, eave + 6.45, cz + s * 7.5), [(0.12, 0), (0.18, 0.12), (0.08, 0.3), (0.13, 0.42), (0.0, 0.85)], TEAL, PAINT, 0.2, 10)
     solid.box((x0 - 0.4, eave - 0.2, z0 - 0.4), (x1 + 0.4, eave, z1 + 0.4), WHITE)
+    # Lamps under the eaves on the side of the yard and at both ends.
+    for z in (65.0, 72.5, 87.5, 95.0):
+        lamp(buildings, (x1 - 0.7, eave - 0.02, z), (0, 0, 1), 5.0, 9.0, (0.9, 0.2), 0.0, 0.5)
+    for z in (z0 + 0.7, z1 - 0.7):
+        lamp(buildings, (cx + 2.7, eave - 0.02, z), (1, 0, 0), 5.0, 9.0, (0.9, 0.2), 0.0, 0.5)
     # Inside: seats, counters, departures. Outside: the name.
     seats = ferry.seat_row()
     m = buildings.steel
@@ -712,7 +717,7 @@ def bin_(b, at):
 # --- Masts and small things -------------------------------------------------------
 
 
-MASTS = [(-21.6, 58.0), (-21.6, 114.0), (15.8, 34.0), (15.8, 92.0), (-22.5, 7.5), (22.0, 128.0)]
+MASTS = [(-21.6, 58.0), (-21.6, 114.0), (15.8, 34.0), (15.8, 92.0), (-22.5, 7.5), (22.0, 128.0), (24.5, 8.5)]
 
 
 def build_masts():
@@ -738,7 +743,7 @@ def build_masts():
             b.beveled(c, np.array([0.26, 0.20, 0.08]), np.stack([side, up, -tilt]), 0.02, DARK, PAINT, 0.2)
             f = c + tilt * 0.084
             b.poly([f - side * 0.22 - up * 0.16, f + side * 0.22 - up * 0.16, f + side * 0.22 + up * 0.16, f - side * 0.22 + up * 0.16], WHITE, LAMP, 0.9, tilt)
-        lamps.append((x, TOP + 17.0, z, 75.0, 55.0))
+        lamps.append((x, TOP + 17.0, z, 170.0, 60.0))
 
 
 def cone(b, x, z):
