@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 
 /// Ground under and beside pavement stays this far below it.
 pub const PAVEMENT_CLEARANCE: f64 = 0.12;
+/// A little more where the pavement is bent in two directions.
+const MOUTH_CLEARANCE: f64 = 0.18;
 /// Ground directly under a bridge deck stays at least this far below it.
 const DECK_CLEARANCE: f64 = 0.5;
 /// Diagonal of a refined cell: a triangle touching the shoulder has all its
@@ -27,13 +29,20 @@ const CUT_SLOPE: f64 = 0.8;
 /// Slopes get steeper with distance, so earthworks end within the reach.
 const SLOPE_GROWTH: f64 = 0.012;
 
+/// Ranks count from the middle of a road this wide.
+const USUAL_HALF_WIDTH: f64 = 3.5;
+
 const INDEX_CELL: f64 = 64.0;
+/// Mouths further away than this do not matter for anything.
+const MOUTH_REACH: f64 = 70.0;
 
 pub struct Ground<'a> {
     field: &'a HeightField,
     roads: &'a [Road],
     attrs: &'a [WayAttrs],
     mouths: &'a [Mouth],
+    /// Mouths by place, with [`MOUTH_REACH`] around them.
+    mouth_index: BTreeMap<(i32, i32), Vec<u32>>,
     courts: &'a Forecourts,
     harbours: &'a Harbours,
     index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
@@ -74,11 +83,23 @@ impl<'a> Ground<'a> {
                 }
             }
         }
+        let mut mouth_index: BTreeMap<(i32, i32), Vec<u32>> = BTreeMap::new();
+        for (m, mouth) in mouths.iter().enumerate() {
+            let [low, high] = mouth.extent();
+            let low = ((low - MOUTH_REACH) / INDEX_CELL).floor();
+            let high = ((high + MOUTH_REACH) / INDEX_CELL).floor();
+            for y in low.y as i32..=high.y as i32 {
+                for x in low.x as i32..=high.x as i32 {
+                    mouth_index.entry((x, y)).or_default().push(m as u32);
+                }
+            }
+        }
         Self {
             field,
             roads,
             attrs,
             mouths,
+            mouth_index,
             courts,
             harbours,
             index,
@@ -93,11 +114,36 @@ impl<'a> Ground<'a> {
             .map_or(&[], Vec::as_slice)
     }
 
+    fn mouths_near(&self, p: DVec2) -> impl Iterator<Item = &'a Mouth> {
+        let key = (p / INDEX_CELL).floor();
+        let list = self.mouth_index.get(&(key.x as i32, key.y as i32));
+        list.into_iter()
+            .flatten()
+            .map(|&m| &self.mouths[m as usize])
+    }
+
+    /// Distance to the edge of the nearest pavement that lies on the ground,
+    /// for the feet of bridges. Nothing beyond the reach.
+    pub fn distance_below(&self, p: DVec2) -> f64 {
+        let near = self.near(p).iter().filter_map(|&(r, i)| {
+            let road = &self.roads[r as usize];
+            if road.attrs(i as usize, self.attrs).bridge {
+                return None;
+            }
+            let n = road.nearest_on(i as usize, p);
+            Some(n.distance - road.at(n.interval, n.t).half_width)
+        });
+        near.chain(self.mouths_near(p).map(|m| m.distance(p)))
+            .fold(self.reach, f64::min)
+    }
+
     /// Final ground height at any position. A pure function of the position, so
     /// neighbouring chunks agree on their shared edge.
     pub fn height(&self, p: DVec2) -> f64 {
         let mut h = self.field.sample(p);
         let mut limits: Vec<(f64, Structure, f64, f64)> = Vec::new();
+        // Pavements whose edge is too near for a slope: road, distance, height.
+        let mut touching: Vec<(u32, f64, f64)> = Vec::new();
         for &(r, i) in self.near(p) {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
@@ -108,13 +154,29 @@ impl<'a> Ground<'a> {
             }
             let x = (n.distance - flat).max(0.0);
             let surface = road.surface(&n);
+            // Who is nearer counts from the edge, and pavement comes first.
+            let edge = n.distance - s.half_width;
+            let rank = if edge > 0.0 {
+                edge + USUAL_HALF_WIDTH
+            } else {
+                1e-3 * n.distance
+            };
             if road.attrs(i as usize, self.attrs).bridge {
                 let high = surface - DECK_CLEARANCE + CUT_SLOPE * x;
-                limits.push((n.distance, Structure::Bridge, f64::NEG_INFINITY, high));
+                limits.push((rank, Structure::Bridge, f64::NEG_INFINITY, high));
             } else {
                 let target = surface - PAVEMENT_CLEARANCE;
+                // Only the part of the road that is beside this point: further
+                // along, a steep road is much lower.
+                if x == 0.0 && (road.drawn[0]..road.drawn[1]).contains(&(i as usize)) {
+                    match touching.iter_mut().find(|t| t.0 == r) {
+                        Some(t) if t.1 <= n.distance => {}
+                        Some(t) => *t = (r, n.distance, target),
+                        None => touching.push((r, n.distance, target)),
+                    }
+                }
                 limits.push((
-                    n.distance,
+                    rank,
                     Structure::None,
                     target - x * (FILL_SLOPE + SLOPE_GROWTH * x),
                     target + x * (CUT_SLOPE + SLOPE_GROWTH * x),
@@ -149,13 +211,16 @@ impl<'a> Ground<'a> {
         for (_, _, low, high) in limits {
             h = h.max(low).min(high);
         }
-        for mouth in self.mouths {
-            if p.distance_squared(mouth.center()) < 60.0 * 60.0
-                && mouth.distance(p) < 1.5 + FINE_REACH
-            {
-                h = mouth.floor(self.roads, p) - PAVEMENT_CLEARANCE;
-            }
-        }
+        let mouths = self.mouths_near(p);
+        let floor = mouths
+            .filter(|m| m.distance(p) < 1.5 + FINE_REACH)
+            .map(|m| m.floor(self.roads, p).min(m.surface(p)) - MOUTH_CLEARANCE)
+            .reduce(f64::min);
+        // Another road may pass close to the mouth, but lower.
+        h = touching
+            .iter()
+            .map(|t| t.2)
+            .fold(floor.unwrap_or(h), f64::min);
         h.min(self.harbours.basin(p))
     }
 
@@ -175,11 +240,7 @@ impl<'a> Ground<'a> {
             let n = road.nearest_on(i as usize, p);
             n.distance - road.at(n.interval, n.t).half_width
         });
-        let mouths = self
-            .mouths
-            .iter()
-            .filter(|m| p.distance_squared(m.center()) < 100.0 * 100.0)
-            .map(|m| m.distance(p));
+        let mouths = self.mouths_near(p).map(|m| m.distance(p));
         road.chain(mouths)
             .chain([self.courts.distance(p)])
             .fold(self.reach, f64::min)

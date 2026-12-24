@@ -13,6 +13,8 @@ pub struct RoadDefaults {
     pub max_shift_m: f64,
     pub earthwork_reach_m: f64,
     pub corner_radius_m: f64,
+    /// Ramps and slip roads (`highway=*_link`) differ from the road they serve.
+    pub link: LinkDefaults,
     class: BTreeMap<String, ClassDefaults>,
 }
 
@@ -29,6 +31,15 @@ pub struct ClassDefaults {
     /// Standard deviation of the height smoothing.
     pub profile_smoothing_m: f64,
     pub surface: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkDefaults {
+    /// Of a one-way ramp with one lane.
+    pub lane_width_m: f64,
+    pub shoulder_m: f64,
+    pub speed_kmh: u8,
 }
 
 pub fn class_name(class: RoadClass) -> &'static str {
@@ -124,8 +135,28 @@ pub struct RegionSource {
     /// Seed for scattered objects.
     pub seed: u64,
     pub spawn: SpawnSource,
+    /// Road classes to build, by their OSM name without `_link`. Every class
+    /// if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roads: Option<Vec<String>>,
+    /// Only chunks this near to a road are built. The whole area if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corridor_m: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<PortSource>,
+}
+
+impl RegionSource {
+    pub fn road_classes(&self) -> Result<Option<Vec<RoadClass>>> {
+        let Some(names) = &self.roads else {
+            return Ok(None);
+        };
+        let class = |name: &String| {
+            let found = RoadClass::ALL.into_iter().find(|&c| class_name(c) == name);
+            found.ok_or(format!("unknown road class '{name}'"))
+        };
+        names.iter().map(class).collect::<Result<_>>().map(Some)
+    }
 }
 
 /// A ferry port as people write it down. See [`map_format::Port`].

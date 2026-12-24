@@ -1,7 +1,7 @@
 //! Pavement where a side road meets the edge of a through road.
 
 use crate::network::Network;
-use crate::road::Road;
+use crate::road::{Merge, Opening, Road, near};
 use glam::DVec2;
 use map_format::{PatchPart, SHOULDER_DROP};
 
@@ -9,7 +9,11 @@ const ROWS: usize = 10;
 const COLUMNS: usize = 8;
 /// The patch reaches under the main road by this much, so no gap can open.
 const OVERLAP: f64 = 0.4;
-const SKIRT: f64 = 0.8;
+const SKIRT: f64 = 3.5;
+/// Corners are at least this round, even where there is little room.
+const LEAST_CORNER: f64 = 0.8;
+/// Stations past the joint of a merge over which lanes still shift.
+const MERGE_TAIL: usize = 3;
 /// Ground is given every 2 m and runs straight in between.
 const FLOOR_MARGIN: f64 = 2.5;
 
@@ -32,6 +36,8 @@ pub struct Mouth {
     stop: DVec2,
     out: DVec2,
     depth: f64,
+    /// Both roads lie in one plane here.
+    merge: bool,
     main_intervals: std::ops::Range<usize>,
     arm_intervals: std::ops::Range<usize>,
 }
@@ -44,10 +50,140 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
             continue;
         };
         for &(arm, end) in &junction.arms {
-            mouths.push(build_mouth(roads, node, main, arm, end, corner_radius));
+            mouths.push(match roads[arm].merges[end] {
+                Some(merge) => build_merge(roads, node, merge, arm, end),
+                None => build_mouth(roads, node, main, arm, end, corner_radius),
+            });
         }
     }
     mouths
+}
+
+/// The wedge of pavement between a road and another one that leaves it at a
+/// small angle, from where the outer edge appears to where both have parted.
+fn build_merge(roads: &mut [Road], node: i64, merge: Merge, arm: usize, end: usize) -> Mouth {
+    let m = &roads[merge.main];
+    let a = &roads[arm];
+    let outward = |k: usize| a.stations[a.from_end(end, k)];
+    let sign = if end == 0 { 1.0 } else { -1.0 };
+    let main_at = |k: usize| {
+        let n = m.nearest_in(near(m, merge.joint, k), outward(k).pos);
+        (n, m.at(n.interval, n.t))
+    };
+    let main_intervals = near(m, merge.joint, merge.parts);
+    let height = |p: DVec2| m.surface(&m.nearest_in(main_intervals.clone(), p));
+    // Which side of the arm is away from the main road: in its own stations
+    // and as seen when looking out of the junction.
+    let far = outward(merge.parts);
+    let own = if far.right.dot(main_at(merge.parts).1.right) * merge.side >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let seen = own * sign;
+
+    const ACROSS: usize = 3;
+    let first = merge.opens.saturating_sub(1);
+    let rows: Vec<[DVec2; 2]> = (first..=merge.parts)
+        .map(|k| {
+            let s = outward(k);
+            let (_, main) = main_at(k);
+            let inner = main.offset(merge.side * (main.half_width - OVERLAP));
+            let outer = s.offset(own * s.half_width);
+            if k == merge.parts {
+                [s.offset(-own * s.half_width), outer]
+            } else if k < merge.opens {
+                [inner, inner]
+            } else {
+                [inner, outer]
+            }
+        })
+        .collect();
+    let mut vertices = Vec::new();
+    let mut indices: Vec<u16> = Vec::new();
+    let mut quad = |a: usize, b: usize, c: usize, d: usize| {
+        let corners = if seen > 0.0 {
+            [a, b, c, a, c, d]
+        } else {
+            [a, c, b, a, d, c]
+        };
+        indices.extend(corners.map(|i| i as u16));
+    };
+    for &[inner, outer] in &rows {
+        for c in 0..=ACROSS {
+            let p = inner.lerp(outer, c as f64 / ACROSS as f64);
+            // Just below the main road where both overlap.
+            let sunk = if c == 0 { 0.02 } else { 0.0 };
+            vertices.push((p, height(p) - sunk, PatchPart::Pavement));
+        }
+    }
+    let stride = ACROSS + 1;
+    for row in 0..rows.len() - 1 {
+        for c in 0..ACROSS {
+            let i = row * stride + c;
+            quad(i, i + 1, i + stride + 1, i + stride);
+        }
+    }
+    let rim = vertices.len();
+    for (row, k) in (merge.opens..=merge.parts).enumerate() {
+        let s = outward(k);
+        let (_, main) = main_at(k);
+        let share = row as f64 / (merge.parts - merge.opens).max(1) as f64;
+        let width = main.shoulder + (s.shoulder - main.shoulder) * share;
+        let p = s.offset(own * s.half_width);
+        let outer = p + s.right * own * width;
+        let h = height(p);
+        vertices.push((p, h, PatchPart::Shoulder));
+        vertices.push((outer, h - SHOULDER_DROP, PatchPart::Shoulder));
+        vertices.push((outer, h - SHOULDER_DROP, PatchPart::Skirt));
+        vertices.push((outer, h - SHOULDER_DROP - SKIRT, PatchPart::Skirt));
+    }
+    for row in 0..merge.parts - merge.opens {
+        for band in [0, 2] {
+            let i = rim + row * 4 + band;
+            quad(i, i + 1, i + 5, i + 4);
+        }
+    }
+    let inner = rows.iter().map(|r| r[0]);
+    let outline = inner.chain(rows.iter().rev().map(|r| r[1])).collect();
+
+    let ends = [merge.opens, merge.parts].map(|k| main_at(k).0.interval);
+    let last = m.stations.len() - 1;
+    let mut stations = [
+        ends[0].min(ends[1]).min(merge.joint),
+        (ends[0].max(ends[1]) + 1).max(merge.joint).min(last),
+    ];
+    // The side of the joint where the arm is not.
+    if stations[1] == merge.joint {
+        stations[1] = (merge.joint + MERGE_TAIL).min(last);
+    } else {
+        stations[0] = merge.joint.saturating_sub(MERGE_TAIL);
+    }
+    let count = a.intervals.len();
+    let arm_intervals = if end == 0 {
+        0..(merge.parts + 6).min(count)
+    } else {
+        count.saturating_sub(merge.parts + 6)..count
+    };
+    roads[arm].drawn[end] = roads[arm].from_end(end, merge.parts);
+    roads[merge.main].openings.push(Opening {
+        stations,
+        side: merge.side,
+    });
+    Mouth {
+        node,
+        main: merge.main,
+        arm,
+        vertices,
+        indices,
+        outline,
+        stop: far.pos,
+        out: far.forward() * sign,
+        depth: 1.0,
+        merge: true,
+        main_intervals,
+        arm_intervals,
+    }
 }
 
 fn build_mouth(
@@ -76,10 +212,18 @@ fn build_mouth(
     let sine = out_dir(1).dot(ms.right).abs().max(0.35);
     let reach = ms.half_width / sine + corner_radius + 1.0;
     let from_joint = |k: usize| (outward(k).along - outward(0).along).abs();
-    let cut = (1..last)
+    let limit = match (a.merges[1 - end], a.ends[1 - end]) {
+        (Some(other), _) => last.saturating_sub(other.parts + 1),
+        // A short link between two junctions is shared by both.
+        (None, Some(_)) => (last - 1) / 2,
+        (None, None) => last - 1,
+    }
+    .max(1);
+    let cut = (1..limit)
         .find(|&k| from_joint(k) >= reach)
-        .unwrap_or(last - 1)
-        .max(1);
+        .unwrap_or(limit);
+    let corner_radius =
+        corner_radius.min((from_joint(cut) - ms.half_width / sine).max(LEAST_CORNER));
     let c = outward(cut);
     let out = out_dir(cut);
     let c_right = c.right * sign;
@@ -213,6 +357,7 @@ fn build_mouth(
         stop: c.pos,
         out,
         depth,
+        merge: false,
         main_intervals,
         arm_intervals,
     }
@@ -240,6 +385,9 @@ impl Mouth {
         let (m, a) = (&roads[self.main], &roads[self.arm]);
         let main = m.surface(&m.nearest_in(self.main_intervals.clone(), p));
         let arm = a.surface(&a.nearest_in(self.arm_intervals.clone(), p));
+        if self.merge {
+            return main.min(arm);
+        }
         // Along the patch the distance from the main road grows with the
         // square of `u`, see the curves above.
         let from_main = self.depth + (p - self.stop).dot(self.out);
@@ -248,6 +396,55 @@ impl Mouth {
             main + (arm - main) * share
         };
         at(from_main - FLOOR_MARGIN).min(at(from_main + FLOOR_MARGIN))
+    }
+
+    /// The plane of the nearest piece of pavement of the patch itself.
+    pub fn surface(&self, p: DVec2) -> f64 {
+        // Beyond the edge a small piece says little about the slope.
+        const STEEPEST: f64 = 0.12;
+        let mut best = (f64::INFINITY, f64::INFINITY);
+        for t in self.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| self.vertices[usize::from(t[i])]);
+            if a.2 != PatchPart::Pavement {
+                continue;
+            }
+            let (ab, ac) = (b.0 - a.0, c.0 - a.0);
+            let area = ab.perp_dot(ac);
+            // Slivers have no reliable plane.
+            if area.abs() < 0.05 {
+                continue;
+            }
+            let v = (p - a.0).perp_dot(ac) / area;
+            let w = ab.perp_dot(p - a.0) / area;
+            let height = a.1 + (b.1 - a.1) * v + (c.1 - a.1) * w;
+            let (distance, edge) = if v >= 0.0 && w >= 0.0 && v + w <= 1.0 {
+                (0.0, height)
+            } else {
+                [(a, b), (b, c), (c, a)]
+                    .map(|(a, b)| {
+                        let d = b.0 - a.0;
+                        let t = (p - a.0).dot(d) / d.length_squared().max(1e-9);
+                        let t = t.clamp(0.0, 1.0);
+                        (p.distance(a.0 + d * t), a.1 + (b.1 - a.1) * t)
+                    })
+                    .into_iter()
+                    .fold((f64::INFINITY, 0.0), |a, b| if b.0 < a.0 { b } else { a })
+            };
+            let most = STEEPEST * distance;
+            let height = height.clamp(edge - most, edge + most);
+            if (distance, height) < best {
+                best = (distance, height);
+            }
+        }
+        best.1
+    }
+
+    /// South-west and north-east corner.
+    pub fn extent(&self) -> [DVec2; 2] {
+        let points = self.outline.iter();
+        points.fold([DVec2::INFINITY, DVec2::NEG_INFINITY], |[low, high], &p| {
+            [low.min(p), high.max(p)]
+        })
     }
 
     pub fn center(&self) -> DVec2 {

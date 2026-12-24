@@ -279,7 +279,7 @@ impl Forecourts {
             let (first, last) = (road.locate(low).0, road.locate(high).0);
             let plain = (first..=last).all(|i| {
                 let a = road.attrs(i, &net.attrs);
-                let in_mouth = road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i));
+                let in_mouth = road.in_junction(i);
                 road.is_drawn(i) && !a.bridge && !a.tunnel && !in_mouth
             });
             let rise = (road.stations[last].up - road.stations[first].up).abs();

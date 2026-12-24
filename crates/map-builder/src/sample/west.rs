@@ -118,6 +118,8 @@ pub(super) fn write(dir: &Path) -> Result<()> {
             at: canvas.lat_lon(DVec2::new(3140.0, 1718.0)),
             heading_deg: 290.0,
         },
+        roads: None,
+        corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Barat", EAST)],
     };
     write_source(dir, &source, &draw(&canvas, &to_port), &[sheet], None)

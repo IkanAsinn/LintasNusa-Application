@@ -9,7 +9,7 @@ use crate::osm::{OsmData, Way};
 use geo::Mercator;
 use glam::DVec2;
 use map_format::{RoadClass, RoadSurface, estimated};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Attributes of one OSM way after filling in defaults and overrides.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +30,10 @@ pub struct WayAttrs {
     /// Traffic only in node order (1), only against it (-1), or both ways (0).
     pub oneway: i8,
     pub roundabout: bool,
+    /// A ramp or slip road.
+    pub link: bool,
+    /// Order in height where roads cross without meeting.
+    pub layer: i8,
     /// Bits from [`map_format::estimated`].
     pub estimated: u8,
 }
@@ -43,6 +47,51 @@ pub struct Chain {
     pub spans: Vec<(usize, bool)>,
     /// Junction nodes at the start and end, if the road stops at another road.
     pub ends: [Option<i64>; 2],
+    /// A ring: its end is its start.
+    pub closed: bool,
+}
+
+impl Chain {
+    /// Places a node at `along` metres from the start, unless one is there
+    /// already, and returns its index.
+    fn split(&mut self, along: f64, id: i64) -> usize {
+        let mut walked = 0.0;
+        for i in 0..self.spans.len() {
+            let (a, b) = (self.points[i], self.points[i + 1]);
+            let length = a.distance(b);
+            if along < walked + 0.5 {
+                return i;
+            }
+            if along <= walked + length - 0.5 {
+                self.points
+                    .insert(i + 1, a.lerp(b, (along - walked) / length));
+                self.nodes.insert(i + 1, id);
+                self.spans.insert(i, self.spans[i]);
+                return i + 1;
+            }
+            walked += length;
+        }
+        self.spans.len()
+    }
+}
+
+/// Two roads that cross at different heights.
+#[derive(Clone, Copy, Debug)]
+pub struct Crossing {
+    pub at: DVec2,
+    /// Indices of the chains; the same one twice where a ramp crosses itself.
+    pub upper: usize,
+    pub lower: usize,
+    /// How far from the start of the upper and the lower chain.
+    pub along: [f64; 2],
+}
+
+/// Which part of the source becomes roads. Everything by default.
+#[derive(Clone, Debug, Default)]
+pub struct Selection {
+    pub classes: Option<Vec<RoadClass>>,
+    /// South-west and north-east corner; roads are cut off there.
+    pub area: Option<[DVec2; 2]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -58,6 +107,9 @@ pub struct Network {
     pub attrs: Vec<WayAttrs>,
     pub chains: Vec<Chain>,
     pub junctions: BTreeMap<i64, Junction>,
+    pub crossings: Vec<Crossing>,
+    /// What looked wrong in the source, for the report.
+    pub notes: Vec<String>,
 }
 
 pub fn road_class(way: &Way) -> Option<RoadClass> {
@@ -117,6 +169,9 @@ fn is_set(way: &Way, key: &str) -> bool {
 pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> Option<WayAttrs> {
     let class = road_class(way)?;
     let base = defaults.class(class);
+    let link = way
+        .tag("highway")
+        .is_some_and(|value| value.ends_with("_link"));
     let fix = overrides.ways.get(&way.id.to_string());
     let mut guessed = 0;
     let mut or_default = |value: Option<f64>, fallback: f64, bit: u8| {
@@ -146,22 +201,57 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
     let usual_lanes = match known_width {
         // A narrow road is narrow, whatever its class usually looks like.
         Some(width) => lanes_that_fit(width, oneway != 0),
+        None if link => {
+            if oneway != 0 {
+                1.0
+            } else {
+                2.0
+            }
+        }
         // Defaults count both directions.
-        None if oneway != 0 => (f64::from(base.lanes) / 2.0).ceil(),
+        None if oneway != 0 => {
+            let half = (f64::from(base.lanes) / 2.0).ceil();
+            // Larger roads are only split or one-way to have room for passing.
+            if class <= RoadClass::Secondary {
+                half.max(2.0)
+            } else {
+                half
+            }
+        }
         None => f64::from(base.lanes),
     };
     let lanes = or_default(known_lanes, usual_lanes, estimated::LANES)
         .round()
         .clamp(1.0, 12.0);
-    let guess = known_width.unwrap_or(lanes * base.lane_width_m);
+    let lane_width = if link && lanes < 2.0 {
+        defaults.link.lane_width_m
+    } else {
+        base.lane_width_m
+    };
+    let guess = known_width.unwrap_or(lanes * lane_width);
     let width = or_default(measured, guess, estimated::WIDTH).clamp(1.5, 60.0);
     let shoulder = fix
         .and_then(|f| f.shoulder_m)
         .or_else(|| way.tag("shoulder:width").and_then(length))
-        .unwrap_or(base.shoulder_m.min(0.2 * width));
+        .unwrap_or_else(|| {
+            let usual = if link {
+                defaults.link.shoulder_m
+            } else {
+                base.shoulder_m
+            };
+            // Motorways have a full hard shoulder beside each carriageway.
+            match class {
+                RoadClass::Motorway if !link => usual,
+                _ => usual.min(0.2 * width),
+            }
+        });
     let speed = or_default(
         way.tag("maxspeed").and_then(|v| leading_number(v, "km/h")),
-        f64::from(base.speed_kmh),
+        f64::from(if link {
+            defaults.link.speed_kmh
+        } else {
+            base.speed_kmh
+        }),
         estimated::MAXSPEED,
     )
     .min(200.0);
@@ -169,6 +259,8 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
     if surface.is_none() {
         guessed |= estimated::SURFACE;
     }
+    let (bridge, tunnel) = (is_set(way, "bridge"), is_set(way, "tunnel"));
+    let layer = way.tag("layer").and_then(|v| v.trim().parse().ok());
     Some(WayAttrs {
         way: way.id,
         class,
@@ -183,10 +275,12 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
             .unwrap_or(defaults.max_shift_m),
         curve_smoothing: base.curve_smoothing_m,
         profile_smoothing: base.profile_smoothing_m,
-        bridge: is_set(way, "bridge"),
-        tunnel: is_set(way, "tunnel"),
+        bridge,
+        tunnel,
         oneway,
         roundabout: way.tag("junction") == Some("roundabout"),
+        link,
+        layer: layer.unwrap_or(i8::from(bridge) - i8::from(tunnel)),
         estimated: guessed,
     })
 }
@@ -210,6 +304,7 @@ pub fn build_network(
     projection: &Mercator,
     defaults: &RoadDefaults,
     overrides: &Overrides,
+    selection: &Selection,
 ) -> Result<Network> {
     for id in overrides.ways.keys() {
         if !osm.ways.iter().any(|w| w.id.to_string() == *id) {
@@ -219,20 +314,38 @@ pub fn build_network(
         }
     }
     let mut net = Network::default();
+    let mut places: BTreeMap<i64, DVec2> = BTreeMap::new();
     let mut ways = Vec::new();
     for way in &osm.ways {
         let Some(attrs) = way_attrs(way, defaults, overrides) else {
             continue;
         };
+        let wanted = |classes: &Vec<RoadClass>| classes.contains(&attrs.class);
+        if !selection.classes.as_ref().is_none_or(wanted) {
+            continue;
+        }
         let mut nodes = way.nodes.clone();
         nodes.dedup();
-        if let Some(missing) = nodes.iter().find(|n| !osm.nodes.contains_key(n)) {
-            return Err(format!("way {} uses missing node {missing}", way.id));
+        for n in &nodes {
+            let Some(&at) = osm.nodes.get(n) else {
+                return Err(format!("way {} uses missing node {n}", way.id));
+            };
+            places.insert(*n, projection.forward(at));
         }
-        if nodes.len() >= 2 {
-            ways.push((nodes, net.attrs.len()));
+        // Two nodes in the same place have no direction between them.
+        nodes.dedup_by(|b, a| places[a].distance(places[b]) < 0.05);
+        let pieces = match selection.area {
+            Some(area) => clip(&nodes, area, &mut places),
+            None => vec![nodes],
+        };
+        let pieces: Vec<_> = pieces.into_iter().filter(|p| p.len() >= 2).collect();
+        if !pieces.is_empty() {
+            ways.extend(pieces.into_iter().map(|p| (p, net.attrs.len())));
             net.attrs.push(attrs);
         }
+    }
+    if selection.classes.is_some() {
+        drop_islands(&mut ways, &places, &mut net.notes);
     }
 
     // Number of road segments touching each node.
@@ -264,7 +377,7 @@ pub fn build_network(
             meeting.entry(e.end_node(end)).or_default().push((i, end));
         }
     }
-    let position = |id: i64| projection.forward(osm.nodes[&id]);
+    let position = |id: i64| places[&id];
     let mut partner: BTreeMap<EdgeEnd, EdgeEnd> = BTreeMap::new();
     for (&node, ends) in &meeting {
         let outward = |&(edge, end): &EdgeEnd| {
@@ -272,7 +385,8 @@ pub fn build_network(
             let next = if end == 0 { n[1] } else { n[n.len() - 2] };
             (position(next) - position(node)).normalize_or_zero()
         };
-        let mut best: Option<((bool, u8, f64), EdgeEnd, EdgeEnd)> = None;
+        type Score = (bool, bool, u8, f64);
+        let mut best: Option<(Score, EdgeEnd, EdgeEnd)> = None;
         for (i, a) in ends.iter().enumerate() {
             for b in &ends[i + 1..] {
                 if a.0 == b.0 {
@@ -280,8 +394,14 @@ pub fn build_network(
                 }
                 // -1 when the road goes straight on, +1 for a U-turn.
                 let bend = outward(a).dot(outward(b));
-                let rank = |e: &EdgeEnd| net.attrs[edges[e.0].attr].class as u8;
-                let score = (bend > -0.5, rank(a) + rank(b), bend);
+                let rank = |e: &EdgeEnd| {
+                    let a = &net.attrs[edges[e.0].attr];
+                    2 * a.class as u8 + u8::from(a.link)
+                };
+                // A roundabout goes on around, however tight it is.
+                let ring = |e: &EdgeEnd| net.attrs[edges[e.0].attr].roundabout;
+                let leaves_ring = !(ring(a) && ring(b));
+                let score = (leaves_ring, bend > -0.5, rank(a) + rank(b), bend);
                 if best.as_ref().is_none_or(|(s, ..)| score < *s) {
                     best = Some((score, *a, *b));
                 }
@@ -324,6 +444,7 @@ pub fn build_network(
             points: Vec::new(),
             spans: Vec::new(),
             ends: [None, None],
+            closed: partner.contains_key(&start),
         };
         for &(edge, reversed) in &steps {
             let e = &edges[edge];
@@ -338,6 +459,9 @@ pub fn build_network(
             chain.nodes.extend(&nodes[skip..]);
         }
         chain.points = chain.nodes.iter().map(|&n| position(n)).collect();
+        if chain.closed {
+            move_seam(&mut chain, new_node(net.chains.len()));
+        }
         net.chains.push(chain);
     }
 
@@ -360,7 +484,270 @@ pub fn build_network(
             }
         }
     }
+    separate_grades(&mut net);
     Ok(net)
+}
+
+/// Ids for nodes that are not in the source. The offset keeps the kinds apart.
+fn new_node(index: usize) -> i64 {
+    i64::MIN + index as i64
+}
+
+/// Lets a ring start in the middle of its longest side, away from junctions.
+fn move_seam(chain: &mut Chain, id: i64) {
+    let side = |i: usize| chain.points[i].distance(chain.points[i + 1]);
+    let longest = (0..chain.spans.len())
+        .max_by(|&a, &b| side(a).total_cmp(&side(b)))
+        .expect("ring has sides");
+    let middle = (chain.points[longest] + chain.points[longest + 1]) / 2.0;
+    let count = chain.spans.len();
+    let turn = |k: usize| (longest + 1 + k) % count;
+    let mut nodes = vec![id];
+    let mut points = vec![middle];
+    let mut spans = vec![chain.spans[longest]];
+    for k in 0..count {
+        nodes.push(chain.nodes[turn(k)]);
+        points.push(chain.points[turn(k)]);
+        spans.push(chain.spans[turn(k)]);
+    }
+    nodes.push(id);
+    points.push(middle);
+    chain.nodes = nodes;
+    chain.points = points;
+    chain.spans = spans;
+}
+
+/// Pieces of a way inside the area, with new nodes on its border.
+fn clip(
+    nodes: &[i64],
+    [low, high]: [DVec2; 2],
+    places: &mut BTreeMap<i64, DVec2>,
+) -> Vec<Vec<i64>> {
+    let inside = |p: DVec2| p.cmpge(low).all() && p.cmple(high).all();
+    let mut pieces: Vec<Vec<i64>> = Vec::new();
+    let mut open = false;
+    for w in nodes.windows(2) {
+        let (a, b) = (places[&w[0]], places[&w[1]]);
+        let (enters, leaves) = (!inside(a), !inside(b));
+        if enters && leaves {
+            open = false;
+            continue;
+        }
+        let mut border = || {
+            let (from, to) = if leaves { (a, b) } else { (b, a) };
+            let d = to - from;
+            let limit = DVec2::select(d.cmpgt(DVec2::ZERO), high, low);
+            let t = ((limit - from) / d).to_array();
+            // A direction without movement never reaches its border.
+            let t = t.into_iter().filter(|t| t.is_finite()).fold(1.0, f64::min);
+            let id = new_node((1 << 40) + places.len());
+            places.insert(id, from + d * t);
+            id
+        };
+        let first = if enters { border() } else { w[0] };
+        let second = if leaves { border() } else { w[1] };
+        if !open {
+            pieces.push(vec![first]);
+        }
+        pieces.last_mut().expect("just added").push(second);
+        open = !leaves;
+    }
+    for p in &mut pieces {
+        p.dedup_by(|b, a| places[a].distance(places[b]) < 0.05);
+    }
+    pieces
+}
+
+/// Without the small roads some parts cannot be reached. Keeps the largest
+/// connected part and notes what is left out.
+fn drop_islands(
+    ways: &mut Vec<(Vec<i64>, usize)>,
+    places: &BTreeMap<i64, DVec2>,
+    notes: &mut Vec<String>,
+) {
+    let mut at: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+    for (w, (nodes, _)) in ways.iter().enumerate() {
+        nodes.iter().for_each(|&n| at.entry(n).or_default().push(w));
+    }
+    let length = |w: usize| -> f64 {
+        let pairs = ways[w].0.windows(2);
+        pairs.map(|p| places[&p[0]].distance(places[&p[1]])).sum()
+    };
+    let mut seen = vec![false; ways.len()];
+    let mut parts: Vec<(f64, Vec<usize>)> = Vec::new();
+    for start in 0..ways.len() {
+        if std::mem::replace(&mut seen[start], true) {
+            continue;
+        }
+        let mut part = vec![start];
+        let mut next = 0;
+        while next < part.len() {
+            for w in ways[part[next]].0.iter().flat_map(|n| &at[n]) {
+                if !std::mem::replace(&mut seen[*w], true) {
+                    part.push(*w);
+                }
+            }
+            next += 1;
+        }
+        parts.push((part.iter().map(|&w| length(w)).sum(), part));
+    }
+    parts.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut keep = vec![false; ways.len()];
+    if let Some((_, part)) = parts.first() {
+        part.iter().for_each(|&w| keep[w] = true);
+    }
+    if parts.len() > 1 {
+        let lost: f64 = parts[1..].iter().map(|p| p.0).sum();
+        notes.push(format!(
+            "{} bagian jalan tidak tersambung ke jaringan utama dan tidak dibuat ({:.1} km)",
+            parts.len() - 1,
+            lost / 1000.0
+        ));
+    }
+    let mut kept = keep.into_iter();
+    ways.retain(|_| kept.next().unwrap_or(false));
+}
+
+/// Tunnels up to this length are underpasses: the road above gets a bridge and
+/// the road below stays open to the sky.
+const UNDERPASS: f64 = 150.0;
+/// Bridges added for that reach this far past the edge of the road below.
+const ABUTMENT: f64 = 3.0;
+
+/// Finds all places where roads cross without a shared node and makes sure the
+/// upper one is a bridge there.
+fn separate_grades(net: &mut Network) {
+    const CELL: f64 = 200.0;
+    let mut cells: BTreeMap<(i32, i32), Vec<(usize, usize)>> = BTreeMap::new();
+    for (c, chain) in net.chains.iter().enumerate() {
+        for (i, w) in chain.points.windows(2).enumerate() {
+            let (low, high) = (w[0].min(w[1]) / CELL, w[0].max(w[1]) / CELL);
+            for y in low.y.floor() as i32..=high.y.floor() as i32 {
+                for x in low.x.floor() as i32..=high.x.floor() as i32 {
+                    cells.entry((x, y)).or_default().push((c, i));
+                }
+            }
+        }
+    }
+    let pairs: BTreeSet<[(usize, usize); 2]> = cells
+        .values()
+        .flat_map(|list| {
+            let pairs = list.iter().enumerate();
+            pairs.flat_map(|(k, &a)| list[k + 1..].iter().map(move |&b| [a.min(b), a.max(b)]))
+        })
+        .collect();
+
+    // Stretches of upper roads that need a deck, by distance along the chain.
+    let mut decks: BTreeMap<usize, Vec<[f64; 2]>> = BTreeMap::new();
+    let mut opened: BTreeSet<usize> = BTreeSet::new();
+    for [a, b] in pairs {
+        let ends = |(c, i): (usize, usize)| {
+            let chain: &Chain = &net.chains[c];
+            (
+                [chain.nodes[i], chain.nodes[i + 1]],
+                [chain.points[i], chain.points[i + 1]],
+            )
+        };
+        let ((na, pa), (nb, pb)) = (ends(a), ends(b));
+        if na.iter().any(|n| nb.contains(n)) {
+            continue;
+        }
+        let (da, db) = (pa[1] - pa[0], pb[1] - pb[0]);
+        let cross = da.perp_dot(db);
+        let t = (pb[0] - pa[0]).perp_dot(db) / cross;
+        let u = (pb[0] - pa[0]).perp_dot(da) / cross;
+        if !(0.0..=1.0).contains(&t) || !(0.0..=1.0).contains(&u) {
+            continue; // also when parallel, where both are not numbers
+        }
+        let attr = |(c, i): (usize, usize)| net.chains[c].spans[i].0;
+        let (la, lb) = (net.attrs[attr(a)].layer, net.attrs[attr(b)].layer);
+        let at = pa[0] + da * t;
+        if la == lb {
+            net.notes.push(format!(
+                "way {} dan {} bersilangan di lapisan yang sama tanpa simpangan",
+                net.attrs[attr(a)].way,
+                net.attrs[attr(b)].way
+            ));
+            continue;
+        }
+        let (upper, lower) = if la > lb { (a, b) } else { (b, a) };
+        let along = [upper, lower].map(|(c, i)| {
+            let points = &net.chains[c].points;
+            let before = points[..=i].windows(2).map(|w| w[0].distance(w[1]));
+            before.sum::<f64>() + points[i].distance(at)
+        });
+        net.crossings.push(Crossing {
+            at,
+            upper: upper.0,
+            lower: lower.0,
+            along,
+        });
+        let below = &net.attrs[attr(lower)];
+        let length_of = |attr: usize| -> f64 {
+            let chain = &net.chains[lower.0];
+            let spans = chain.spans.iter().enumerate().filter(|s| s.1.0 == attr);
+            spans
+                .map(|(i, _)| chain.points[i].distance(chain.points[i + 1]))
+                .sum()
+        };
+        if below.tunnel {
+            if length_of(attr(lower)) > UNDERPASS {
+                continue;
+            }
+            opened.insert(attr(lower));
+        }
+        if !net.attrs[attr(upper)].bridge {
+            let along = along[0];
+            let sine = (cross / (da.length() * db.length())).abs().max(0.3);
+            let above = net.attrs[attr(upper)].half_width;
+            let reach =
+                (below.half_width + below.shoulder + ABUTMENT) / sine + above * (1.0 - sine);
+            let list = decks.entry(upper.0).or_default();
+            list.push([along - reach, along + reach]);
+        }
+    }
+    for attr in opened {
+        net.attrs[attr].tunnel = false;
+    }
+    let mut added = 0;
+    for (c, mut list) in decks {
+        list.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        let mut joined: Vec<[f64; 2]> = Vec::new();
+        for [from, to] in list {
+            match joined.last_mut() {
+                Some(last) if from < last[1] + 12.0 => last[1] = last[1].max(to),
+                _ => joined.push([from, to]),
+            }
+        }
+        for [from, to] in joined {
+            let mut place = |along: f64| {
+                added += 1;
+                net.chains[c].split(along, new_node((2 << 40) + added))
+            };
+            let first = place(from);
+            let last = place(to);
+            for i in first..last {
+                let (attr, reversed) = net.chains[c].spans[i];
+                let deck = WayAttrs {
+                    bridge: true,
+                    ..net.attrs[attr].clone()
+                };
+                // Junctions keep pointing at the right node, see below.
+                net.chains[c].spans[i] = (net.attrs.len(), reversed);
+                net.attrs.push(deck);
+            }
+        }
+    }
+    for (c, chain) in net.chains.iter().enumerate() {
+        for (i, node) in chain.nodes.iter().enumerate() {
+            if let Some(j) = net.junctions.get_mut(node)
+                && let Some((through, at)) = &mut j.through
+                && *through == c
+            {
+                *at = i;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -392,6 +779,7 @@ mod tests {
             &Island::Java.projection(),
             &RoadDefaults::load(None).unwrap(),
             &Overrides::default(),
+            &Selection::default(),
         )
         .unwrap()
     }
@@ -412,6 +800,101 @@ mod tests {
         assert!(n.junctions.is_empty());
         assert_eq!(n.chains.len(), 2);
         assert!(n.attrs[1].bridge);
+        assert_eq!(n.crossings.len(), 1);
+        let c = n.crossings[0];
+        assert!(n.attrs[n.chains[c.upper].spans[0].0].bridge);
+        assert!(c.at.distance(n.chains[c.lower].points[0]) > 50.0);
+    }
+
+    #[test]
+    fn an_underpass_becomes_a_bridge_of_the_road_above() {
+        let n = net(
+            &[
+                (1, &[1, 2], &[("highway", "motorway")]),
+                (2, &[3, 5], &[("highway", "tertiary")]),
+                (
+                    3,
+                    &[5, 6],
+                    &[("highway", "tertiary"), ("tunnel", "yes"), ("layer", "-1")],
+                ),
+                (4, &[6, 4], &[("highway", "tertiary")]),
+            ],
+            &[
+                (1, -2.0, 0.0),
+                (2, 2.0, 0.0),
+                (3, 0.0, -1.0),
+                (4, 0.0, 1.0),
+                (5, 0.0, -0.1),
+                (6, 0.0, 0.1),
+            ],
+        );
+        assert!(n.attrs.iter().all(|a| !a.tunnel));
+        let motorway = &n.chains[n.crossings[0].upper];
+        let decks: Vec<bool> = motorway.spans.iter().map(|s| n.attrs[s.0].bridge).collect();
+        assert_eq!(decks, [false, true, false]);
+        let length = motorway.points[1].distance(motorway.points[2]);
+        assert!((10.0..20.0).contains(&length), "{length}");
+    }
+
+    #[test]
+    fn a_ring_starts_away_from_its_junctions() {
+        let ring = &[("highway", "primary"), ("junction", "roundabout")][..];
+        let n = net(
+            &[
+                (1, &[1, 2, 3, 4, 1], ring),
+                (2, &[1, 5], &[("highway", "tertiary")]),
+                (3, &[3, 6], &[("highway", "tertiary")]),
+            ],
+            &[
+                (1, -0.3, 0.0),
+                (2, 0.0, -0.3),
+                (3, 0.3, 0.0),
+                (4, 0.0, 0.3),
+                (5, -2.0, 0.0),
+                (6, 2.0, 0.0),
+            ],
+        );
+        let c = n.chains.iter().position(|c| c.closed).unwrap();
+        let chain = &n.chains[c];
+        assert_eq!(chain.points[0], *chain.points.last().unwrap());
+        assert_eq!(chain.spans.len(), 5);
+        for node in [1, 3] {
+            let (through, at) = n.junctions[&node].through.unwrap();
+            assert_eq!((through, chain.nodes[at]), (c, node));
+            assert_eq!(n.junctions[&node].arms.len(), 1);
+        }
+    }
+
+    #[test]
+    fn only_the_chosen_classes_inside_the_area_are_kept() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        for (id, x) in [(1, -500.0), (2, 50.0), (3, 400.0), (4, 90.0), (5, 95.0)] {
+            let y = if id > 3 { 60.0 } else { 0.0 };
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        for (id, nodes, class) in [
+            (1, vec![1, 2, 3], "trunk"),
+            (2, vec![2, 4], "residential"),
+            (3, vec![4, 5], "trunk"),
+        ] {
+            osm.ways.push(Way {
+                id,
+                nodes,
+                tags: [("highway".to_owned(), class.to_owned())].into(),
+            });
+        }
+        let selection = Selection {
+            classes: Some(vec![RoadClass::Trunk]),
+            area: Some([DVec2::splat(-100.0), DVec2::splat(100.0)]),
+        };
+        let defaults = RoadDefaults::load(None).unwrap();
+        let none = Overrides::default();
+        let n = build_network(&osm, &projection, &defaults, &none, &selection).unwrap();
+        assert_eq!(n.chains.len(), 1, "way 3 cannot be reached");
+        assert_eq!(n.notes.len(), 1);
+        let x: Vec<f64> = n.chains[0].points.iter().map(|p| p.x.round()).collect();
+        assert_eq!(x, [-100.0, 50.0, 100.0]);
     }
 
     #[test]

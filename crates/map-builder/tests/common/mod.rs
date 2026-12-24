@@ -2,12 +2,12 @@
 #![allow(dead_code)]
 
 use geo::ChunkId;
-use glam::DVec2;
+use glam::{DVec2, Vec3};
 use map_builder::build::{Built, build_region};
 use map_builder::config::RoadDefaults;
 use map_builder::sample::{EAST, WEST};
 use map_format::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -27,7 +27,7 @@ pub fn build(name: &str) -> Built {
     build_region(&source_dir(name), &RoadDefaults::load(None).unwrap()).unwrap()
 }
 
-fn load(name: &str) -> Region {
+pub fn load(name: &str) -> Region {
     let built = build(name);
     let chunks = built
         .chunks
@@ -67,6 +67,12 @@ impl Region {
         Some(self.chunks.get(&id)?.terrain.height_at(local.x, local.y))
     }
 
+    /// Where to look for a place in the source.
+    pub fn describe(&self, p: DVec2) -> String {
+        let at = self.built.manifest.island.projection().inverse(p);
+        format!("{:.6}, {:.6} ({:.1}, {:.1})", at.lat, at.lon, p.x, p.y)
+    }
+
     /// All objects with their world position.
     pub fn objects(&self) -> impl Iterator<Item = (&ObjectPlacement, geo::WorldPos)> {
         self.chunks.values().flat_map(|c| {
@@ -76,4 +82,271 @@ impl Region {
                 .map(move |o| (o, o.position.to_world(origin)))
         })
     }
+}
+
+type Key = (i64, i64, i64);
+
+/// Exact key of a vertex in island-wide storage units, split in four.
+fn world_key(id: ChunkId, p: Vec3) -> Key {
+    let o = id.origin();
+    let units = |v: f64| {
+        let scaled = v * 4096.0;
+        assert_eq!(scaled, scaled.round(), "vertex is off the storage grid");
+        scaled as i64
+    };
+    (
+        units(o.x + f64::from(p.x)),
+        units(o.y - f64::from(p.z)),
+        units(f64::from(p.y)),
+    )
+}
+
+pub fn check_neighbours(r: &Region) {
+    let mut checked = 0;
+    for (id, a) in &r.chunks {
+        for (dx, dy) in [(1, 0), (0, 1)] {
+            let Some(b) = r.chunks.get(&id.offset(dx, dy)) else {
+                continue;
+            };
+            let n = BASE_CELLS;
+            for i in 0..BASE_VERTS {
+                let (pa, pb) = if dx == 1 {
+                    ((n, i), (0, i))
+                } else {
+                    ((i, n), (i, 0))
+                };
+                let index = |p: (usize, usize)| p.1 * BASE_VERTS + p.0;
+                assert_eq!(a.terrain.heights[index(pa)], b.terrain.heights[index(pb)]);
+                assert_eq!(a.terrain.normals[index(pa)], b.terrain.normals[index(pb)]);
+                assert_eq!(a.terrain.classes[index(pa)], b.terrain.classes[index(pb)]);
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 10);
+}
+
+pub fn check_triangles(r: &Region) {
+    // Every edge of every triangle in the region needs a partner running the
+    // other way, except on the outer border of the region.
+    let mut open: HashSet<(Key, Key)> = HashSet::new();
+    for (id, chunk) in &r.chunks {
+        for t in terrain_mesh(&chunk.terrain).triangles() {
+            let k = t.map(|p| world_key(*id, p));
+            for i in 0..3 {
+                let (a, b) = (k[i], k[(i + 1) % 3]);
+                if !open.remove(&(b, a)) {
+                    assert!(open.insert((a, b)), "edge used twice in one direction");
+                }
+            }
+        }
+    }
+    let grid = |v: i64| (v % (512 * 4096) == 0).then_some((v / (512 * 4096)) as i32);
+    let island = r.built.manifest.island;
+    for (a, b) in open {
+        // A border is where the chunk on one side is missing.
+        let [low_x, low_y] = [a.0.min(b.0), a.1.min(b.1)].map(|v| v.div_euclid(512 * 4096) as i32);
+        let sides = match (grid(a.0), grid(a.1)) {
+            (Some(x), _) if a.0 == b.0 => [(x - 1, low_y), (x, low_y)],
+            (_, Some(y)) if a.1 == b.1 => [(low_x, y - 1), (low_x, y)],
+            _ => panic!("crack inside a chunk between {a:?} and {b:?}"),
+        };
+        let there = sides.map(|(x, y)| r.chunks.contains_key(&ChunkId::new(island, x, y)));
+        assert_ne!(there, [true, true], "crack between {a:?} and {b:?}");
+    }
+}
+
+pub fn check_joints(r: &Region) {
+    // Every drawn interval is stored once, and the cross-section shared by two
+    // pieces has identical vertices in both chunks.
+    let mut intervals: BTreeSet<(u32, u32)> = BTreeSet::new();
+    let mut sections: HashMap<(u32, u32), Vec<Key>> = HashMap::new();
+    let mut shared = 0;
+    for (id, chunk) in &r.chunks {
+        for strip in &chunk.roads {
+            let mesh = road_mesh(strip);
+            let per_station = mesh.positions.len() / strip.stations.len();
+            for i in 0..strip.stations.len() as u32 {
+                let station = strip.first_station + i;
+                if i + 1 < strip.stations.len() as u32 {
+                    assert!(intervals.insert((strip.road, station)), "stored twice");
+                }
+                let from = i as usize * per_station;
+                let keys: Vec<_> = mesh.positions[from..from + per_station]
+                    .iter()
+                    .map(|&p| world_key(*id, p))
+                    .collect();
+                if let Some(other) = sections.insert((strip.road, station), keys.clone()) {
+                    assert_eq!(other, keys, "road {} station {station}", strip.road);
+                    shared += 1;
+                }
+            }
+        }
+    }
+    let island = r.built.manifest.island;
+    for (n, road) in r.built.roads.iter().enumerate() {
+        for i in road.drawn[0]..road.drawn[1] {
+            let middle = (road.stations[i].pos + road.stations[i + 1].pos) / 2.0;
+            let stored = intervals.contains(&(n as u32, i as u32));
+            let inside = r.chunks.contains_key(&ChunkId::containing(island, middle));
+            assert_eq!(stored, inside, "gap in road {n} at station {i}");
+        }
+    }
+    assert!(shared > 20, "the road should cross many chunk borders");
+}
+
+/// `highest_step` is how far the edge of a pavement may be above the ground.
+pub fn check_clearance(r: &Region, highest_step: f64) {
+    let mut points = 0;
+    let mut smallest = f64::INFINITY;
+    let mut largest: f64 = 0.0;
+    let mut floating: Vec<(f64, DVec2)> = Vec::new();
+    let mut buried: Vec<(f64, DVec2)> = Vec::new();
+    for (id, chunk) in &r.chunks {
+        let mut check = |t: [Vec3; 3], bridge: bool| {
+            // A grid of points on the triangle, corners included.
+            for i in 0..=6 {
+                for j in 0..=6 - i {
+                    let (u, v) = (i as f32 / 6.0, j as f32 / 6.0);
+                    let p = t[0] + (t[1] - t[0]) * u + (t[2] - t[0]) * v;
+                    let world = id.origin() + DVec2::new(f64::from(p.x), -f64::from(p.z));
+                    let Some(ground) = r.ground(world) else {
+                        continue;
+                    };
+                    let gap = f64::from(p.y) - ground;
+                    points += 1;
+                    smallest = smallest.min(gap);
+                    if !bridge {
+                        largest = largest.max(gap);
+                        if gap >= highest_step {
+                            floating.push((gap, world));
+                        }
+                    }
+                    if gap <= 0.0 {
+                        buried.push((-gap, world));
+                    }
+                }
+            }
+        };
+        for strip in &chunk.roads {
+            let mesh = road_mesh(strip);
+            for (n, t) in mesh.triangles().enumerate() {
+                // Six bands per interval; the two in the middle are pavement.
+                if (2..4).contains(&(n / 2 % 6)) {
+                    let i = n / 12;
+                    let bridge = strip.stations[i..=i + 1]
+                        .iter()
+                        .any(|s| s.has(station_flags::BRIDGE));
+                    check(t, bridge);
+                }
+            }
+        }
+        for patch in &chunk.junctions {
+            let mesh = junction_mesh(patch);
+            for (n, t) in mesh.triangles().enumerate() {
+                let first = patch.indices[n * 3] as usize;
+                if patch.vertices[first].1 == PatchPart::Pavement {
+                    check(t, false);
+                }
+            }
+        }
+    }
+    println!("{points} points, clearance {smallest:.3} to {largest:.3} m");
+    assert!(points > 100_000);
+    let buried = places(r, buried);
+    assert!(buried.is_empty(), "ground above the road: {buried:#?}");
+    let floating = places(r, floating);
+    assert!(floating.is_empty(), "road floats: {floating:#?}");
+}
+
+/// The worst of each group of points, with where to find it.
+fn places(r: &Region, mut points: Vec<(f64, DVec2)>) -> Vec<String> {
+    points.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut places: Vec<(f64, DVec2)> = Vec::new();
+    for b in &points {
+        if places.iter().all(|p| p.1.distance(b.1) > 100.0) {
+            places.push(*b);
+        }
+    }
+    let line = |(size, p): &(f64, DVec2)| format!("{size:.3} m at {}", r.describe(*p));
+    places.iter().map(line).collect()
+}
+
+/// Half the width, then the reach to the back and front, in metres.
+fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
+    use ObjectKind::*;
+    Some(match o.kind {
+        HouseGable | HouseHip => [5.1, 4.5, 4.9],
+        HouseModern => [5.0, 4.6, 4.0],
+        HouseStilts => [4.2, 3.8, 5.4],
+        Shophouse => [4.8, 5.2, 4.8],
+        Workshop => [3.8, 3.0, 3.9],
+        Warung => [2.5, 1.8, 2.7],
+        Kiosk => [1.5, 0.9, 2.4],
+        GuardPost => [1.2, 0.9, 1.2],
+        FenceWall | FenceWood => [5.0, 0.2, 0.2],
+        Banner | Bench => [0.9, 0.3, 0.3],
+        // The pole; the arm hangs over the road on purpose.
+        StreetLamp => [0.2, 0.2, 0.2],
+        Paving => {
+            let [wide, _, long] = o.size_cm.map(|v| f64::from(v) / 200.0);
+            [wide, long, long]
+        }
+        _ => return None,
+    })
+}
+
+pub fn check_village(r: &Region) {
+    let mut roads: BTreeMap<ChunkId, Vec<(DVec2, DVec2, f64)>> = BTreeMap::new();
+    for (id, chunk) in &r.chunks {
+        for strip in &chunk.roads {
+            for pair in strip.stations.windows(2) {
+                let [a, b] = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
+                let width = pair[0].half_width_m().max(pair[1].half_width_m());
+                roads.entry(*id).or_default().push((a, b - a, width));
+            }
+        }
+    }
+    let (mut things, mut closest, mut on_road) = (0, f64::INFINITY, Vec::new());
+    for (id, chunk) in &r.chunks {
+        for o in &chunk.objects {
+            let Some([half, back, front]) = outline(o) else {
+                continue;
+            };
+            things += 1;
+            let at = o.position.to_world(id.origin()).plane();
+            let turn = f64::from(o.yaw) / 65536.0 * std::f64::consts::TAU;
+            let ahead = DVec2::new(turn.sin(), turn.cos());
+            let right = DVec2::new(ahead.y, -ahead.x);
+            let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
+            let near: Vec<_> = around
+                .filter_map(|id| roads.get(&id))
+                .flatten()
+                .filter(|r| r.0.distance(at) < 60.0)
+                .collect();
+            let mut gap = f64::INFINITY;
+            for i in 0..=8 {
+                for j in 0..=8 {
+                    let (x, y) = (f64::from(i) / 4.0 - 1.0, f64::from(j) / 8.0);
+                    let p = at + right * half * x + ahead * (y * (back + front) - back);
+                    for (start, along, width) in &near {
+                        let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
+                        let nearest = start + along * t.clamp(0.0, 1.0);
+                        gap = gap.min(nearest.distance(p) - width);
+                    }
+                }
+            }
+            closest = closest.min(gap);
+            if gap < 0.0 {
+                on_road.push(format!("{:?} at {at} by {:.2} m", o.kind, -gap));
+            }
+        }
+    }
+    println!("{things} things, closest {closest:.2} m from the pavement");
+    assert!(things > 1000);
+    assert!(
+        on_road.is_empty(),
+        "{} on a road: {on_road:#?}",
+        on_road.len()
+    );
 }

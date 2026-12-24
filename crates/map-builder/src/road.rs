@@ -2,7 +2,7 @@
 
 use crate::alignment::{SpanRule, smooth_plan};
 use crate::dem::HeightField;
-use crate::network::{Network, WayAttrs};
+use crate::network::{Chain, Crossing, Network, WayAttrs};
 use crate::port::{self, RoadEnd};
 use crate::profile::{ProfileInput, solve};
 use glam::DVec2;
@@ -18,6 +18,16 @@ const LANDING_LENGTH: f64 = 18.0;
 const LANDING_GRADE: f64 = 0.04;
 /// Pavement slope is continued at most this far past its edge.
 const EXTENSION: f64 = 6.0;
+/// A road that leaves another at a smaller angle than this (its sine) runs
+/// beside it as an extra lane until their pavements part.
+const MERGE_SINE: f64 = 0.5;
+const LONGEST_MERGE: f64 = 300.0;
+/// Past the end of a merge its road takes on its own height and slope over
+/// this distance.
+const MERGE_BLEND: f64 = 45.0;
+/// Room for the tallest vehicles under a bridge, the deck itself, and the
+/// crossfall of both roads, from centre line to centre line.
+const CLEARANCE: f64 = 5.1 + 1.1 + 0.3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct RoadStation {
@@ -43,6 +53,37 @@ impl RoadStation {
     }
 }
 
+/// Where a road joins another one at a small angle.
+#[derive(Clone, Copy, Debug)]
+pub struct Merge {
+    pub main: usize,
+    /// Station of the main road where both meet.
+    pub joint: usize,
+    /// First station, counted from the end, whose outer edge is outside the
+    /// main road, and the first one where both pavements have parted.
+    pub opens: usize,
+    pub parts: usize,
+    /// 1 if the road leaves to the right of the main road's stations, else -1.
+    pub side: f64,
+}
+
+/// Part of a main road where another one joins it at a small angle.
+#[derive(Clone, Copy, Debug)]
+pub struct Opening {
+    pub stations: [usize; 2],
+    pub side: f64,
+}
+
+/// A bridge over another road.
+#[derive(Clone, Copy, Debug)]
+pub struct Overpass {
+    pub at: DVec2,
+    pub upper: usize,
+    pub lower: usize,
+    /// From centre line to centre line.
+    pub clearance: f64,
+}
+
 #[derive(Clone, Debug)]
 pub struct Road {
     pub stations: Vec<RoadStation>,
@@ -57,6 +98,11 @@ pub struct Road {
     pub drawn: [usize; 2],
     /// Station ranges inside junctions.
     pub mouths: Vec<[usize; 2]>,
+    pub openings: Vec<Opening>,
+    /// How this road joins another at its start and end, if at a small angle.
+    pub merges: [Option<Merge>; 2],
+    /// A ring: its end is its start.
+    pub closed: bool,
     /// See [`crate::profile::Profile::grade_excess`].
     pub grade_excess: f64,
     /// Natural ground per station, kept for the report.
@@ -151,8 +197,26 @@ impl Road {
 
     /// First and last station of the junction around a station on a through road.
     pub fn mouth_around(&self, at: usize) -> [usize; 2] {
-        let around = self.mouths.iter().filter(|m| m[0] <= at && at <= m[1]);
+        let openings = self.openings.iter().map(|o| &o.stations);
+        let all = self.mouths.iter().chain(openings);
+        let around = all.filter(|m| m[0] <= at && at <= m[1]);
         around.fold([at; 2], |[low, high], m| [low.min(m[0]), high.max(m[1])])
+    }
+
+    /// Is this station inside a junction or where another road runs into it?
+    pub fn in_junction(&self, i: usize) -> bool {
+        let openings = self.openings.iter().map(|o| &o.stations);
+        let mut all = self.mouths.iter().chain(openings);
+        all.any(|m| (m[0]..=m[1]).contains(&i))
+    }
+
+    /// Station `k` counted from the start (`end` 0) or the end (1).
+    pub fn from_end(&self, end: usize, k: usize) -> usize {
+        if end == 0 {
+            k
+        } else {
+            self.stations.len() - 1 - k
+        }
     }
 
     pub fn is_drawn(&self, interval: usize) -> bool {
@@ -164,163 +228,623 @@ impl Road {
     }
 }
 
-struct Draft {
-    points: Vec<DVec2>,
-    intervals: Vec<(usize, bool)>,
-    length: Vec<f64>,
-    ground: Vec<f64>,
-    passes: BTreeMap<i64, usize>,
-    heights: Vec<f64>,
-    grade_excess: f64,
-}
-
 /// `ports` are the road ends whose height and direction a ferry port decides.
-pub fn build_roads(net: &Network, field: &HeightField, ports: &[RoadEnd]) -> Vec<Road> {
+pub fn build_roads(
+    net: &Network,
+    field: &HeightField,
+    ports: &[RoadEnd],
+) -> (Vec<Road>, Vec<Overpass>) {
     let at_port =
         |chain: usize| [0, 1].map(|end| ports.iter().any(|p| (p.chain, p.end) == (chain, end)));
-    let mut drafts: Vec<Draft> = net
-        .chains
-        .iter()
-        .map(|chain| {
-            let last = chain.nodes.len() - 1;
-            let joint: Vec<bool> = chain
-                .nodes
-                .iter()
-                .map(|n| net.junctions.contains_key(n))
-                .collect();
-            let key: Vec<bool> = (0..=last)
-                .map(|i| i == 0 || i == last || chain.spans[i - 1] != chain.spans[i])
-                .collect();
-            let rules: Vec<SpanRule> = chain
-                .spans
-                .iter()
-                .map(|&(a, _)| SpanRule {
-                    smoothing: net.attrs[a].curve_smoothing,
-                    max_shift: net.attrs[a].max_shift,
-                })
-                .collect();
-            let plan = smooth_plan(&chain.points, &rules, &joint, &key, STATION_SPACING);
-            Draft {
-                intervals: plan.interval_span.iter().map(|&s| chain.spans[s]).collect(),
-                length: plan
-                    .points
-                    .windows(2)
-                    .map(|w| w[0].distance(w[1]))
-                    .collect(),
-                ground: plan.points.iter().map(|&p| field.sample(p)).collect(),
-                passes: (1..last)
-                    .filter(|&i| joint[i])
-                    .map(|i| (chain.nodes[i], plan.node_point[i].expect("joints are keys")))
-                    .collect(),
-                heights: Vec::new(),
-                grade_excess: 1.0,
-                points: plan.points,
-            }
-        })
+    let mut roads: Vec<Road> = (0..net.chains.len())
+        .map(|c| lay_out(net, c, field, at_port(c)))
         .collect();
+    find_merges(net, &mut roads);
+
+    let mut overpasses: Vec<Lift> = net
+        .crossings
+        .iter()
+        .map(|c| Lift::new(c, &roads, &net.attrs))
+        .collect();
+    let mut lifted: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (i, o) in overpasses.iter().enumerate() {
+        lifted.entry(o.upper).or_default().push(i);
+    }
+
+    let companions = find_companions(&roads, &net.attrs);
+    let mut pulled: Vec<Vec<f64>> = roads.iter().map(|r| vec![0.0; r.stations.len()]).collect();
 
     // Side roads end at the height of the road they join. That road may itself
-    // end on another one, so repeat until nothing moves.
+    // end on another one, and bridges follow the roads below them, so repeat
+    // until nothing moves.
     let mut joint_height: BTreeMap<i64, f64> = BTreeMap::new();
-    for _ in 0..12 {
-        for (c, (draft, chain)) in drafts.iter_mut().zip(&net.chains).enumerate() {
-            solve_heights(
-                draft,
-                chain
-                    .ends
-                    .map(|e| e.and_then(|n| joint_height.get(&n).copied())),
-                at_port(c),
-                &net.attrs,
-            );
+    for round in 0..60 {
+        for c in 0..roads.len() {
+            let ends = roads[c]
+                .ends
+                .map(|e| e.and_then(|n| joint_height.get(&n).copied()));
+            let natural = roads[c].ground.iter().zip(&pulled[c]);
+            let mut ground: Vec<f64> = natural.map(|(g, p)| g + p).collect();
+            for &i in lifted.get(&c).into_iter().flatten() {
+                overpasses[i].raise(&roads[c], &mut ground);
+            }
+            let beside = if round == 0 {
+                [Vec::new(), Vec::new()]
+            } else {
+                [0, 1].map(|end| beside_main(&roads, c, end))
+            };
+            solve_heights(&mut roads[c], ground, ends, beside, at_port(c), &net.attrs);
         }
         let mut moved = 0.0f64;
         for (&node, junction) in &net.junctions {
-            let height = match junction.through {
-                Some((c, _)) => drafts[c].heights[drafts[c].passes[&node]],
-                None => field.sample(
-                    net.chains[junction.arms[0].0].points[if junction.arms[0].1 == 0 {
-                        0
-                    } else {
-                        net.chains[junction.arms[0].0].points.len() - 1
-                    }],
-                ),
+            let height = match (junction.through, junction.arms.first()) {
+                (Some((c, _)), _) => roads[c].stations[roads[c].passes[&node]].up,
+                (None, Some(&(c, end))) => {
+                    let points = &net.chains[c].points;
+                    field.sample(points[end * (points.len() - 1)])
+                }
+                (None, None) => continue,
             };
             let before = joint_height.insert(node, height).unwrap_or(f64::INFINITY);
             moved = moved.max((height - before).abs());
         }
-        if moved < 1e-6 {
+        for o in &mut overpasses {
+            let missing = CLEARANCE - o.clearance(&roads);
+            if missing > 0.0 {
+                o.lift += missing * 1.1;
+                moved = moved.max(missing);
+            }
+        }
+        for (c, list) in companions.iter().enumerate() {
+            for (pull, s) in pulled[c].iter_mut().zip(list) {
+                let gap = s.height(&roads) - roads[c].stations[s.station].up;
+                *pull = (*pull + s.pull * gap).clamp(-FURTHEST_PULL, FURTHEST_PULL);
+            }
+        }
+        if moved < 1e-3 && round >= LEAST_ROUNDS {
             break;
         }
     }
+    let overpasses = overpasses
+        .iter()
+        .map(|o| Overpass {
+            at: o.at,
+            upper: o.upper,
+            lower: o.lower,
+            clearance: o.clearance(&roads),
+        })
+        .collect();
+    (roads, overpasses)
+}
 
-    drafts
-        .into_iter()
-        .zip(&net.chains)
-        .enumerate()
-        .map(|(c, (draft, chain))| finish(draft, chain.ends, at_port(c), &net.attrs))
+/// Rounds for roads beside each other to agree on a height.
+const LEAST_ROUNDS: usize = 25;
+
+/// Roads beside each other are not moved further than this from the ground.
+const FURTHEST_PULL: f64 = 15.0;
+
+/// Where a road runs closely beside another one that it should not tower over.
+#[derive(Clone, Copy)]
+struct Companion {
+    station: usize,
+    other: usize,
+    interval: usize,
+    t: f64,
+    /// How much of the difference in height this road gives up per round.
+    pull: f64,
+}
+
+impl Companion {
+    fn height(&self, roads: &[Road]) -> f64 {
+        let s = &roads[self.other].stations;
+        s[self.interval].up + (s[self.interval + 1].up - s[self.interval].up) * self.t
+    }
+}
+
+const CELL: f64 = 40.0;
+
+/// Intervals of all roads by where they start.
+struct Nearby(BTreeMap<(i32, i32), Vec<(u32, u32)>>);
+
+impl Nearby {
+    fn new(roads: &[Road]) -> Self {
+        let mut cells: BTreeMap<(i32, i32), Vec<(u32, u32)>> = BTreeMap::new();
+        for (r, road) in roads.iter().enumerate() {
+            for i in 0..road.intervals.len() {
+                let list = cells.entry(Self::cell(road.stations[i].pos)).or_default();
+                list.push((r as u32, i as u32));
+            }
+        }
+        Self(cells)
+    }
+
+    fn cell(p: DVec2) -> (i32, i32) {
+        let c = (p / CELL).floor();
+        (c.x as i32, c.y as i32)
+    }
+
+    /// Road and interval of everything within [`CELL`] metres, and more.
+    fn around(&self, p: DVec2) -> impl Iterator<Item = (usize, usize)> {
+        let (x, y) = Self::cell(p);
+        (x - 1..=x + 1)
+            .flat_map(move |x| (y - 1..=y + 1).map(move |y| (x, y)))
+            .filter_map(|k| self.0.get(&k))
+            .flatten()
+            .map(|&(r, i)| (r as usize, i as usize))
+    }
+}
+
+/// Between two pavements closer than this no slope fits.
+const SLOPE_ROOM: f64 = 3.0;
+/// Up to this difference in height the side of the road is a wall.
+const HIGHEST_WALL: f64 = 2.5;
+
+/// Makes bridges longer where the end of an embankment would stand on another
+/// road, and turns a road high beside another one into a viaduct.
+pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
+    let nearby = Nearby::new(roads);
+    let towers = |c: usize, i: usize| {
+        let road = &roads[c];
+        let s = road.at(i, 0.5);
+        nearby.around(s.pos).any(|(r, k)| {
+            if r == c && k.abs_diff(i) < 30 || roads[r].attrs(k, attrs).bridge {
+                return false;
+            }
+            let n = roads[r].nearest_on(k, s.pos);
+            let o = roads[r].at(k, n.t);
+            let paved = s.half_width + s.shoulder + o.half_width + o.shoulder;
+            n.distance < paved + SLOPE_ROOM && s.up - o.up > HIGHEST_WALL
+        })
+    };
+    let mut raised: Vec<(usize, usize)> = Vec::new();
+    for (c, road) in roads.iter().enumerate() {
+        let count = road.intervals.len();
+        let high: Vec<bool> = (0..count).map(|i| towers(c, i)).collect();
+        for i in 0..count {
+            // One more on each side, so that the ground can rise to the deck.
+            let near = &high[i.saturating_sub(1)..(i + 2).min(count)];
+            if near.contains(&true) && !road.attrs(i, attrs).bridge {
+                raised.push((c, i));
+            }
+        }
+    }
+    let mut decks: BTreeMap<usize, usize> = BTreeMap::new();
+    for (c, i) in raised {
+        let interval = &mut roads[c].intervals[i];
+        interval.0 = *decks.entry(interval.0).or_insert_with(|| {
+            let deck = WayAttrs {
+                bridge: true,
+                ..attrs[interval.0].clone()
+            };
+            attrs.push(deck);
+            attrs.len() - 1
+        });
+    }
+}
+
+/// For every station the nearest road that runs beside it, if any. Both
+/// carriageways of a motorway and its ramps belong together over a wider gap
+/// than roads that only happen to be neighbours.
+fn find_companions(roads: &[Road], attrs: &[WayAttrs]) -> Vec<Vec<Companion>> {
+    const PARALLEL: f64 = 0.94;
+    let nearby = Nearby::new(roads);
+    let find = |c: usize, i: usize| {
+        let road = &roads[c];
+        let s = &road.stations[i];
+        let own = road.attrs(i.min(road.intervals.len() - 1), attrs);
+        nearby
+            .around(s.pos)
+            .filter_map(|(other, k)| {
+                let joined = |a: usize, b: usize| {
+                    let mut merges = roads[a].merges.iter().flatten();
+                    merges.any(|m| m.main == b)
+                };
+                // Merging roads already share their height where they touch.
+                if other == c || joined(c, other) || joined(other, c) {
+                    return None;
+                }
+                let n = roads[other].nearest_on(k, s.pos);
+                let o = roads[other].at(k, n.t);
+                if o.forward().dot(s.forward()).abs() < PARALLEL {
+                    return None;
+                }
+                let theirs = roads[other].attrs(k, attrs);
+                let family = own.oneway != 0 && theirs.oneway != 0;
+                let [full, none] = if family { [7.0, 18.0] } else { [1.0, 5.0] };
+                let gap = n.distance - o.half_width - s.half_width;
+                let weight = ((none - gap) / (none - full)).clamp(0.0, 1.0);
+                let rank = |a: &WayAttrs| (a.link, a.class as u8);
+                let share = match rank(own).cmp(&rank(theirs)) {
+                    std::cmp::Ordering::Less => 0.0,
+                    std::cmp::Ordering::Equal => 0.4,
+                    std::cmp::Ordering::Greater => 0.8,
+                };
+                let found = Companion {
+                    station: i,
+                    other,
+                    interval: k,
+                    t: n.t,
+                    pull: weight * share,
+                };
+                Some((gap, found))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|f| f.1)
+    };
+    (0..roads.len())
+        .map(|c| {
+            let alone = |station| Companion {
+                station,
+                other: c,
+                interval: 0,
+                t: 0.0,
+                pull: 0.0,
+            };
+            (0..roads[c].stations.len())
+                .map(|i| find(c, i).unwrap_or(alone(i)))
+                .collect()
+        })
+        .collect()
+}
+
+/// How much a bridge and the ground before it are raised.
+struct Lift {
+    at: DVec2,
+    upper: usize,
+    lower: usize,
+    station: [usize; 2],
+    /// First and last station of the bridge.
+    deck: [usize; 2],
+    lift: f64,
+    /// Steepest slope of the ramps on both sides.
+    slope: f64,
+}
+
+impl Lift {
+    fn new(c: &Crossing, roads: &[Road], attrs: &[WayAttrs]) -> Self {
+        let station = [(c.upper, c.along[0]), (c.lower, c.along[1])].map(|(r, along)| {
+            // Smoothing changes the length a little.
+            let slack = 20.0 + 0.02 * along;
+            let window = roads[r].locate(along - slack).0..roads[r].locate(along + slack).0 + 1;
+            let n = roads[r].nearest_in(window, c.at);
+            n.interval + usize::from(n.t > 0.5)
+        });
+        let road = &roads[c.upper];
+        let is_deck = |i: usize| road.attrs(i, attrs).bridge;
+        let mut deck = [station[0]; 2];
+        while deck[0] > 0 && is_deck(deck[0] - 1) {
+            deck[0] -= 1;
+        }
+        while deck[1] < road.intervals.len() && is_deck(deck[1]) {
+            deck[1] += 1;
+        }
+        let near = station[0].min(road.intervals.len() - 1);
+        Self {
+            at: c.at,
+            upper: c.upper,
+            lower: c.lower,
+            station,
+            deck,
+            lift: 0.0,
+            slope: 0.6 * road.attrs(near, attrs).max_grade,
+        }
+    }
+
+    fn clearance(&self, roads: &[Road]) -> f64 {
+        roads[self.upper].stations[self.station[0]].up
+            - roads[self.lower].stations[self.station[1]].up
+    }
+
+    fn raise(&self, road: &Road, ground: &mut [f64]) {
+        if self.lift <= 0.0 {
+            return;
+        }
+        let along = |i: usize| road.stations[i].along;
+        let ramp = self.lift * std::f64::consts::FRAC_PI_2 / self.slope;
+        for i in 0..ground.len() {
+            let away = (along(self.deck[0]) - along(i))
+                .max(along(i) - along(self.deck[1]))
+                .max(0.0);
+            if away < ramp {
+                let share = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * away / ramp);
+                // Two bridges in a row share the ground between them.
+                ground[i] = ground[i].max(road.ground[i] + self.lift * share);
+            }
+        }
+    }
+}
+
+/// Plan and cross-sections of a road. Heights are still missing.
+fn lay_out(net: &Network, c: usize, field: &HeightField, at_port: [bool; 2]) -> Road {
+    let chain = &net.chains[c];
+    let last = chain.nodes.len() - 1;
+    let joint: Vec<bool> = chain
+        .nodes
+        .iter()
+        .map(|n| net.junctions.contains_key(n))
+        .collect();
+    let key: Vec<bool> = (0..=last)
+        .map(|i| i == 0 || i == last || chain.spans[i - 1] != chain.spans[i])
+        .collect();
+    let rules: Vec<SpanRule> = chain
+        .spans
+        .iter()
+        .map(|&(a, _)| SpanRule {
+            smoothing: net.attrs[a].curve_smoothing,
+            max_shift: net.attrs[a].max_shift,
+        })
+        .collect();
+    // Short links between two junctions still need room for both mouths.
+    let length: f64 = chain.points.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let spacing = STATION_SPACING.min(length / FEWEST_INTERVALS);
+    let plan = smooth_plan(&chain.points, &rules, &joint, &key, spacing);
+    let intervals = plan.interval_span.iter().map(|&s| chain.spans[s]).collect();
+    let passes = (1..last)
+        .filter(|&i| joint[i])
+        .map(|i| (chain.nodes[i], plan.node_point[i].expect("joints are keys")))
+        .collect();
+    let ground = plan.points.iter().map(|&p| field.sample(p)).collect();
+    cross_sections(
+        plan.points,
+        intervals,
+        ground,
+        passes,
+        chain,
+        at_port,
+        &net.attrs,
+    )
+}
+
+/// A road is never cut into fewer pieces than this.
+const FEWEST_INTERVALS: f64 = 6.0;
+
+/// Finds roads that leave another one at a small angle, and gives them the
+/// slope of its pavement for as long as they touch.
+fn find_merges(net: &Network, roads: &mut [Road]) {
+    for (&node, junction) in &net.junctions {
+        let Some((main, _)) = junction.through else {
+            continue;
+        };
+        for &(arm, end) in &junction.arms {
+            if arm == main {
+                continue;
+            }
+            let Some(mut merge) = find_merge(&roads[main], main, &roads[arm], end, node) else {
+                continue;
+            };
+            if let Some(other) = roads[arm].merges[1 - end] {
+                let room = roads[arm].intervals.len() - 1;
+                merge.parts = merge.parts.min(room.saturating_sub(other.parts)).max(1);
+                merge.opens = merge.opens.min(merge.parts);
+            }
+            let mut stations = std::mem::take(&mut roads[arm].stations);
+            let last = stations.len() - 1;
+            let mut from = None;
+            for k in 0..=last {
+                let i = if end == 0 { k } else { last - k };
+                let own = [stations[i].left_slope, stations[i].right_slope];
+                if k <= merge.parts {
+                    let n =
+                        roads[main].nearest_in(near(&roads[main], merge.joint, k), stations[i].pos);
+                    let m = roads[main].at(n.interval, n.t);
+                    // Away from the main road the plane goes on as it does there.
+                    let away = if merge.side > 0.0 {
+                        m.right_slope
+                    } else {
+                        m.left_slope
+                    };
+                    let same_way = stations[i].right.dot(m.right) >= 0.0;
+                    let plane = if (merge.side > 0.0) == same_way {
+                        [-away, away]
+                    } else {
+                        [away, -away]
+                    };
+                    [stations[i].left_slope, stations[i].right_slope] = plane;
+                    from = Some((plane, stations[i].along));
+                } else if let Some((plane, start)) = from {
+                    let t = ((stations[i].along - start).abs() / MERGE_BLEND).min(1.0);
+                    let t = t * t * (3.0 - 2.0 * t);
+                    stations[i].left_slope = plane[0] + (own[0] - plane[0]) * t;
+                    stations[i].right_slope = plane[1] + (own[1] - plane[1]) * t;
+                }
+            }
+            roads[arm].stations = stations;
+            roads[arm].merges[end] = Some(merge);
+        }
+    }
+}
+
+/// Intervals of the main road that station `k` of a merging road can touch.
+pub(crate) fn near(main: &Road, joint: usize, k: usize) -> std::ops::Range<usize> {
+    let reach = k + 12;
+    joint.saturating_sub(reach)..(joint + reach).min(main.intervals.len())
+}
+
+fn find_merge(m: &Road, main: usize, a: &Road, end: usize, node: i64) -> Option<Merge> {
+    let joint = m.passes[&node];
+    // The other end of the road needs room as well.
+    let limit = a.intervals.len().saturating_sub(3).max(1);
+    let outside = |k: usize, side: f64| -> [bool; 2] {
+        let s = &a.stations[a.from_end(end, k)];
+        let n = m.nearest_in(near(m, joint, k), s.pos);
+        let right = m.at(n.interval, n.t).right;
+        let outward = if s.right.dot(right) * side >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        [outward, -outward].map(|t| {
+            let n = m.nearest_in(near(m, joint, k), s.offset(t * s.half_width));
+            n.lateral * side >= m.at(n.interval, n.t).half_width
+        })
+    };
+    // The side is clear once the road has moved away a little.
+    let probe = limit.min(8);
+    let side = m
+        .nearest_in(
+            near(m, joint, probe),
+            a.stations[a.from_end(end, probe)].pos,
+        )
+        .lateral
+        .signum();
+    let along = |k: usize| {
+        (a.stations[a.from_end(end, k)].along - a.stations[a.from_end(end, 0)].along).abs()
+    };
+    let parts =
+        (1..=limit).find(|&k| outside(k, side) == [true, true] || along(k) > LONGEST_MERGE)?;
+    let opens = (0..parts).find(|&k| outside(k, side)[0]).unwrap_or(parts);
+    let s = &a.stations[a.from_end(end, parts)];
+    let n = m.nearest_in(near(m, joint, parts), s.pos);
+    let sine = s.forward().dot(m.at(n.interval, n.t).right).abs();
+    (sine < MERGE_SINE).then_some(Merge {
+        main,
+        joint,
+        opens,
+        parts,
+        side,
+    })
+}
+
+/// Heights at one end of a road while it runs beside the road it joins.
+fn beside_main(roads: &[Road], c: usize, end: usize) -> Vec<f64> {
+    let road = &roads[c];
+    let Some(merge) = road.merges[end] else {
+        return Vec::new();
+    };
+    let main = &roads[merge.main];
+    (0..=merge.parts)
+        .map(|k| {
+            let p = road.stations[road.from_end(end, k)].pos;
+            main.surface(&main.nearest_in(near(main, merge.joint, k), p))
+        })
         .collect()
 }
 
 fn solve_heights(
-    draft: &mut Draft,
+    road: &mut Road,
+    mut ground: Vec<f64>,
     mut ends: [Option<f64>; 2],
+    beside: [Vec<f64>; 2],
     at_port: [bool; 2],
     attrs: &[WayAttrs],
 ) {
+    let last = road.stations.len() - 1;
     for (height, _) in ends.iter_mut().zip(at_port).filter(|e| e.1) {
         *height = Some(port::LEVEL);
     }
+    for (end, heights) in beside.iter().enumerate() {
+        for (k, h) in heights.iter().enumerate() {
+            ground[road.from_end(end, k)] = *h;
+        }
+    }
+    let length: Vec<f64> = road
+        .stations
+        .windows(2)
+        .map(|w| w[1].along - w[0].along)
+        .collect();
     let per_interval = |f: &dyn Fn(&WayAttrs) -> f64| -> Vec<f64> {
-        draft.intervals.iter().map(|&(a, _)| f(&attrs[a])).collect()
+        road.intervals.iter().map(|&(a, _)| f(&attrs[a])).collect()
     };
     let mut max_grade = per_interval(&|a| a.max_grade);
-    let count = max_grade.len();
-    for (end, height) in ends.iter().enumerate() {
-        if height.is_none() {
+    for end in 0..2 {
+        // Whoever merges keeps the speed, so there is no landing.
+        if ends[end].is_none() || road.merges[end].is_some() {
             continue;
         }
-        let (length, grade) = if at_port[end] {
+        let (stretch, grade) = if at_port[end] {
             (port::LEVEL_STRETCH, 0.0)
         } else {
             (LANDING_LENGTH, LANDING_GRADE)
         };
         let mut walked = 0.0;
-        for k in 0..count {
-            let i = if end == 0 { k } else { count - 1 - k };
-            if walked >= length {
+        for k in 0..last {
+            let i = if end == 0 { k } else { last - 1 - k };
+            if walked >= stretch {
                 break;
             }
             max_grade[i] = max_grade[i].min(grade);
-            walked += draft.length[i];
+            walked += length[i];
         }
     }
-    let structure: Vec<bool> = draft
+    let structure: Vec<bool> = road
         .intervals
         .iter()
         .map(|&(a, _)| attrs[a].bridge || attrs[a].tunnel)
         .collect();
-    let profile = solve(&ProfileInput {
-        ground: &draft.ground,
-        length: &draft.length,
-        structure: &structure,
-        max_grade: &max_grade,
-        smoothing: &per_interval(&|a| a.profile_smoothing),
-        ends,
-    });
-    draft.heights = profile.heights;
-    draft.grade_excess = profile.grade_excess;
+    let solved = |ends| {
+        solve(&ProfileInput {
+            ground: &ground,
+            length: &length,
+            structure: &structure,
+            max_grade: &max_grade,
+            smoothing: &per_interval(&|a| a.profile_smoothing),
+            ends,
+        })
+    };
+    let mut profile = solved(ends);
+    if road.closed {
+        // Both ends of a ring are the same place.
+        let middle = (profile.heights[0] + profile.heights[last]) / 2.0;
+        profile = solved([Some(middle); 2]);
+    }
+    let mut heights = profile.heights;
+    // Stations that belong to this road alone, between two merges.
+    let free = beside[0].len()..(last + 1).saturating_sub(beside[1].len());
+    let own = |i: usize| road.stations[i].along;
+    let room = if free.is_empty() {
+        0.0
+    } else {
+        own(free.end - 1) - own(free.start) + 2.0 * STATION_SPACING
+    };
+    for (end, beside) in beside.iter().enumerate() {
+        let Some(k) = beside.len().checked_sub(1) else {
+            continue;
+        };
+        let cut = road.from_end(end, k);
+        let gap = beside[k] - heights[cut];
+        let reach = MERGE_BLEND.min(room);
+        for i in free.clone() {
+            let away = (own(i) - own(cut)).abs();
+            if away < reach {
+                let t = away / reach;
+                heights[i] += gap * (1.0 - t * t * (3.0 - 2.0 * t));
+            }
+        }
+        for (k, h) in beside.iter().enumerate() {
+            heights[road.from_end(end, k)] = *h;
+        }
+    }
+    for (s, h) in road.stations.iter_mut().zip(heights) {
+        s.up = h;
+    }
+    road.grade_excess = profile.grade_excess;
 }
 
-fn finish(draft: Draft, ends: [Option<i64>; 2], at_port: [bool; 2], attrs: &[WayAttrs]) -> Road {
-    let n = draft.points.len();
+fn cross_sections(
+    points: Vec<DVec2>,
+    intervals: Vec<(usize, bool)>,
+    ground: Vec<f64>,
+    passes: BTreeMap<i64, usize>,
+    chain: &Chain,
+    at_port: [bool; 2],
+    attrs: &[WayAttrs],
+) -> Road {
+    let ends = chain.ends;
+    let n = points.len();
     let mut along = vec![0.0; n];
     for i in 1..n {
-        along[i] = along[i - 1] + draft.length[i - 1];
+        along[i] = along[i - 1] + points[i].distance(points[i - 1]);
     }
+    // Neighbours of a station; a ring goes on past its seam.
+    let around = |i: usize| match i {
+        0 if chain.closed => (n - 2, 1),
+        i if i == n - 1 && chain.closed => (n - 2, 1),
+        i => (i.saturating_sub(1), (i + 1).min(n - 1)),
+    };
     let forward: Vec<DVec2> = (0..n)
         .map(|i| {
-            let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
-            (draft.points[b] - draft.points[a]).normalize()
+            let (a, b) = around(i);
+            (points[b] - points[a]).normalize()
         })
         .collect();
     let bend: Vec<f64> = (0..n)
@@ -328,8 +852,8 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], at_port: [bool; 2], attrs: &[Way
             if i == 0 || i == n - 1 {
                 return 0.0;
             }
-            let a = (draft.points[i] - draft.points[i - 1]).normalize();
-            let b = (draft.points[i + 1] - draft.points[i]).normalize();
+            let a = (points[i] - points[i - 1]).normalize();
+            let b = (points[i + 1] - points[i]).normalize();
             // Positive when turning right.
             -a.perp_dot(b) / (0.5 * (along[i + 1] - along[i - 1]))
         })
@@ -337,7 +861,7 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], at_port: [bool; 2], attrs: &[Way
     let bend = average(&bend, &along, 12.0);
     let per_station = |f: &dyn Fn(&WayAttrs) -> f64| -> Vec<f64> {
         let raw: Vec<f64> = (0..n)
-            .map(|i| f(&attrs[draft.intervals[i.min(n - 2)].0]))
+            .map(|i| f(&attrs[intervals[i.min(n - 2)].0]))
             .collect();
         average(&raw, &along, 12.0)
     };
@@ -370,8 +894,8 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], at_port: [bool; 2], attrs: &[Way
                 .map(|(_, at)| ((at - STATION_SPACING) / LANDING_LENGTH).clamp(0.0, 1.0))
                 .fold(1.0, f64::min);
             RoadStation {
-                pos: draft.points[i],
-                up: draft.heights[i],
+                pos: points[i],
+                up: 0.0,
                 right: DVec2::new(forward[i].y, -forward[i].x),
                 half_width: half_width[i],
                 shoulder: shoulder[i],
@@ -383,13 +907,16 @@ fn finish(draft: Draft, ends: [Option<i64>; 2], at_port: [bool; 2], attrs: &[Way
         .collect();
     Road {
         stations,
-        intervals: draft.intervals,
+        intervals,
         ends,
-        passes: draft.passes,
+        passes,
         drawn: [0, n - 1],
         mouths: Vec::new(),
-        grade_excess: draft.grade_excess,
-        ground: draft.ground,
+        openings: Vec::new(),
+        merges: [None; 2],
+        closed: chain.closed,
+        grade_excess: 1.0,
+        ground,
         passing: vec![[false; 2]; n],
         stops: Vec::new(),
     }

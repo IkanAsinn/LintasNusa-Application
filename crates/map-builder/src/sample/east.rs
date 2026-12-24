@@ -166,6 +166,8 @@ pub(super) fn write(dir: &Path) -> Result<()> {
             at: canvas.lat_lon(DVec2::new(1000.0, 1450.0)),
             heading_deg: 350.0,
         },
+        roads: None,
+        corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Timur", WEST)],
     };
     let overrides = "# Manual corrections per OSM way. Negative ids are synthetic ways.\n\

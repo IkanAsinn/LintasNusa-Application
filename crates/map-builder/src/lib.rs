@@ -7,6 +7,7 @@
 
 pub mod alignment;
 pub mod build;
+mod coast;
 pub mod config;
 pub mod dem;
 pub mod glb;

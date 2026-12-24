@@ -1,12 +1,13 @@
 //! Builds a region from its source folder and writes it to disk.
 
+use crate::coast::Coast;
 use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
 use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths};
-use crate::lanes::{build_lanes, cut_into_chunks};
-use crate::network::{Network, build_network};
+use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
+use crate::network::{Network, Selection, build_network};
 use crate::port::Harbours;
-use crate::road::Road;
+use crate::road::{Opening, Overpass, Road};
 use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
 use crate::site::{Forecourts, read_pois};
@@ -21,6 +22,10 @@ use std::path::Path;
 
 const FAR_FILE: &str = "far.lnf";
 const REPORT_FILE: &str = "report.txt";
+/// Roads go on this far past the last chunk.
+const BORDER: f64 = 60.0;
+/// A pier keeps this far from the pavement of the road below.
+const PIER_CLEARANCE: f64 = 2.0;
 const PIER_SPACING: f64 = 24.0;
 const POST_SPACING: f64 = 36.0;
 
@@ -32,17 +37,32 @@ pub struct Built {
     pub report: String,
     pub roads: Vec<Road>,
     pub network: Network,
+    pub overpasses: Vec<Overpass>,
 }
 
-pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built> {
+/// Everything up to finished roads, before junctions and ground.
+pub struct RoadPlan {
+    pub source: RegionSource,
+    pub overrides: Overrides,
+    pub osm: osm::OsmData,
+    pub ids: Vec<ChunkId>,
+    /// First and last chunk of the rectangle around all of them.
+    pub corners: [ChunkId; 2],
+    pub field: HeightField,
+    pub network: Network,
+    pub harbours: Harbours,
+    pub roads: Vec<Road>,
+    pub overpasses: Vec<Overpass>,
+}
+
+pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan> {
     let source: RegionSource = read_toml(&source_dir.join("region.toml"))?;
     let overrides: Overrides = match &source.overrides {
         Some(file) => read_toml(&source_dir.join(file))?,
         None => Overrides::default(),
     };
     let osm_path = source_dir.join(&source.osm);
-    let text = in_file(std::fs::read_to_string(&osm_path), &osm_path)?;
-    let osm = in_file(osm::parse_xml(&text), &osm_path)?;
+    let osm = osm::read(&osm_path)?;
     let sheets = source
         .dem
         .iter()
@@ -51,23 +71,63 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
 
     let island = source.island;
     let projection = island.projection();
-    let ids = chunk_ids(&source);
+    let mut ids = chunk_ids(&source);
     let (Some(&first), Some(&last)) = (ids.first(), ids.last()) else {
         return Err("region bounds contain no chunk".into());
     };
-    let far_size = [last.x - first.x + 1, last.y - first.y + 1];
     let min = first.origin();
     let max = last.origin() + DVec2::splat(CHUNK_SIZE);
-    let field = HeightField::from_sheets(&sheets, &projection, min, max, source.max_hole_cells);
-    let mut network = build_network(&osm, &projection, defaults, &overrides)?;
+    let coast = Coast::read(&osm, &projection);
+    let holes = source.max_hole_cells;
+    let field = HeightField::from_sheets(&sheets, &coast, &projection, min, max, holes);
+    let selection = Selection {
+        classes: source.road_classes()?,
+        area: source.roads.is_some().then(|| [min - BORDER, max + BORDER]),
+    };
+    let mut network = build_network(&osm, &projection, defaults, &overrides, &selection)?;
     let harbours = Harbours::read(&source.ports, &projection);
     let road_ends = harbours.connect(&mut network)?;
-    let mut roads = crate::road::build_roads(&network, &field, &road_ends);
+    let (mut roads, overpasses) = crate::road::build_roads(&network, &field, &road_ends);
+    crate::road::extend_bridges(&mut roads, &mut network.attrs);
+    if let Some(reach) = source.corridor_m {
+        ids = near_roads(ids, &roads, reach);
+    }
+    Ok(RoadPlan {
+        source,
+        overrides,
+        osm,
+        ids,
+        corners: [first, last],
+        field,
+        network,
+        harbours,
+        roads,
+        overpasses,
+    })
+}
+
+pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built> {
+    let RoadPlan {
+        source,
+        overrides,
+        osm,
+        ids,
+        corners: [first, last],
+        field,
+        network,
+        harbours,
+        mut roads,
+        overpasses,
+    } = plan_roads(source_dir, defaults)?;
+    let island = source.island;
+    let projection = island.projection();
+    let far_size = [last.x - first.x + 1, last.y - first.y + 1];
     let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
     crate::passing::mark_passing(&network, &mut roads);
-    let mut graph = build_lanes(&network, &roads);
-    let signs = read_signs(&osm, &projection, &network);
-    let (lights, too_big) = control_junctions(&network, &mut roads, &mut graph, &signs);
+    let clusters = cluster_junctions(&network, &roads);
+    let mut graph = build_lanes(&network, &roads, &clusters);
+    let signs = read_signs(&osm, &projection, &network, &clusters);
+    let (lights, too_big) = control_junctions(&network, &mut roads, &mut graph, &signs, &clusters);
     let pois = read_pois(&osm, &projection);
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
     let ground = Ground::new(
@@ -166,6 +226,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
 
     let spawn = find_spawn(&source, &roads)?;
     let mut report = write_report(&source, &network, &roads, &field, &chunks, &overrides);
+    write_crossings(&mut report, &network, &overpasses, &projection);
     let _ = writeln!(
         report,
         "\nTempat singgah: {} di peta, {} SPBU punya pelataran, {} bangunan ditempatkan",
@@ -211,6 +272,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         report,
         roads,
         network,
+        overpasses,
     })
 }
 
@@ -286,6 +348,27 @@ fn chunk_ids(source: &RegionSource) -> Vec<ChunkId> {
         }
     }
     ids
+}
+
+/// Chunks of which some part is at most `reach` away from a road.
+fn near_roads(ids: Vec<ChunkId>, roads: &[Road], reach: f64) -> Vec<ChunkId> {
+    let cells = (reach / CHUNK_SIZE).ceil() as i32 + 1;
+    let mut near: BTreeSet<(i32, i32)> = BTreeSet::new();
+    for s in roads.iter().flat_map(|r| r.stations.iter().step_by(16)) {
+        let home = (s.pos / CHUNK_SIZE).floor();
+        for x in home.x as i32 - cells..=home.x as i32 + cells {
+            for y in home.y as i32 - cells..=home.y as i32 + cells {
+                let center = (DVec2::new(f64::from(x), f64::from(y)) + 0.5) * CHUNK_SIZE;
+                let away = (center - s.pos).abs() - CHUNK_SIZE / 2.0;
+                if away.max(DVec2::ZERO).length() <= reach {
+                    near.insert((x, y));
+                }
+            }
+        }
+    }
+    ids.into_iter()
+        .filter(|id| near.contains(&(id.x, id.y)))
+        .collect()
 }
 
 /// Runs `f` for every item on all cores. Results keep the input order, so the
@@ -378,8 +461,19 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
     if touching().all(|(a, _)| a.oneway != 0) {
         flags |= station_flags::ONEWAY;
     }
-    if road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i)) {
+    let oneway = flags & station_flags::ONEWAY != 0;
+    let opening = |o: &&Opening| (o.stations[0]..=o.stations[1]).contains(&i);
+    let openings = || road.openings.iter().filter(opening);
+    let in_mouth = road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i));
+    if in_mouth || (!oneway && openings().next().is_some()) {
         flags |= station_flags::JUNCTION;
+    }
+    for o in openings().filter(|_| oneway) {
+        flags |= if o.side > 0.0 {
+            station_flags::OPEN_RIGHT
+        } else {
+            station_flags::OPEN_LEFT
+        };
     }
     if road.stops.contains(&i) {
         flags |= station_flags::STOP_LINE;
@@ -461,7 +555,8 @@ fn place_objects(
                     let foot = ground.height(s.pos) - 1.0;
                     // Top ends inside the 1.1 m deep deck.
                     let height = s.up - 0.6 - foot;
-                    if height > 1.0 {
+                    let blocked = ground.distance_below(s.pos) < PIER_CLEARANCE;
+                    if height > 1.0 && !blocked {
                         let width = 2.0 * s.half_width - 1.0;
                         let size = [width, height, 1.2];
                         place(
@@ -476,7 +571,7 @@ fn place_objects(
                 continue;
             }
             next_pier = f64::NEG_INFINITY;
-            let in_mouth = road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i));
+            let in_mouth = road.in_junction(i);
             if s.along >= next_post && !in_mouth && !attrs.tunnel {
                 next_post = s.along + POST_SPACING;
                 for side in [-1.0, 1.0] {
@@ -630,6 +725,32 @@ fn write_report(
         }
     }
     out
+}
+
+fn write_crossings(
+    out: &mut String,
+    net: &Network,
+    overpasses: &[Overpass],
+    projection: &geo::Mercator,
+) {
+    if let Some(low) = overpasses.iter().map(|o| o.clearance).reduce(f64::min) {
+        let _ = writeln!(
+            out,
+            "\nPersilangan tidak sebidang: {}, beda tinggi terkecil {low:.1} m",
+            overpasses.len()
+        );
+    }
+    for o in overpasses.iter().filter(|o| o.clearance < 6.0) {
+        let at = projection.inverse(o.at);
+        let _ = writeln!(
+            out,
+            "PERINGATAN: jalan {} hanya {:.1} m di atas jalan {} di {:.5}, {:.5}",
+            o.upper, o.clearance, o.lower, at.lat, at.lon
+        );
+    }
+    for note in &net.notes {
+        let _ = writeln!(out, "Catatan: {note}");
+    }
 }
 
 fn estimate_note(bits: u8) -> String {

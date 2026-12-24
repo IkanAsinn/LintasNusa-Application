@@ -1,10 +1,11 @@
-//! Minimal OSM XML reader and writer. Milestone 2 adds `.osm.pbf` behind the
-//! same [`OsmData`].
+//! Minimal OSM XML reader and writer, plain or compressed with gzip.
 
-use crate::Result;
+use crate::{Result, in_file};
 use geo::LatLon;
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::io::Read;
+use std::path::Path;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OsmData {
@@ -25,6 +26,19 @@ impl Way {
     pub fn tag(&self, key: &str) -> Option<&str> {
         self.tags.get(key).map(String::as_str)
     }
+}
+
+/// Reads `.osm` and `.osm.gz`.
+pub fn read(path: &Path) -> Result<OsmData> {
+    let bytes = in_file(std::fs::read(path), path)?;
+    let mut text = String::new();
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        let mut unpacked = flate2::read::MultiGzDecoder::new(&bytes[..]);
+        in_file(unpacked.read_to_string(&mut text), path)?;
+    } else {
+        text = in_file(String::from_utf8(bytes), path)?;
+    }
+    in_file(parse_xml(&text), path)
 }
 
 pub fn parse_xml(text: &str) -> Result<OsmData> {

@@ -69,8 +69,15 @@ pub struct Lights {
 }
 
 /// Signs and lights stand on the junction itself or on a road shortly before it.
-pub fn read_signs(osm: &OsmData, projection: &Mercator, net: &Network) -> Signs {
-    let number: BTreeMap<i64, u32> = net.junctions.keys().copied().zip(0..).collect();
+///
+/// `clusters` as from [`crate::lanes::cluster_junctions`].
+pub fn read_signs(
+    osm: &OsmData,
+    projection: &Mercator,
+    net: &Network,
+    clusters: &BTreeMap<i64, i64>,
+) -> Signs {
+    let number = numbers(net, clusters);
     let mut signs = Signs::default();
     for (c, chain) in net.chains.iter().enumerate() {
         let last = chain.nodes.len() - 1;
@@ -140,25 +147,33 @@ pub fn read_signs(osm: &OsmData, projection: &Mercator, net: &Network) -> Signs 
     signs
 }
 
+/// Number of the junction that every node belongs to.
+fn numbers(net: &Network, clusters: &BTreeMap<i64, i64>) -> BTreeMap<i64, u32> {
+    let own: BTreeMap<i64, u32> = net.junctions.keys().copied().zip(0..).collect();
+    clusters.iter().map(|(&n, to)| (n, own[to])).collect()
+}
+
 /// The sides of a junction that belong to its main road.
 ///
 /// Usually that is the road going through. If exactly two sides are of the
 /// highest class, the main road is those two, even if it turns here.
-fn main_sides(net: &Network, roads: &[Road], node: i64, number: u32) -> BTreeSet<Side> {
-    let junction = &net.junctions[&node];
+fn main_sides(net: &Network, roads: &[Road], nodes: &[i64], number: u32) -> BTreeSet<Side> {
     let mut sides: Vec<(RoadClass, bool, Side)> = Vec::new();
     let mut add = |road: usize, interval: usize, arm: u8| {
         let a = roads[road].attrs(interval, &net.attrs);
         sides.push((a.class, a.roundabout, (number, road, arm)));
     };
-    if let Some((road, _)) = junction.through {
-        let at = roads[road].passes[&node];
-        add(road, at - 1, 0);
-        add(road, at, 1);
-    }
-    for &(road, end) in &junction.arms {
-        let last = roads[road].intervals.len() - 1;
-        add(road, if end == 0 { 0 } else { last }, 2 + end as u8);
+    for node in nodes {
+        let junction = &net.junctions[node];
+        if let Some((road, _)) = junction.through {
+            let at = roads[road].passes[node];
+            add(road, at - 1, 0);
+            add(road, at, 1);
+        }
+        for &(road, end) in &junction.arms {
+            let last = roads[road].intervals.len() - 1;
+            add(road, if end == 0 { 0 } else { last }, 2 + end as u8);
+        }
     }
     let set = |keep: &dyn Fn(&(RoadClass, bool, Side)) -> bool| -> BTreeSet<Side> {
         sides.iter().filter(|s| keep(s)).map(|s| s.2).collect()
@@ -188,6 +203,7 @@ pub fn control_junctions(
     roads: &mut [Road],
     lanes: &mut [Lane],
     signs: &Signs,
+    clusters: &BTreeMap<i64, i64>,
 ) -> (Vec<Lights>, Vec<i64>) {
     let mut approaches: BTreeMap<u32, BTreeMap<(usize, u8), Approach>> = BTreeMap::new();
     for (l, lane) in lanes.iter().enumerate() {
@@ -237,7 +253,8 @@ pub fn control_junctions(
         if signalled {
             too_big.push(node);
         }
-        let main = main_sides(net, roads, node, number);
+        let nodes = clusters.iter().filter(|c| *c.1 == node).map(|c| *c.0);
+        let main = main_sides(net, roads, &nodes.collect::<Vec<_>>(), number);
         for a in &list {
             let side = (number, a.road, a.arm);
             if signs.yields.contains(&side) || !main.contains(&side) {
@@ -487,8 +504,8 @@ mod tests {
     use crate::config::{Overrides, RoadDefaults};
     use crate::dem::HeightField;
     use crate::junction::{Mouth, build_mouths};
-    use crate::lanes::build_lanes;
-    use crate::network::build_network;
+    use crate::lanes::{build_lanes, cluster_junctions};
+    use crate::network::{Selection, build_network};
     use crate::osm::Way;
 
     type Tags<'a> = &'a [(&'a str, &'a str)];
@@ -525,15 +542,23 @@ mod tests {
             });
         }
         let defaults = RoadDefaults::load(None).unwrap();
-        let net = build_network(&osm, &projection, &defaults, &Overrides::default()).unwrap();
+        let net = build_network(
+            &osm,
+            &projection,
+            &defaults,
+            &Overrides::default(),
+            &Selection::default(),
+        )
+        .unwrap();
         let far = DVec2::splat(600.0);
         let field = HeightField::from_fn(-far, far, 0, |_| Some(5.0));
-        let mut roads = crate::road::build_roads(&net, &field, &[]);
+        let (mut roads, _) = crate::road::build_roads(&net, &field, &[]);
         let mouths = build_mouths(&net, &mut roads, defaults.corner_radius_m);
         crate::passing::mark_passing(&net, &mut roads);
-        let mut lanes = build_lanes(&net, &roads);
-        let signs = read_signs(&osm, &projection, &net);
-        let (lights, too_big) = control_junctions(&net, &mut roads, &mut lanes, &signs);
+        let clusters = cluster_junctions(&net, &roads);
+        let mut lanes = build_lanes(&net, &roads, &clusters);
+        let signs = read_signs(&osm, &projection, &net, &clusters);
+        let (lights, too_big) = control_junctions(&net, &mut roads, &mut lanes, &signs, &clusters);
         assert!(too_big.is_empty());
         Town {
             net,

@@ -1,7 +1,7 @@
 //! Lane graph for left-hand traffic.
 
 use crate::network::{Network, WayAttrs};
-use crate::road::Road;
+use crate::road::{Merge, Nearest, Road};
 use geo::{ChunkId, Island, WorldPos};
 use glam::DVec2;
 use map_format::{LaneControl, LaneKind, LanePiece, LaneRef, NO_JUNCTION, QPoint};
@@ -12,6 +12,11 @@ const JUNCTION_SPEED_KMH: u8 = 25;
 const TAPER: usize = 6;
 /// From the middle of a car to the edge of a road that is one lane wide.
 const EDGE_CLEARANCE: f64 = 1.25;
+
+/// Two junctions with fewer intervals than this between them work as one.
+const LEAST_STRETCH: usize = 3;
+/// The lanes of a ring end this many stations before and after its seam.
+const SEAM: usize = 2;
 
 /// One lane before it is cut into chunks.
 #[derive(Clone, Debug)]
@@ -48,6 +53,40 @@ enum Joint {
     Junction(i64),
     /// Lane count changes on this road at this station.
     Change(usize, usize),
+}
+
+/// Junctions whose mouths overlap or nearly touch, as each node and the one
+/// that stands for its group.
+pub fn cluster_junctions(net: &Network, roads: &[Road]) -> BTreeMap<i64, i64> {
+    let mut leader: BTreeMap<i64, i64> = net.junctions.keys().map(|&n| (n, n)).collect();
+    fn find(leader: &BTreeMap<i64, i64>, mut n: i64) -> i64 {
+        while leader[&n] != n {
+            n = leader[&n];
+        }
+        n
+    }
+    for road in roads {
+        let ends = [0, 1].map(|e| road.ends[e].map(|n| ([road.drawn[e]; 2], n)));
+        let passes = road.passes.iter();
+        let mut mouths: Vec<([usize; 2], i64)> = passes
+            .map(|(&node, &at)| (road.mouth_around(at), node))
+            .chain(ends.into_iter().flatten())
+            .collect();
+        mouths.sort_unstable();
+        let Some(&(mut before, mut node)) = mouths.first() else {
+            continue;
+        };
+        for &(mouth, other) in &mouths[1..] {
+            if mouth[0] < before[1] + LEAST_STRETCH {
+                let (a, b) = (find(&leader, node), find(&leader, other));
+                leader.insert(a.max(b), a.min(b));
+            }
+            if mouth[1] >= before[1] {
+                (before, node) = (mouth, other);
+            }
+        }
+    }
+    leader.keys().map(|&n| (n, find(&leader, n))).collect()
 }
 
 struct Break {
@@ -91,7 +130,8 @@ fn lateral(k: usize, count: u8, oneway: i8, dir: i8, half_width: f64) -> f64 {
     -left_of_direction * f64::from(dir)
 }
 
-pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
+/// `clusters` as from [`cluster_junctions`].
+pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>) -> Vec<Lane> {
     let numbers: BTreeMap<i64, u32> = net.junctions.keys().copied().zip(0..).collect();
     let number = |joint: Joint| match joint {
         Joint::Junction(node) => Some(numbers[&node]),
@@ -109,7 +149,7 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
         let mut breaks: Vec<Break> = road
             .passes
             .iter()
-            .map(|(&node, &at)| Break::junction(road, node, at))
+            .map(|(node, &at)| Break::junction(road, clusters[node], at))
             .collect();
         for i in road.drawn[0] + 1..road.drawn[1] {
             let free = |b: &Break| i + TAPER < b.low || i > b.high + TAPER;
@@ -124,14 +164,24 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
         breaks.sort_by_key(|b| b.low);
 
         let mut start = road.drawn[0];
-        let mut before = road.ends[0].map(|n| (Joint::Junction(n), 2));
-        let end = road.ends[1].map(|n| (Joint::Junction(n), 3));
+        let mut stop = road.drawn[1];
+        let mut before = road.ends[0].map(|n| (Joint::Junction(clusters[&n]), 2));
+        let mut end = road.ends[1].map(|n| (Joint::Junction(clusters[&n]), 3));
+        if road.closed {
+            (start, stop) = (start + SEAM, stop - SEAM);
+            let seam = Joint::Change(r, usize::MAX);
+            (before, end) = (Some((seam, 1)), Some((seam, 0)));
+        }
         let stops = breaks
             .iter()
             .map(|b| (b.low, b.high, Some((b.joint, 0)), Some((b.joint, 1))))
-            .chain([(road.drawn[1], road.drawn[1], end, None)]);
+            .chain([(stop, stop, end, None)]);
         for (low, high, after, following) in stops {
-            if low > start {
+            let joint = |side: Option<(Joint, u8)>| side.map(|s| s.0);
+            let inside = joint(before).is_some()
+                && joint(before) == joint(after)
+                && low < start + LEAST_STRETCH;
+            if low > start && !inside {
                 let (count, oneway) = shape((start + low) / 2);
                 for dir in [1i8, -1] {
                     if oneway != 0 && oneway != dir {
@@ -181,7 +231,7 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
                     groups.push(group);
                 }
             }
-            start = high;
+            start = high.max(start);
             before = following;
         }
     }
@@ -198,12 +248,43 @@ pub fn build_lanes(net: &Network, roads: &[Road]) -> Vec<Lane> {
             let Some(arm_in) = at(a.to) else { continue };
             for b in &groups {
                 let Some(arm_out) = at(b.from) else { continue };
-                let same_road = lanes[a.lanes[0]].road == lanes[b.lanes[0]].road;
+                let (from, to) = (&lanes[a.lanes[0]], &lanes[b.lanes[0]]);
+                let same_road = from.road == to.road;
                 if same_road && arm_in == arm_out {
                     continue; // U-turn
                 }
-                for (x, y) in lane_pairs(a, b, &lanes) {
-                    let mut connector = connect(&lanes[x], &lanes[y], joint);
+                let turn = heading(&from.points, true).dot(heading(&to.points, false));
+                let single = |l: &Lane, station: usize| {
+                    let road = &roads[l.road];
+                    let i = station.min(road.intervals.len() - 1);
+                    direction(road, i, &net.attrs) != 0
+                };
+                if turn < -0.8 && single(from, from.stations[1]) && single(to, to.stations[0]) {
+                    continue; // back along the other carriageway
+                }
+                // Does the main road itself lead into `b` or on from `a`?
+                let beside = merge_between(roads, from, to).filter(|&(_, joins)| {
+                    let main = if joins { to } else { from };
+                    let same_way = |g: &Group, at_end: bool| {
+                        let l = &lanes[g.lanes[0]];
+                        let way = |l: &Lane| l.stations[1] > l.stations[0];
+                        l.road == main.road
+                            && way(l) == way(main)
+                            && at(if at_end { g.to } else { g.from }).is_some()
+                    };
+                    groups.iter().any(|g| same_way(g, joins))
+                });
+                let pairs = match beside {
+                    Some((merge, joins)) => {
+                        let main = if joins { to } else { from };
+                        let forward = main.stations[1] > main.stations[0];
+                        let on_right = (merge.side > 0.0) == forward;
+                        ramp_pairs(a, b, joins, on_right)
+                    }
+                    None => lane_pairs(a, b, &lanes),
+                };
+                for (x, y) in pairs {
+                    let mut connector = connect(roads, &lanes[x], &lanes[y], joint);
                     connector.junction = number(joint);
                     let id = lanes.len();
                     lanes.push(connector);
@@ -247,31 +328,105 @@ fn lane_pairs(a: &Group, b: &Group, lanes: &[Lane]) -> Vec<(usize, usize)> {
     }
 }
 
-fn connect(a: &Lane, b: &Lane, joint: Joint) -> Lane {
-    let start = *a.points.last().expect("lane has points");
+/// If one lane belongs to a road that joins the road of the other one at a
+/// small angle: how, and whether it leads into that road.
+fn merge_between(roads: &[Road], from: &Lane, to: &Lane) -> Option<(Merge, bool)> {
+    let end = |l: &Lane, at: usize| usize::from(at * 2 > roads[l.road].intervals.len());
+    let into = roads[from.road].merges[end(from, from.stations[1])];
+    let off = roads[to.road].merges[end(to, to.stations[0])];
+    let same_way = heading(&from.points, true).dot(heading(&to.points, false)) > 0.8;
+    match (into, off) {
+        _ if !same_way => None,
+        (Some(m), _) if m.main == to.road => Some((m, true)),
+        (_, Some(m)) if m.main == from.road => Some((m, false)),
+        _ => None,
+    }
+}
+
+/// A ramp uses the lanes on its own side of the main road.
+fn ramp_pairs(a: &Group, b: &Group, joins: bool, on_right: bool) -> Vec<(usize, usize)> {
+    let pick = |g: &Group, k: usize| {
+        let k = k.min(g.lanes.len() - 1);
+        g.lanes[if on_right { k } else { g.lanes.len() - 1 - k }]
+    };
+    let count = if joins { a.lanes.len() } else { b.lanes.len() };
+    (0..count).map(|k| (pick(a, k), pick(b, k))).collect()
+}
+
+/// Way along the main road from one lane into the next, moving over gently.
+fn along_road(
+    road: &Road,
+    window: std::ops::Range<usize>,
+    a: &Lane,
+    b: &Lane,
+) -> Option<Vec<WorldPos>> {
+    let start = *a.points.last()?;
     let stop = b.points[0];
-    let (p0, p3) = (start.plane(), stop.plane());
-    let handle = p0.distance(p3) * 0.4;
-    let p1 = p0 + heading(&a.points, true) * handle;
-    let p2 = p3 - heading(&b.points, false) * handle;
-    let count = (p0.distance(p3) / 2.0).ceil().max(4.0) as usize;
-    let points = (0..=count)
-        .map(|i| {
-            if i == 0 {
-                return start;
-            }
-            if i == count {
-                return stop;
-            }
-            let t = i as f64 / count as f64;
-            let s = 1.0 - t;
-            let p = p0 * (s * s * s)
-                + p1 * (3.0 * s * s * t)
-                + p2 * (3.0 * s * t * t)
-                + p3 * (t * t * t);
-            WorldPos::new(p.x, p.y, start.up + (stop.up - start.up) * t)
-        })
-        .collect();
+    let [from, to] = [start, stop].map(|p| {
+        let n = road.nearest_in(window.clone(), p.plane());
+        (road.at(n.interval, n.t).along, n.lateral)
+    });
+    let sense = (to.0 - from.0).signum();
+    let forward = |along: f64| {
+        let (i, t) = road.locate(along);
+        road.at(i, t).forward() * sense
+    };
+    if (to.0 - from.0).abs() < 4.0
+        || forward(from.0).dot(heading(&a.points, true)) < 0.8
+        || forward(to.0).dot(heading(&b.points, false)) < 0.8
+    {
+        return None;
+    }
+    let count = ((to.0 - from.0).abs() / 2.0).ceil().max(4.0) as usize;
+    let inner = (1..count).map(|k| {
+        let t = k as f64 / count as f64;
+        let (interval, t_in) = road.locate(from.0 + (to.0 - from.0) * t);
+        let lateral = from.1 + (to.1 - from.1) * t * t * (3.0 - 2.0 * t);
+        let p = road.at(interval, t_in).offset(lateral);
+        let up = road.surface(&Nearest {
+            interval,
+            t: t_in,
+            lateral,
+            distance: lateral.abs(),
+        });
+        WorldPos::new(p.x, p.y, up)
+    });
+    Some([start].into_iter().chain(inner).chain([stop]).collect())
+}
+
+fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
+    let (main, mut stations) = match merge_between(roads, a, b) {
+        _ if a.road == b.road => (a.road, vec![a.stations[1], b.stations[0]]),
+        Some((m, true)) => (
+            b.road,
+            vec![
+                b.stations[0],
+                m.joint,
+                m.joint + m.parts,
+                m.joint.saturating_sub(m.parts),
+            ],
+        ),
+        Some((m, false)) => (
+            a.road,
+            vec![
+                a.stations[1],
+                m.joint,
+                m.joint + m.parts,
+                m.joint.saturating_sub(m.parts),
+            ],
+        ),
+        None => (a.road, Vec::new()),
+    };
+    stations.sort_unstable();
+    let points = match (stations.first(), stations.last()) {
+        (Some(&low), Some(&high)) if joint != Joint::Change(main, usize::MAX) => {
+            let road = &roads[main];
+            let window = low.saturating_sub(3)..(high + 3).min(road.intervals.len());
+            along_road(road, window, a, b)
+        }
+        _ => None,
+    }
+    .unwrap_or_else(|| curve(a, b));
     let straight = heading(&a.points, true).dot(heading(&b.points, false)) > 0.8;
     let limit = a.speed_kmh.min(b.speed_kmh);
     Lane {
@@ -287,9 +442,37 @@ fn connect(a: &Lane, b: &Lane, joint: Joint) -> Lane {
         arm: 0,
         stations: [0; 2],
         control: LaneControl::Free,
-        passing: vec![false; count],
+        passing: vec![false; points.len() - 1],
         points,
     }
+}
+
+/// Smooth line from the end of one lane to the start of another.
+fn curve(a: &Lane, b: &Lane) -> Vec<WorldPos> {
+    let start = *a.points.last().expect("lane has points");
+    let stop = b.points[0];
+    let (p0, p3) = (start.plane(), stop.plane());
+    let handle = p0.distance(p3) * 0.4;
+    let p1 = p0 + heading(&a.points, true) * handle;
+    let p2 = p3 - heading(&b.points, false) * handle;
+    let count = (p0.distance(p3) / 2.0).ceil().max(4.0) as usize;
+    (0..=count)
+        .map(|i| {
+            if i == 0 {
+                return start;
+            }
+            if i == count {
+                return stop;
+            }
+            let t = i as f64 / count as f64;
+            let s = 1.0 - t;
+            let p = p0 * (s * s * s)
+                + p1 * (3.0 * s * s * t)
+                + p2 * (3.0 * s * t * t)
+                + p3 * (t * t * t);
+            WorldPos::new(p.x, p.y, start.up + (stop.up - start.up) * t)
+        })
+        .collect()
 }
 
 /// Cuts lanes at chunk borders. A step belongs to the chunk holding its middle;

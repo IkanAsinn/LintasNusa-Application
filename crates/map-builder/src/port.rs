@@ -263,7 +263,7 @@ const _: () = assert!(SEABED > WALL_FOOT && SEABED < -7.0);
 mod tests {
     use super::*;
     use crate::config::{Overrides, RoadDefaults};
-    use crate::network::build_network;
+    use crate::network::{Selection, build_network};
     use crate::osm::{OsmData, Way};
     use geo::{Island, LatLon};
 
@@ -292,7 +292,14 @@ mod tests {
             tags: [("highway".into(), "primary".into())].into(),
         });
         let defaults = RoadDefaults::load(None).unwrap();
-        let mut net = build_network(&osm, &projection, &defaults, &Overrides::default()).unwrap();
+        let mut net = build_network(
+            &osm,
+            &projection,
+            &defaults,
+            &Overrides::default(),
+            &Selection::default(),
+        )
+        .unwrap();
         let ends = Harbours::read(&[port], &projection).connect(&mut net)?;
         let end = net.chains[0].points[2];
         assert!(end.distance(DVec2::new(ROAD_END, 0.0)) < 1e-6);

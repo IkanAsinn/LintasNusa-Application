@@ -13,6 +13,12 @@ earthwork_reach_m = 70.0
 # Turning radius of the pavement edge at a junction.
 corner_radius_m = 7.0
 
+# Ramps and slip roads (`highway=*_link`): one lane if they are one-way.
+[link]
+lane_width_m = 4.5
+shoulder_m = 1.0
+speed_kmh = 40
+
 [class.motorway]
 lanes = 4
 lane_width_m = 3.6

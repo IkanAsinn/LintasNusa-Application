@@ -1,5 +1,6 @@
 //! Elevation rasters and the projected 8 m height field built from them.
 
+use crate::coast::Coast;
 use crate::{Result, in_file};
 use geo::{LatLon, Mercator};
 use glam::DVec2;
@@ -14,6 +15,11 @@ use tiff::tags::Tag;
 const NODATA: f32 = -32_767.0;
 /// Anything outside this range is a missing value, whatever the file says.
 const PLAUSIBLE: std::ops::Range<f32> = -500.0..9000.0;
+/// Rasters with larger pixels, in degrees, are read along curves instead of
+/// straight lines, which would leave visible creases in the ground.
+const COARSE_STEP: f64 = 0.0002;
+/// Land inside the mapped coastline is at least this high, in metres.
+const LOWEST_LAND: f64 = 0.6;
 
 /// One raster in geographic coordinates.
 #[derive(Clone, Debug)]
@@ -151,6 +157,11 @@ impl DemSheet {
         let (x, y) = (x.clamp(0.0, last_x), y.clamp(0.0, last_y));
         let (x0, y0) = (x as usize, y as usize);
         let (fx, fy) = (x - x0 as f64, y - y0 as f64);
+        if self.step.lat > COARSE_STEP
+            && let Some(height) = self.cubic(x0, y0, fx, fy)
+        {
+            return Some((height, edge.min(8.0) + 1e-6));
+        }
         let (mut sum, mut weight) = (0.0, 0.0);
         for (dx, wx) in [(0, 1.0 - fx), (1, fx)] {
             for (dy, wy) in [(0, 1.0 - fy), (1, fy)] {
@@ -163,6 +174,29 @@ impl DemSheet {
             }
         }
         (weight >= 0.5).then(|| (sum / weight, edge.min(8.0) + 1e-6))
+    }
+
+    /// Catmull-Rom over the 16 pixels around, if all of them have a value.
+    fn cubic(&self, x0: usize, y0: usize, fx: f64, fy: f64) -> Option<f64> {
+        let weights = |t: f64| {
+            [
+                t * (-0.5 + t * (1.0 - 0.5 * t)),
+                1.0 + t * t * (-2.5 + 1.5 * t),
+                t * (0.5 + t * (2.0 - 1.5 * t)),
+                t * t * (-0.5 + 0.5 * t),
+            ]
+        };
+        let clamp = |i: usize, k: usize, last: usize| (i + k).saturating_sub(1).min(last);
+        let (wx, wy) = (weights(fx), weights(fy));
+        let mut sum = 0.0;
+        for (j, wy) in wy.iter().enumerate() {
+            let row = clamp(y0, j, self.height - 1) * self.width;
+            for (i, wx) in wx.iter().enumerate() {
+                let v = self.values[row + clamp(x0, i, self.width - 1)];
+                sum += f64::from(v) * wx * wy;
+            }
+        }
+        (!sum.is_nan()).then_some(sum)
     }
 }
 
@@ -185,15 +219,17 @@ pub struct DemStats {
 }
 
 impl HeightField {
-    /// Covers `min..max` (plane metres) plus a margin.
-    pub fn from_sheets(
+    /// Covers `min..max` (plane metres) plus a margin. Where the coast is
+    /// mapped it decides what is sea, whatever height the raster gives there.
+    pub(crate) fn from_sheets(
         sheets: &[DemSheet],
+        coast: &Coast,
         projection: &Mercator,
         min: DVec2,
         max: DVec2,
         max_hole_cells: usize,
     ) -> Self {
-        Self::from_fn(min, max, max_hole_cells, |p| {
+        let mut field = Self::raw(min, max, |p| {
             let at = projection.inverse(p);
             let (mut sum, mut weight) = (0.0, 0.0);
             for (h, w) in sheets.iter().filter_map(|s| s.sample(at)) {
@@ -201,15 +237,37 @@ impl HeightField {
                 weight += w;
             }
             (weight > 0.0).then(|| sum / weight)
-        })
+        });
+        if !coast.is_empty() {
+            let corner = DVec2::new(field.first[0] as f64, field.first[1] as f64) * BASE_SPACING;
+            let sea = coast.grid(corner, BASE_SPACING, field.columns, field.rows);
+            for (h, sea) in field.heights.iter_mut().zip(sea) {
+                // `max` would turn a gap into land.
+                *h = if sea || h.is_nan() {
+                    f64::NAN
+                } else {
+                    h.max(LOWEST_LAND)
+                };
+            }
+        }
+        field.fill_gaps(max_hole_cells);
+        field
     }
 
-    pub fn from_fn(
+    #[cfg(test)]
+    pub(crate) fn from_fn(
         min: DVec2,
         max: DVec2,
         max_hole_cells: usize,
         height: impl Fn(DVec2) -> Option<f64>,
     ) -> Self {
+        let mut field = Self::raw(min, max, height);
+        field.fill_gaps(max_hole_cells);
+        field
+    }
+
+    /// Without heights where there is no data.
+    fn raw(min: DVec2, max: DVec2, height: impl Fn(DVec2) -> Option<f64>) -> Self {
         const MARGIN: i64 = 16;
         let low = (min / BASE_SPACING).floor();
         let high = (max / BASE_SPACING).ceil();
@@ -230,7 +288,6 @@ impl HeightField {
                 field.heights.push(height(p).unwrap_or(f64::NAN));
             }
         }
-        field.fill_gaps(max_hole_cells);
         field
     }
 
@@ -436,12 +493,35 @@ mod tests {
     }
 
     #[test]
+    fn coarse_rasters_are_read_along_a_curve() {
+        let step = 1.0 / 3600.0;
+        let mut s = sheet(40, 105.5, 0.0);
+        s.step = LatLon::new(step, step);
+        // A round hill: its top lies between four pixels.
+        let hill = |x: f64, y: f64| 100.0 - (x - 19.5).powi(2) - (y - 19.5).powi(2);
+        s.values = (0..1600)
+            .map(|i| hill((i % 40) as f64, (i / 40) as f64) as f32)
+            .collect();
+        let at = |x: f64, y: f64| {
+            let p = LatLon::new(s.north_west.lat - y * step, 105.5 + x * step);
+            s.sample(p).unwrap().0
+        };
+        for (x, y) in [(19.5, 19.5), (12.25, 20.75), (18.0, 17.0)] {
+            assert!((at(x, y) - hill(x, y)).abs() < 1e-3, "{}", at(x, y));
+        }
+        let before = at(5.0, 5.0);
+        s.values[0] = f32::NAN;
+        assert_eq!(s.sample(s.north_west).map(|v| v.0), None);
+        assert!((before - hill(5.0, 5.0)).abs() < 1e-3);
+    }
+
+    #[test]
     fn projected_field_matches_the_raster() {
         let projection = Island::Java.projection();
         let s = sheet(60, 105.5, 0.0);
         let p = LatLon::new(-8.6 - 20.0 * s.step.lat, 105.5 + 30.0 * s.step.lon);
         let q = projection.forward(p);
-        let field = HeightField::from_sheets(&[s], &projection, q, q, 0);
+        let field = HeightField::from_sheets(&[s], &Coast::default(), &projection, q, q, 0);
         assert!(
             (field.sample(q) - 120.0).abs() < 0.05,
             "{}",

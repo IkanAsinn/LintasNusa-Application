@@ -77,9 +77,14 @@ fn is_plain(road: &Road, i: usize, attrs: &[WayAttrs]) -> bool {
         })
         && (0..2)
             .all(|end| road.ends[end].is_none() || clear_of(road.drawn[end]) >= JUNCTION_CLEARANCE)
-        && road.mouths.iter().all(|m| {
-            !(m[0]..=m[1]).contains(&i) && clear_of(m[0]).min(clear_of(m[1])) >= JUNCTION_CLEARANCE
-        })
+        && road
+            .mouths
+            .iter()
+            .chain(road.openings.iter().map(|o| &o.stations))
+            .all(|m| {
+                !(m[0]..=m[1]).contains(&i)
+                    && clear_of(m[0]).min(clear_of(m[1])) >= JUNCTION_CLEARANCE
+            })
 }
 
 /// Can a driver in the left lane at station `i` see the oncoming lane for
@@ -181,6 +186,9 @@ mod tests {
             passes: BTreeMap::new(),
             drawn: [0, count],
             mouths: Vec::new(),
+            openings: Vec::new(),
+            merges: [None; 2],
+            closed: false,
             grade_excess: 1.0,
             ground: Vec::new(),
             passing: Vec::new(),

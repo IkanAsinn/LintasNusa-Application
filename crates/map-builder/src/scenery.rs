@@ -69,6 +69,25 @@ struct Lot {
     court: f64,
 }
 
+impl Lot {
+    /// Does the building keep off every road, also the ones beside and behind?
+    fn is_clear(&self, at: DVec2, front: DVec2, ground: &Ground) -> bool {
+        use ObjectKind::*;
+        let half = match self.kind {
+            GuardPost => 1.2,
+            Kiosk => 1.5,
+            Warung => 2.5,
+            Workshop => 3.8,
+            _ => 5.1,
+        };
+        let right = DVec2::new(front.y, -front.x);
+        [-half, 0.0, half].into_iter().all(|x| {
+            let mut depth = [-5.2_f64.min(half + 0.8), 0.0, self.front].into_iter();
+            depth.all(|y| ground.road_distance(at + right * x + front * y) > 0.4)
+        })
+    }
+}
+
 /// What stands on a lot; more business in the middle of a village.
 fn choose_lot(pick: f64, home: f64) -> Lot {
     use ObjectKind::*;
@@ -259,6 +278,9 @@ impl Village {
                 };
                 // The front looks at the road, never quite in line.
                 let front = -s.right * side + s.forward() * (random(4) - 0.5) * 0.10;
+                if !lot.is_clear(at, front.normalize(), ground) {
+                    continue;
+                }
                 self.add(lot.kind, at, up, front);
                 let front = front.normalize();
                 let edge = (at - s.pos).dot(-front) - s.half_width - s.shoulder;
@@ -472,7 +494,7 @@ impl Village {
                 last = None;
                 continue;
             }
-            let in_mouth = road.mouths.iter().any(|m| (m[0]..=m[1]).contains(&i));
+            let in_mouth = road.in_junction(i);
             if s.along < next || attrs.bridge || in_mouth {
                 continue;
             }
