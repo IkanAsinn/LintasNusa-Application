@@ -123,7 +123,7 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di d
 | Jarak kedua pelabuhan | 28,07 km | Tes `map-builder` |
 | Lama penyeberangan waktu nyata | 110 menit waktu game | `ferry_test.tscn`, `--part=real`, waktu dipercepat |
 | Menunggu di antrean di belakang 7 kendaraan sampai jalur dipanggil | 56 detik | `--part=queue` |
-| Hentakan saat pindah pulau | 6,5 sampai 17,5 ms dalam 4 kali jalan, tanpa kerja kartu grafis | `--part=short`, headless |
+| Hentakan saat pindah pulau | 0,2 ms sejak D48 (sebelumnya 6,5 sampai 17,5 ms), tanpa kerja kartu grafis | `--part=short`, headless |
 | Beban gambar di pelabuhan, malam, 9 kendaraan antre | 568 draw call, 3,67 juta segitiga | Kualitas rendah, lalu lintas Ramai, satu sudut pandang |
 | Beban gambar kapal dari luar di laut | 149 draw call, 0,94 juta segitiga | Kualitas rendah, satu sudut pandang |
 
@@ -141,12 +141,12 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 | Autopilot keluar pelataran Bakauheni | 1,6 km, tidak pernah jatuh. Jalan masuk pelabuhan 1,4 km | Sama |
 | Rute kapal | 28,6 km ke Merak, 28,4 km ke Bakauheni. Belokan tersempit 254 m, paling dekat 115 m dari daratan | Tes `the_ferry_keeps_clear_of_land` |
 | Lama penyeberangan waktu nyata | 107 menit waktu game | `ferry_test.tscn`, `--part=real`, waktu dipercepat |
-| Hentakan saat pindah pulau | 51 sampai 54 ms dari Merak, 76 sampai 77 ms dari Bakauheni, dan 111 ms saat mesin sibuk. **Di atas target 33 ms** | `--part=short`, headless |
+| Pindah pulau | 0,7 sampai 0,8 ms. Frame terpanjang di sekitarnya 3,7 sampai 5,9 ms, dan sampai 8,7 ms dengan empat tes bersamaan. Sebelum D48: 53 sampai 79 ms, frame terpanjang 83 sampai 87 ms | `--part=short`, headless, jadi tanpa kerja kartu grafis |
 | Lajur yang terletak di luar aspal | 694 dari 588.993 titik di Bakauheni, 62 dari 71.814 di Merak, 14 dari 67.452 di Sitinjau Lauik | Tes `there_is_road_under_every_lane` |
 | Pagar yang memotong lajur | 0 | Sama |
 | Bangunan Merak | 11.432 berdiri. Dilewati: 1.912 terlalu kecil, 921 menutup jalan atau bangunan lain, 864 di tanah miring, 278 terlalu besar | `report.txt` |
 | Lama build Merak | 8,7 detik, RAM puncak 498 MB, 164 chunk, 7 MB | Build release. Dua build menghasilkan file yang sama persis |
-| Beban gambar | 478 sampai 1.589 draw call, 0,89 sampai 2,43 juta segitiga | Kualitas rendah, empat sudut pandang |
+| Beban gambar | 96 sampai 637 draw call, 0,87 sampai 2,42 juta segitiga. Sebelum D48 sampai 1.589 draw call | Kualitas rendah, empat sudut pandang |
 
 **Belum diukur:** fps di kedua pelabuhan pada GPU sungguhan.
 
@@ -154,7 +154,6 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 
 - Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
 - Jawa berhenti di 5,985 LS, sekitar 6 km di selatan pelabuhan Merak. Ruas berikutnya butuh data tinggi di selatan 6 LS.
-- Pindah pulau di antara dua region asli membuat satu frame lama (lihat tabel di atas).
 - Di beberapa simpangan, lajur memotong sedikit bahu atau rumput di sisi dalam belokan. Beda tinggi tanahnya di sana di bawah 1,5 m.
 - Lereng tanah di bawah ujung timbunan simpang susun Merak tampak bergerigi dari udara.
 

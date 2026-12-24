@@ -323,3 +323,11 @@ Di simpang susun Merak, dua jalan bertemu di atas jembatan. Tool belum menangani
 - **Timbunan yang menyentuh ujung jembatan tinggi** ikut dijadikan jembatan. Sebelumnya tanahnya menembus lantai jembatan.
 - **Lajur pindah hanya di dekat ujung jalannya sendiri**, dan selesai pindah sebelum aspalnya habis.
 - Tiga tes baru menjaganya di semua region: ada jalan di bawah tiap lajur, tidak ada pagar yang memotong lajur, dan dari jalan umum ada rute ke pelataran dan kembali.
+
+## D48. Kedua pulau dibaca sekali
+
+Di tengah selat, peta pulau asal diganti peta pulau tujuan. Dulu file peta dibaca dan semua perbukitan jauh disusun di frame itu juga, sehingga gambar tersendat.
+
+Sekarang indeks, atlas, dan medan jauh kedua pulau dibaca saat loading dan disimpan bersama (`Island`). Medan jauh pulau di seberang memakai mesh yang sama dengan medan jauh saat pulau itu dimasuki, jadi di tengah selat hanya letaknya yang berubah. Mesh itu per petak 8 x 8 chunk (D41), sehingga pulau seberang juga jauh lebih ringan digambar.
+
+Alternatif menyusunnya di thread lain selama pelayaran ditolak: hasilnya tetap harus diserahkan ke Godot di thread utama, dan bentuk yang sama akan disusun dua kali.
