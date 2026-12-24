@@ -1,0 +1,38 @@
+name = "Bakauheni-Kalianda"
+synthetic = false
+island = "sumatra"
+attribution = "Jalan dan bangunan © kontributor OpenStreetMap (ODbL). Tinggi tanah: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Pihak yang bertanggung jawab atas program Copernicus tidak menanggung akibat apa pun dari pemakaian data ini."
+facts = [
+    "Tinggi bukit di peta ini berasal dari pengukuran radar satelit, dengan jarak titik sekitar 30 meter.",
+    "Dari Bakauheni ada dua pilihan ke Kalianda: jalan tol atau jalan Trans Sumatera yang lama.",
+    "Dengan jarak dua detik dari kendaraan di depan, ada waktu untuk bereaksi kalau kendaraan itu mengerem.",
+]
+osm = "../raw/osm/selat-sunda.osm.gz"
+dem = [
+    "../raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif",
+]
+max_hole_cells = 600
+seed = 3
+roads = ["motorway", "trunk", "primary", "secondary", "tertiary"]
+corridor_m = 900.0
+
+[english]
+attribution = "Roads and buildings © OpenStreetMap contributors (ODbL). Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30."
+facts = [
+    "The hills on this map were measured by radar satellites, about every 30 metres.",
+    "There are two ways from Bakauheni to Kalianda: the toll road or the old Trans-Sumatra Highway.",
+    "Staying two seconds behind the vehicle ahead leaves time to react when it brakes.",
+]
+
+[bounds]
+south = -5.89
+west = 105.55
+north = -5.67
+east = 105.81
+
+[spawn]
+heading_deg = 330.0
+
+[spawn.at]
+lat = -5.8600
+lon = 105.7440
