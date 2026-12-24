@@ -5,6 +5,7 @@ use crate::coast::Coast;
 use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
 use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths, settle_connectors};
+use crate::landmark::Landmarks;
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::{Mapped, only_a_building};
 use crate::network::{Network, Selection, build_network, named_class};
@@ -228,6 +229,7 @@ fn build(
     let courts = Forecourts::plan(&pois, &network, &roads, defaults.earthwork_reach_m);
     fit_shoulders(&mut roads, &courts);
     let mapped = Mapped::read(&osm, &projection);
+    let landmarks = Landmarks::read(&source.landmarks, &projection);
     clock::mark("map data");
     let ground = Ground::new(
         &field,
@@ -236,6 +238,7 @@ fn build(
         &mouths,
         &courts,
         &harbours,
+        &landmarks,
         &mapped,
         defaults.earthwork_reach_m,
     );
@@ -287,7 +290,8 @@ fn build(
         &occupied,
         &mapped,
         &wanted,
-    );
+        &source.buildings,
+    )?;
     let mut spans = village.spans();
     clock::mark("buildings");
     let rails = Rails::plan(
@@ -384,6 +388,18 @@ fn build(
             "Bangunan dari peta: {stand} berdiri. Dilewati: {small} terlalu kecil, {blocked} \
              menutup jalan atau bangunan lain, {steep} di tanah miring, {large} terlalu besar"
         );
+        let _ = writeln!(
+            report,
+            "Rumah khas daerah: {} dari bangunan itu, rupanya tebakan",
+            village.regional
+        );
+    }
+    for l in &source.landmarks {
+        let _ = writeln!(
+            report,
+            "Tengara: {} di {:.6}, {:.6}, pelataran {:.1} m di atas laut. {}",
+            l.name, l.at.lat, l.at.lon, l.level_m, l.note
+        );
     }
     let passing = roads.iter().flat_map(|r| r.stations.iter().zip(&r.passing));
     let share = passing.fold([0.0, 0.0], |[open, all], (_, p)| {
@@ -432,6 +448,7 @@ fn build(
             far_terrain: FAR_FILE.into(),
             chunks: ids.iter().map(|id| [id.x, id.y]).collect(),
             ports: harbours.list.iter().map(|h| h.port.clone()).collect(),
+            landmarks: landmarks.placed().cloned().collect(),
         },
         atlas: draw_atlas(&names, &network, &roads, places, &harbours),
         chunks: Vec::new(),
@@ -502,7 +519,7 @@ fn places_in(chunk: &Chunk) -> Vec<AtlasPlace> {
     let objects = chunk.objects.iter().filter_map(|o| {
         let kind = match o.kind {
             ObjectKind::FuelStation => PlaceKind::Fuel,
-            ObjectKind::PrayerRoom => PlaceKind::Prayer,
+            ObjectKind::PrayerRoom | ObjectKind::Surau => PlaceKind::Prayer,
             ObjectKind::Restroom => PlaceKind::Toilet,
             _ => return None,
         };

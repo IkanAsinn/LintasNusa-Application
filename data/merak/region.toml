@@ -52,3 +52,10 @@ channel = [{ lat = -5.9200, lon = 105.9840 }]
 [ports.at]
 lat = -5.9268648
 lon = 105.9939499
+
+# Rupa rumah adalah tebakan; OSM hanya punya garis luarnya. Angka ini peluang sebuah
+# model dipilih di antara yang muat, sebelum dikalikan kecocokan ukurannya. Rumah
+# bilik bambu beratap julang ngapak jarang, dan rumah panggung Lampung tidak ada.
+[buildings.share]
+house_sunda = 0.025
+house_stilts = 0.0

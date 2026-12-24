@@ -55,6 +55,9 @@ fn mesh_name(kind: ObjectKind) -> &'static str {
         ObjectKind::Warung => "Warung",
         ObjectKind::HouseModern => "HouseModern",
         ObjectKind::HouseStilts => "HouseStilts",
+        ObjectKind::HouseLampung => "HouseLampung",
+        ObjectKind::HouseSunda => "HouseSunda",
+        ObjectKind::HouseMinang => "HouseMinang",
         ObjectKind::Shophouse => "Shophouse",
         ObjectKind::Workshop => "Workshop",
         ObjectKind::Kiosk => "Kiosk",
@@ -67,6 +70,7 @@ fn mesh_name(kind: ObjectKind) -> &'static str {
         ObjectKind::Paving => "Paving",
         ObjectKind::FuelStation => "FuelStation",
         ObjectKind::PrayerRoom => "PrayerRoom",
+        ObjectKind::Surau => "Surau",
         ObjectKind::Restroom => "Restroom",
         ObjectKind::Hall => "Hall",
         ObjectKind::Coconut => "coconut",
@@ -142,6 +146,7 @@ impl Models {
             "res://assets/plants/plants.glb",
             "res://assets/buildings/buildings.glb",
             "res://assets/buildings/places.glb",
+            "res://assets/buildings/regional.glb",
         ] {
             let scene = ResourceLoader::singleton()
                 .load(path)
@@ -316,6 +321,8 @@ fn footprint(kind: ObjectKind) -> f64 {
     match kind {
         ObjectKind::HouseGable | ObjectKind::HouseHip => 7.0,
         ObjectKind::HouseModern | ObjectKind::HouseStilts => 8.0,
+        ObjectKind::HouseLampung | ObjectKind::HouseSunda => 8.5,
+        ObjectKind::HouseMinang => 11.0,
         ObjectKind::Shophouse => 7.0,
         ObjectKind::Workshop => 5.5,
         ObjectKind::Kiosk => 3.0,
@@ -323,7 +330,7 @@ fn footprint(kind: ObjectKind) -> f64 {
         ObjectKind::FenceWall | ObjectKind::FenceWood => 6.3,
         ObjectKind::Bench => 1.8,
         ObjectKind::Warung => 3.5,
-        ObjectKind::PrayerRoom => 7.0,
+        ObjectKind::PrayerRoom | ObjectKind::Surau => 7.0,
         ObjectKind::Restroom => 5.0,
         ObjectKind::Hall => 14.0,
         ObjectKind::FuelStation => LARGEST,
@@ -339,7 +346,7 @@ fn lamp_spots(kind: ObjectKind) -> &'static [([f32; 3], f32, f32)] {
             ([5.0, 4.6, 2.8], 17.0, 5.0),
             ([0.0, 3.0, -9.6], 9.0, 1.6),
         ],
-        ObjectKind::PrayerRoom => &[
+        ObjectKind::PrayerRoom | ObjectKind::Surau => &[
             ([0.0, 2.8, -0.6], 7.5, 1.5),
             ([0.0, 2.7, 3.0], 6.0, 0.8),
             ([4.0, 2.2, -0.4], 5.0, 0.7),
@@ -355,6 +362,9 @@ fn lamp_spots(kind: ObjectKind) -> &'static [([f32; 3], f32, f32)] {
         ObjectKind::HouseHip => &[([0.0, 2.45, 3.0], 6.0, 0.6)],
         ObjectKind::HouseModern => &[([1.2, 2.55, 2.9], 5.5, 0.6)],
         ObjectKind::HouseStilts => &[([0.0, 2.75, 2.8], 5.5, 0.6)],
+        ObjectKind::HouseLampung => &[([0.0, 3.9, 2.8], 6.5, 0.6)],
+        ObjectKind::HouseSunda => &[([0.6, 2.3, 2.6], 5.5, 0.5)],
+        ObjectKind::HouseMinang => &[([0.0, 3.1, 3.4], 6.0, 0.6)],
         ObjectKind::Shophouse => &[
             ([-2.25, 2.45, 3.8], 6.0, 0.8),
             ([2.25, 2.45, 3.8], 6.0, 0.8),
@@ -527,12 +537,15 @@ impl Covered {
                 ObjectKind::HouseHip => [5.1, 4.5, 4.7],
                 ObjectKind::HouseModern => [5.0, 4.6, 6.6],
                 ObjectKind::HouseStilts => [4.2, 3.8, 5.4],
+                ObjectKind::HouseLampung => [4.9, 4.4, 5.1],
+                ObjectKind::HouseSunda => [4.3, 3.8, 3.9],
+                ObjectKind::HouseMinang => [6.8, 3.6, 5.9],
                 ObjectKind::Shophouse => [4.8, 5.2, 4.8],
                 ObjectKind::Workshop => [3.8, 3.0, 3.9],
                 ObjectKind::Warung => [2.5, 1.8, 2.7],
                 ObjectKind::Kiosk => [1.5, 0.9, 2.4],
                 ObjectKind::GuardPost => [1.2, 0.9, 1.2],
-                ObjectKind::PrayerRoom => [5.4; 3],
+                ObjectKind::PrayerRoom | ObjectKind::Surau => [5.4; 3],
                 ObjectKind::Restroom => [4.4; 3],
                 ObjectKind::Hall => [8.1, 6.1, 6.9],
                 ObjectKind::Paving => {
@@ -863,6 +876,7 @@ impl NearScenery {
                 o.kind,
                 ObjectKind::FuelStation
                     | ObjectKind::PrayerRoom
+                    | ObjectKind::Surau
                     | ObjectKind::Restroom
                     | ObjectKind::StreetLamp
             );

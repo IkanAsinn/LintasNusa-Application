@@ -39,3 +39,12 @@ heading_deg = 60.0
 [spawn.at]
 lat = -0.9494
 lon = 100.4885
+
+# Rupa rumah adalah tebakan; OSM hanya punya garis luarnya. Angka ini peluang sebuah
+# model dipilih di antara yang muat, sebelum dikalikan kecocokan ukurannya. Rumah
+# bergonjong jarang, tetapi terlihat di hampir setiap nagari.
+[buildings]
+horned_prayer_rooms = 0.5
+
+[buildings.share]
+house_minang = 0.05

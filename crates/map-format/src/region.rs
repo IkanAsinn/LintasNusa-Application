@@ -23,6 +23,40 @@ pub struct RegionManifest {
     /// Ferry ports. Last, because TOML wants tables after plain values.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<Port>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landmarks: Vec<Landmark>,
+}
+
+/// A building everybody knows, drawn from kilometres away.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Landmark {
+    pub kind: LandmarkKind,
+    pub name: String,
+    pub east: f64,
+    pub north: f64,
+    /// Height of the paving around it.
+    pub up: f64,
+    /// Where its front looks, clockwise from north.
+    pub heading_deg: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LandmarkKind {
+    /// Menara Siger, the crown of Lampung above the port of Bakauheni.
+    SigerTower,
+}
+
+impl LandmarkKind {
+    pub const ALL: [Self; 1] = [Self::SigerTower];
+
+    /// Half the length and half the depth of its paving, in metres.
+    pub fn yard(self) -> [f64; 2] {
+        match self {
+            Self::SigerTower => [29.5, 17.0],
+        }
+    }
 }
 
 /// Where a ferry lands. The point is the middle of the quay edge at sea level,

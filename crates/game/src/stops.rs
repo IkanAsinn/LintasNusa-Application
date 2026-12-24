@@ -44,7 +44,7 @@ pub fn spots(kind: ObjectKind) -> &'static [SpotRow] {
             ([3.0, -1.4], 1.1, Spot::Toilet),
             ([3.3, 1.45], 0.95, Spot::Sink),
         ],
-        ObjectKind::PrayerRoom => &[
+        ObjectKind::PrayerRoom | ObjectKind::Surau => &[
             ([0.0, -0.6], 2.2, Spot::Prayer),
             ([4.2, -2.0], 1.0, Spot::Wudu),
             ([4.2, -0.5], 1.0, Spot::Wudu),

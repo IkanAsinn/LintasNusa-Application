@@ -1,7 +1,7 @@
 use crate::osm::{OsmData, Way};
 use crate::{Result, in_file};
 use geo::{Island, LatLon};
-use map_format::{RegionText, RoadClass, RoadSurface};
+use map_format::{LandmarkKind, RegionText, RoadClass, RoadSurface};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -264,6 +264,44 @@ pub struct RegionSource {
     pub corridor_m: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<PortSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landmarks: Vec<LandmarkSource>,
+    #[serde(default, skip_serializing_if = "Buildings::is_usual")]
+    pub buildings: Buildings,
+}
+
+/// How buildings look in this region, as far as it differs from elsewhere.
+/// OpenStreetMap has their outlines only.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Buildings {
+    /// Share of the prayer rooms with the horned roof of West Sumatra.
+    #[serde(default)]
+    pub horned_prayer_rooms: f64,
+    /// How often a model is chosen among those that fit an outline, by its
+    /// name: see `SHAPES` in `scenery.rs`.
+    #[serde(default)]
+    pub share: BTreeMap<String, f64>,
+}
+
+impl Buildings {
+    fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A landmark as people write it down. See [`map_format::Landmark`].
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LandmarkSource {
+    pub kind: LandmarkKind,
+    pub name: String,
+    pub at: LatLon,
+    pub heading_deg: f64,
+    /// Height of its paving above the sea.
+    pub level_m: f64,
+    /// Where all this comes from, for the report.
+    pub note: String,
 }
 
 impl RegionSource {

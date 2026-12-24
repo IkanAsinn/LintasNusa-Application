@@ -335,6 +335,10 @@ pub enum ObjectKind {
     Warung,
     HouseModern,
     HouseStilts,
+    /// Wooden houses that are typical of Lampung, Sunda and West Sumatra.
+    HouseLampung,
+    HouseSunda,
+    HouseMinang,
     Shophouse,
     Workshop,
     Kiosk,
@@ -347,6 +351,8 @@ pub enum ObjectKind {
     Paving,
     FuelStation,
     PrayerRoom,
+    /// A prayer room with the horned roof of West Sumatra.
+    Surau,
     Restroom,
     /// Warehouse, school or market hall.
     Hall,
@@ -360,7 +366,7 @@ pub enum ObjectKind {
 }
 
 impl ObjectKind {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 33] = [
         Self::BridgePier,
         Self::GuidePost,
         Self::PowerPole,
@@ -369,6 +375,9 @@ impl ObjectKind {
         Self::Warung,
         Self::HouseModern,
         Self::HouseStilts,
+        Self::HouseLampung,
+        Self::HouseSunda,
+        Self::HouseMinang,
         Self::Shophouse,
         Self::Workshop,
         Self::Kiosk,
@@ -381,6 +390,7 @@ impl ObjectKind {
         Self::Paving,
         Self::FuelStation,
         Self::PrayerRoom,
+        Self::Surau,
         Self::Restroom,
         Self::Hall,
         Self::Coconut,

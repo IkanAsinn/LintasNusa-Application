@@ -6,7 +6,7 @@ Versi format: **8**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan
 
 ```text
 data/build/<region>/
-├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk, pelabuhan
+├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk, pelabuhan, tengara
 ├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah, pelabuhan
 ├── far.lnf            # medan jauh untuk seluruh region
 ├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
@@ -51,6 +51,20 @@ Ukuran di bawah memakai kerangka pelabuhan: `f` meter ke arah laut dan `r` meter
 - **Objek**: tidak ada tanaman, rumah, tiang, atau patok di pelataran. Pembangun map menaruh musholla, toilet, tiga warung, satu kios, dan tiga bangku di bagian yang kosong (r -50 sampai -26, f -52 sampai -12), sebagai objek `OBJS` biasa setinggi 3,0 m.
 
 Di `atlas.toml` pelabuhan adalah tempat berjenis `port`, di tengah pelataran.
+
+## Tengara
+
+`region.toml` hasil build memuat satu `[[landmarks]]` per bangunan yang dicari orang dari jauh. Bagian ini juga boleh tidak ada.
+
+| Kolom | Isi |
+|---|---|
+| `kind` | Model. Baru ada `siger_tower` |
+| `name` | Nama |
+| `east`, `north` | Tengah bangunan, meter di bidang pulau |
+| `up` | Tinggi pelatarannya di atas laut |
+| `heading_deg` | Arah sisi depannya, searah jarum jam dari utara bidang pulau |
+
+Pembangun map sudah meratakan tanah di bawah pelataran, 0,12 m di bawahnya.
 
 ## Pembungkus file
 
@@ -142,14 +156,16 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 0, 1 | pilar jembatan, patok jalan |
 | 2 | tiang listrik |
 | 3, 4, 5 | rumah atap pelana, rumah atap limasan, warung |
-| 6, 7, 8 | rumah modern, rumah panggung kayu, ruko dua lantai |
-| 9, 10, 11 | bengkel, kios, pos ronda |
-| 12, 13 | pagar tembok, pagar kayu |
-| 14, 15, 16 | lampu jalan, spanduk, bangku |
-| 17 | lantai semen atau paving |
-| 18, 19, 20 | bangunan SPBU, musholla, toilet umum |
-| 21 | aula, gudang, atau pasar |
-| 22 sampai 28 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
+| 6, 7 | rumah modern, rumah panggung kayu |
+| 8, 9, 10 | rumah khas daerah: Lampung (nuwo), Sunda, Minangkabau (bergonjong) |
+| 11 | ruko dua lantai |
+| 12, 13, 14 | bengkel, kios, pos ronda |
+| 15, 16 | pagar tembok, pagar kayu |
+| 17, 18, 19 | lampu jalan, spanduk, bangku |
+| 20 | lantai semen atau paving |
+| 21, 22, 23, 24 | bangunan SPBU, musholla, musholla bergonjong (surau), toilet umum |
+| 25 | aula, gudang, atau pasar |
+| 26 sampai 32 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
 
 Untuk nomor 0, 1, dan 17 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
 

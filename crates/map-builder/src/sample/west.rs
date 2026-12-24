@@ -2,7 +2,7 @@
 
 use super::{Canvas, EAST, Guide, Line, OSM_FILE, PortSite, Sketch, write_source};
 use crate::Result;
-use crate::config::{RegionSource, SpawnSource};
+use crate::config::{Buildings, RegionSource, SpawnSource};
 use crate::osm::OsmData;
 use crate::terrain::value_noise;
 use geo::{Island, LatLon};
@@ -121,6 +121,8 @@ pub(super) fn write(dir: &Path) -> Result<()> {
         roads: None,
         corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Barat", EAST)],
+        landmarks: Vec::new(),
+        buildings: Buildings::default(),
     };
     write_source(dir, &source, &draw(&canvas, &to_port), &[sheet], None)
 }

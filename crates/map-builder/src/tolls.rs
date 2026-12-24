@@ -537,7 +537,10 @@ mod tests {
 
     #[test]
     fn a_gate_without_room_is_left_out_and_noted() {
+        // With less room there is one lane less, down to one.
         let (net, ..) = plaza(5.0, None);
+        assert!(net.gates.len() == 2 && net.gates.iter().all(|g| g.lanes == 1));
+        let (net, ..) = plaza(1.0, None);
         assert!(net.gates.is_empty());
         assert!(net.notes.iter().any(|n| n.contains("tidak muat")));
     }

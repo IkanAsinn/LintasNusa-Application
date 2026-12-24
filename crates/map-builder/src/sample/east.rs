@@ -2,7 +2,7 @@
 
 use super::{Canvas, Guide, Line, OSM_FILE, PortSite, Sketch, WEST, write_source};
 use crate::Result;
-use crate::config::{RegionSource, SpawnSource};
+use crate::config::{Buildings, RegionSource, SpawnSource};
 use crate::osm::OsmData;
 use crate::terrain::value_noise;
 use geo::{Island, LatLon};
@@ -169,6 +169,8 @@ pub(super) fn write(dir: &Path) -> Result<()> {
         roads: None,
         corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Timur", WEST)],
+        landmarks: Vec::new(),
+        buildings: Buildings::default(),
     };
     let overrides = "# Manual corrections per OSM way. Negative ids are synthetic ways.\n\
          [ways.\"-7\"]\nmax_grade = 0.19\n\
