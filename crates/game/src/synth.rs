@@ -1,8 +1,10 @@
-//! All sounds of the drive, computed instead of recorded: engine, tyres,
-//! wind, rain, wipers, horn, and the birds and crickets outside. No Godot here,
-//! so the sound can be tested by itself.
+//! All sounds of the drive. Engines of cars, bus horns, air brakes and turbos
+//! are recordings; tyres, wind, rain, wipers, motorcycles, and the birds and
+//! crickets outside are computed. No Godot here, so the sound can be tested by
+//! itself.
 
 use std::f32::consts::{PI, TAU};
+use std::sync::LazyLock;
 
 pub const RATE: f32 = 44_100.0;
 
@@ -166,6 +168,7 @@ impl Noise {
 /// Every firing rings the block, the exhaust and the injectors, and no two
 /// cylinders sound quite the same.
 struct Engine {
+    recorded: Recorded,
     motor: Motor,
     /// In firings; one cycle has one per cylinder.
     phase: f32,
@@ -191,6 +194,7 @@ impl Engine {
         let pitch = (0.6 / one).powf(0.30) * if motor.diesel { 1.0 } else { 1.12 };
         Self {
             motor,
+            recorded: Recorded::new(motor),
             phase: 0.0,
             hit: 0.0,
             hiss: 0.0,
@@ -205,18 +209,36 @@ impl Engine {
         }
     }
 
+    fn next_recorded(&mut self, s: &Scene, firing: f32, share: f32, noise: &mut Noise) -> f32 {
+        let motor = self.motor;
+        let boost = s.load * ((share - 0.26) / 0.42).clamp(0.0, 1.0);
+        let boost = if motor.turbo { boost } else { 0.0 };
+        self.spool += (boost - self.spool) * (1.2 / RATE);
+        let turbo = self.turbo(s.load);
+        let body = self.recorded.next(firing, noise);
+        // With the throttle closed the engine is softer and duller.
+        let bright = 1500.0 + 3200.0 * s.load + 2500.0 * share + 3000.0 * s.loud;
+        self.muffle
+            .tune(Kind::Low, bright * (1.0 - 0.72 * s.inside), 0.7);
+        let loud = 0.30 + 0.42 * s.load + 0.34 * share;
+        let open = 1.0 + 0.55 * s.loud * (0.4 + 0.6 * s.load);
+        let quiet = if motor.diesel { 1.0 } else { 0.8 };
+        let out = self.muffle.run(body) * loud * open * quiet;
+        (out + turbo * (1.0 - 0.35 * s.inside)) * (1.0 - 0.45 * s.inside)
+    }
+
     /// The turbo as recorded: a whistle that rises with the pressure, and the
     /// flutter of the air that has nowhere to go when the throttle closes.
     fn turbo(&mut self, load: f32) -> f32 {
         // A diesel lives from its turbo; large ones turn slower.
         let (strength, top) = match (self.motor.diesel, self.motor.litres) {
-            (true, litres) if litres > 4.0 => (0.34, 4300.0),
-            (true, _) => (0.24, 5600.0),
+            (true, litres) if litres > 4.0 => (0.17, 4300.0),
+            (true, _) => (0.12, 5600.0),
             (false, _) => (0.10, 6800.0),
         };
         self.pulled += (load - self.pulled) * (4.0 / RATE);
         if self.pulled - load > 0.30 && self.spool > 0.30 && self.flutter.0 > 1.5 {
-            self.flutter = (0.0, strength * (0.5 + self.spool));
+            self.flutter = (0.0, 0.18 + strength * (0.3 + self.spool));
             self.pulled = load;
         }
         if self.spool < 0.02 && self.flutter.0 > 1.5 {
@@ -226,7 +248,9 @@ impl Engine {
         let long = clips::WHISTLE.seconds();
         self.whistle = (self.whistle + tone / clips::WHISTLE_HZ / RATE) % long;
         let whistle = clips::WHISTLE.at(self.whistle) * self.spool * self.spool * strength;
-        self.flutter.0 = (self.flutter.0 + 1.0 / RATE).min(9.0);
+        // Large wheels beat slower.
+        let pace = if self.motor.litres > 4.0 { 0.70 } else { 0.88 };
+        self.flutter.0 = (self.flutter.0 + pace / RATE).min(9.0);
         whistle + clips::FLUTTER.at(self.flutter.0) * self.flutter.1
     }
 
@@ -241,6 +265,10 @@ impl Engine {
         let count = f32::from(motor.cylinders.max(1));
         let firing = s.rpm / 60.0 * count / 2.0;
         let share = (s.rpm / motor.max_rpm).min(1.1);
+        // The engine of a motorcycle is computed, larger ones are recordings.
+        if motor.litres > 1.2 {
+            return self.next_recorded(s, firing, share, noise);
+        }
         let next = self.phase + firing / RATE;
         let fires = next.floor() != self.phase.floor();
         self.phase = next % count;
@@ -281,6 +309,148 @@ impl Engine {
         let open = 1.0 + 0.55 * s.loud * (0.4 + 0.6 * s.load);
         let bark = body * (1.0 + 0.9 * s.loud);
         (self.muffle.run(bark + clatter + shake) + whistle) * loud * open * (1.0 - 0.45 * s.inside)
+    }
+}
+
+/// An engine put together from cycles of a recorded one.
+///
+/// The recordings speed up and slow down. Every engine cycle in them is marked,
+/// so a cycle that was recorded at nearly the wanted speed can be found at any
+/// time, played a little faster or slower, and blended into the next one at the
+/// same point of the cycle.
+struct Recorded {
+    family: Family,
+    voices: [Voice; 2],
+    /// The one that is taking over or has taken over.
+    leads: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Family {
+    SmallDiesel,
+    LargeDiesel,
+    Petrol,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Voice {
+    cycle: usize,
+    /// Share of the cycle that has been played.
+    phase: f32,
+    /// Cycles until the next voice takes over.
+    left: f32,
+    level: f32,
+}
+
+struct Cycle {
+    /// Sample where it begins, and how many it lasts.
+    from: f32,
+    long: f32,
+    cylinders: f32,
+    /// Another one follows in the recording.
+    goes_on: bool,
+}
+
+impl Cycle {
+    fn firing(&self) -> f32 {
+        self.cylinders * ENGINES_RATE / self.long
+    }
+}
+
+/// Real engines; see `ASSETS.md`. The text has a line for each piece of the
+/// sound: family, cylinders, and the samples where its cycles begin.
+static ENGINES: &[u8] = include_bytes!("../assets/engines.wav");
+const ENGINES_RATE: f32 = 24_000.0;
+
+static CYCLES: LazyLock<[Vec<Cycle>; 3]> = LazyLock::new(|| {
+    let mut families = [const { Vec::new() }; 3];
+    for line in include_str!("../assets/engines.txt").lines() {
+        let mut words = line.split(' ');
+        let family = match words.next() {
+            Some("small") => Family::SmallDiesel,
+            Some("heavy") => Family::LargeDiesel,
+            _ => Family::Petrol,
+        };
+        let numbers: Vec<f32> = words.filter_map(|w| w.parse().ok()).collect();
+        let Some((&cylinders, starts)) = numbers.split_first() else {
+            continue;
+        };
+        let last = starts.len().saturating_sub(2);
+        for (i, w) in starts.windows(2).enumerate() {
+            families[family as usize].push(Cycle {
+                from: w[0],
+                long: w[1] - w[0],
+                cylinders,
+                goes_on: i < last,
+            });
+        }
+    }
+    families
+});
+
+impl Recorded {
+    /// Cycles over which one voice hands over to the other.
+    const BLEND: f32 = 0.5;
+
+    fn new(motor: Motor) -> Self {
+        let family = match motor {
+            Motor { diesel: false, .. } => Family::Petrol,
+            Motor { litres, .. } if litres > 4.0 => Family::LargeDiesel,
+            _ => Family::SmallDiesel,
+        };
+        Self {
+            family,
+            voices: [Voice::default(); 2],
+            leads: 0,
+        }
+    }
+
+    /// One of the cycles that were recorded nearest to this speed.
+    fn pick(&self, firing: f32, noise: &mut Noise) -> usize {
+        let cycles = &CYCLES[self.family as usize];
+        let away = |i: usize| (cycles[i].firing() / firing).ln().abs();
+        let nearest = (0..cycles.len()).map(away).fold(f32::MAX, f32::min);
+        let near = |i: &usize| away(*i) < nearest + 0.05;
+        let count = (0..cycles.len()).filter(near).count();
+        let chosen = (noise.share() * count as f32) as usize;
+        (0..cycles.len()).filter(near).nth(chosen).unwrap_or(0)
+    }
+
+    fn next(&mut self, firing: f32, noise: &mut Noise) -> f32 {
+        let cycles = &CYCLES[self.family as usize];
+        if self.voices[self.leads].left <= 0.0 {
+            let phase = self.voices[self.leads].phase;
+            let cycle = self.pick(firing, noise);
+            // Long enough to sound like one engine, short enough to follow.
+            let turns = firing / cycles[cycle].cylinders;
+            let left = (0.30 * turns).ceil().max(1.0);
+            self.leads = 1 - self.leads;
+            self.voices[self.leads] = Voice {
+                cycle,
+                phase,
+                left,
+                level: 0.0,
+            };
+        }
+        let mut out = 0.0;
+        for (i, voice) in self.voices.iter_mut().enumerate() {
+            let cycle = &cycles[voice.cycle];
+            let step = firing / cycle.cylinders / RATE;
+            let toward = if i == self.leads { step } else { -step };
+            voice.level = (voice.level + toward / Self::BLEND).clamp(0.0, 1.0);
+            voice.left -= step;
+            if voice.level > 0.0 {
+                let at = (cycle.from + voice.phase * cycle.long) / ENGINES_RATE;
+                // Two cycles of an engine are neither the same nor strangers.
+                out += recorded(ENGINES, ENGINES_RATE, at) * voice.level.powf(0.75);
+            }
+            voice.phase += step;
+            if voice.phase >= 1.0 {
+                voice.phase -= 1.0;
+                voice.cycle += usize::from(cycle.goes_on);
+            }
+        }
+        out
     }
 }
 
@@ -406,9 +576,10 @@ mod clips {
     pub static DOUBLE: Clip = clip(3.28, 4.2499);
     /// A valve of a truck: a knock and a short hiss.
     pub static VALVE: Clip = clip(4.2999, 4.9149);
-    pub static FLUTTER: Clip = clip(4.9649, 6.0449);
+    /// "Stututu": air that beats back against the wheel of the turbo.
+    pub static FLUTTER: Clip = clip(4.9649, 5.3849);
     /// Goes round without a seam.
-    pub static WHISTLE: Clip = clip(6.0949, 6.9449);
+    pub static WHISTLE: Clip = clip(5.4349, 6.2849);
     /// Its tone when played as recorded.
     pub const WHISTLE_HZ: f32 = 10_500.0;
 
@@ -1515,6 +1686,22 @@ mod tests {
     }
 
     #[test]
+    fn a_recorded_engine_is_there_at_every_speed_a_car_reaches() {
+        for family in &*CYCLES {
+            assert!(family.len() > 60, "{}", family.len());
+            for firing in 24..=150 {
+                let firing = firing as f32;
+                let off = family
+                    .iter()
+                    .map(|c| (c.firing() / firing).ln().abs())
+                    .fold(f32::MAX, f32::min);
+                // No recording is played at more than about 1.6 times its speed.
+                assert!(off < 0.48, "{firing} Hz is {off} away");
+            }
+        }
+    }
+
+    #[test]
     fn a_turbo_whistles_under_load_and_flutters_after() {
         let whistling = |motor: Motor| {
             let mut synth = Synth::new();
@@ -1532,7 +1719,7 @@ mod tests {
         };
         let (spool, whistle, flutters) = whistling(COACH);
         assert!(
-            spool > 0.9 && whistle > 0.02 && flutters,
+            spool > 0.9 && whistle > 0.01 && flutters,
             "{spool} {whistle}"
         );
         let none = Motor {

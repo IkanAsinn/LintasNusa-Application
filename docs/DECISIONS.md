@@ -78,7 +78,7 @@ Urutannya: `width_m` di override, lalu tag OSM `width`, lalu jumlah lajur dikali
 
 ## D16. Suara disintesis
 
-Suara dihitung dari putaran mesin, slip ban, angin, dan cuaca, lalu dikirim lewat `AudioStreamGenerator`. Tidak perlu berkas rekaman dan lisensinya jelas. Kelemahannya: tidak sekaya rekaman asli.
+Suara dihitung dari putaran mesin, slip ban, angin, dan cuaca, lalu dikirim lewat `AudioStreamGenerator`. Tidak perlu berkas rekaman dan lisensinya jelas. Kelemahannya: tidak sekaya rekaman asli. Mesin mobil, telolet, rem angin, dan turbo kemudian diganti rekaman (D66, D67).
 
 ## D17. Tempat singgah dari tag OSM
 
@@ -421,4 +421,12 @@ Suaranya potongan **rekaman CC0** dari lima unggahan di Freesound (`ASSETS.md`),
 
 **Rem angin** dinyalakan dengan `air_brakes` di file kendaraan, sekarang bus Tenryu Liner dan truk Daitetsu 26. Goriki 6 tidak, karena truk seukuran itu biasanya memakai rem hidraulis. Udara mendesis saat pedal dilepas (makin keras kalau tadi diinjak dalam), saat ganti gigi, saat rem parkir ditarik, dan saat tangki penuh lagi setelah kompresor bekerja. Bus dan truk lain di jalan juga, misalnya saat berangkat dari lampu merah.
 
-**Turbo** terdengar di semua mesin bertenaga turbo, paling jelas di diesel. Siulannya rekaman yang diputar lebih cepat saat tekanannya naik. Nada tertingginya 4,3 kHz untuk mesin besar dan 5,6 kHz untuk diesel kecil, dipilih di sekitar 5 sampai 5,5 kHz yang terukur di rekaman pikap diesel. Saat gas dilepas ada embusan bergetar dari rekaman pikap itu. Keras-lemahnya perkiraan dan perlu dinilai telinga manusia.
+**Turbo** terdengar di semua mesin bertenaga turbo, paling jelas di diesel. Siulannya rekaman yang diputar lebih cepat saat tekanannya naik. Nada tertingginya 4,3 kHz untuk mesin besar dan 5,6 kHz untuk diesel kecil, dipilih di sekitar 5 sampai 5,5 kHz yang terukur di rekaman pikap diesel. Saat gas dilepas terdengar "stututu": delapan letupan udara sungguhan dari mobil turbo yang lewat, sekitar 20 kali per detik di rekamannya, dan diputar 0,88 kali untuk mesin kecil atau 0,7 kali untuk mesin besar. Keras-lemahnya perkiraan dan perlu dinilai telinga manusia.
+
+## D67. Mesin mobil dari rekaman
+
+Mesin yang dihitung terdengar seperti motor, jadi mobil, bus, dan truk memakai rekaman CC0 (`ASSETS.md`). Motor tetap dihitung.
+
+Rekamannya mesin yang putarannya naik dan turun. Setiap siklus mesin (dua putaran) di dalamnya ditandai lebih dulu di `engines.txt`, dari nada ledakannya. Saat main, dicari siklus yang direkam pada putaran terdekat, diputar sedikit lebih cepat atau lambat, lalu disambung ke siklus berikutnya di titik yang sama. Jadi warna suaranya ikut berubah menurut putaran, bukan satu rekaman yang ditarik-tarik.
+
+Ada tiga kelompok: diesel kecil, diesel besar (di atas 4 liter), dan bensin. Diesel besar memakai dua truk berbeda untuk langsam dan digas, jadi warna suaranya berubah sedikit di antaranya. Mesin enam silinder bensin memakai rekaman empat silinder, karena rekaman enam silinder yang lisensinya jelas dan putarannya lengkap belum ditemukan.
