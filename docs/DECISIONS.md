@@ -414,3 +414,38 @@ Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStree
 **Berhenti di Balaraja, belum di Jakarta.** Peta percobaan sampai tepi Jakarta (106,72 BT) berhasil dibangun, tetapi butuh 505 detik dan 3.089 MB untuk 605.721 bangunan, dan belum diperiksa. Tangerang dan Jakarta menjadi tahap berikutnya.
 
 **Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
+
+## D60. Bahu tol diaspal, lajur tidak berubah
+
+Setiap penampang jalan sekarang menyimpan bahu kiri dan kanan sendiri-sendiri, dan berapa bagiannya yang diaspal. Di tol, bahu luar (kiri) diaspal 2,75 m dan bahu dalam (kanan) 1,0 m. Di luar itu tetap ada tepi tanah sempit yang turun 0,22 m. Nilainya ada di `road_defaults.toml`, dan merupakan **perkiraan** untuk tol Indonesia, karena OSM di ruas ini tidak mencatat lebar bahu.
+
+Lebar perkerasan di map tetap berarti lebar lajur. Jadi letak lajur, garis tepi, dan lalu lintas tidak berubah, dan garis tepi yang utuh otomatis berada di antara lajur dan bahu. Cara lain, yaitu melebarkan perkerasan lalu menggeser lajurnya, ditolak karena menyentuh semua yang menghitung dari tepi aspal.
+
+- Bahu aspal menyempit dengan landai (1:12) di mulut jalan keluar, di sebelah jalan lain, dan di pelataran. Ia tidak pernah lebih lebar dari bahu yang sudah direncanakan.
+- Jalan penghubung simpang susun (`motorway_link`) tidak diberi bahu aspal.
+- Berjalan di bahu aspal tidak dianggap keluar jalan.
+- Versi format map naik menjadi 8. Bagian `TOLL` dan `SIGN` (D61, D62) masuk di versi yang sama.
+
+## D61. Gerbang tol
+
+Letaknya dari titik `barrier=toll_booth` di OSM. Yang digambar adalah rancangan sendiri: atap, pulau dengan gardu, palang, dan lampu lajur. Tidak ada nama, warna, atau lambang operator asli. Nama di atap adalah nama tempat gerbang itu di OSM, tanpa kata "GT" atau "Toll Plaza".
+
+- **Jumlah gardu** mengikuti jumlah lajur di OSM, paling sedikit dua. Bentuk pelataran asli jarang ada di peta, jadi jumlah ini **perkiraan** dan biasanya lebih sedikit dari aslinya.
+- **Jalannya ikut melebar.** 48 m sebelum dan sesudah gerbang jalan memakai lajur gerbang yang berjarak 5,1 m, dan melebar sebelum itu. Kalau dua arah berdekatan, keduanya digeser paling jauh 3 m supaya muat. Lajur pada peta sudah lewat di antara pulau, jadi lalu lintas dan autopilot tidak butuh aturan khusus.
+- **Kalau tidak muat**, jumlah lajurnya dikurangi. Kalau satu pun tidak muat, gerbangnya tidak dibuat dan dicatat di `report.txt`.
+- **Palang membuka sendiri** untuk pemain dan kendaraan lain. Tidak ada uang, kartu, atau antrean bayar. Batas kecepatannya 20 km/jam. Pulau dan gardu padat, palang tidak.
+
+Gerbang di pintu pelabuhan tidak dibuat dengan cara ini, karena pelabuhan punya loketnya sendiri (D45).
+
+## D62. Rambu dari data, tanpa angka karangan
+
+Semua rambu disusun saat build dari OSM dan dari bentuk jalan, lalu digambar di game sebagai pelat dan huruf. Aturannya ada di `crates/map-builder/config/signs.toml`.
+
+- **Petunjuk hijau** memakai nama dan nomor jalan keluar serta tag `destination`. Jarak 1 km dan 500 m diukur di sepanjang jalan yang dibangun. Tiangnya boleh bergeser paling jauh 3% dari jarak itu. Kalau tetap tidak ada tempat, rambunya tidak dibuat.
+- **Daftar jarak** hanya menyebut jalan keluar yang memang ada di map, dengan jarak dari jaringan jalan. Kota di luar map tidak disebut.
+- **Batas kecepatan** hanya dipasang di jalan yang punya tag `maxspeed` atau `minspeed`. Nilai baku dari `road_defaults.toml` tidak pernah tampil di rambu.
+- **Tikungan** diberi rambu kalau gaya ke sampingnya pada batas kecepatan melewati 2,4 m/s². Letaknya **perkiraan**, bukan rambu yang tercatat.
+- **Patok kilometer** dihitung dari nomor jalan keluar, karena di tol nomor itu adalah kilometernya. Dibuat hanya kalau sedikitnya dua nomor berbeda cocok satu sama lain dalam 1,1 km, jadi ketelitiannya juga sekitar itu.
+- Nama perusahaan di tag tujuan dilewati (`drop`), dan salah ketik yang jelas dibetulkan (`[rename]`).
+
+Rambu berdiri di kiri jalan. Rambu gantung di atas jalan belum ada. Tiangnya padat, papannya tidak.
