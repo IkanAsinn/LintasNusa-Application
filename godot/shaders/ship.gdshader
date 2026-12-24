@@ -107,7 +107,10 @@ void fragment() {
 			roughness += 0.25 * salt;
 		}
 		// Rust breaks through where the value is high, and runs down.
-		float chip = smoothstep(0.90 - 0.24 * value, 0.96 - 0.20 * value, fine.g * 0.62 + mid.g * 0.42);
+		// Small chips, gathered in a few places; fewer of them indoors.
+		float spot = texture(surface_noise, metres / 0.23 + 0.7).g;
+		float place_for_it = smoothstep(0.50, 0.85, mid.g * 0.6 + big.a * 0.4 + 0.12 * value);
+		float chip = smoothstep(0.86, 0.95, spot * 0.55 + fine.g * 0.35 + (room > 0 ? 0.12 : 0.24) * place_for_it + 0.06 * value);
 		float run = upright ? smoothstep(0.92 - 0.42 * value, 1.05 - 0.30 * value, drip * 0.55 + thin * 0.55) : 0.0;
 		float rust = clamp(chip * step(0.02, value) + run * value * 0.75, 0.0, 1.0);
 		albedo = mix(albedo, RUST * (0.7 + 0.9 * fine.r), rust * (kind == HULL ? 0.75 : 0.65));
@@ -144,7 +147,7 @@ void fragment() {
 		albedo *= 0.72 + 0.35 * fine.b;
 		metallic = 0.65;
 		roughness = 0.40 + 0.20 * mid.r;
-		float rust = smoothstep(0.82 - 0.35 * value, 0.95 - 0.25 * value, fine.g * 0.5 + mid.g * 0.5);
+		float rust = smoothstep(0.98 - 0.30 * value, 1.10 - 0.25 * value, fine.g * 0.55 + mid.g * 0.55);
 		albedo = mix(albedo, RUST * (0.7 + fine.r), rust);
 		metallic *= 1.0 - rust;
 		roughness = mix(roughness, 0.9, rust);
@@ -155,7 +158,7 @@ void fragment() {
 	} else if (kind == LAMP) {
 		albedo = vec3(0.75);
 		// Below deck the lamps burn all day.
-		emission = paint * value * (room == 0 ? mix(0.05, 4.5, night) : mix(3.0, 4.5, night));
+		emission = paint * value * (room == 0 ? mix(0.05, 2.6, night) : mix(3.0, 1.7, night));
 		roughness = 0.3;
 	} else if (kind == VINYL) {
 		albedo *= 0.86 + 0.18 * mid.r;
@@ -266,7 +269,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bent, 0.0)).xyz);
 
 	// The lamps were baked, so the whole ship is lit without real lights.
-	float baked = UV2.x * UV2.x * lamp_light * (room == 0 ? smoothstep(0.1, 0.6, night) : mix(0.70, 1.0, night));
+	float baked = UV2.x * UV2.x * lamp_light * (room == 0 ? 0.75 * smoothstep(0.1, 0.6, night) : mix(0.75, 0.32, night));
 	emission += albedo * LAMP_TINT * baked;
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(roughness, 0.03, 1.0);

@@ -605,6 +605,11 @@ def bake(meshes, blockers=None, lamps=(), rays=48, reach=14.0, workers=3, printe
             bounce = np.array(BOUNCE)[np.minimum(room, 3)]
             m.sky = bounce + (1 - bounce) * np.concatenate([d[0] for d in done])
             m.light = np.concatenate([d[1] for d in done])
+            # Light that went round a room a few times reaches every corner.
+            for r in range(1, 4):
+                here = room == r
+                if here.any():
+                    m.light[here] += 0.30 * m.light[here].mean()
 
 
 # --- GLB --------------------------------------------------------------------------
