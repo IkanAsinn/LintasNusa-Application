@@ -1,6 +1,6 @@
 # Format Map
 
-Versi format: **5**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
+Versi format: **6**. Kode acuannya ada di `crates/map-format`. Kalau dokumen dan kode berbeda, kode yang benar, dan dokumen ini harus diperbaiki.
 
 ## Isi folder hasil build
 
@@ -106,7 +106,7 @@ Per pita: `road` u32, kelas u8, permukaan u8, jumlah lajur u8, bit perkiraan u8,
 
 Potongan jalan tidak dibelah tepat di batas chunk. Setiap ruas antar-stasiun dimiliki chunk yang berisi titik tengahnya, jadi mesh jalan boleh menjorok beberapa meter ke chunk tetangga. Dua potongan yang bersambung menyimpan stasiun yang sama.
 
-Bit 32 dan 64 hanya muncul bersama bit 16. Tanpa keduanya garisnya satu garis utuh; dengan salah satunya garisnya ganda, putus-putus di sisi yang boleh. Bit 16 tidak dipakai di jalan satu arah. Bit 128 berlaku untuk lajur yang datang dari luar simpangan.
+Di jalan satu arah, bit 32 dan 64 berarti lain: ada jalan yang menyatu dari kiri (32) atau dari kanan (64), jadi garis tepi di sisi itu tidak digambar. Di jalan dua arah keduanya hanya muncul bersama bit 16. Tanpa keduanya garisnya satu garis utuh; dengan salah satunya garisnya ganda, putus-putus di sisi yang boleh. Bit 16 tidak dipakai di jalan satu arah. Bit 128 berlaku untuk lajur yang datang dari luar simpangan.
 
 Bit perkiraan: 1 lajur, 2 lebar, 4 permukaan, 8 batas kecepatan. Bit menyala berarti tag OSM kosong dan nilainya diambil dari `road_defaults.toml`.
 
@@ -145,9 +145,10 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 14, 15, 16 | lampu jalan, spanduk, bangku |
 | 17 | lantai semen atau paving |
 | 18, 19, 20 | bangunan SPBU, musholla, toilet umum |
-| 21 sampai 27 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
+| 21 | aula, gudang, atau pasar |
+| 22 sampai 28 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
 
-Untuk nomor 0, 1, dan 17 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen.
+Untuk nomor 0, 1, dan 17 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
 
 Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah membacanya.
 
@@ -157,7 +158,7 @@ Kaki tiang awal dan kaki tiang akhir, masing-masing 3 x i32, lalu arah kedua tia
 
 ## Medan jauh (`far.lnf`)
 
-Isi: jumlah chunk u16 x u16, grid tinggi berjarak 64 m (varint seperti di atas), lalu grid kelas lahan. Game menggambar satu petak medan jauh per chunk selama chunk rincinya belum tampil. Tepi petak punya dinding ke bawah supaya sambungannya tidak bolong.
+Isi: jumlah chunk u16 x u16, grid tinggi berjarak 64 m (varint seperti di atas), lalu grid kelas lahan. Game menggambar medan jauh sebuah chunk selama chunk rincinya belum tampil, digabung per 8 x 8 chunk. Tepi petak punya dinding ke bawah supaya sambungannya tidak bolong.
 
 ## Determinisme
 

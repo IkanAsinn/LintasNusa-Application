@@ -14,7 +14,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Motor Suzume 125, Raiko 250RR, Ryujin 1000RR, dan pengendaranya | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_bikes.py`, `bikekit.py`, dan `bikes/` | Proyek Lintas Nusa | CC0 |
 | Instrumen, jarum, sorot lampu, plat nomor (nomor karangan, kode LN) | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Sayap, knalpot, isi atap, bemper, dan hiasan garasi | `godot/assets/car/parts.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_parts.py` | Proyek Lintas Nusa | CC0 |
-| Rumah, ruko, bengkel, kios, warung, pos ronda, pagar, bangku, lampu jalan, tiang listrik, papan nama dan spanduk fiktif | `godot/assets/buildings/buildings.glb`, `prints.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
+| Rumah, ruko, aula, bengkel, kios, warung, pos ronda, pagar, bangku, lampu jalan, tiang listrik, papan nama dan spanduk fiktif | `godot/assets/buildings/buildings.glb`, `prints.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
 | SPBU, toilet, musholla, dan papan nama fiktif | `godot/assets/buildings/places.glb`, `signs.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_places.py` | Proyek Lintas Nusa | CC0 |
 | Kapal feri "Selat Mayang" (nama, pelabuhan asal Tanjung Contoh, dan operator Lintas Nusa karangan; bukan tiruan kapal yang ada) | `godot/assets/ferry/ferry.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_ferry.py` dan `shipkit.py` | Proyek Lintas Nusa | CC0 |
 | Pelabuhan penyeberangan: loket, palang, antrean, ruang tunggu, jembatan gerak, dan dolphin | `godot/assets/ferry/terminal.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_port.py` dan `shipkit.py`. Aspal dan betonnya memakai `road_*.webp` | Proyek Lintas Nusa | CC0 |
@@ -23,6 +23,15 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Bentuk pohon, kelapa, pisang, perdu, rumput, dan gambar jauhnya | `godot/assets/plants/` | Dibuat untuk proyek ini dengan `tools/assets/make_plants.py` dan `bake_foliage.py` | Proyek Lintas Nusa | CC0 |
 | Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
 | Noise awan 3D, 64 x 64 x 64 | `godot/assets/textures/cloud_noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_cloud_noise.py` | Proyek Lintas Nusa | CC0 |
+
+## Data peta
+
+Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyataan lisensi lengkap ada di `data/bakauheni/region.toml` dan tampil di layar loading.
+
+| Data | Dipakai untuk | Sumber | Lisensi |
+|---|---|---|---|
+| Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah | `data/bakauheni` | [OpenStreetMap](https://www.openstreetmap.org/copyright), dipotong lewat BBBike | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
+| Copernicus DEM GLO-30 | `data/bakauheni` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
 
 ## Bahan dari luar
 

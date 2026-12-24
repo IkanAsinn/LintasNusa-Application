@@ -239,3 +239,35 @@ Milestone 5 memakai dua pulau buatan, karena ruas Bakauheni belum bisa dibangun 
 Dua perbaikan cahaya ikut masuk. Warna kabut sebelumnya terlalu gelap karena Godot menganggapnya sRGB. `specular_occlusion` dimatikan karena memadamkan pantulan langit di laut dan jalan basah saat malam.
 
 Yang belum bisa: jalan melingkar tertutup dalam satu way OSM, dan jam berangkat di papan terminal hanya gambar.
+
+## D38. Tinggi tanah dari Copernicus, bukan DEMNAS
+
+Pendaftaran DEMNAS gagal karena kode OTP dari situsnya tidak terkirim. Penggantinya Copernicus DEM GLO-30, yang bebas dipakai asalkan pernyataan lisensinya ditampilkan utuh. Teksnya ada di `region.toml` dan di bawah bilah layar loading. Atas pilihan pemilik proyek, tiga petaknya diunduh oleh agen, dan itu pengecualian dari aturan "jangan mengunduh data sendiri".
+
+Jarak titiknya sekitar 30 m (DEMNAS sekitar 8 m), dan datanya memuat pucuk pohon dan atap. Cukup untuk Bakauheni-Kalianda. Untuk tikungan rapat Sitinjau Lauik, DEMNAS tetap lebih baik kalau situsnya pulih. Tool membaca keduanya, jadi yang diganti hanya daftar `dem`.
+
+## D39. Dari peta mentah ke jalan yang bisa dilewati
+
+Data contoh dibuat rapi, sedangkan data asli tidak. Aturan yang ditambahkan:
+
+- **Yang diambil** hanya tol sampai jalan tersier beserta penghubungnya, sesuai cakupan v1. Chunk dibuat sejauh 900 m dari jalan (`corridor_m`), dan sisanya hanya medan jauh. Bagian jalan yang tidak tersambung ke jaringan utama tidak dibuat dan disebut di laporan.
+- **Garis pantai** dari `natural=coastline`, bukan dari tinggi 0 m.
+- **Lengan yang masuk miring** (ramp tol) menyatu lewat baji, bukan simpangan siku. Garis tepi terbuka di sepanjang baji itu.
+- **Persilangan tidak sebidang** dijaga paling sedikit 6,5 m. Kalau data hanya menandai jalan di bawah, misalnya terowongan pendek, yang di atas menjadi jembatan.
+- **Jalan yang sejajar** saling menarik tingginya, supaya ramp dan jalan utama tidak saling menimbun. Jalan yang tetap lebih tinggi dari 2,5 m di atas perkerasan sebelahnya, tanpa ruang untuk lereng, dilanjutkan sebagai jembatan.
+- **Sisi jalan** turun 3,5 m, sehingga berfungsi sebagai dinding penahan di tempat sempit.
+- **Jalan satu arah** kelas tersier ke atas dianggap punya dua lajur kalau OSM tidak menyebut jumlahnya, karena jalan sekelas itu dibelah supaya kendaraan bisa saling mendahului. Lebar tetap ditandai perkiraan.
+
+Alternatif membetulkan data OSM dengan tangan ditolak: hasilnya hilang tiap kali data diperbarui.
+
+## D40. Bangunan asli, model sendiri
+
+OSM memberi denah bangunan, hampir selalu tanpa jenis dan tinggi. Tiap denah diganti persegi panjang terkecil yang memuatnya, lalu diisi model yang bentuknya paling cocok, diregangkan 0,55 sampai 1,45 kali. Denah besar diisi beberapa model berderet, atau aula dan gudang (`Hall`). Jadi **letak, arah, dan ukurannya mengikuti peta, sedangkan rupanya karangan**.
+
+Yang dilewati dihitung di laporan: terlalu kecil, menutup jalan, di tanah miring, atau terlalu besar. Kalau region punya bangunan dari peta, rumah karangan tidak ditambahkan. Warung, bengkel, pagar, dan tempat singgah tambahan di tepi jalan utama masih karangan.
+
+Penggunaan lahan dari OSM dipakai kalau ada. Sebagian besar area belum dipetakan, dan di sana jenis lahan tetap ditebak dari tinggi dan lereng. Multipolygon (relasi) belum dibaca.
+
+## D41. Medan jauh per petak besar
+
+Region asli punya ribuan chunk medan jauh. Satu mesh per chunk terlalu banyak untuk digambar satu per satu, jadi medan jauh digabung per 8 x 8 chunk dan dibentuk ulang saat chunk rinci di dalamnya muncul atau hilang.

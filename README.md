@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Saat ini baru ada dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri, untuk menguji fondasinya.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Kalianda** di Lampung, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -37,6 +37,35 @@ Main:
 ```bash
 godot --path godot
 ```
+
+### Ruas asli Bakauheni-Kalianda
+
+Butuh dua file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
+
+| File | Dari mana |
+|---|---|
+| `data/raw/osm/selat-sunda.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 5,89 sampai 5,67 LS dan 105,55 sampai 105,81 BT |
+| `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif` (30 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E105_00_DEM/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif) |
+
+Bangun:
+
+```bash
+cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
+```
+
+Main, mulai di dekat pelabuhan Bakauheni:
+
+```bash
+godot --path godot -- --map=../data/build/bakauheni
+```
+
+Main, mulai di kota Kalianda. `--start` menerima lintang dan bujur mana pun, dan memilih lajur terdekat:
+
+```bash
+godot --path godot -- --map=../data/build/bakauheni --start=-5.735,105.593
+```
+
+### Tombol
 
 Di mobil:
 
@@ -95,6 +124,12 @@ cargo test --workspace
 
 ```bash
 cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Peta asli diperiksa terhadap sumbernya, kalau filenya ada:
+
+```bash
+cargo test --release -p map-builder --test real_region -- --ignored
 ```
 
 Autopilot menempuh seluruh jalan contoh di dalam Godot dan memeriksa jatuh, celah, pergeseran origin, dan berhenti di tanjakan. Tanpa layar, sekitar 20 detik:
