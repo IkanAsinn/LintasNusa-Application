@@ -184,6 +184,15 @@ fn fixed_view(ground: impl Fn(DVec2) -> Option<f64>) -> Option<Shot> {
     })
 }
 
+/// Nobody watches the progress bar of a screenshot.
+fn loading_budget() -> f64 {
+    if argument("screenshot").is_some() && argument("loading").is_none() {
+        1000.0
+    } else {
+        BUDGET_LOADING_MS
+    }
+}
+
 fn map_folder() -> PathBuf {
     let settings = ProjectSettings::singleton();
     let configured = settings
@@ -455,7 +464,7 @@ impl INode3D for DriveWorld {
         let budget = if d.started {
             BUDGET_DRIVING_MS
         } else {
-            BUDGET_LOADING_MS
+            loading_budget()
         };
         d.streamer.update(d.player_position(), origin, budget);
         if !d.started
@@ -967,7 +976,13 @@ impl DriveWorld {
                     .map(|c| read_chunk(&folder, ChunkId::new(manifest.island, c[0], c[1])))
                     .collect::<Result<Vec<_>, _>>()?;
                 let other_way = argument("other-way").is_some();
-                let route = Route::cover(&chunks, other_way).ok_or("map has no lanes")?;
+                // --start=LAT,LON for a map with more roads than one drive covers.
+                let start = argument("start").and_then(|a| {
+                    let (lat, lon) = a.split_once(',')?;
+                    let place = geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?);
+                    Some(manifest.island.projection().forward(place))
+                });
+                let route = Route::cover(&chunks, other_way, start).ok_or("map has no lanes")?;
                 let options = Options {
                     from: number("from", 0.0),
                     to: number("to", 1.0),

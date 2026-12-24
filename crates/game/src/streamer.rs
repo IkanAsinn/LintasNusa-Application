@@ -4,6 +4,7 @@
 //! hands finished arrays to the engine, in small steps under a time budget.
 
 use crate::convert::{Surface, to_godot};
+use crate::far_ground::FarGround;
 use crate::scenery::*;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
@@ -168,7 +169,7 @@ pub struct Streamer {
     known: HashSet<ChunkId>,
     live: HashMap<ChunkId, Live>,
     requested: HashSet<ChunkId>,
-    far_tiles: HashMap<ChunkId, Gd<MeshInstance3D>>,
+    far: FarGround,
     pub look: Rc<Look>,
     parent: Gd<Node3D>,
     space: Rid,
@@ -245,12 +246,13 @@ impl Streamer {
             .map(|c| ChunkId::new(manifest.island, c[0], c[1]))
             .collect();
         let far = read_far(&dir, &manifest)?;
-        let mut streamer = Self {
+        let far = FarGround::new(far, parent.clone(), look.terrain.clone(), origin);
+        Ok(Self {
             manifest,
             known,
             live: HashMap::new(),
             requested: HashSet::new(),
-            far_tiles: HashMap::new(),
+            far,
             look,
             parent,
             space,
@@ -259,28 +261,7 @@ impl Streamer {
             workers,
             times: StepTimes::default(),
             errors: Vec::new(),
-        };
-        streamer.show_far_terrain(&far, origin);
-        Ok(streamer)
-    }
-
-    fn show_far_terrain(&mut self, far: &FarTerrain, origin: DVec2) {
-        for y in 0..usize::from(far.chunks[1]) {
-            for x in 0..usize::from(far.chunks[0]) {
-                let id = ChunkId::new(
-                    far.island,
-                    far.first_chunk[0] + x as i32,
-                    far.first_chunk[1] + y as i32,
-                );
-                let mesh = Surface::from(&far_tile_mesh(far, x, y)).to_mesh();
-                let mut tile = MeshInstance3D::new_alloc();
-                tile.set_mesh(&mesh);
-                tile.set_material_override(self.look.terrain.as_ref());
-                tile.set_position(chunk_position(id, origin));
-                self.parent.add_child(&tile);
-                self.far_tiles.insert(id, tile);
-            }
-        }
+        })
     }
 
     /// Call once per frame. Stops starting new work once `budget_ms` is used up.
@@ -438,10 +419,8 @@ impl Streamer {
             }
         };
         track(slot, start);
-        if live.is_drawn()
-            && let Some(tile) = self.far_tiles.get_mut(&id)
-        {
-            tile.set_visible(false);
+        if live.is_drawn() {
+            self.far.hide(id);
         }
     }
 
@@ -454,9 +433,7 @@ impl Streamer {
             .copied()
             .find(|id| id.distance_to(here) > VISUAL_RADIUS + KEEP_MARGIN);
         if let Some(id) = gone {
-            if let Some(tile) = self.far_tiles.get_mut(&id) {
-                tile.set_visible(true);
-            }
+            self.far.reveal(id);
             let mut live = self.live.remove(&id).expect("just found");
             free_bodies(&mut live.bodies);
             live.root.queue_free();
@@ -486,9 +463,7 @@ impl Streamer {
                 server.body_set_state(body, BodyState::TRANSFORM, &at);
             }
         }
-        for (&id, tile) in &mut self.far_tiles {
-            tile.set_position(chunk_position(id, origin));
-        }
+        self.far.move_to_origin(origin);
     }
 
     /// Takes everything out of the world, before another map comes.
@@ -497,9 +472,7 @@ impl Streamer {
             free_bodies(&mut live.bodies);
             live.root.queue_free();
         }
-        for (_, mut tile) in self.far_tiles.drain() {
-            tile.queue_free();
-        }
+        self.far.close();
     }
 
     /// Share of the chunks around a point that are ready, from 0 to 1.
@@ -630,7 +603,7 @@ fn track(slot: &mut f64, start: Instant) {
     *slot = slot.max(start.elapsed().as_secs_f64() * 1000.0);
 }
 
-fn chunk_position(id: ChunkId, origin: DVec2) -> Vector3 {
+pub fn chunk_position(id: ChunkId, origin: DVec2) -> Vector3 {
     let o = id.origin();
     to_godot(WorldPos::new(o.x, o.y, 0.0).to_local(origin))
 }

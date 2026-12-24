@@ -23,7 +23,8 @@ impl Route {
     /// lanes not driven yet, so the route covers the whole loop of the sample
     /// and comes back to where it began. `other_way` picks the last choice
     /// instead of the first at each junction, which turns the loop around.
-    pub fn cover(chunks: &[Chunk], other_way: bool) -> Option<Self> {
+    /// `start` begins on the lane nearest to a place instead.
+    pub fn cover(chunks: &[Chunk], other_way: bool, start: Option<DVec2>) -> Option<Self> {
         let mut pieces: Pieces = BTreeMap::new();
         for chunk in chunks {
             for lane in &chunk.lanes {
@@ -41,7 +42,19 @@ impl Route {
             .copied()
             .collect();
         let ends = pieces.iter().filter(|(k, _)| !targets.contains(k));
-        let mut at = *ends.min_by_key(|(k, (_, l))| (l.road, **k))?.0;
+        let mut at = match start {
+            None => *ends.min_by_key(|(k, (_, l))| (l.road, **k))?.0,
+            Some(p) => {
+                let distance = |(id, l): &(ChunkId, &LanePiece)| {
+                    let from = |q: &map_format::QPoint| q.to_world(id.origin()).plane().distance(p);
+                    l.points.iter().map(from).fold(f64::INFINITY, f64::min)
+                };
+                *pieces
+                    .iter()
+                    .min_by(|a, b| distance(a.1).total_cmp(&distance(b.1)))?
+                    .0
+            }
+        };
         let mut driven: HashSet<u32> = HashSet::new();
         let mut points: Vec<WorldPos> = Vec::new();
         loop {
