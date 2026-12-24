@@ -13,10 +13,10 @@ godot --headless --path godot --import        # sekali setelah clone atau aset b
 godot --headless --path godot res://scenes/empty.tscn -- --smoke
 cargo run --release -p map-builder -- build   # kedua pulau contoh ke data/build
 godot --path godot                            # main
-# Ruas asli. Butuh file di data/raw, lihat README. --start=LAT,LON memilih titik mulai.
+# Ruas asli. `fetch --source data/X` mengunduh bahannya ke data/raw. --start=LAT,LON memilih titik mulai.
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
-cargo run --release -p map-builder -- build --source data/merak --out data/build/merak   # tol Merak-Balaraja, ujung feri di Jawa
-cargo test --release -p map-builder --test real_region -- --ignored
+cargo run --release -p map-builder -- build --source data/merak --out data/build/merak   # Merak sampai Jakarta, ujung feri di Jawa
+cargo test --release -p map-builder --test real_region -- --ignored   # memeriksa peta jadi di data/build, jadi bangun ulang dulu
 godot --path godot -- --map=../data/build/bakauheni
 # Tes di engine, masing-masing sekitar 20 detik. Boleh dijalankan bersamaan.
 godot --headless --path godot --fixed-fps 60 -- --drive-test

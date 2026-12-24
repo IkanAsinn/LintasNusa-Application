@@ -1,0 +1,74 @@
+# Jalan di dalam pelabuhan bertanda "service" di OSM dan biasanya tidak dibangun.
+# Yang di bawah ini membentuk jalan masuk truk dan jalan keluar Dermaga 5.
+
+[ways."663160578"]
+class = "secondary"
+note = "Gerbang pelabuhan"
+
+[ways."542836864"]
+class = "secondary"
+note = "Jalan masuk truk"
+
+[ways."542836867"]
+class = "secondary"
+note = "Gerbang truk"
+
+[ways."578284299"]
+class = "secondary"
+note = "Gerbang truk"
+
+[ways."542836861"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+[ways."808753542"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+# Mengikuti way 908370704 dan 663160572, tanpa belokan sempit di loketnya. Titik
+# kedua membuatnya lepas searah jalan utama, yang menikung tepat di gerbang.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    6207701238,
+    { lat = -5.9322946, lon = 105.9990733 },
+    14049225809,
+    14094384257,
+    14049225821,
+    4231273923,
+]
+note = "Dari gerbang pelabuhan ke jalan masuk"
+
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [5248724798, { lat = -5.9284442, lon = 105.9953700 }]
+note = "Dari gerbang truk ke depan pelataran"
+
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+width_m = 7.0
+points = [
+    { lat = -5.9284442, lon = 105.9953700 },
+    { lat = -5.9281418, lon = 105.9950981 },
+    { lat = -5.9278729, lon = 105.9948564 },
+]
+note = "Ke pelataran Dermaga 5. Di peta bagian ini berupa lapangan antrean"
+
+# Jalan keluar yang asli (way 542836860) memutar lewat tempat pelataran.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    { lat = -5.9284442, lon = 105.9953700 },
+    { lat = -5.9286721, lon = 105.9953198 },
+    { lat = -5.9289705, lon = 105.9953937 },
+    { lat = -5.9292542, lon = 105.9955515 },
+    4231273938,
+]
+note = "Dari pelataran ke jalan keluar"

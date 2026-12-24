@@ -8,7 +8,7 @@ use map_format::*;
 const LEVEL: f64 = 3.0;
 
 pub fn port(region: &Region) -> &Port {
-    let ports = &region.built.manifest.ports;
+    let ports = &region.manifest.ports;
     assert_eq!(ports.len(), 1);
     &ports[0]
 }
@@ -77,7 +77,7 @@ pub fn check_basin(region: &Region) {
             let p = at(port, r, f);
             // Also a chunk that knows it has water here.
             shallowest = shallowest.max(region.ground_at(p));
-            let id = geo::ChunkId::containing(region.built.manifest.island, p);
+            let id = geo::ChunkId::containing(region.manifest.island, p);
             let cell = ((p - id.origin()) / BASE_SPACING).floor();
             let sea = &region.chunks[&id].water[0];
             assert!(sea.cells[cell.y as usize] >> cell.x as u32 & 1 == 1);
@@ -92,13 +92,9 @@ pub fn check_yard_road(region: &Region) {
     let end = region
         .chunks
         .values()
-        .flat_map(|c| {
-            c.roads
-                .iter()
-                .flat_map(|s| &s.stations)
-                .map(move |s| (c, s))
-        })
-        .map(|(c, s)| (s.center.to_world(c.id.origin()), s))
+        .flat_map(|c| c.roads.iter().map(move |r| (c, r)))
+        .flat_map(|(c, r)| r.stations.iter().map(move |s| (c, r.road, s)))
+        .map(|(c, road, s)| (s.center.to_world(c.id.origin()), s, road))
         .min_by(|a, b| {
             let far = |p: &WorldPos| local(port, p.plane()).distance(DVec2::new(0.0, -150.0));
             far(&a.0).total_cmp(&far(&b.0))
@@ -111,17 +107,18 @@ pub fn check_yard_road(region: &Region) {
     assert_eq!(end.1.edge_rise, [0, 0], "the yard has no crown");
     assert_eq!(end.1.half_width_m(), 3.5);
     // Level and straight before that.
-    let road = region.built.roads.iter().find(|r| {
-        let ends = [0, r.stations.len() - 1].map(|i| r.stations[i].pos);
-        ends.iter()
-            .any(|e| e.distance(at(port, 0.0, -150.0)) < 0.05)
+    let strips = region.chunks.values().flat_map(|c| {
+        let own = c.roads.iter().filter(|r| r.road == end.2);
+        own.flat_map(move |r| r.stations.iter().map(move |s| (c.id.origin(), s)))
     });
-    for s in &road.unwrap().stations {
-        let p = local(port, s.pos);
+    for (origin, s) in strips {
+        let pos = s.center.to_world(origin);
+        let p = local(port, pos.plane());
         if p.y > -170.0 && p.x.abs() < 40.0 {
             assert!(p.x.abs() < 0.05, "{} m off the axis at {}", p.x, p.y);
-            assert!((s.up - LEVEL).abs() < 0.02, "up {} at {}", s.up, p.y);
-            assert!(s.right.dot(axes(port)[1]).abs() > 0.99999);
+            assert!((pos.up - LEVEL).abs() < 0.02, "up {} at {}", pos.up, p.y);
+            let turned = s.right_vec().dot(axes(port)[1]).abs();
+            assert!(turned > 0.99995, "{turned} at {}", p.y);
         }
     }
 }
@@ -167,7 +164,7 @@ pub fn check_yard_buildings(region: &Region) {
             }
         }
     }
-    let places = &region.built.atlas.places;
+    let places = &region.atlas.places;
     let shown = places.iter().find(|p| p.kind == PlaceKind::Port).unwrap();
     let q = local(port, DVec2::new(shown.at[0].into(), shown.at[1].into()));
     assert!(q.distance(DVec2::new(-12.0, -75.0)) < 1.0);

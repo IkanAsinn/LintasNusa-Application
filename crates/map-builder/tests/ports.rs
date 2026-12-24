@@ -16,10 +16,10 @@ fn ports_point_at_each_other() {
     let [east, west] = both();
     for (from, to, name) in [(east, west, WEST), (west, east, EAST)] {
         assert_eq!(port(from).to, name);
-        assert!(port(from).to_port < to.built.manifest.ports.len());
+        assert!(port(from).to_port < to.manifest.ports.len());
     }
     // The manifest survives the trip through its file.
-    let manifest = &east.built.manifest;
+    let manifest = &east.manifest;
     let text = toml::to_string(manifest).unwrap();
     assert_eq!(&toml::from_str::<RegionManifest>(&text).unwrap(), manifest);
     let old = &text[..text.find("[[ports]]").unwrap()];
@@ -52,7 +52,7 @@ fn port_buildings_do_not_overlap() {
 }
 
 fn lat_lon(region: &Region, p: DVec2) -> LatLon {
-    region.built.manifest.island.projection().inverse(p)
+    region.manifest.island.projection().inverse(p)
 }
 
 /// Metres on a sphere, which is within half a percent of the ellipsoid.
@@ -72,7 +72,7 @@ fn there_is_open_water_all_the_way() {
     assert!((24_000.0..32_000.0).contains(&long));
 
     // Work on the plane of the eastern island; the other one is 28 km away.
-    let plane = regions[0].built.manifest.island.projection();
+    let plane = regions[0].manifest.island.projection();
     let [a, b] = [a, b].map(|p| plane.forward(p));
     let [out_a, out_b] = regions.map(|r| axes(port(r))[0]);
     let straight: Vec<DVec2> = (0..=6000)
@@ -103,7 +103,7 @@ fn there_is_open_water_all_the_way() {
                 continue;
             }
             for region in regions {
-                let there = region.built.manifest.island.projection();
+                let there = region.manifest.island.projection();
                 if let Some(h) = region.ground(there.forward(plane.inverse(p))) {
                     highest = highest.max(h);
                     on_map += 1;
@@ -130,7 +130,7 @@ fn a_ship_has_200_m_of_map_ahead() {
 #[test]
 fn the_nearest_road_to_the_spawn_leads_there() {
     let region = west();
-    let spawn = region.built.manifest.spawn;
+    let spawn = region.manifest.spawn;
     let away = DVec2::new(spawn.east, spawn.north).distance(at(port(region), 0.0, -150.0));
     println!("spawn {away:.0} m from the yard");
     assert!((100.0..600.0).contains(&away));

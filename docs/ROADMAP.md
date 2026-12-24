@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauheni-Panjang, Merak-Balaraja, dan Sitinjau Lauik. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauheni-Panjang, Merak-Jakarta, dan Sitinjau Lauik. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -12,7 +12,7 @@ Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauhe
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
-| 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Mulai. Dua tahap jadi dan lolos tes otomatis: Bakauheni sampai tepi Bandar Lampung, dan tol Merak-Jakarta sampai Balaraja dengan jalan lama lewat Cilegon dan Serang. Berikutnya Balaraja-Jakarta. Belum dicek manusia |
+| 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Mulai. Dua tahap jadi dan lolos tes otomatis: Bakauheni sampai tepi Bandar Lampung, dan Merak sampai Jakarta dengan jalan sampai kelas tertier. Peta semua jalan tol dan jalan nasional di kedua pulau (D69) sedang diuji. Belum dicek manusia |
 
 ## Rencana Milestone 0 dan 1
 
@@ -99,20 +99,20 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini meng
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
 
-## Hasil ukur Milestone 6, tahap Merak-Balaraja
+## Hasil ukur Milestone 6, tahap Merak-Jakarta
 
-Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Merak yang lama, jadi angka Merak di Milestone 5 menggambarkan peta yang lama.
+Diukur 25 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Merak-Balaraja.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Garis jalan jadi terhadap OSM | 948 km. Selisih mendatar: median 0,08 m, 95% di bawah 0,57 m, 99% di bawah 1,06 m, terbesar 5,09 m | Tes `roads_lie_where_the_map_has_them` |
-| Persilangan tidak sebidang | 112, beda tinggi terkecil 6,5 m | `report.txt` |
-| Bangunan | 234.523 berdiri. Dilewati: 51.133 terlalu kecil, 22.234 menutup jalan atau bangunan lain, 4.049 di tanah miring, 6.382 terlalu besar | `report.txt` |
-| Tanah menembus jalan, celah antar-chunk, bangunan atau pagar di jalan | 0 | `real_region.rs` |
-| Undakan di bawah roda | 0 di atas 0,30 m di tengah lajur dan 0,45 m di bawah roda | Tes `wheels_meet_no_steps` |
-| Titik lajur di samping aspal | 1.780 dari 1.947.576, di bahu dalam belokan | Tes `there_is_road_under_every_lane` |
-| Autopilot | 70,1 km dari Balaraja lewat tol ke arah Merak, 53,0 km lewat tol ke arah timur, dan 49,0, 46,8, 36,1, dan 19,4 km dari tempat lain. Tidak pernah jatuh | `--drive-test --start` headless |
-| Lama build | 183 detik, RAM puncak 1,5 GB, 4.641 chunk, 183 MB | Build release, 4 inti |
+| Garis jalan jadi terhadap OSM | 5.329 km. Selisih mendatar: median 0,06 m, 95% di bawah 0,94 m, 99% di bawah 4,77 m, terbesar 25,0 m. 0,1% tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
+| Persilangan dengan ruang di bawah 6 m | 0. Sebelum D59: 235 di antara jalan tol sampai primer | `report.txt` |
+| Tempat yang masih salah | 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
+| Autopilot | 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Di jalan kota Jakarta dua dari empat rute melenceng 1,8 dan 2,5 m dari lajur (batas 1,5 m) | `--drive-test --start` headless |
+| Pindah pulau | 3,5 ms, frame terpanjang di sekitarnya 12,8 ms, sambil peta lain dibangun di mesin yang sama | `ferry_test --part=short` |
+| Lama build | 338 detik, RAM puncak 3,1 GB | Build release, 4 inti |
+
+Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan tetap tanpa satu pun tempat yang salah.
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
 
@@ -189,7 +189,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 ## Batasan yang sudah diketahui
 
 - Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
-- Jawa berhenti di Balaraja (106,50 BT). Sampai tepi Jakarta sudah bisa dibangun sebagai percobaan, tetapi belum diperiksa (D56).
+- Simpang susun bertingkat di Jakarta belum sempurna: ada celah tipis di antara jembatan, undakan kecil, dan beberapa pagar yang melintang (D58).
 - Lebar bahu tol adalah nilai baku, bukan hasil ukur per ruas (D60).
 - Banyak lebar jalan di Banten adalah perkiraan orang di OSM, bukan hasil ukur. Yang tidak masuk akal diganti nilai baku (D56).
 - Di beberapa simpangan, lajur memotong sedikit bahu atau rumput di sisi dalam belokan. Beda tinggi tanahnya di sana di bawah 1,5 m.

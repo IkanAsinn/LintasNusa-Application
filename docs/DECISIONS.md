@@ -415,6 +415,34 @@ Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStree
 
 **Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
 
+## D57. Region sepanjang satu pulau
+
+Membangun semua isi region di memori tidak cukup untuk ratusan kilometer jalan. Sekarang:
+
+- Tinggi tanah dihitung per blok saat diminta, dan hanya blok yang terakhir dipakai yang disimpan.
+- Chunk ditulis ke disk begitu selesai.
+- Dari bangunan di OSM hanya garis luarnya yang disimpan.
+- Tinggi jalan dihitung paralel per tingkat: jalan yang menempel pada jalan lain menunggu jalan itu. Hasilnya sama dengan cara lama, dan kelima peta lama identik byte demi byte saat perubahan ini masuk.
+
+Tes `real_region` juga tidak lagi membangun peta di memori. Ia membaca peta jadi di `data/build`, sepotong demi sepotong. Peta harus dibangun ulang dulu setelah `map-builder` berubah.
+
+## D58. Merak-Jakarta
+
+Region `merak` sekarang sampai 106,97 BT: Tangerang, seluruh Jakarta, dan tepi Bekasi, dari tol sampai jalan tertier. Nama foldernya tetap, seperti D56.
+
+Simpang susun Jakarta belum sempurna. Tes menghitung tempat yang masih salah menurut jenisnya, dan gagal kalau jumlahnya naik (`JAKARTA` di `real_region.rs`). Peta lain harus nol. Pilihan lain, yaitu membuang jalan kecil di Jakarta, sudah dicoba dan hampir tidak mengurangi kesalahannya, karena sebagian besar ada di jalan tol dan jalan utama yang bertumpuk.
+
+## D59. Ruang di simpang susun
+
+Tinggi tiap jalan dihitung sendiri-sendiri, jembatan demi jembatan. Di simpang susun besar cara itu menyisakan ruang yang terlalu rendah: 235 persilangan di Jakarta kurang dari 6 m, sebagian bahkan bersentuhan. Sekarang ada langkah kedua (`stack.rs`): semua jalan dalam 900 m dari tempat yang salah digeser naik atau turun bersama-sama, sesedikit mungkin, sampai semuanya muat.
+
+- Yang dijaga: ruang 6,5 m di persilangan, tanjakan paling besar 1,3 kali batas kelas jalan, lengkung puncak dan lembah, dan tinggi yang sama di persimpangan dan jalan yang bergabung.
+- Jembatan bergeser lima kali lebih mudah daripada jalan di atas tanah.
+- Dua jalan yang aspalnya bertumpuk dengan beda tinggi di bawah 1,7 m disamakan tingginya, kalau tidak ada yang lebih penting.
+- Timbunan yang kakinya akan menutup jalan di sebelahnya menjadi jalan layang, begitu juga celah pendek di antara dua jembatan.
+
+Peta tanpa tempat yang salah tidak berubah.
+
 ## D60. Bahu tol diaspal, lajur tidak berubah
 
 Setiap penampang jalan sekarang menyimpan bahu kiri dan kanan sendiri-sendiri, dan berapa bagiannya yang diaspal. Di tol, bahu luar (kiri) diaspal 2,75 m dan bahu dalam (kanan) 1,0 m. Di luar itu tetap ada tepi tanah sempit yang turun 0,22 m. Nilainya ada di `road_defaults.toml`, dan merupakan **perkiraan** untuk tol Indonesia, karena OSM di ruas ini tidak mencatat lebar bahu.
@@ -497,3 +525,13 @@ Ada empat kelompok: diesel kecil, diesel besar (di atas 4 liter), bensin empat s
 Ada tiga tingkat hujan: ringan, hujan, dan badai. Di badai, petir menyambar tiap 6 sampai 24 detik pada jarak 350 m sampai 6,9 km. Guntur menyusul dengan kecepatan suara (343 m/s), jadi jaraknya bisa dihitung dari jeda. Petir dekat memakai rekaman yang tajam, petir jauh rekaman yang bergemuruh. Letaknya acak dan tidak pernah mengenai apa pun: petir di sini cuma cuaca.
 
 Dari kamera luar, tetes air menempel dan mengalir di layar (`lens_drops.gdshader`) dan membiaskan gambar di belakangnya. Dari kabin tidak ada air di layar, karena airnya di kaca mobil. Wiper harus dinyalakan pemain sendiri (X, atau D-pad bawah) dan tidak pernah menyala otomatis. Saat hujan mulai, game mengingatkannya sekali. Karena D-pad bawah dipakai wiper, kualitas grafis di stik hanya bisa diganti saat jalan kaki.
+
+## D69. Dua pulau penuh
+
+Region `java` dan `sumatra` berisi semua jalan tol dan jalan nasional (kelas `motorway` dan `trunk` di OSM) di kedua pulau: Trans Jawa, Pantura, jalur selatan, Lintas Sumatera, dan ruas tol Trans Sumatera yang sudah ada di peta. Tadinya rencananya ruas demi ruas, tetapi pembangun peta ternyata sanggup sekaligus, dan pemain tidak perlu berpindah peta di tengah jalan.
+
+- **Jalan kecil tidak ada di sana.** Rinciannya ada di region kecil: `merak`, `bakauheni`, dan `sitinjau`. Semua kelas jalan di seluruh pulau akan terlalu besar.
+- Jalan yang diberi kelas di `overrides.toml` selalu ikut, supaya pelabuhan tetap tersambung.
+- Kedua peta besar saling terhubung lewat feri Merak-Bakauheni, sama seperti kedua peta kecil.
+- Rumah khas daerah dibatasi kotak wilayah (`only_in`), supaya rumah gadang tidak berdiri di Aceh.
+- `map-builder fetch` mengunduh bahan mentah sebuah region dengan `curl`. Dependensi baru untuk mengunduh tidak perlu, karena `curl` sudah ada di Windows, macOS, dan kebanyakan Linux.

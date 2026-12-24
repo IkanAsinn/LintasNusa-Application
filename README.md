@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Panjang** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak-Balaraja** di Banten (tol Merak-Jakarta sampai Balaraja, Cilegon, dan Serang) yang dihubungkan feri, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Panjang** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak-Jakarta** (tol dan jalan sampai kelas tertier di Banten utara, Tangerang, dan Jakarta) yang dihubungkan feri, **semua jalan tol dan jalan nasional di Jawa dan Sumatera** sebagai dua peta sepulau penuh, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -38,26 +38,27 @@ Main:
 godot --path godot
 ```
 
-### Ruas asli Bakauheni-Panjang dan Merak-Balaraja
+### Ruas asli Bakauheni-Panjang dan Merak-Jakarta
 
-Butuh enam file yang tidak ada di Git. Buat folder `data/raw/osm` dan `data/raw/dem` kalau belum ada, lalu taruh dengan nama persis ini:
+Bahannya tidak ada di Git. Unduh sekali dengan dua perintah ini, sekitar 300 MB. File yang sudah ada dilewati:
 
-| File | Dari mana |
-|---|---|
-| `data/raw/osm/lampung.osm.pbf` (35 MB) | Provinsi Lampung dari [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/indonesia/lampung.osm.pbf), untuk Bakauheni |
-| `data/raw/osm/banten.osm.pbf` (77 MB) | Provinsi Banten dari [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/indonesia/banten.osm.pbf), untuk Merak-Balaraja |
-| `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif` (30 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E105_00_DEM/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif) |
-| `data/raw/dem/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif` (1 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S06_00_E106_00_DEM/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif) |
-| `data/raw/dem/Copernicus_DSM_COG_10_S07_00_E105_00_DEM.tif` (14 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E105_00_DEM/Copernicus_DSM_COG_10_S07_00_E105_00_DEM.tif) |
-| `data/raw/dem/Copernicus_DSM_COG_10_S07_00_E106_00_DEM.tif` (46 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E106_00_DEM/Copernicus_DSM_COG_10_S07_00_E106_00_DEM.tif) |
+```bash
+cargo run --release -p map-builder -- fetch --source data/bakauheni
+```
 
-Bangun Bakauheni, beberapa menit di 4 inti:
+```bash
+cargo run --release -p map-builder -- fetch --source data/merak
+```
+
+Sumbernya [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/indonesia/) untuk jalan dan bangunan, dan [Copernicus DEM](https://registry.opendata.aws/copernicus-dem/) untuk tinggi tanah. Isi OpenStreetMap berubah tiap hari, jadi petamu bisa sedikit berbeda dari yang diuji di sini.
+
+Bangun Bakauheni, sekitar satu menit di 4 inti:
 
 ```bash
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
 ```
 
-Bangun Merak-Balaraja, sekitar tiga menit di 4 inti. Feri butuh kedua folder ini berdampingan:
+Bangun Merak-Jakarta, sekitar enam menit dan 3,2 GB RAM di 4 inti. Feri butuh kedua folder ini berdampingan:
 
 ```bash
 cargo run --release -p map-builder -- build --source data/merak --out data/build/merak
@@ -99,7 +100,7 @@ Main, mulai di jalan tol ke arah Jakarta:
 godot --path godot -- --map=../data/build/merak --start=-5.983657,106.032825
 ```
 
-Main, mulai di jalan tol di Balaraja ke arah Merak:
+Main, mulai di jalan tol di Balaraja:
 
 ```bash
 godot --path godot -- --map=../data/build/merak --start=-6.201728,106.499775

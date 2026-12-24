@@ -412,7 +412,10 @@ pub fn build_network(
         let Some(attrs) = way_attrs(way, defaults, overrides) else {
             continue;
         };
-        let wanted = |classes: &Vec<RoadClass>| classes.contains(&attrs.class);
+        // Whoever gives a way a class, or draws one, wants to see it.
+        let fix = overrides.ways.get(&way.id.to_string());
+        let named = way.id < 0 || fix.is_some_and(|f| f.class.is_some());
+        let wanted = |classes: &Vec<RoadClass>| named || classes.contains(&attrs.class);
         if !selection.classes.as_ref().is_none_or(wanted) {
             continue;
         }

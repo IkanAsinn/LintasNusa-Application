@@ -1,7 +1,7 @@
 //! Pavement where a side road meets the edge of a through road.
 
 use crate::lanes::Lane;
-use crate::network::Network;
+use crate::network::{Network, WayAttrs};
 use crate::road::{Merge, Opening, Road, near};
 use glam::DVec2;
 use map_format::{LaneKind, PatchPart, SHOULDER_DROP};
@@ -545,6 +545,18 @@ impl Mouth {
         } else {
             (self.distance(p) < 0.3).then(|| (1, self.surface(p)))
         }
+    }
+
+    /// Whether it is part of a deck here: both roads are bridges.
+    pub fn is_aloft(&self, roads: &[Road], attrs: &[WayAttrs], p: DVec2) -> bool {
+        let sides = [
+            (self.main, self.main_intervals.clone()),
+            (self.arm, self.arm_intervals.clone()),
+        ];
+        sides.into_iter().all(|(r, intervals)| {
+            let near = roads[r].nearest_in(intervals, p);
+            roads[r].attrs(near.interval, attrs).bridge
+        })
     }
 
     /// A height that the patch never goes below within [`FLOOR_MARGIN`].

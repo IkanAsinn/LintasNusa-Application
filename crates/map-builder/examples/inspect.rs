@@ -5,6 +5,10 @@ fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let source = args.next().ok_or("source folder?")?;
     let plan = plan_roads(source.as_ref(), &RoadDefaults::load(None)?)?;
+    for low in [2.0, 4.0, 5.0, 5.5, 5.9, 6.2] {
+        let n = plan.overpasses.iter().filter(|o| o.clearance < low);
+        println!("{} crossings below {low} m", n.count());
+    }
     for place in args {
         let v: Vec<f64> = place.split(',').filter_map(|v| v.parse().ok()).collect();
         let p = plan
@@ -13,44 +17,27 @@ fn main() -> Result<(), String> {
             .projection()
             .forward(LatLon::new(v[0], v[1]));
         println!("== {place}");
-        for o in plan.overpasses.iter().filter(|o| o.at.distance(p) < 600.0) {
-            println!(
-                "over: {} over {} clear {:.1} at {:.0} m",
-                o.upper,
-                o.lower,
-                o.clearance,
-                o.at.distance(p)
-            );
-        }
         for (r, road) in plan.roads.iter().enumerate() {
             let n = road.nearest_in(0..road.intervals.len(), p);
-            if n.distance > 40.0 {
+            if n.distance > 30.0 {
                 continue;
             }
             let a = road.attrs(n.interval, &plan.network.attrs);
-            println!("road {r} way {} {:?} link={} oneway={} bridge={} hw={:.1} dist={:.1} station {}/{} drawn={:?} mouths={:?} open={:?} merges={:?}", a.way, a.class, a.link, a.oneway, a.bridge, a.half_width, n.distance, n.interval, road.intervals.len(), road.drawn, road.mouths.iter().filter(|m| m.stations[0] <= n.interval+20 && m.stations[1]+20 >= n.interval).collect::<Vec<_>>(), road.openings.iter().filter(|m| m.stations[0] <= n.interval+20 && m.stations[1]+20 >= n.interval).collect::<Vec<_>>(), road.merges);
-            let show = |i: usize| {
-                let s = &road.stations[i];
-                format!(
-                    "{i}:{:.1}/{:.1}{}",
-                    s.up,
-                    road.ground[i],
-                    if i < road.intervals.len() && road.attrs(i, &plan.network.attrs).bridge {
-                        "B"
-                    } else {
-                        ""
-                    }
-                )
-            };
-            let from = n.interval.saturating_sub(24);
-            let to = (n.interval + 24).min(road.stations.len() - 1);
+            let s = road.at(n.interval, n.t);
+            let ends = [n.interval, road.intervals.len() - n.interval];
+            let ahead = s.forward();
             println!(
-                "   {}",
-                (from..=to)
-                    .step_by(3)
-                    .map(show)
-                    .collect::<Vec<_>>()
-                    .join(" ")
+                "{r:5} way {:10} {:?}{}{} w{:.1} off {:5.1} up {:5.1} ground {:5.1} dir {:4.0} from ends {ends:?} merges {:?}",
+                a.way,
+                a.class,
+                if a.link { " link" } else { "" },
+                if a.bridge { " BRIDGE" } else { "" },
+                2.0 * s.half_width,
+                n.distance,
+                road.surface(&n),
+                road.ground[n.interval],
+                ahead.x.atan2(ahead.y).to_degrees(),
+                road.merges.map(|m| m.map(|m| (m.main, m.opens, m.parts))),
             );
         }
     }

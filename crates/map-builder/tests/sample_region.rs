@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[test]
 fn sample_covers_the_required_features() {
-    let Region { built, chunks } = east();
+    let (built, chunks) = (east().built(), &east().chunks);
     assert_eq!(chunks.len(), 100);
     assert!(built.manifest.synthetic && chunks.values().all(|c| c.synthetic));
     assert!(built.manifest.attribution.contains("buatan"));
@@ -24,7 +24,7 @@ fn sample_covers_the_required_features() {
 
 #[test]
 fn the_western_island_is_smaller_lower_and_has_a_ring_road() {
-    let Region { built, chunks } = west();
+    let (built, chunks) = (west().built(), &west().chunks);
     assert_eq!(chunks.len(), 64);
     assert!(built.manifest.synthetic && chunks.values().all(|c| c.synthetic));
     assert_eq!(built.manifest.island, geo::Island::Sumatra);
@@ -56,7 +56,9 @@ fn the_western_island_is_smaller_lower_and_has_a_ring_road() {
 
 #[test]
 fn terrain_edges_of_neighbouring_chunks_are_identical() {
-    both().into_iter().for_each(check_neighbours);
+    both()
+        .into_iter()
+        .for_each(|r| assert!(check_neighbours(r) > 10));
 }
 
 #[test]
@@ -66,17 +68,23 @@ fn drawn_terrain_has_no_open_edge_between_chunks() {
 
 #[test]
 fn road_pieces_join_exactly_across_chunks() {
-    both().into_iter().for_each(check_joints);
+    both()
+        .into_iter()
+        .for_each(|r| assert!(check_joints(r) > 20));
 }
 
 #[test]
 fn terrain_never_covers_the_pavement() {
-    both().into_iter().for_each(|r| check_clearance(r, 0.75));
+    both()
+        .into_iter()
+        .for_each(|r| assert!(check_clearance(r, 0.75) > 100_000));
 }
 
 #[test]
 fn village_things_stay_off_the_pavement() {
-    both().into_iter().for_each(check_village);
+    both()
+        .into_iter()
+        .for_each(|r| assert!(check_village(r) > 1000));
 }
 
 #[test]
@@ -85,7 +93,7 @@ fn grades_respect_limits_and_the_steep_override_is_kept() {
 }
 
 fn check_grades(r: &Region) {
-    let built = &r.built;
+    let built = r.built();
     let mut steepest = BTreeMap::new();
     for road in &built.roads {
         assert_eq!(road.grade_excess, 1.0);
@@ -101,7 +109,7 @@ fn check_grades(r: &Region) {
             *entry = entry.max(grade);
         }
     }
-    if r.built.manifest.name == east().built.manifest.name {
+    if r.manifest.name == east().manifest.name {
         assert!(steepest[&-7] > 0.15, "steep section was flattened");
     }
 }
@@ -219,7 +227,7 @@ fn check_lanes(r: &Region) {
     loops.sort_unstable();
     loops.dedup();
     // The eastern loop has two junctions and a change of width.
-    let wanted = if r.built.network.junctions.len() == 1 {
+    let wanted = if r.built().network.junctions.len() == 1 {
         2
     } else {
         6
@@ -309,7 +317,7 @@ fn signal_poles_stand_on_the_ground_beside_the_road() {
             (-0.35..0.05).contains(&gap),
             "foot {gap} m above the ground"
         );
-        for road in &east().built.roads {
+        for road in &east().built().roads {
             let n = road.nearest_in(0..road.intervals.len(), at.plane());
             let s = road.at(n.interval, n.t);
             assert!(n.distance > s.half_width + s.shoulder(n.lateral).min(0.8));
@@ -333,7 +341,7 @@ fn passing_marks_agree_with_the_lanes() {
 
 fn check_passing(r: &Region) {
     // The painted line and the lanes of both directions tell the same story.
-    let built = &r.built;
+    let built = r.built();
     let mut flags: HashMap<(u32, u32), u8> = HashMap::new();
     for strip in r.chunks.values().flat_map(|c| &c.roads) {
         for (i, s) in strip.stations.iter().enumerate() {
@@ -381,7 +389,7 @@ fn the_atlas_follows_every_road() {
 }
 
 fn check_atlas(r: &Region) {
-    let atlas = &r.built.atlas;
+    let atlas = &r.atlas;
     let at = |p: [i32; 2]| DVec2::new(f64::from(p[0]), f64::from(p[1]));
     let segments: Vec<[DVec2; 2]> = atlas
         .roads
@@ -407,7 +415,7 @@ fn check_atlas(r: &Region) {
 #[test]
 fn building_twice_gives_identical_files() {
     for (r, name) in both().into_iter().zip([EAST, WEST]) {
-        let (first, second) = (&r.built, build(name));
+        let (first, second) = (r.built(), build(name));
         assert_eq!(first.report, second.report);
         assert_eq!(first.atlas, second.atlas);
         assert_eq!(first.far.encode(), second.far.encode());

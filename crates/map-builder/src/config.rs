@@ -1,6 +1,7 @@
 use crate::osm::{OsmData, Way};
 use crate::{Result, in_file};
-use geo::{Island, LatLon};
+use geo::{Island, LatLon, Mercator};
+use glam::DVec2;
 use map_format::{LandmarkKind, RegionText, RoadClass, RoadSurface};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -282,6 +283,10 @@ pub struct Buildings {
     /// name: see `SHAPES` in `scenery.rs`.
     #[serde(default)]
     pub share: BTreeMap<String, f64>,
+    /// Where some of these models are at home, on a map of a whole island. The
+    /// horned prayer rooms go by `horned_prayer_rooms`.
+    #[serde(default)]
+    pub only_in: BTreeMap<String, Bounds>,
 }
 
 impl Buildings {
@@ -332,13 +337,21 @@ pub struct PortSource {
     pub channel: Vec<LatLon>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bounds {
     pub south: f64,
     pub west: f64,
     pub north: f64,
     pub east: f64,
+}
+
+impl Bounds {
+    /// Its south-west and north-east corner on the ground.
+    pub fn corners(&self, projection: &Mercator) -> [DVec2; 2] {
+        let corners = [(self.south, self.west), (self.north, self.east)];
+        corners.map(|(lat, lon)| projection.forward(LatLon::new(lat, lon)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

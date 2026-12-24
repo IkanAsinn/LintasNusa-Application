@@ -11,6 +11,7 @@ pub mod clock;
 mod coast;
 pub mod config;
 pub mod dem;
+pub mod fetch;
 pub mod glb;
 pub mod junction;
 pub mod landmark;
@@ -31,6 +32,7 @@ pub mod scenery;
 pub mod signals;
 pub mod signs;
 pub mod site;
+mod stack;
 pub mod terrain;
 pub mod tolls;
 
@@ -47,7 +49,7 @@ pub fn in_file<T, E: std::fmt::Display>(
 
 /// Runs `f` for every item on all cores. Results keep the input order, so the
 /// output does not depend on scheduling.
-pub(crate) fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let workers = std::thread::available_parallelism().map_or(1, usize::from);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {

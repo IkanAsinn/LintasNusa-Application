@@ -202,6 +202,8 @@ impl<'a> Ground<'a> {
         let mut limits: Vec<(f64, Structure, f64, f64)> = Vec::new();
         // Pavements whose edge is too near for a slope: road, distance, height.
         let mut touching: Vec<(u32, f64, f64)> = Vec::new();
+        // Bridges right above: road and surface.
+        let mut decks: Vec<(u32, f64)> = Vec::new();
         for &(r, i) in self.near(p) {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
@@ -223,6 +225,9 @@ impl<'a> Ground<'a> {
             if road.attrs(i as usize, self.attrs).bridge {
                 let high = surface - DECK_CLEARANCE + CUT_SLOPE * x;
                 limits.push((rank, Structure::Bridge, f64::NEG_INFINITY, high));
+                if x == 0.0 {
+                    decks.push((r, surface));
+                }
             } else {
                 let target = surface - PAVEMENT_CLEARANCE - self.turns[r as usize][i as usize];
                 // Only the part of the road that is beside this point: further
@@ -271,11 +276,18 @@ impl<'a> Ground<'a> {
         for (_, _, low, high) in limits {
             h = h.max(low).min(high);
         }
-        let mouths = self.mouths_near(p, 1.5 + FINE_REACH);
-        let floor = mouths
-            .filter(|m| m.distance(p) < 1.5 + FINE_REACH)
-            .map(|m| m.floor(self.roads, p).min(m.lowest(p, FINE_REACH)) - MOUTH_CLEARANCE)
-            .reduce(f64::min);
+        let mut floor: Option<f64> = None;
+        for m in self.mouths_near(p, 1.5 + FINE_REACH) {
+            if m.distance(p) >= 1.5 + FINE_REACH {
+                continue;
+            }
+            let low = m.floor(self.roads, p).min(m.lowest(p, FINE_REACH)) - MOUTH_CLEARANCE;
+            if m.is_aloft(self.roads, self.attrs, p) {
+                h = h.min(low - (DECK_CLEARANCE - MOUTH_CLEARANCE));
+            } else {
+                floor = Some(floor.map_or(low, |f| f.min(low)));
+            }
+        }
         let concrete = self.courts.near(p);
         let concrete = concrete.filter_map(|c| Some(c.lowest(p, FINE_REACH)? - PAVEMENT_CLEARANCE));
         // Another road may pass close to the mouth, but lower.
@@ -284,6 +296,13 @@ impl<'a> Ground<'a> {
             .map(|t| t.2)
             .chain(concrete)
             .fold(floor.unwrap_or(h), f64::min);
+        // The foot of a higher road must not come up through a low bridge.
+        for (r, surface) in decks {
+            let ends = touching.iter().any(|t| t.0 == r);
+            if !ends && h > surface - PAVEMENT_CLEARANCE {
+                h = surface - DECK_CLEARANCE;
+            }
+        }
         h.min(self.harbours.basin(p))
     }
 

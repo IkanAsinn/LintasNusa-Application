@@ -6,7 +6,7 @@ use crate::in_parallel_near;
 use crate::junction::{EdgePoint, Mouth};
 use crate::network::Network;
 use crate::place::Index;
-use crate::road::Road;
+use crate::road::{Nearby, Road};
 use crate::scenery::Village;
 use crate::site::Forecourts;
 use crate::terrain::Ground;
@@ -195,6 +195,15 @@ impl Rails {
         for (m, mouth) in mouths.iter().enumerate() {
             index.add(m, mouth.extent());
         }
+        // Inside the pavement of any road, at the height of a railing there.
+        let nearby = Nearby::new(roads);
+        let on_pavement = |p: DVec2, up: f64| {
+            nearby.around(p).any(|(r, k)| {
+                let n = roads[r].nearest_on(k, p);
+                n.distance < roads[r].half_width(&n) - 0.1
+                    && (roads[r].surface(&n) - up).abs() < ONE_LEVEL
+            })
+        };
         let edges = mouths.iter().enumerate();
         for (m, [a, b]) in edges.flat_map(|(m, x)| x.open_edge.iter().map(move |e| (m, e))) {
             // Yet another road may join right there.
@@ -205,7 +214,8 @@ impl Rails {
                     p.clamp(low, high) == p && o.distance(p) == 0.0
                 })
             });
-            if a.at.distance(b.at) < 0.4 || taken {
+            let across = [a, b].iter().any(|e| on_pavement(e.at, e.up));
+            if a.at.distance(b.at) < 0.4 || taken || across {
                 continue;
             }
             let id = ChunkId::containing(island, (a.at + b.at) / 2.0);
@@ -223,6 +233,9 @@ impl Rails {
         out
     }
 }
+
+/// Roads further above or below than this do not touch.
+const ONE_LEVEL: f64 = 2.5;
 
 const SIDES: [f64; 2] = [-1.0, 1.0];
 

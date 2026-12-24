@@ -431,16 +431,21 @@ pub fn build_roads(
         }
     }
     clock::mark("heights agree");
-    narrow_shoulders(&mut roads);
-    let overpasses = overpasses
-        .iter()
-        .map(|o| Overpass {
+    let found = |roads: &[Road]| -> Vec<Overpass> {
+        let of = |o: &Lift| Overpass {
             at: o.at,
             upper: o.upper,
             lower: o.lower,
-            clearance: o.clearance(&roads),
-        })
-        .collect();
+            clearance: o.clearance(roads),
+        };
+        overpasses.iter().map(of).collect()
+    };
+    let before = found(&roads);
+    let at: Vec<[usize; 2]> = overpasses.iter().map(|o| o.station).collect();
+    crate::stack::make_room(&mut roads, net, &before, &at, at_port);
+    clock::mark("room in interchanges");
+    narrow_shoulders(&mut roads);
+    let overpasses = found(&roads);
     (roads, overpasses)
 }
 
@@ -569,6 +574,10 @@ impl Nearby {
 
 /// Between two pavements closer than this no slope fits.
 const SLOPE_ROOM: f64 = 3.0;
+/// Horizontal length per metre of height of the slopes between two roads.
+const SLOPE_LENGTH: f64 = 1.4;
+/// A shorter stretch than this between two bridges, if high, is one as well.
+const SHORT_GAP: f64 = 60.0;
 /// Up to this difference in height the side of the road is a wall.
 const HIGHEST_WALL: f64 = 2.5;
 
@@ -588,12 +597,17 @@ pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
             let o = roads[r].at(k, n.t);
             let side = (o.pos - s.pos).dot(s.right);
             let paved = s.outer(side) + o.outer(n.lateral);
-            if roads[r].attrs(k, attrs).bridge {
+            if roads[r].attrs(k, attrs).bridge && (s.up - o.up).abs() < HIGHEST_WALL {
                 // An embankment touching a deck would come up through it.
                 let high = o.up - roads[r].ground[k] > HIGHEST_WALL;
-                return high && n.distance < paved && (s.up - o.up).abs() < HIGHEST_WALL;
+                return high && n.distance < paved;
             }
-            n.distance < paved + SLOPE_ROOM && s.up - o.up > HIGHEST_WALL
+            let drop = s.up - o.up;
+            // Only what was heaped up needs room for its slope. In the mountains
+            // the slope between two roads was there before.
+            let heaped = s.up - road.ground[i] > HIGHEST_WALL;
+            let foot = if heaped { SLOPE_LENGTH * drop } else { 0.0 };
+            n.distance < paved + foot.max(SLOPE_ROOM) && drop > HIGHEST_WALL
         })
     };
     let mut raised: Vec<(usize, usize)> = Vec::new();
@@ -608,8 +622,27 @@ pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
                 raised.push((c, i));
             }
         }
+        let is_deck = |i: usize| road.attrs(i, attrs).bridge || high[i];
+        let mut from = None;
+        for i in 0..count {
+            if !is_deck(i) {
+                continue;
+            }
+            let gap = from.map_or(i..i, |f: usize| f + 1..i);
+            from = Some(i);
+            if gap.is_empty() {
+                continue;
+            }
+            let long = road.stations[gap.end].along - road.stations[gap.start].along;
+            let up = |i: usize| road.stations[i].up - road.ground[i];
+            if long < SHORT_GAP && gap.clone().map(up).fold(0.0, f64::max) > HIGHEST_WALL {
+                raised.extend(gap.map(|i| (c, i)));
+            }
+        }
     }
     let mut decks: BTreeMap<usize, usize> = BTreeMap::new();
+    raised.sort_unstable();
+    raised.dedup();
     for (c, i) in raised {
         let interval = &mut roads[c].intervals[i];
         interval.0 = *decks.entry(interval.0).or_insert_with(|| {
@@ -744,7 +777,10 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
 }
 
 /// Asks something about every station of every road, on all cores.
-fn per_station<R: Send>(roads: &[Road], f: impl Fn(usize, usize) -> R + Sync) -> Vec<Vec<R>> {
+pub(crate) fn per_station<R: Send>(
+    roads: &[Road],
+    f: impl Fn(usize, usize) -> R + Sync,
+) -> Vec<Vec<R>> {
     let all: Vec<usize> = (0..roads.len()).collect();
     in_parallel(&all, |&c| {
         (0..roads[c].stations.len()).map(|i| f(c, i)).collect()

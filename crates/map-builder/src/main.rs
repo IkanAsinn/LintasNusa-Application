@@ -17,6 +17,8 @@ map-builder: turns OSM and elevation data into Lintas Nusa chunks
   map-builder build [--source data/sample] [--out data/build/sample] [--roads FILE]
       With --source or --out: build all chunks of that one region. --roads
       replaces the built-in road defaults.
+  map-builder fetch --source data/bakauheni
+      Download the raw files of a region that are missing, with curl.
   map-builder export-glb [--map data/build/sample] --out FILE [--chunk X,Y [--radius N]]
       Export chunks as GLB. Without --chunk, the whole region.
 ";
@@ -79,6 +81,11 @@ fn run() -> Result<()> {
                     .to_vec()
             };
             build(&jobs, &defaults)?;
+        }
+        "fetch" => {
+            let args = Args::parse(rest, &["--source"])?;
+            let source = args.get("--source").ok_or("fetch needs --source FOLDER")?;
+            map_builder::fetch::fetch(Path::new(source))?;
         }
         "export-glb" => export_glb(&Args::parse(
             rest,

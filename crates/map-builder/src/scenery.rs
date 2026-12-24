@@ -146,6 +146,8 @@ struct Shape {
     front: f64,
     /// Where goods are sold, it stands beside a road.
     shop: bool,
+    /// South-west and north-east corner of where it is at home, if not everywhere.
+    home: Option<[DVec2; 2]>,
 }
 
 impl Shape {
@@ -169,6 +171,7 @@ const SHAPES: [Shape; 13] = {
             back,
             front,
             shop: false,
+            home: None,
         }
     }
     const fn shop(shape: Shape) -> Shape {
@@ -196,7 +199,11 @@ const SHAPES: [Shape; 13] = {
 };
 
 /// The models of a region with their shares.
-fn shapes_of(buildings: &Buildings) -> Result<Vec<Shape>> {
+fn shapes_of(buildings: &Buildings, projection: &Mercator) -> Result<Vec<Shape>> {
+    let known = |name: &String| SHAPES.iter().any(|s| s.name == name) || name == HORNED;
+    if let Some(name) = buildings.only_in.keys().find(|name| !known(name)) {
+        return Err(format!("buildings: {name} is no known model"));
+    }
     if let Some((name, share)) = buildings.share.iter().find(|(name, share)| {
         !SHAPES.iter().any(|s| s.name == name.as_str()) || !(0.0..=1.0).contains(*share)
     }) {
@@ -207,9 +214,21 @@ fn shapes_of(buildings: &Buildings) -> Result<Vec<Shape>> {
     let own = |s: &Shape| *buildings.share.get(s.name).unwrap_or(&s.share);
     let shapes = SHAPES.iter().map(|s| Shape {
         share: own(s),
+        home: home_of(buildings, s.name, projection),
         ..*s
     });
     Ok(shapes.filter(|s| s.share > 0.0).collect())
+}
+
+const HORNED: &str = "horned_prayer_rooms";
+
+fn home_of(buildings: &Buildings, name: &str, projection: &Mercator) -> Option<[DVec2; 2]> {
+    let bounds = buildings.only_in.get(name)?;
+    Some(bounds.corners(projection))
+}
+
+fn is_at_home(p: DVec2, home: Option<[DVec2; 2]>) -> bool {
+    home.is_none_or(|[low, high]| p.clamp(low, high) == p)
 }
 
 /// Shops are at most this far behind the edge of a road.
@@ -250,8 +269,8 @@ const AT_ONCE: usize = 200_000;
 pub struct Village {
     island: Island,
     shapes: Arc<[Shape]>,
-    /// Share of the prayer rooms with a horned roof, and the seed for it.
-    horned: (f64, u64),
+    /// Share of the prayer rooms with a horned roof, the seed for it, and where.
+    horned: (f64, u64, Option<[DVec2; 2]>),
     houses: BTreeMap<ChunkId, Vec<House>>,
     /// Fences, pavement and other small things around them.
     props: BTreeMap<ChunkId, Vec<ObjectPlacement>>,
@@ -289,8 +308,9 @@ impl Village {
         wanted: &BTreeSet<ChunkId>,
         buildings: &Buildings,
     ) -> Result<Self> {
-        let horned = (buildings.horned_prayer_rooms, seed);
-        let shapes: Arc<[Shape]> = shapes_of(buildings)?.into();
+        let home = home_of(buildings, HORNED, projection);
+        let horned = (buildings.horned_prayer_rooms, seed, home);
+        let shapes: Arc<[Shape]> = shapes_of(buildings, projection)?.into();
         let mut village = Self::empty(island, shapes.clone(), horned);
         for &p in occupied {
             village.take(p, 2.5);
@@ -333,7 +353,7 @@ impl Village {
         Ok(village)
     }
 
-    fn empty(island: Island, shapes: Arc<[Shape]>, horned: (f64, u64)) -> Self {
+    fn empty(island: Island, shapes: Arc<[Shape]>, horned: (f64, u64, Option<[DVec2; 2]>)) -> Self {
         Self {
             island,
             shapes,
@@ -384,9 +404,11 @@ impl Village {
     }
 
     fn prayer_room(&self, p: DVec2) -> ObjectKind {
-        let (share, seed) = self.horned;
+        let (share, seed, home) = self.horned;
         let place = p.round();
-        if hash01(place.x as i64, place.y as i64, seed.wrapping_mul(173)) < share {
+        if hash01(place.x as i64, place.y as i64, seed.wrapping_mul(173)) < share
+            && is_at_home(p, home)
+        {
             ObjectKind::Surau
         } else {
             ObjectKind::PrayerRoom
@@ -526,7 +548,7 @@ impl Village {
 
         // How well each model fits, alone or in a row of equal ones.
         let fits = self.shapes.iter().filter_map(|s| {
-            if s.shop && !shop {
+            if s.shop && !shop || !is_at_home(f.at, s.home) {
                 return None;
             }
             let row = (wide / (2.0 * s.half)).round().max(1.0);
