@@ -273,20 +273,23 @@ fn places(r: &Region, mut points: Vec<(f64, DVec2)>) -> Vec<String> {
 }
 
 /// Half the width, then the reach to the back and front, in metres.
+/// Half the width of a model, and how far it reaches back and forward, up to
+/// the height of a truck. Measured on the models themselves.
 fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
     use ObjectKind::*;
     Some(match o.kind {
         HouseGable | HouseHip => [5.1, 4.5, 4.9],
-        HouseModern => [5.0, 4.6, 4.0],
+        HouseModern => [5.1, 4.4, 6.6],
         HouseStilts => [4.2, 3.8, 5.4],
         Shophouse => [4.8, 5.2, 4.8],
         Workshop => [3.8, 3.0, 3.9],
         Warung => [2.5, 1.8, 2.7],
         Kiosk => [1.5, 0.9, 2.4],
-        GuardPost => [1.2, 0.9, 1.2],
+        GuardPost => [1.4, 1.2, 1.2],
         Hall => [8.1, 6.1, 6.9],
-        FenceWall | FenceWood => [5.0, 0.2, 0.2],
-        Banner | Bench => [0.9, 0.3, 0.3],
+        FenceWall | FenceWood => [6.2, 0.2, 0.3],
+        Bench => [1.7, 0.4, 0.4],
+        Banner => [0.9, 0.3, 0.3],
         // The pole; the arm hangs over the road on purpose.
         StreetLamp => [0.2, 0.2, 0.2],
         Paving => {
@@ -348,6 +351,25 @@ pub fn check_village(r: &Region) {
             }
         }
     }
+    let (mut rails, mut nearest_rail) = (0.0, f64::INFINITY);
+    for (id, chunk) in &r.chunks {
+        for rail in &chunk.rails {
+            let [a, b] = [rail.from, rail.to].map(|p| p.to_world(id.origin()).plane());
+            rails += a.distance(b);
+            let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
+            for (start, along, width) in around.filter_map(|id| roads.get(&id)).flatten() {
+                for p in [a, (a + b) / 2.0] {
+                    let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
+                    let gap = (start + along * t.clamp(0.0, 1.0)).distance(p) - width;
+                    nearest_rail = nearest_rail.min(gap);
+                    if gap < 0.3 {
+                        on_road.push(format!("rail at {p}, {gap:.2} m from the edge"));
+                    }
+                }
+            }
+        }
+    }
+    println!("{rails:.0} m of rail, closest {nearest_rail:.2} m from the pavement");
     println!("{things} things, closest {closest:.2} m from the pavement");
     assert!(things > 1000);
     assert!(

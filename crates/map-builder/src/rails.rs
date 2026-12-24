@@ -1,0 +1,185 @@
+//! Guard rails: where the source has them, and where a main road runs along a
+//! drop. The second kind is an estimate, because few rails are mapped.
+
+use crate::build::yaw_units;
+use crate::network::Network;
+use crate::road::Road;
+use crate::scenery::Village;
+use crate::site::Forecourts;
+use crate::terrain::Ground;
+use geo::{ChunkId, Island, WorldPos};
+use glam::DVec2;
+use map_format::{QPoint, RailSpan, RoadClass, SHOULDER_DROP};
+use std::collections::BTreeMap;
+
+/// Distance of the rail from the outer edge of the shoulder.
+const BEHIND_SHOULDER: f64 = 0.12;
+/// A mapped rail belongs to the road edge this close to it.
+const MAPPED_REACH: f64 = 3.5;
+/// Ground this far behind the rail tells how deep a car would fall.
+const LOOK_BEHIND: f64 = 12.0;
+/// Drops that need a rail: on the outside of a turn, and anywhere.
+const DROP_IN_TURN: f64 = 3.0;
+const DROP: f64 = 6.0;
+/// Turns sharper than this count as a turn.
+const TURN_RADIUS: f64 = 160.0;
+/// Shorter rails are left out, shorter gaps are closed.
+const SHORTEST: f64 = 14.0;
+const HOUSE_DISTANCE: f64 = 9.0;
+
+/// Which intervals of a road have a rail on their left and right.
+pub struct Rails(Vec<[Vec<bool>; 2]>);
+
+impl Rails {
+    pub fn plan(
+        net: &Network,
+        roads: &[Road],
+        ground: &Ground,
+        courts: &Forecourts,
+        village: &Village,
+        mapped: &[Vec<DVec2>],
+    ) -> Self {
+        let place = |road: &Road, i: usize, side: usize| -> bool {
+            let a = road.attrs(i, &net.attrs);
+            if a.bridge || a.tunnel || road.in_junction(i) || road.in_junction(i + 1) {
+                return false;
+            }
+            let s = &road.stations[i];
+            let sign = SIDES[side];
+            let p = s.offset(sign * (s.half_width + s.shoulder + BEHIND_SHOULDER));
+            // Another road joins here or runs beside this one.
+            if ground.road_distance(p) < 0.8 * s.shoulder
+                || courts.distance(p) < 1.0
+                || village.is_taken(p, 0.4)
+            {
+                return false;
+            }
+            if mapped
+                .iter()
+                .any(|line| distance_to(line, p) < MAPPED_REACH)
+            {
+                return true;
+            }
+            let main = matches!(
+                a.class,
+                RoadClass::Motorway | RoadClass::Trunk | RoadClass::Primary
+            );
+            if !main || village.near_house(p, HOUSE_DISTANCE) {
+                return false;
+            }
+            let next = &road.stations[i + 1];
+            let bend = s.right.angle_to(next.right) / (next.along - s.along);
+            // Clockwise is a turn to the right, whose outside is on the left.
+            let outside = bend * sign > 1.0 / TURN_RADIUS;
+            let drop = s.up - ground.height(p + s.right * sign * LOOK_BEHIND);
+            drop > if outside { DROP_IN_TURN } else { DROP }
+        };
+        let all = roads.iter().map(|road| {
+            [0, 1].map(|side| {
+                let drawn = road.drawn[0]..road.drawn[1];
+                let mut row: Vec<bool> = (0..road.intervals.len())
+                    .map(|i| drawn.contains(&i) && place(road, i, side))
+                    .collect();
+                let along = |i: usize| road.stations[i].along;
+                // First gaps, then short pieces. Gaps at a junction stay.
+                for value in [false, true] {
+                    let mut i = 0;
+                    while i < row.len() {
+                        let end = (i..row.len()).find(|&k| row[k] != row[i]);
+                        let end = end.unwrap_or(row.len());
+                        let inner = i > 0 && end < row.len();
+                        let open = (i..end).any(|k| road.in_junction(k) || blocked(road, k, net));
+                        if row[i] == value
+                            && along(end) - along(i) < SHORTEST
+                            && (value || (inner && !open))
+                        {
+                            row[i..end].fill(!value);
+                        }
+                        i = end;
+                    }
+                }
+                // Filled gaps must not cross what stopped the rail there.
+                for (i, on) in row.iter_mut().enumerate() {
+                    let s = &road.stations[i];
+                    let p = s.offset(SIDES[side] * (s.half_width + s.shoulder + BEHIND_SHOULDER));
+                    *on = *on
+                        && ground.road_distance(p) >= 0.8 * s.shoulder
+                        && courts.distance(p) >= 1.0
+                        && !village.is_taken(p, 0.4);
+                }
+                row
+            })
+        });
+        Self(all.collect())
+    }
+
+    /// Is there a rail on this side (-1 left, 1 right) of a station?
+    pub fn beside(&self, road: usize, station: usize, side: f64) -> bool {
+        let row = &self.0[road][usize::from(side > 0.0)];
+        row.get(station).is_some_and(|&on| on) || (station > 0 && row[station - 1])
+    }
+
+    /// Length of all rails in metres.
+    pub fn length(&self, roads: &[Road]) -> f64 {
+        let spans = self.0.iter().zip(roads).flat_map(|(rows, road)| {
+            let along = |i: usize| road.stations[i + 1].along - road.stations[i].along;
+            let on = move |row: &Vec<bool>| -> f64 {
+                (0..row.len()).filter(|&i| row[i]).map(along).sum()
+            };
+            rows.iter().map(on).collect::<Vec<_>>()
+        });
+        spans.fold(0.0, |all, length: f64| all + length)
+    }
+
+    pub fn spans(&self, island: Island, roads: &[Road]) -> BTreeMap<ChunkId, Vec<RailSpan>> {
+        let mut out: BTreeMap<ChunkId, Vec<RailSpan>> = BTreeMap::new();
+        for (rows, road) in self.0.iter().zip(roads) {
+            for (row, sign) in rows.iter().zip(SIDES) {
+                for i in (0..row.len()).filter(|&i| row[i]) {
+                    let ends = [i, i + 1].map(|k| {
+                        let s = &road.stations[k];
+                        let out = s.half_width + s.shoulder + BEHIND_SHOULDER;
+                        let slope = if sign < 0.0 {
+                            s.left_slope
+                        } else {
+                            s.right_slope
+                        };
+                        let p = s.offset(sign * out);
+                        let up = s.up + slope * out - SHOULDER_DROP;
+                        (WorldPos::new(p.x, p.y, up), yaw_units(-s.right * sign))
+                    });
+                    let [a, b] = [ends[0].0.plane(), ends[1].0.plane()];
+                    // On the inside of a hairpin they come very close.
+                    if a.distance(b) < 0.4 {
+                        continue;
+                    }
+                    let id = ChunkId::containing(island, (a + b) / 2.0);
+                    let last = !row.get(i + 1).is_some_and(|&on| on);
+                    out.entry(id).or_default().push(RailSpan {
+                        from: QPoint::from_world(ends[0].0, id.origin()),
+                        to: QPoint::from_world(ends[1].0, id.origin()),
+                        yaw: ends.map(|e| e.1),
+                        last,
+                    });
+                }
+            }
+        }
+        out
+    }
+}
+
+const SIDES: [f64; 2] = [-1.0, 1.0];
+
+fn blocked(road: &Road, i: usize, net: &Network) -> bool {
+    let a = road.attrs(i, &net.attrs);
+    a.bridge || a.tunnel
+}
+
+fn distance_to(line: &[DVec2], p: DVec2) -> f64 {
+    let pairs = line.windows(2).map(|w| {
+        let along = w[1] - w[0];
+        let t = (p - w[0]).dot(along) / along.length_squared().max(1e-9);
+        (w[0] + along * t.clamp(0.0, 1.0)).distance(p)
+    });
+    pairs.fold(f64::INFINITY, f64::min)
+}

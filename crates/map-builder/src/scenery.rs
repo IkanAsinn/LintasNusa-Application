@@ -156,13 +156,14 @@ const SHAPES: [Shape; 10] = {
     [
         shape(HouseGable, 0.34, [4.7, 4.3, 4.9], false),
         shape(HouseHip, 0.30, [5.1, 4.5, 4.7], false),
-        shape(HouseModern, 0.16, [5.0, 4.6, 4.0], false),
+        // With its carport.
+        shape(HouseModern, 0.16, [5.1, 4.6, 6.6], false),
         shape(HouseStilts, 0.06, [4.2, 3.8, 5.4], false),
         shape(Shophouse, 0.22, [4.8, 5.2, 4.8], true),
         shape(Workshop, 0.12, [3.8, 3.0, 3.9], true),
         shape(Warung, 0.20, [2.5, 1.8, 2.7], true),
         shape(Kiosk, 0.12, [1.5, 0.9, 2.4], true),
-        shape(GuardPost, 0.02, [1.2, 0.9, 1.2], true),
+        shape(GuardPost, 0.02, [1.4, 1.2, 1.2], true),
         shape(Hall, 0.30, [8.1, 6.1, 6.9], false),
     ]
 };
@@ -681,7 +682,7 @@ impl Village {
         self.taken.entry(id).or_default().push((p, radius));
     }
 
-    fn is_taken(&self, p: DVec2, margin: f64) -> bool {
+    pub fn is_taken(&self, p: DVec2, margin: f64) -> bool {
         let id = ChunkId::containing(self.island, p);
         (-1..=1).any(|dx| {
             (-1..=1).any(|dy| {
@@ -716,7 +717,7 @@ impl Village {
         (low > 2.5 && high - low < 1.3).then_some(high)
     }
 
-    fn near_house(&self, p: DVec2, distance: f64) -> bool {
+    pub fn near_house(&self, p: DVec2, distance: f64) -> bool {
         let id = ChunkId::containing(self.island, p);
         (-1..=1).any(|dx| {
             (-1..=1).any(|dy| {
@@ -803,6 +804,9 @@ impl Village {
     }
 }
 
+/// Coconuts hardly grow higher than this.
+const COCONUT_LIMIT: f64 = 600.0;
+
 pub fn scatter_plants(
     id: ChunkId,
     seed: u64,
@@ -835,6 +839,12 @@ pub fn scatter_plants(
                 land::FARMLAND => (0.007, 0.004, [0.42, 0.16, 0.30, 0.08, 0.04, 0.0]),
                 _ => (0.0, 0.0, [0.0; 6]),
             };
+            let mut mix = mix;
+            if up > COCONUT_LIMIT {
+                mix[3] += mix[0] + mix[1];
+                mix[0] = 0.0;
+                mix[1] = 0.0;
+            }
             // People plant along roads and around their homes.
             let home = ground.settled(p);
             if trees > 0.0 && class != land::FOREST && from_road < 32.0 {

@@ -500,6 +500,85 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
     m
 }
 
+/// Feet of a rail piece and the unit vectors toward the road.
+fn rail_ends(r: &RailSpan) -> [(Vec3, Vec3); 2] {
+    let end = |p: QPoint, yaw: u16| {
+        let (sin, cos) = (f32::from(yaw) / 65536.0 * std::f32::consts::TAU).sin_cos();
+        (p.to_local(), Vec3::new(sin, 0.0, -cos))
+    };
+    [end(r.from, r.yaw[0]), end(r.to, r.yaw[1])]
+}
+
+/// Steel beams with their posts. Only front faces: draw both sides.
+pub fn rail_mesh(rails: &[RailSpan]) -> MeshData {
+    /// Toward the road and up, from the lower edge of the beam to the upper.
+    const BEAM: [[f32; 2]; 8] = [
+        [0.02, 0.44],
+        [0.08, 0.48],
+        [0.08, 0.54],
+        [0.01, 0.58],
+        [0.01, 0.62],
+        [0.08, 0.66],
+        [0.08, 0.72],
+        [0.02, 0.76],
+    ];
+    let mut m = MeshData::default();
+    for r in rails {
+        let ends = rail_ends(r);
+        // From left to right for somebody on the road.
+        let along = ends[1].0 - ends[0].0;
+        let flipped = along.cross(Vec3::Y).dot(ends[0].1) > 0.0;
+        let [a, b] = if flipped { ends } else { [ends[1], ends[0]] };
+        let at = |e: (Vec3, Vec3), p: [f32; 2]| e.0 + e.1 * p[0] + Vec3::Y * p[1];
+        for p in BEAM.windows(2) {
+            m.flat_quad(
+                [at(a, p[0]), at(b, p[0]), at(b, p[1]), at(a, p[1])],
+                CONCRETE,
+            );
+        }
+        let posts = if r.last { &ends[..] } else { &ends[..1] };
+        for &(foot, toward) in posts {
+            let side = toward.cross(Vec3::Y) * 0.05;
+            let corners = [
+                toward * 0.01 + side,
+                toward * 0.01 - side,
+                toward * -0.12 - side,
+                toward * -0.12 + side,
+            ]
+            .map(|c| foot + c);
+            let (low, high) = (Vec3::Y * -0.7, Vec3::Y * 0.74);
+            for i in 0..4 {
+                let [c, d] = [corners[i], corners[(i + 1) % 4]];
+                m.flat_quad([d + low, c + low, c + high, d + high], CONCRETE);
+            }
+            m.flat_quad([3, 2, 1, 0].map(|i: usize| corners[i] + high), CONCRETE);
+        }
+    }
+    m
+}
+
+/// What a car hits of the rails: walls as high as the beam, from both sides.
+pub fn rail_walls(rails: &[RailSpan]) -> MeshData {
+    let mut m = MeshData::default();
+    for r in rails {
+        let [(a, ta), (b, tb)] = rail_ends(r);
+        let [low, high] = [Vec3::Y * -0.3, Vec3::Y * 0.76];
+        let [fa, fb] = [a + ta * 0.08, b + tb * 0.08];
+        let [ka, kb] = [a - ta * 0.12, b - tb * 0.12];
+        let front = [fa + low, fb + low, fb + high, fa + high];
+        let back = [kb + low, ka + low, ka + high, kb + high];
+        let top = [fa + high, fb + high, kb + high, ka + high];
+        for mut face in [front, back, top] {
+            // As above: counter-clockwise from outside.
+            if (b - a).cross(Vec3::Y).dot(ta) < 0.0 {
+                face.reverse();
+            }
+            m.flat_quad(face, CONCRETE);
+        }
+    }
+    m
+}
+
 /// Flared mouth of a side road.
 pub fn junction_mesh(patch: &JunctionPatch) -> MeshData {
     let mut m = MeshData::default();
@@ -766,5 +845,38 @@ mod tests {
         // Four of the six bands are walkable; skirts are vertical.
         assert_eq!(up, 8);
         assert!(mesh.normals.iter().all(|n| n.y >= -1e-6));
+    }
+
+    /// Rails must stop cars from the road and from behind, whichever way the
+    /// road runs, so every wall has to face away from the middle of the rail.
+    #[test]
+    fn rail_walls_face_outward() {
+        let point = |east, north| QPoint {
+            east,
+            north,
+            up: 640,
+        };
+        let straight = [point(1000, 1000), point(1000, 1400)];
+        for (from, to) in [(0, 1), (1, 0)] {
+            for yaw in [16_384, 49_152] {
+                let rail = RailSpan {
+                    from: straight[from],
+                    to: straight[to],
+                    yaw: [yaw; 2],
+                    last: true,
+                };
+                let walls = rail_walls(&[rail]);
+                let middle = (rail.from.to_local() + rail.to.to_local()) / 2.0 + Vec3::Y * 0.2;
+                for t in walls.triangles() {
+                    let out = (t[1] - t[0]).cross(t[2] - t[0]);
+                    assert!(out.dot(t[0] - middle) > 0.0);
+                }
+                // The beam is on the side of the road.
+                let toward = if yaw == 16_384 { 1.0 } else { -1.0 };
+                let beam = rail_mesh(&[rail]);
+                let far = beam.positions.iter().map(|p| (p.x - middle.x) * toward);
+                assert!((far.fold(f32::MIN, f32::max) - 0.08).abs() < 1e-3);
+            }
+        }
     }
 }

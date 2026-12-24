@@ -89,6 +89,12 @@ fn sample_chunk() -> Chunk {
             to: point(91),
             yaw: [3, 40_000],
         }],
+        rails: vec![RailSpan {
+            from: point(9),
+            to: point(33),
+            yaw: [16_384, 17_000],
+            last: true,
+        }],
         signals: vec![SignalPlan {
             junction: 3,
             middle: point(12),

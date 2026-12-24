@@ -45,6 +45,7 @@ struct Prepared {
     /// Stretched boxes and house models by kind, plant pictures, wires.
     objects: Vec<(Drawn, Vec<f32>)>,
     wires: Wires,
+    rails: Surface,
     covered: Covered,
 }
 
@@ -53,6 +54,7 @@ enum Drawn {
     Model(ObjectKind),
     Pictures,
     Wires,
+    Rails,
 }
 
 impl Prepared {
@@ -66,6 +68,8 @@ impl Prepared {
         for patch in &chunk.junctions {
             road.append(&junction_mesh(patch));
         }
+        let mut solid = road.clone();
+        solid.append(&rail_walls(&chunk.rails));
         // Clockwise, like the drawn mesh.
         let flip = |tile: Vec<glam::Vec3>| -> Vec<Vector3> {
             tile.chunks_exact(3)
@@ -75,7 +79,7 @@ impl Prepared {
         let collision = terrain
             .collision_tiles(COLLISION_TILES)
             .into_iter()
-            .chain(road.collision_tiles(COLLISION_TILES))
+            .chain(solid.collision_tiles(COLLISION_TILES))
             .map(flip)
             .collect();
         let mut objects = Vec::new();
@@ -95,6 +99,10 @@ impl Prepared {
         if !wires.is_empty() {
             objects.push((Drawn::Wires, Vec::new()));
         }
+        let rails = Surface::from(&rail_mesh(&chunk.rails));
+        if !rails.is_empty() {
+            objects.push((Drawn::Rails, Vec::new()));
+        }
         let covered = Covered::new(&road, &chunk.objects);
         Self {
             terrain: Surface::from(&terrain),
@@ -102,6 +110,7 @@ impl Prepared {
             collision,
             objects,
             wires,
+            rails,
             covered,
             chunk,
         }
@@ -395,6 +404,12 @@ impl Streamer {
                         node.set_gi_mode(GiMode::DISABLED);
                         live.root.add_child(&node);
                     }
+                    Drawn::Rails => {
+                        let mut node = MeshInstance3D::new_alloc();
+                        node.set_mesh(&live.data.rails.to_mesh());
+                        node.set_material_override(models.rail.as_ref());
+                        live.root.add_child(&node);
+                    }
                     Drawn::Pictures => {
                         let mut node = MultiMeshInstance3D::new_alloc();
                         let quad = models.picture.clone().upcast();
@@ -560,7 +575,8 @@ impl Streamer {
     }
 
     /// Nearest road cross-section among loaded chunks.
-    pub fn nearest_station(&self, p: DVec2) -> Option<(WorldPos, Station)> {
+    /// The closest cross-section of a road, and how many lanes it has.
+    pub fn nearest_station(&self, p: DVec2) -> Option<(WorldPos, Station, u8)> {
         self.live
             .values()
             .flat_map(|l| {
@@ -569,8 +585,8 @@ impl Streamer {
                     .chunk
                     .roads
                     .iter()
-                    .flat_map(|r| &r.stations)
-                    .map(move |s| (s.center.to_world(origin), *s))
+                    .flat_map(|r| r.stations.iter().map(|s| (s, r.lanes)))
+                    .map(move |(s, lanes)| (s.center.to_world(origin), *s, lanes))
             })
             .min_by(|a, b| {
                 let distance = |w: &WorldPos| w.plane().distance_squared(p);

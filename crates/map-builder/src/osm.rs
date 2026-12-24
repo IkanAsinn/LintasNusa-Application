@@ -13,6 +13,16 @@ pub struct OsmData {
     pub ways: Vec<Way>,
     /// Tags of points of interest. Most nodes have none.
     pub node_tags: BTreeMap<i64, BTreeMap<String, String>>,
+    /// Only areas (`type=multipolygon`).
+    pub relations: Vec<Relation>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Relation {
+    pub id: i64,
+    /// Ways, and whether they surround a hole.
+    pub members: Vec<(i64, bool)>,
+    pub tags: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -81,10 +91,36 @@ pub fn parse_xml(text: &str) -> Result<OsmData> {
                 }
                 data.ways.push(way);
             }
+            "relation" => {
+                let mut relation = Relation {
+                    id: id(attr(e, "id")?)?,
+                    ..Relation::default()
+                };
+                for c in e.children().filter(|n| n.is_element()) {
+                    match c.tag_name().name() {
+                        "member" if attr(c, "type")? == "way" => {
+                            let inner = c.attribute("role") == Some("inner");
+                            relation.members.push((id(attr(c, "ref")?)?, inner));
+                        }
+                        "tag" => {
+                            relation.tags.insert(attr(c, "k")?, attr(c, "v")?);
+                        }
+                        _ => {}
+                    }
+                }
+                if relation
+                    .tags
+                    .get("type")
+                    .is_some_and(|t| t == "multipolygon")
+                {
+                    data.relations.push(relation);
+                }
+            }
             _ => {}
         }
     }
     data.ways.sort_by_key(|w| w.id);
+    data.relations.sort_by_key(|r| r.id);
     Ok(data)
 }
 
@@ -122,6 +158,20 @@ pub fn write_xml(data: &OsmData, comment: &str) -> String {
         }
         out.push_str("  </way>\n");
     }
+    for r in &data.relations {
+        let _ = writeln!(out, "  <relation id=\"{}\">", r.id);
+        for (way, inner) in &r.members {
+            let role = if *inner { "inner" } else { "outer" };
+            let _ = writeln!(
+                out,
+                "    <member type=\"way\" ref=\"{way}\" role=\"{role}\"/>"
+            );
+        }
+        for (k, v) in &r.tags {
+            let _ = writeln!(out, "    <tag k=\"{}\" v=\"{}\"/>", escape(k), escape(v));
+        }
+        out.push_str("  </relation>\n");
+    }
     out.push_str("</osm>\n");
     out
 }
@@ -141,6 +191,11 @@ mod tests {
             id: -7,
             nodes: vec![-1, -2],
             tags: [("name".to_owned(), "A & \"B\" <C>".to_owned())].into(),
+        });
+        data.relations.push(Relation {
+            id: -9,
+            members: vec![(-7, false), (-8, true)],
+            tags: [("type".to_owned(), "multipolygon".to_owned())].into(),
         });
         assert_eq!(parse_xml(&write_xml(&data, "test")).unwrap(), data);
     }

@@ -54,6 +54,7 @@ pub struct Chunk {
     pub objects: Vec<ObjectPlacement>,
     /// Each span belongs to the chunk of its first pole.
     pub power_spans: Vec<PowerSpan>,
+    pub rails: Vec<RailSpan>,
     /// Junctions with traffic lights whose middle lies in this chunk.
     pub signals: Vec<SignalPlan>,
 }
@@ -395,6 +396,18 @@ pub struct PowerSpan {
     pub to: QPoint,
     /// Directions of the two poles, like [`ObjectPlacement::yaw`].
     pub yaw: [u16; 2],
+}
+
+/// Piece of a guard rail between two cross-sections of a road.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RailSpan {
+    /// Where the rail meets the shoulder.
+    pub from: QPoint,
+    pub to: QPoint,
+    /// Directions toward the road at both ends, like [`ObjectPlacement::yaw`].
+    pub yaw: [u16; 2],
+    /// Nothing follows: `to` needs a post as well.
+    pub last: bool,
 }
 
 /// Placement of an instanced object. `position` is the bottom centre.

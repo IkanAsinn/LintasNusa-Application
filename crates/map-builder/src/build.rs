@@ -8,6 +8,7 @@ use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::Mapped;
 use crate::network::{Network, Selection, build_network};
 use crate::port::Harbours;
+use crate::rails::Rails;
 use crate::road::{Opening, Overpass, Road};
 use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
@@ -155,7 +156,6 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let wanted: BTreeSet<ChunkId> = ids.iter().copied().collect();
     let mut lanes = cut_into_chunks(&graph, island, &wanted);
     let mut strips = cut_strips(island, &network, &roads);
-    let mut objects = place_objects(island, &network, &roads, &ground, &courts, &poles);
     let mut patches: BTreeMap<ChunkId, Vec<JunctionPatch>> = BTreeMap::new();
     for m in &mouths {
         let id = ChunkId::containing(island, m.center());
@@ -185,6 +185,16 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &wanted,
     );
     let mut spans = village.spans();
+    let rails = Rails::plan(
+        &network,
+        &roads,
+        &ground,
+        &courts,
+        &village,
+        &mapped.guard_rails,
+    );
+    let mut rail_spans = rails.spans(island, &roads);
+    let mut objects = place_objects(island, &network, &roads, &ground, &courts, &poles, &rails);
     let tiles = in_parallel(&ids, |&id| {
         let tile = ground.tile(id);
         let plants = scatter_plants(id, source.seed, &ground, &tile, &village);
@@ -208,6 +218,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
                 lanes: lanes.remove(&id).unwrap_or_default(),
                 objects: placed,
                 power_spans: spans.remove(&id).unwrap_or_default(),
+                rails: rail_spans.remove(&id).unwrap_or_default(),
                 signals: signals.remove(&id).unwrap_or_default(),
             }
         })
@@ -239,6 +250,19 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         courts.list.len(),
         village.stops
     );
+    let _ = writeln!(
+        report,
+        "Pagar pengaman: {:.1} km, {} garis di peta, sisanya perkiraan di tepi yang curam",
+        rails.length(&roads) / 1000.0,
+        mapped.guard_rails.len()
+    );
+    if mapped.relations != [0, 0] {
+        let [whole, cut] = mapped.relations;
+        let _ = writeln!(
+            report,
+            "Area gabungan (relasi): {whole} dipakai, {cut} dilewati karena garis luarnya tidak lengkap"
+        );
+    }
     if !mapped.buildings.is_empty() {
         let [stand, small, blocked, steep, large] = village.mapped;
         let _ = writeln!(
@@ -542,6 +566,7 @@ fn place_objects(
     ground: &Ground,
     courts: &Forecourts,
     signals: &[Pole],
+    rails: &Rails,
 ) -> BTreeMap<ChunkId, Vec<ObjectPlacement>> {
     let mut out: BTreeMap<ChunkId, Vec<ObjectPlacement>> = BTreeMap::new();
     let mut place = |kind, p: DVec2, up: f64, yaw: u16, size: [f64; 3]| {
@@ -553,7 +578,7 @@ fn place_objects(
             size_cm: size.map(|v| (v * 100.0).round().clamp(1.0, 65535.0) as u16),
         });
     };
-    for road in roads {
+    for (r, road) in roads.iter().enumerate() {
         let mut next_pier = f64::NEG_INFINITY;
         let mut next_post = 0.0;
         for i in road.drawn[0]..road.drawn[1] {
@@ -590,7 +615,11 @@ fn place_objects(
                 for side in [-1.0, 1.0] {
                     let p = s.offset(side * (s.half_width + s.shoulder + 0.3));
                     let at_lights = signals.iter().any(|s| s.at.plane().distance(p) < 1.5);
-                    if courts.distance(p) < 1.0 || ground.port_distance(p) < 1.0 || at_lights {
+                    if courts.distance(p) < 1.0
+                        || ground.port_distance(p) < 1.0
+                        || at_lights
+                        || rails.beside(r, i, side)
+                    {
                         continue;
                     }
                     let up = ground.height(p) - 0.1;

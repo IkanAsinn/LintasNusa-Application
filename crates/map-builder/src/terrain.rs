@@ -27,6 +27,10 @@ const DECK_CLEARANCE: f64 = 0.5;
 /// Diagonal of a refined cell: a triangle touching the shoulder has all its
 /// corners within this distance.
 const FINE_REACH: f64 = FINE_SPACING * std::f64::consts::SQRT_2 + 0.1;
+/// Above this height unmapped wilderness is forest.
+const MOUNTAIN: f64 = 250.0;
+/// How far from the pavement slopes are cut bare.
+const ROAD_CUT: f64 = 14.0;
 /// Steepest fill and cut close to the road.
 const FILL_SLOPE: f64 = 0.55;
 const CUT_SLOPE: f64 = 0.8;
@@ -367,6 +371,24 @@ impl<'a> Ground<'a> {
         tile
     }
 
+    /// Mountains of a real region where nobody lives. Not all forest is drawn
+    /// in the map source.
+    fn is_wild(&self, p: DVec2) -> bool {
+        !self.mapped.buildings.is_empty() && self.settled(p) < 0.1
+    }
+
+    /// Steeper ground than this is bare. Trees hold on to steep slopes, except
+    /// where a road is cut into them.
+    fn bare_slope(&self, p: DVec2) -> f64 {
+        let forest = self.mapped.land(p) == Some(land::FOREST)
+            || self.is_wild(p) && self.field.sample(p) > MOUNTAIN;
+        if forest && self.road_distance(p) > ROAD_CUT {
+            0.80
+        } else {
+            0.62
+        }
+    }
+
     /// Guess from height, slope and noise. Real land use arrives with later data.
     pub fn land_class(&self, p: DVec2, normal: [i8; 2]) -> u8 {
         let h = self.height(p);
@@ -378,10 +400,12 @@ impl<'a> Ground<'a> {
             land::SAND
         } else if self.road_distance(p) < 2.0 {
             land::VERGE
-        } else if steep > 0.62 {
+        } else if steep > self.bare_slope(p) {
             land::ROCK
         } else if let Some(class) = self.mapped.land(p) {
             class
+        } else if h > MOUNTAIN && self.is_wild(p) {
+            land::FOREST
         } else if h < 35.0 && steep < 0.08 && patchy > 0.65 {
             land::FARMLAND
         } else if patchy > 0.62 || steep > 0.35 {

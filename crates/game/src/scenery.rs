@@ -124,6 +124,7 @@ pub struct Models {
     pub picture: Gd<ArrayMesh>,
     pub picture_material: Option<Gd<Material>>,
     pub wire: Option<Gd<Material>>,
+    pub rail: Option<Gd<Material>>,
 }
 
 impl Models {
@@ -199,6 +200,7 @@ impl Models {
             picture: picture_quad(),
             picture_material: load_material("res://materials/plant_view.tres"),
             wire: load_material("res://materials/wire.tres"),
+            rail: load_material("res://materials/rail.tres"),
         })
     }
 }
@@ -523,7 +525,7 @@ impl Covered {
             let [half, back, front] = match o.kind {
                 ObjectKind::HouseGable => [4.7, 4.3, 4.9],
                 ObjectKind::HouseHip => [5.1, 4.5, 4.7],
-                ObjectKind::HouseModern => [5.0, 4.6, 4.0],
+                ObjectKind::HouseModern => [5.0, 4.6, 6.6],
                 ObjectKind::HouseStilts => [4.2, 3.8, 5.4],
                 ObjectKind::Shophouse => [4.8, 5.2, 4.8],
                 ObjectKind::Workshop => [3.8, 3.0, 3.9],

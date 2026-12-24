@@ -214,6 +214,15 @@ pub fn encode_chunk(chunk: &Chunk) -> Vec<u8> {
             s.yaw.iter().for_each(|&v| w.u16(v));
         }
     });
+    w.section(b"RAIL", |w| {
+        w.len(chunk.rails.len());
+        for r in &chunk.rails {
+            put_point(w, r.from);
+            put_point(w, r.to);
+            r.yaw.iter().for_each(|&v| w.u16(v));
+            w.u8(r.last.into());
+        }
+    });
     w.section(b"SIGL", |w| {
         w.len(chunk.signals.len());
         chunk.signals.iter().for_each(|s| put_signal(w, s));
@@ -233,7 +242,7 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
     let mut r = Reader::new(&file.payload);
     let (mut terrain, mut roads, mut junctions) = (None, None, None);
     let (mut lanes, mut water, mut objects, mut spans) = (None, None, None, None);
-    let mut signals = None;
+    let (mut signals, mut rails) = (None, None);
     while !r.is_empty() {
         let (tag, mut s) = r.section()?;
         match &tag {
@@ -244,6 +253,7 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
             b"WATR" => water = Some(many(&mut s, 5 + 8 * BASE_CELLS, get_water)?),
             b"OBJS" => objects = Some(many(&mut s, 22, get_object)?),
             b"WIRE" => spans = Some(many(&mut s, 28, get_span)?),
+            b"RAIL" => rails = Some(many(&mut s, 29, get_rail)?),
             b"SIGL" => signals = Some(many(&mut s, 27, get_signal)?),
             _ => {}
         }
@@ -259,6 +269,7 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<Chunk> {
         water: water.ok_or(missing.clone())?,
         objects: objects.ok_or(missing.clone())?,
         power_spans: spans.ok_or(missing.clone())?,
+        rails: rails.ok_or(missing.clone())?,
         signals: signals.ok_or(missing)?,
     })
 }
@@ -505,6 +516,15 @@ fn get_span(r: &mut Reader) -> Result<PowerSpan> {
         from: get_point(r)?,
         to: get_point(r)?,
         yaw: [r.u16()?, r.u16()?],
+    })
+}
+
+fn get_rail(r: &mut Reader) -> Result<RailSpan> {
+    Ok(RailSpan {
+        from: get_point(r)?,
+        to: get_point(r)?,
+        yaw: [r.u16()?, r.u16()?],
+        last: r.u8()? != 0,
     })
 }
 

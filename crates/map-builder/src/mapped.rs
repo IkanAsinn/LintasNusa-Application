@@ -32,6 +32,7 @@ pub struct Footprint {
 struct Area {
     class: u8,
     outline: Vec<DVec2>,
+    holes: Vec<Vec<DVec2>>,
 }
 
 #[derive(Default)]
@@ -39,6 +40,11 @@ pub struct Mapped {
     pub buildings: Vec<Footprint>,
     density: BTreeMap<(i32, i32), u32>,
     areas: Vec<Area>,
+    /// Lines with a guard rail.
+    pub guard_rails: Vec<Vec<DVec2>>,
+    /// Areas made of several lines: used, and skipped because the file lacks a
+    /// part of the outline.
+    pub relations: [usize; 2],
     /// Areas by place, in the order of the source.
     index: BTreeMap<(i32, i32), Vec<u32>>,
 }
@@ -46,15 +52,42 @@ pub struct Mapped {
 impl Mapped {
     pub fn read(osm: &OsmData, projection: &Mercator) -> Self {
         let mut mapped = Self::default();
+        let line = |nodes: &[i64]| -> Vec<DVec2> {
+            let nodes = nodes.iter().filter_map(|id| osm.nodes.get(id));
+            nodes.map(|&p| projection.forward(p)).collect()
+        };
+        // Large areas first: what is drawn in them lies on top.
+        let by_id: BTreeMap<i64, &Way> = osm.ways.iter().map(|w| (w.id, w)).collect();
+        for relation in &osm.relations {
+            let Some(class) = land_of(&relation.tags) else {
+                continue;
+            };
+            let rings = |inner: bool| {
+                let members = relation.members.iter().filter(|m| m.1 == inner);
+                join_rings(members.map(|m| by_id.get(&m.0).map(|w| &w.nodes[..])))
+            };
+            let (outer, whole) = rings(false);
+            let (inner, _) = rings(true);
+            if !whole {
+                mapped.relations[1] += 1;
+                continue;
+            }
+            mapped.relations[0] += 1;
+            let holes: Vec<Vec<DVec2>> = inner.iter().map(|r| line(&r[1..])).collect();
+            for ring in outer {
+                mapped.add_area(class, line(&ring[1..]), holes.clone());
+            }
+        }
         for way in &osm.ways {
+            if way.tag("barrier") == Some("guard_rail") {
+                mapped.guard_rails.push(line(&way.nodes));
+                continue;
+            }
             let closed = way.nodes.len() > 3 && way.nodes.first() == way.nodes.last();
             if !closed {
                 continue;
             }
-            let outline = || -> Vec<DVec2> {
-                let nodes = way.nodes[1..].iter().filter_map(|id| osm.nodes.get(id));
-                nodes.map(|&p| projection.forward(p)).collect()
-            };
+            let outline = || line(&way.nodes[1..]);
             if way
                 .tag("building")
                 .is_some_and(|b| !["no", "roof", "bridge", "construction"].contains(&b))
@@ -68,14 +101,14 @@ impl Mapped {
                 f.levels = way.tag("building:levels").and_then(|l| l.parse().ok());
                 *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
                 mapped.buildings.push(f);
-            } else if let Some(class) = land_of(way) {
-                mapped.add_area(class, outline());
+            } else if let Some(class) = land_of(&way.tags) {
+                mapped.add_area(class, outline(), Vec::new());
             }
         }
         mapped
     }
 
-    fn add_area(&mut self, class: u8, outline: Vec<DVec2>) {
+    fn add_area(&mut self, class: u8, outline: Vec<DVec2>, holes: Vec<Vec<DVec2>>) {
         let far = DVec2::splat(f64::INFINITY);
         let low = outline.iter().copied().fold(far, DVec2::min);
         let high = outline.iter().copied().fold(-far, DVec2::max);
@@ -86,14 +119,20 @@ impl Mapped {
                 self.index.entry((x, y)).or_default().push(index);
             }
         }
-        self.areas.push(Area { class, outline });
+        self.areas.push(Area {
+            class,
+            outline,
+            holes,
+        });
     }
 
     /// Land class of the mapped area here. A later one lies on top.
     pub fn land(&self, p: DVec2) -> Option<u8> {
         let list = self.index.get(&cell(p, LAND_CELL))?;
         let mut areas = list.iter().rev().map(|&i| &self.areas[i as usize]);
-        areas.find(|a| contains(&a.outline, p)).map(|a| a.class)
+        let inside =
+            |a: &&Area| contains(&a.outline, p) && !a.holes.iter().any(|hole| contains(hole, p));
+        areas.find(inside).map(|a| a.class)
     }
 
     /// Where people live: 0 is wilderness, 1 the middle of a village.
@@ -124,8 +163,39 @@ fn cell(p: DVec2, size: f64) -> (i32, i32) {
     (c.x as i32, c.y as i32)
 }
 
-fn land_of(way: &Way) -> Option<u8> {
-    if let Some(natural) = way.tag("natural") {
+/// Joins lines that share their ends to closed rings. False if some do not
+/// close, or are not in the file.
+fn join_rings<'a>(lines: impl Iterator<Item = Option<&'a [i64]>>) -> (Vec<Vec<i64>>, bool) {
+    let all: Vec<Option<&[i64]>> = lines.collect();
+    let mut whole = all.iter().all(Option::is_some);
+    let mut left: Vec<Vec<i64>> = all.into_iter().flatten().map(<[i64]>::to_vec).collect();
+    left.retain(|l| l.len() > 1);
+    let mut rings = Vec::new();
+    while let Some(mut ring) = left.pop() {
+        while ring.first() != ring.last() {
+            let end = ring.last().copied();
+            let next = left
+                .iter()
+                .position(|l| l.first().copied() == end || l.last().copied() == end);
+            let Some(next) = next else { break };
+            let mut line = left.swap_remove(next);
+            if line.first().copied() != end {
+                line.reverse();
+            }
+            ring.extend(&line[1..]);
+        }
+        if ring.first() == ring.last() && ring.len() > 3 {
+            rings.push(ring);
+        } else {
+            whole = false;
+        }
+    }
+    (rings, whole)
+}
+
+fn land_of(tags: &BTreeMap<String, String>) -> Option<u8> {
+    let tag = |key: &str| tags.get(key).map(String::as_str);
+    if let Some(natural) = tag("natural") {
         return Some(match natural {
             "wood" => land::FOREST,
             "grassland" | "scrub" | "heath" => land::GRASS,
@@ -134,7 +204,7 @@ fn land_of(way: &Way) -> Option<u8> {
             _ => return None,
         });
     }
-    Some(match way.tag("landuse")? {
+    Some(match tag("landuse")? {
         "forest" | "orchard" => land::FOREST,
         "farmland" | "farmyard" | "plant_nursery" => land::FARMLAND,
         "residential" | "industrial" | "commercial" | "retail" | "grass" | "meadow"
@@ -242,10 +312,23 @@ mod tests {
                 DVec2::new(low, high),
             ]
         };
-        m.add_area(land::FARMLAND, square(0.0, 600.0));
-        m.add_area(land::FOREST, square(200.0, 300.0));
+        let hole = square(400.0, 450.0);
+        m.add_area(land::FARMLAND, square(0.0, 600.0), vec![hole]);
+        m.add_area(land::FOREST, square(200.0, 300.0), Vec::new());
         assert_eq!(m.land(DVec2::splat(100.0)), Some(land::FARMLAND));
         assert_eq!(m.land(DVec2::splat(250.0)), Some(land::FOREST));
+        assert_eq!(m.land(DVec2::splat(420.0)), None);
         assert_eq!(m.land(DVec2::splat(700.0)), None);
+    }
+
+    #[test]
+    fn lines_join_to_rings() {
+        let lines: [&[i64]; 4] = [&[1, 2, 3], &[5, 4, 3], &[5, 1], &[7, 8, 9, 7]];
+        let (mut rings, whole) = join_rings(lines.into_iter().map(Some));
+        rings.sort_by_key(Vec::len);
+        assert!(whole && rings.len() == 2);
+        assert_eq!((rings[0].len(), rings[1].len()), (4, 6));
+        assert!(!join_rings([Some(lines[0]), Some(lines[1])].into_iter()).1);
+        assert!(!join_rings([Some(lines[3]), None].into_iter()).1);
     }
 }

@@ -19,6 +19,7 @@ pub mod osm;
 pub mod passing;
 pub mod port;
 pub mod profile;
+pub mod rails;
 pub mod road;
 pub mod sample;
 pub mod scenery;
