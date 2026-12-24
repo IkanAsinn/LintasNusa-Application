@@ -22,6 +22,7 @@ mod ferry;
 mod garage;
 mod graphics;
 mod interlude;
+mod island;
 mod lang;
 mod machine;
 mod minimap;

@@ -5,6 +5,7 @@
 
 use crate::convert::{Surface, to_godot};
 use crate::far_ground::FarGround;
+use crate::island::Island;
 use crate::scenery::*;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
@@ -14,7 +15,7 @@ use godot::classes::{Material, Mesh, MeshInstance3D, MultiMeshInstance3D, Physic
 use godot::prelude::*;
 use map_format::*;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -174,7 +175,7 @@ impl Look {
 }
 
 pub struct Streamer {
-    pub manifest: RegionManifest,
+    pub island: Rc<Island>,
     known: HashSet<ChunkId>,
     live: HashMap<ChunkId, Live>,
     requested: HashSet<ChunkId>,
@@ -222,20 +223,20 @@ pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk, String> {
 
 impl Streamer {
     pub fn new(
-        dir: PathBuf,
-        manifest: RegionManifest,
+        island: Rc<Island>,
         parent: Gd<Node3D>,
         space: Rid,
         origin: DVec2,
         look: Rc<Look>,
-    ) -> Result<Self, String> {
+    ) -> Self {
         let views = look.models.views;
         let (jobs, job_queue) = channel::<ChunkId>();
         let (results, done) = channel();
         let job_queue = Arc::new(Mutex::new(job_queue));
         let workers = (0..WORKERS)
             .map(|_| {
-                let (queue, results, dir) = (job_queue.clone(), results.clone(), dir.clone());
+                let (queue, results, dir) =
+                    (job_queue.clone(), results.clone(), island.folder.clone());
                 std::thread::spawn(move || {
                     loop {
                         let job = queue.lock().expect("queue lock").recv();
@@ -249,15 +250,16 @@ impl Streamer {
             })
             .collect();
 
+        let manifest = &island.manifest;
         let known = manifest
             .chunks
             .iter()
             .map(|c| ChunkId::new(manifest.island, c[0], c[1]))
             .collect();
-        let far = read_far(&dir, &manifest)?;
-        let far = FarGround::new(far, parent.clone(), look.terrain.clone(), origin);
-        Ok(Self {
-            manifest,
+        let material = look.terrain.clone();
+        let far = FarGround::new(island.clone(), parent.clone(), material, origin);
+        Self {
+            island,
             known,
             live: HashMap::new(),
             requested: HashSet::new(),
@@ -270,7 +272,7 @@ impl Streamer {
             workers,
             times: StepTimes::default(),
             errors: Vec::new(),
-        })
+        }
     }
 
     /// Call once per frame. Stops starting new work once `budget_ms` is used up.
@@ -334,7 +336,7 @@ impl Streamer {
     }
 
     fn nearby(&self, p: DVec2, radius: f64) -> Vec<(f64, ChunkId)> {
-        let center = ChunkId::containing(self.manifest.island, p);
+        let center = ChunkId::containing(self.island.manifest.island, p);
         let reach = (radius / CHUNK_SIZE).ceil() as i32;
         let mut out = Vec::new();
         for dy in -reach..=reach {
@@ -506,7 +508,7 @@ impl Streamer {
 
     /// Is there something to stand on at this place (or no map at all)?
     pub fn is_solid_at(&self, p: WorldPos) -> bool {
-        let id = ChunkId::of(self.manifest.island, p);
+        let id = ChunkId::of(self.island.manifest.island, p);
         !self.known.contains(&id) || self.live.get(&id).is_some_and(Live::is_solid)
     }
 
@@ -521,7 +523,7 @@ impl Streamer {
 
     /// Ground height below roads and bridges, if that chunk is loaded.
     pub fn ground_height(&self, p: DVec2) -> Option<f64> {
-        let id = ChunkId::containing(self.manifest.island, p);
+        let id = ChunkId::containing(self.island.manifest.island, p);
         let local = p - id.origin();
         let live = self.live.get(&id)?;
         Some(live.data.chunk.terrain.height_at(local.x, local.y))
@@ -559,7 +561,7 @@ impl Streamer {
     /// Grass for a square of ground, or nothing while its chunk is missing.
     pub fn grass_buffer(&self, corner: DVec2, size: f64, density: f32) -> Option<Vec<f32>> {
         let middle = corner + size / 2.0;
-        let id = ChunkId::containing(self.manifest.island, middle);
+        let id = ChunkId::containing(self.island.manifest.island, middle);
         let data = &self.live.get(&id)?.data;
         Some(grass_buffer(
             &data.chunk,

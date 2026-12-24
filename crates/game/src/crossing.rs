@@ -5,16 +5,17 @@ use crate::convoy::Mount;
 use crate::drive_world::Drive;
 use crate::ferry::{FERRY_NAME, Gate, Harbour, still_mount};
 use crate::interlude::Shot;
+use crate::island::Island;
 use crate::lang::{fill, tr};
 use crate::outing::{Choice, Menu};
-use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer, read_atlas, read_manifest};
+use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use crate::voyage::{Pace, Route, Voyage};
 use geo::{FloatingOrigin, ORIGIN_SHIFT_DISTANCE, WorldPos};
 use glam::{DVec2, Quat, Vec2, Vec3};
 use godot::classes::{PhysicsRayQueryParameters3D, World3D};
 use godot::prelude::*;
-use map_format::{PlaceKind, RegionManifest};
-use std::path::{Path, PathBuf};
+use map_format::PlaceKind;
+use std::rc::Rc;
 use std::time::Instant;
 
 /// Nothing happens in a port farther away than this.
@@ -34,8 +35,8 @@ const DETOUR: f64 = 1.35;
 #[derive(Clone)]
 pub struct Destination {
     name: String,
-    /// Another island, or this one.
-    folder: Option<PathBuf>,
+    /// Nothing for the one we are on.
+    island: Option<Rc<Island>>,
     at: DVec2,
     hours: f64,
 }
@@ -275,7 +276,7 @@ impl Drive {
     /// The name of the port on the other side.
     fn other_port(&self) -> Option<String> {
         let shore = self.harbour.as_ref()?.shore.as_ref()?;
-        Some(shore.manifest.ports.get(shore.port)?.name.clone())
+        Some(shore.island.manifest.ports.get(shore.port)?.name.clone())
     }
 
     /// The car stands on the deck of a ship that could sail.
@@ -416,15 +417,14 @@ impl Drive {
             return Ok(());
         };
         let Some(shore) = &h.shore else { return Ok(()) };
-        let (folder, port, over) = (shore.folder.clone(), shore.port, shore.over());
-        let manifest = shore.manifest.clone();
+        let (island, port, over) = (shore.island.clone(), shore.port, shore.over());
         let Some(v) = h.voyage_mut() else {
             return Ok(());
         };
         v.hand_over(over);
         let frame = v.frame();
         h.ship.jump(frame);
-        self.open_island(&folder, manifest, frame.at, Some(port))?;
+        self.open_island(&island, frame.at, Some(port))?;
         self.ride();
         self.ride();
         Ok(())
@@ -433,27 +433,23 @@ impl Drive {
     /// Replaces the map. Everything of the old one is gone afterwards.
     fn open_island(
         &mut self,
-        folder: &Path,
-        manifest: RegionManifest,
+        island: &Rc<Island>,
         around: WorldPos,
         port: Option<usize>,
     ) -> Result<(), String> {
         let start = Instant::now();
-        let atlas = read_atlas(folder)?;
         let world = self.parent.get_world_3d().ok_or("not in a world")?;
         self.origin = FloatingOrigin::new(around, ORIGIN_SHIFT_DISTANCE);
         let origin = self.origin.origin();
-        self.projection = manifest.island.projection();
-        self.atlas = atlas;
+        self.projection = island.manifest.island.projection();
         self.others.leave();
         match &mut self.harbour {
             Some(h) => {
-                h.settle(folder, &manifest, port, origin);
+                h.settle(island, port, origin);
             }
             None => {
                 self.harbour = Harbour::new(
-                    folder,
-                    &manifest,
+                    island,
                     self.parent.clone(),
                     world.get_space(),
                     origin,
@@ -462,13 +458,12 @@ impl Drive {
             }
         }
         let streamer = Streamer::new(
-            folder.to_owned(),
-            manifest,
+            island.clone(),
             self.parent.clone(),
             world.get_space(),
             origin,
             self.streamer.look.clone(),
-        )?;
+        );
         let mut old = std::mem::replace(&mut self.streamer, streamer);
         old.close();
         self.scenery.move_to_origin(origin);
@@ -541,13 +536,12 @@ impl Drive {
                     self.get_in();
                 }
                 let near = WorldPos::new(to.at.x, to.at.y, 0.0);
-                match &to.folder {
-                    Some(folder) => {
-                        let manifest = read_manifest(folder)?;
+                match &to.island {
+                    Some(island) => {
                         if let Some(h) = &mut self.harbour {
                             h.convoy.clear(&mut self.others);
                         }
-                        self.open_island(folder, manifest, near, Some(0))?;
+                        self.open_island(island, near, Some(0))?;
                         let origin = self.origin.origin();
                         if let Some(h) = &mut self.harbour {
                             h.use_port(h.nearest(to.at).0, origin);
@@ -595,7 +589,7 @@ impl Drive {
         let here = self.player_position().plane();
         let road = |km: f64| km * DETOUR / TRAVEL_KMH;
         let mut found: Vec<(f64, Destination)> = Vec::new();
-        for place in &self.atlas.places {
+        for place in &self.streamer.island.atlas.places {
             let at = DVec2::new(f64::from(place.at[0]), f64::from(place.at[1]));
             let km = at.distance(here) / 1000.0;
             let name = match place.kind {
@@ -610,7 +604,7 @@ impl Drive {
                     km,
                     Destination {
                         name,
-                        folder: None,
+                        island: None,
                         at,
                         hours,
                     },
@@ -628,7 +622,7 @@ impl Drive {
                         km,
                         Destination {
                             name,
-                            folder: None,
+                            island: None,
                             at,
                             hours,
                         },
@@ -649,15 +643,15 @@ impl Drive {
         let mut list: Vec<Destination> = found.into_iter().map(|f| f.1).collect();
         let shore = self.harbour.as_ref().and_then(|h| h.shore.as_ref());
         if let (Some(shore), Some(route)) = (shore, self.route()) {
-            let spawn = shore.manifest.spawn;
+            let spawn = shore.island.manifest.spawn;
             let km = here.distance(self.harbour.as_ref().map_or(here, |h| h.frame().at.plane()));
             items.push((
-                fill("Naik feri ke {}", &[&shore.manifest.name]),
+                fill("Naik feri ke {}", &[&shore.island.manifest.name]),
                 Choice::Go(list.len()),
             ));
             list.push(Destination {
-                name: shore.manifest.name.clone(),
-                folder: Some(shore.folder.clone()),
+                name: shore.island.manifest.name.clone(),
+                island: Some(shore.island.clone()),
                 at: DVec2::new(spawn.east, spawn.north),
                 hours: road(km / 1000.0) + 0.5 + Voyage::hours(&route),
             });

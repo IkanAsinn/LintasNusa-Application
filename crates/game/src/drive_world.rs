@@ -14,6 +14,7 @@ use crate::ferry::Harbour;
 use crate::garage::saved_look;
 use crate::graphics::{Quality, keep_out_of_bounce};
 use crate::interlude::{Interlude, Shot, Sleep};
+use crate::island::Island;
 use crate::lang::{self, fill, is_english, tr};
 use crate::outing::{Outing, fuel_name, view_at};
 use crate::photo;
@@ -21,7 +22,7 @@ use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::signals::Signals;
 use crate::sound::Sound;
-use crate::streamer::{self, Streamer, read_atlas, read_chunk, read_manifest};
+use crate::streamer::{self, Streamer, read_chunk};
 use crate::synth::Scene;
 use crate::traffic::{Others, Player, saved_level};
 use crate::vehicles::{self, VEHICLES};
@@ -48,7 +49,6 @@ const DROWNED: f64 = -1.0;
 
 pub struct Drive {
     pub streamer: Streamer,
-    pub atlas: map_format::Atlas,
     pub origin: FloatingOrigin,
     pub projection: Mercator,
     pub car: Car,
@@ -672,14 +672,17 @@ impl DriveWorld {
 
     #[func]
     fn region_name(&self) -> GString {
-        let name = self.drive.as_ref().map(|d| &d.streamer.manifest.name);
+        let name = self
+            .drive
+            .as_ref()
+            .map(|d| &d.streamer.island.manifest.name);
         name.map(GString::from).unwrap_or_default()
     }
 
     #[func]
     fn attribution(&self) -> GString {
         let text = self.drive.as_ref().map(|d| {
-            let m = &d.streamer.manifest;
+            let m = &d.streamer.island.manifest;
             match &m.english {
                 Some(english) if is_english() => &english.attribution,
                 _ => &m.attribution,
@@ -691,7 +694,7 @@ impl DriveWorld {
     #[func]
     fn facts(&self) -> PackedStringArray {
         let facts = self.drive.as_ref().map(|d| {
-            let m = &d.streamer.manifest;
+            let m = &d.streamer.island.manifest;
             match &m.english {
                 Some(english) if is_english() => &english.facts,
                 _ => &m.facts,
@@ -927,7 +930,7 @@ impl DriveWorld {
             "longitude" => at.lon,
             "altitude" => p.up,
             "chunks" => d.streamer.loaded() as i64,
-            "synthetic" => d.streamer.manifest.synthetic,
+            "synthetic" => d.streamer.island.manifest.synthetic,
             "hour" => d.atmosphere.hour,
             "weather" => &GString::from(d.atmosphere.weather.name()),
             "quality" => &GString::from(d.quality.name()),
@@ -960,8 +963,8 @@ impl DriveWorld {
                 &[&e],
             )
         };
-        let manifest = read_manifest(&folder).map_err(rebuild)?;
-        let atlas = read_atlas(&folder).map_err(rebuild)?;
+        let island = Island::read(&folder).map_err(rebuild)?;
+        let manifest = &island.manifest;
         // --vehicle=ID, as the files in data/vehicles are named.
         let vehicle = match argument("vehicle") {
             Some(id) => vehicles::known(&id).ok_or(format!("no vehicle {id}"))?,
@@ -1051,21 +1054,19 @@ impl DriveWorld {
         let others = Others::new(parent.clone(), level, number("traffic-seed", 1.0) as u64)?;
         let look = streamer::Look::load()?;
         let harbour = Harbour::new(
-            &folder,
-            &manifest,
+            &island,
             parent.clone(),
             world.get_space(),
             origin.origin(),
             look.clone(),
         )?;
         let streamer = Streamer::new(
-            folder,
-            manifest,
+            island,
             parent.clone(),
             world.get_space(),
             origin.origin(),
             look,
-        )?;
+        );
         let mut car = Car::new(vehicle, None, &mut parent)?;
         // --look=PRESET, as in the garage, with _ for spaces.
         let preset = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
@@ -1112,7 +1113,6 @@ impl DriveWorld {
         self.apply_quality(quality);
         Ok(Drive {
             atmosphere,
-            atlas,
             quality,
             scenery: NearScenery::new(parent.clone(), streamer.models(), world.get_space()),
             signals: Signals::new(parent.clone(), world.get_space())?,

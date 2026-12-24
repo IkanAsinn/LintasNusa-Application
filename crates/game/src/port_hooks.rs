@@ -153,11 +153,11 @@ impl DriveWorld {
         let voyage = h.voyage();
         vdict! {
             "port" => &GString::from(h.name()),
-            "map" => &GString::from(&d.streamer.manifest.name),
+            "map" => &GString::from(&d.streamer.island.manifest.name),
             // Where the ship goes: the name of that map and of its port.
-            "other_map" => &GString::from(h.shore.as_ref().map_or("", |s| &s.manifest.name)),
+            "other_map" => &GString::from(h.shore.as_ref().map_or("", |s| &s.island.manifest.name)),
             "other_port" => &GString::from(
-                h.shore.as_ref().map_or("", |s| &s.manifest.ports[s.port].name),
+                h.shore.as_ref().map_or("", |s| &s.island.manifest.ports[s.port].name),
             ),
             "gate" => &GString::from(&format!("{:?}", h.gate)),
             "sailing" => voyage.is_some(),

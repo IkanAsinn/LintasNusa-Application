@@ -12,6 +12,16 @@ var _keys := {}
 ## Names of the map and the port on the other side.
 var _map := ""
 var _port := ""
+## The longest real time between two frames since it was last set to zero.
+## Without a graphics card and with --fixed-fps that is all work.
+var _longest_ms := 0.0
+var _last_usec := 0
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	_longest_ms = maxf(_longest_ms, (now - _last_usec) / 1000.0)
+	_last_usec = now
 
 
 func _ready() -> void:
@@ -133,16 +143,21 @@ func _short() -> void:
 	_check("which has left", world.ferry().knots > 0.5, world.ferry().knots)
 	await _seconds(54.0)
 	_check("then come the pictures", world.ferry().film and world.hud().mode == "film", world.hud().mode)
+	_longest_ms = 0.0
 	await _seconds(44.0)
 	var f := world.ferry()
 	_check("the ship is past the middle", f.share > 0.5 and f.sailing, f)
 	_check("over the map of the other island", f.map == _map, f.map)
-	print("      changing islands took %.1f ms" % f.switched_ms)
+	print("      changing islands took %.1f ms, longest frame around it %.1f ms" % [f.switched_ms, _longest_ms])
+	# It once read files and built all hills right here, for 50 ms and more.
+	_check("without reading anything first", f.switched_ms < 15.0, f.switched_ms)
 	await _seconds(6.0)
 	_check("and the player is back on deck", world.hud().mode == "foot", world.hud().mode)
 	there = world.ferry().player
 	_check("where the player was", there.distance_to(Vector3(8.6, 8.9, 0.0)) < 0.1, there)
+	_longest_ms = 0.0
 	await _until_arrival(110)
+	print("      longest frame up to the other port %.1f ms" % _longest_ms)
 	_check("the hour is the same as after a real crossing", absf(_hours(day, hour) - 1.85) < 0.25, _hours(day, hour))
 	_check("the walker is still aboard", absf(world.ferry().player.y - 8.9) < 0.15, world.ferry().player)
 	await _drive_off()

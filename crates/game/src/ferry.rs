@@ -1,11 +1,12 @@
 //! Ports and the ferry in them: models, bodies, ramps, barriers, and the shore
 //! on the other side.
 
-use crate::convert::{Surface, to_godot};
+use crate::convert::to_godot;
 use crate::convoy::{Convoy, Mount, QUEUES, STOP, YARD};
-use crate::streamer::{GROUND_LAYER, Look, OBSTACLE_LAYER, read_far, read_manifest};
+use crate::island::Island;
+use crate::streamer::{GROUND_LAYER, Look, OBSTACLE_LAYER};
 use crate::voyage::{Frame, Voyage};
-use geo::{ChunkId, Mercator, WorldPos};
+use geo::{Mercator, WorldPos};
 use glam::{DVec2, Quat, Vec3};
 use godot::classes::physics_server_3d::{BodyMode, BodyState};
 use godot::classes::{
@@ -13,9 +14,10 @@ use godot::classes::{
     ShaderMaterial, Shape3D, light_3d::Param,
 };
 use godot::prelude::*;
+use map_format::Port;
 use map_format::sea::Quay;
-use map_format::{Port, RegionManifest, far_tile_mesh};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::rc::Rc;
 
 const FERRY: &str = "res://assets/ferry/ferry.glb";
 const TERMINAL: &str = "res://assets/ferry/terminal.glb";
@@ -340,8 +342,7 @@ struct Terminal {
 
 /// The island on the other side of the water.
 pub struct Shore {
-    pub folder: PathBuf,
-    pub manifest: RegionManifest,
+    pub island: Rc<Island>,
     pub port: usize,
     /// The other port in the coordinates of this island.
     pub quay: Quay,
@@ -375,7 +376,9 @@ pub enum Stage {
 
 pub struct Harbour {
     parent: Gd<Node3D>,
-    folder: PathBuf,
+    /// The one we are on comes last. The others are those seen from here before,
+    /// so that nothing has to be read when the ship reaches one of them.
+    islands: Vec<Rc<Island>>,
     here: Mercator,
     ports: Vec<(Port, Frame)>,
     /// The one the models stand at.
@@ -386,7 +389,7 @@ pub struct Harbour {
     pub stage: Stage,
     pub gate: Gate,
     pub convoy: Convoy,
-    look: std::rc::Rc<Look>,
+    look: Rc<Look>,
     /// Somebody has queued up here since the last crossing.
     pub filled: bool,
 }
@@ -401,14 +404,13 @@ fn frame_of(port: &Port) -> Frame {
 impl Harbour {
     /// Nothing on a map without ports.
     pub fn new(
-        folder: &Path,
-        manifest: &RegionManifest,
+        island: &Rc<Island>,
         parent: Gd<Node3D>,
         space: Rid,
         origin: DVec2,
-        look: std::rc::Rc<Look>,
+        look: Rc<Look>,
     ) -> Result<Option<Self>, String> {
-        if manifest.ports.is_empty() {
+        if island.manifest.ports.is_empty() {
             return Ok(None);
         }
         let mut parent = parent;
@@ -435,8 +437,8 @@ impl Harbour {
         };
         let mut harbour = Self {
             parent,
-            folder: folder.to_owned(),
-            here: manifest.island.projection(),
+            islands: Vec::new(),
+            here: island.manifest.island.projection(),
             ports: Vec::new(),
             port: 0,
             terminal,
@@ -448,20 +450,16 @@ impl Harbour {
             look,
             filled: false,
         };
-        harbour.settle(folder, manifest, Some(0), origin);
+        harbour.settle(island, Some(0), origin);
         harbour.use_port(0, origin);
         Ok(Some(harbour))
     }
 
     /// Learns the ports of an island. The ship stays where it is.
-    pub fn settle(
-        &mut self,
-        folder: &Path,
-        manifest: &RegionManifest,
-        port: Option<usize>,
-        origin: DVec2,
-    ) {
-        self.folder = folder.to_owned();
+    pub fn settle(&mut self, island: &Rc<Island>, port: Option<usize>, origin: DVec2) {
+        let manifest = &island.manifest;
+        self.islands.retain(|i| i.folder != island.folder);
+        self.islands.push(island.clone());
         self.here = manifest.island.projection();
         self.ports = manifest
             .ports
@@ -588,43 +586,40 @@ impl Harbour {
         let Some((port, _)) = self.ports.get(self.port) else {
             return;
         };
-        let folder = match self.folder.parent() {
-            Some(p) => p.join(&port.to),
-            None => PathBuf::from(&port.to),
-        };
+        let here = self.islands.last().and_then(|i| i.folder.parent());
+        let folder = here.map_or(PathBuf::from(&port.to), |p| p.join(&port.to));
         let to_port = port.to_port;
-        let shore = read_manifest(&folder).and_then(|manifest| {
-            let Some(port) = manifest.ports.get(to_port) else {
+        let known = self.islands.iter().find(|i| i.folder == folder).cloned();
+        let shore = known.map_or_else(|| Island::read(&folder), Ok);
+        let shore = shore.and_then(|island| {
+            let Some(port) = island.manifest.ports.get(to_port) else {
                 return Err(format!("{}: no port {to_port}", folder.display()));
             };
-            let (there, here) = (manifest.island.projection(), self.here);
+            let (there, here) = (island.manifest.island.projection(), self.here);
             let to_here = |p: DVec2| here.forward(there.inverse(p));
             let quay = Quay::from(port).mapped(to_here);
-            let far = read_far(&folder, &manifest)?;
             let mut hills = Vec::new();
-            for y in 0..usize::from(far.chunks[1]) {
-                for x in 0..usize::from(far.chunks[0]) {
-                    let [first_x, first_y] = far.first_chunk;
-                    let id = ChunkId::new(far.island, first_x + x as i32, first_y + y as i32);
-                    let corner = to_here(id.origin());
-                    let scale = to_here(id.offset(1, 0).origin()).distance(corner)
-                        / id.offset(1, 0).origin().distance(id.origin());
-                    let mut tile = MeshInstance3D::new_alloc();
-                    tile.set_mesh(&Surface::from(&far_tile_mesh(&far, x, y)).to_mesh());
-                    tile.set_material_override(self.look.terrain.as_ref());
-                    tile.set_scale(Vector3::new(scale as f32, 1.0, scale as f32));
-                    self.parent.add_child(&tile);
-                    hills.push((tile, corner));
-                }
+            for (id, mesh) in &island.blocks {
+                let corner = to_here(id.origin());
+                let next = id.offset(1, 0).origin();
+                let scale = to_here(next).distance(corner) / next.distance(id.origin());
+                let mut block = MeshInstance3D::new_alloc();
+                block.set_mesh(mesh);
+                block.set_material_override(self.look.terrain.as_ref());
+                block.set_scale(Vector3::new(scale as f32, 1.0, scale as f32));
+                self.parent.add_child(&block);
+                hills.push((block, corner));
+            }
+            if !self.islands.iter().any(|i| i.folder == folder) {
+                self.islands.insert(0, island.clone());
             }
             Ok(Shore {
-                folder: folder.clone(),
+                island,
                 port: to_port,
                 quay,
                 there,
                 here,
                 hills,
-                manifest,
             })
         });
         match shore {

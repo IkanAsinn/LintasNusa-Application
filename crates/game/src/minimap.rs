@@ -31,7 +31,7 @@ impl Drive {
         let metres = |p: [i32; 2]| DVec2::new(f64::from(p[0]), f64::from(p[1]));
         let near = |p: [i32; 2]| metres(p).distance_squared(from) < RADIUS * RADIUS;
         let mut roads = VarArray::new();
-        for road in &self.atlas.roads {
+        for road in &self.streamer.island.atlas.roads {
             if !road.points.iter().any(|p| near(*p)) {
                 continue;
             }
@@ -45,7 +45,14 @@ impl Drive {
             roads.push(&line.to_variant());
         }
         let mut stops = VarArray::new();
-        for place in self.atlas.places.iter().filter(|p| near(p.at)) {
+        for place in self
+            .streamer
+            .island
+            .atlas
+            .places
+            .iter()
+            .filter(|p| near(p.at))
+        {
             let sign = match place.kind {
                 PlaceKind::Fuel => "S",
                 PlaceKind::Prayer => "M",
