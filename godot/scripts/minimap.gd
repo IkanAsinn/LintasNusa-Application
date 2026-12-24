@@ -105,7 +105,8 @@ func _draw_names(font: Font, to_view: Transform2D) -> void:
 
 
 func _draw_legend(font: Font) -> void:
-	var at := Vector2(24.0, 30.0)
+	# On the right: the panel with the time may reach over the left side.
+	var at := Vector2(size.x - 150.0, 30.0)
 	for line: Array in _legend:
 		draw_circle(at, 9.5, STOPS[line[0]])
 		draw_string(font, at + Vector2(18.0, 6.0), line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)

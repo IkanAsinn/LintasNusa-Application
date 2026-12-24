@@ -78,6 +78,21 @@ Diukur 23 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di m
 
 **Belum diukur:** fps dan hentakan dengan lalu lintas di GPU sungguhan.
 
+## Hasil ukur Milestone 5
+
+Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di dua pulau contoh.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Jarak kedua pelabuhan | 28,07 km | Tes `map-builder` |
+| Lama penyeberangan waktu nyata | 110 menit waktu game | `ferry_test.tscn`, `--part=real`, waktu dipercepat |
+| Menunggu di antrean di belakang 7 kendaraan sampai jalur dipanggil | 56 detik | `--part=queue` |
+| Hentakan saat pindah pulau | 6,5 sampai 17,5 ms dalam 5 kali jalan, tanpa kerja kartu grafis | `--part=short`, headless |
+| Beban gambar di pelabuhan, malam, 9 kendaraan antre | 568 draw call, 3,67 juta segitiga | Kualitas rendah, lalu lintas Ramai, satu sudut pandang |
+| Beban gambar kapal dari luar di laut | 149 draw call, 0,94 juta segitiga | Kualitas rendah, satu sudut pandang |
+
+**Belum diukur:** fps di pelabuhan dan di kapal pada GPU sungguhan. Pemandangan pelabuhan adalah yang terberat sejauh ini.
+
 ## Batasan yang sudah diketahui
 
 - `.osm.pbf` belum bisa dibaca. Dikerjakan di Milestone 2.
@@ -90,6 +105,8 @@ Diukur 23 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di m
 - Orang lain hanya ada di dalam dan di atas kendaraan: SPBU dan warung kosong, dan tidak ada pejalan kaki.
 - Lalu lintas: tidak ada pindah lajur di jalan yang punya beberapa lajur per arah, motor tidak menyelip ke depan di lampu merah, dan jumlahnya perkiraan.
 - Jam game adalah waktu matahari setempat, bukan WIB.
+- Feri: kapal menunggu pemain dan tidak punya jadwal, kendaraan lain di kapal tidak punya penumpang yang turun, dan ruang penumpang tidak punya kegiatan.
+- Di malam hari, cahaya lampu di langit-langit dek atas kapal tampak putus di antara dua lampu, karena disimpan per sudut model.
 - Controller Xbox dan PlayStation hanya dites dengan event tiruan.
 - Peralihan di tepi override bisa sedikit melewati batas tanjakan kelas jalan (13,5% dari batas 12% di contoh).
 - Kesamaan hasil build antara Windows dan Linux belum dites.
