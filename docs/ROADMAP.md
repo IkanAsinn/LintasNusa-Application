@@ -87,7 +87,7 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, build dev, di d
 | Jarak kedua pelabuhan | 28,07 km | Tes `map-builder` |
 | Lama penyeberangan waktu nyata | 110 menit waktu game | `ferry_test.tscn`, `--part=real`, waktu dipercepat |
 | Menunggu di antrean di belakang 7 kendaraan sampai jalur dipanggil | 56 detik | `--part=queue` |
-| Hentakan saat pindah pulau | 6,5 sampai 17,5 ms dalam 5 kali jalan, tanpa kerja kartu grafis | `--part=short`, headless |
+| Hentakan saat pindah pulau | 6,5 sampai 17,5 ms dalam 4 kali jalan, tanpa kerja kartu grafis | `--part=short`, headless |
 | Beban gambar di pelabuhan, malam, 9 kendaraan antre | 568 draw call, 3,67 juta segitiga | Kualitas rendah, lalu lintas Ramai, satu sudut pandang |
 | Beban gambar kapal dari luar di laut | 149 draw call, 0,94 juta segitiga | Kualitas rendah, satu sudut pandang |
 
