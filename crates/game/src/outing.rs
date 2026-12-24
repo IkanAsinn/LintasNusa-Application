@@ -3,6 +3,7 @@
 use crate::camera::View;
 use crate::car::Car;
 use crate::controls::menu_hints;
+use crate::crossing::Trip;
 use crate::custom::Look;
 use crate::drive_world::Drive;
 use crate::garage::{Garage, saved_look};
@@ -12,6 +13,7 @@ use crate::photo::Photo;
 use crate::stops::*;
 use crate::streamer::Streamer;
 use crate::traffic::{LEVELS, save_level};
+use crate::voyage::Pace;
 use crate::walker::Walker;
 use geo::WorldPos;
 use glam::{DVec2, Quat, Vec3};
@@ -44,6 +46,13 @@ pub enum Choice {
     FillUp,
     Fill(f32),
     Eat(Meal),
+    /// Over the sea: all of it, in short, or not at all.
+    Cross(Option<Pace>),
+    AskCross,
+    SkipAhead,
+    /// Somewhere without driving there.
+    Travel,
+    Go(usize),
     Language,
     /// The same, and asks again how to start.
     StartLanguage,
@@ -60,7 +69,7 @@ pub struct Menu {
 }
 
 impl Menu {
-    fn new(title: &str, items: Vec<(String, Choice)>) -> Self {
+    pub fn new(title: &str, items: Vec<(String, Choice)>) -> Self {
         let mut items = items;
         items.push((tr("Batal").into(), Choice::Nothing));
         Self {
@@ -126,8 +135,8 @@ impl Outing {
 impl Drive {
     /// The one the world is built around.
     pub fn player_position(&self) -> WorldPos {
-        match &self.outing.walker {
-            Some(w) => w.position(),
+        match self.on_foot() {
+            Some((at, _)) => at,
             None => self.car.pose().position,
         }
     }
@@ -140,7 +149,13 @@ impl Drive {
             self.outing.nearby_age = 1.0;
             self.outing.nearby = self.stops_in_sight();
         }
-        if self.outing.interlude.is_some() {
+        let film = self.film();
+        if film && self.inputs.pressed("menu_ok") {
+            self.skip_ahead();
+        }
+        if film {
+            // Nothing else until the picture is over.
+        } else if self.outing.interlude.is_some() {
             self.play_interlude(dt);
         } else if self.outing.garage.is_some() {
             self.use_garage(dt);
@@ -174,13 +189,26 @@ impl Drive {
             tr("Keluar dari mobil")
         };
         let mut items = vec![(out.to_owned(), Choice::GetOut)];
-        if !bike {
+        if self.is_sailing() {
+            items.push((
+                tr("Lewati sisa penyeberangan").to_owned(),
+                Choice::SkipAhead,
+            ));
+        } else if self.can_cross() {
+            items.insert(0, (tr("Berlayar").to_owned(), Choice::AskCross));
+        }
+        if !bike && !self.is_sailing() {
             // Nobody sleeps on a motorcycle.
             items.push((morning, Choice::SleepTillMorning));
             items.push((tr("Istirahat dua jam").to_owned(), Choice::Nap));
         }
+        if !self.is_sailing() {
+            items.extend([
+                (tr("Ganti dan kustom kendaraan").to_owned(), Choice::Garage),
+                (tr("Perjalanan cepat").to_owned(), Choice::Travel),
+            ]);
+        }
         items.extend([
-            (tr("Ganti dan kustom kendaraan").to_owned(), Choice::Garage),
             (tr("Mode foto").to_owned(), Choice::Photo),
             (tr("Peta besar").to_owned(), Choice::Map),
             (
@@ -266,6 +294,15 @@ impl Drive {
                 self.sleep(if hours < 1.0 { hours + 24.0 } else { hours });
             }
             Choice::Nap => self.sleep(2.0),
+            Choice::AskCross => self.ask_how_to_cross(),
+            Choice::Cross(Some(pace)) => self.cast_off(pace),
+            Choice::Cross(None) => self.crossing.trip = Some(Trip::Ferry),
+            Choice::SkipAhead => self.skip_ahead(),
+            Choice::Travel => self.choose_destination(),
+            Choice::Go(i) => {
+                let to = self.crossing.destinations.get(i).cloned();
+                self.crossing.trip = to.map(Trip::Road);
+            }
             Choice::Language => lang::switch(),
             Choice::StartLanguage => {
                 lang::switch();
@@ -285,7 +322,6 @@ impl Drive {
 
     /// Standing room beside a door that nothing blocks.
     fn get_out(&mut self) {
-        let origin = self.origin.origin();
         let q = self.car.pose().orientation;
         let spot = self
             .car
@@ -300,13 +336,12 @@ impl Drive {
         self.car.leave(true);
         self.filter = ControlFilter::default();
         self.inputs.vibrate(0.0, 0.0);
-        at.up = self.streamer.ground_height(at.plane()).unwrap_or(at.up) + 0.05;
+        at.up = self.floor_below(at) + 0.05;
         // Look over the bonnet, a little away from the car.
         let f = q * Vec3::NEG_Z;
         let yaw = f.x.atan2(-f.z);
-        let mut walker = Walker::new(&mut self.parent);
-        walker.place(at, yaw + 0.25, origin);
-        self.outing.walker = Some(walker);
+        self.outing.walker = Some(Walker::new(&mut self.parent));
+        self.place_walker(at, yaw + 0.25);
         self.outing.offer = None;
         self.scenery.refresh();
         self.inputs.walk(true);
@@ -349,7 +384,7 @@ impl Drive {
         let mut query = PhysicsShapeQueryParameters3D::new_gd();
         query.set_shape(&ball);
         query.set_collision_mask(crate::streamer::OBSTACLE_LAYER | crate::car::CAR_LAYER);
-        let at = p.to_local(self.origin.origin()) + Vec3::Y * 0.35;
+        let at = self.solid_point(p) + Vec3::Y * 0.35;
         query.set_transform(Transform3D::new(
             Basis::IDENTITY,
             crate::convert::to_godot(at),
@@ -359,11 +394,14 @@ impl Drive {
             .is_some_and(|mut space| space.intersect_shape(&query).is_empty())
     }
 
-    fn get_in(&mut self) {
+    pub fn get_in(&mut self) {
         self.outing.walker = None;
         self.outing.filling = None;
         self.outing.offer = None;
-        self.car.leave(false);
+        // Under way it stays where it is, with the engine off.
+        if !self.is_sailing() {
+            self.car.leave(false);
+        }
         self.filter = ControlFilter::default();
         self.parked = true;
         self.camera.snap(self.car.pose().orientation);
@@ -372,14 +410,11 @@ impl Drive {
     }
 
     /// Beside the car again, for whoever got lost or stuck.
-    fn return_to_car(&mut self) {
+    pub fn return_to_car(&mut self) {
         let mut at = self.car.beside(self.car.doors()[0]);
-        at.up = self.streamer.ground_height(at.plane()).unwrap_or(at.up) + 0.05;
-        let origin = self.origin.origin();
-        if let Some(w) = &mut self.outing.walker {
-            let to = self.car.pose().position.plane() - at.plane();
-            w.place(at, to.x.atan2(to.y) as f32, origin);
-        }
+        at.up = self.floor_below(at) + 0.05;
+        let to = self.car.pose().position.plane() - at.plane();
+        self.place_walker(at, to.x.atan2(to.y) as f32);
     }
 
     /// For tests: a view as in [`view_at`], with the feet on the floor there.
@@ -448,9 +483,8 @@ impl Drive {
 
     /// The thing in reach that the player looks at most directly.
     fn find_offer(&self) -> Option<Offer> {
-        let w = self.outing.walker.as_ref()?;
-        let here = w.position();
-        let looking = DVec2::new(f64::from(w.yaw.sin()), f64::from(w.yaw.cos()));
+        let (here, yaw) = self.on_foot()?;
+        let looking = DVec2::new(f64::from(yaw.sin()), f64::from(yaw.cos()));
         let mut best: Option<(f64, Offer)> = None;
         let mut consider = |distance: f64, reach: f64, middle: DVec2, offer: Offer| {
             if distance >= reach {
@@ -466,8 +500,12 @@ impl Drive {
         };
         let car = self.car.pose().position.plane();
         for door in self.car.doors().into_iter().take(2) {
-            let p = self.car.beside(door).plane();
-            consider(p.distance(here.plane()), DOOR_REACH, car, Offer::GetIn);
+            let p = self.car.beside(door);
+            // Not through the floor of the deck above.
+            if (p.up - here.up).abs() < 2.4 {
+                let away = p.plane().distance(here.plane());
+                consider(away, DOOR_REACH, car, Offer::GetIn);
+            }
         }
         for (spot, at, yaw, reach) in spots_near(&self.streamer, here, 40.0) {
             if (at.up - here.up).abs() < 1.6 {
@@ -716,6 +754,9 @@ impl Drive {
         if let Some(p) = &self.outing.photo {
             return Some(p.shot());
         }
+        if let Some(shot) = self.film_shot(t) {
+            return Some(shot);
+        }
         if let Some(shot) = self.outing.interlude.as_ref().and_then(Interlude::shot) {
             return Some(shot);
         }
@@ -727,11 +768,11 @@ impl Drive {
                 self.car.shape.size,
             ));
         }
-        let w = self.outing.walker.as_ref()?;
+        let (eye, yaw) = self.eyes_on_foot(t)?;
         Some(Shot {
-            eye: w.eyes(t),
-            yaw: w.yaw,
-            pitch: w.pitch,
+            eye,
+            yaw,
+            pitch: self.outing.walker.as_ref()?.pitch,
             fov: 70.0,
         })
     }
@@ -759,9 +800,12 @@ impl Drive {
             }
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        found
+        let stops = found
             .iter()
-            .map(|(d, name)| format!("{name} {:.0} m", (d / 10.0).round() * 10.0))
+            .map(|(d, name)| format!("{name} {:.0} m", (d / 10.0).round() * 10.0));
+        self.at_sea()
+            .into_iter()
+            .chain(stops)
             .collect::<Vec<_>>()
             .join("  |  ")
     }
@@ -798,8 +842,10 @@ impl Drive {
         let o = &self.outing;
         let text = |s: &str| GString::from(s).to_variant();
         let mut set = |key: &str, value: Variant| out.set(key, &value);
+        let film = self.film();
         let mode = match (&o.interlude, &o.walker) {
             _ if o.photo.is_some() => "photo",
+            _ if film => "film",
             (Some(_), _) => "film",
             _ if o.garage.is_some() => "garage",
             (None, Some(_)) => "foot",
@@ -817,16 +863,18 @@ impl Drive {
         set("shooting", shooting.to_variant());
         set("nearby", text(&o.nearby));
         let dark = o.interlude.as_ref().map_or(0.0, Interlude::dark);
+        let dark = dark.max(self.film_dark());
         set("dark", dark.to_variant());
         let caption = match &o.interlude {
             Some(Interlude::Sleep(_)) => {
                 format!("{}  {}", self.inputs.name_of("menu_ok"), tr("lewati"))
             }
             Some(Interlude::Activity { what, .. }) => what.doing(),
+            None if film => format!("{}  {}", self.inputs.name_of("menu_ok"), tr("lewati")),
             None => String::new(),
         };
         set("caption", text(&caption));
-        let sleeping = matches!(o.interlude, Some(Interlude::Sleep(_)));
+        let sleeping = film || matches!(o.interlude, Some(Interlude::Sleep(_)));
         set("sleeping", sleeping.to_variant());
         set("day", i64::from(self.atmosphere.day).to_variant());
         let (title, items, selected) = match &o.menu {

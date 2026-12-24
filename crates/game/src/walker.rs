@@ -113,7 +113,7 @@ impl Walker {
         wish: Vec2,
         run: bool,
         origin: DVec2,
-        ground: impl Fn(DVec2) -> Option<f64>,
+        dry: impl Fn(WorldPos) -> bool,
         dt: f32,
     ) {
         let wish = wish.clamp_length_max(1.0);
@@ -123,8 +123,7 @@ impl Walker {
         let feet = self.now.to_local(origin);
 
         // Nobody walks into deep water or off the edge of the loaded map.
-        let ahead = WorldPos::from_local(feet + goal * 0.3, origin).plane();
-        if ground(ahead).is_none_or(|h| h < -0.7 && h < self.now.up) {
+        if !dry(WorldPos::from_local(feet + goal * 0.3, origin)) {
             goal = Vec3::ZERO;
         }
         let floor = self.floor(feet, STEP + 0.25);

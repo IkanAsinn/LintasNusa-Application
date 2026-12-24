@@ -50,7 +50,7 @@ impl Drive {
                 PlaceKind::Fuel => "S",
                 PlaceKind::Prayer => "M",
                 PlaceKind::Toilet => "T",
-                PlaceKind::Port => "P",
+                PlaceKind::Port => "F",
             };
             let at = on_paper(metres(place.at), from);
             stops.push(&vdict! { "sign" => sign, "at" => at }.to_variant());
@@ -64,7 +64,7 @@ impl Drive {
         let from = corner(here);
         let f = self.car.forward();
         let car_yaw = f.x.atan2(-f.z);
-        let yaw = self.outing.walker.as_ref().map_or(car_yaw, |w| w.yaw);
+        let yaw = self.on_foot().map_or(car_yaw, |w| w.1);
         let mut set = |key: &str, value: Variant| out.set(key, &value);
         set("map_version", self.map_version().to_variant());
         set("map_at", on_paper(here, from).to_variant());

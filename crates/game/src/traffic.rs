@@ -18,7 +18,7 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use traffic_core::{Actor, Blinker, Class, Config, Eye, Traffic, Vehicle};
+use traffic_core::{Actor, Blinker, Class, Config, Eye, Kind, Traffic, Vehicle};
 
 /// Physics layer of the vehicles of others.
 pub const TRAFFIC_LAYER: u32 = 8;
@@ -62,16 +62,16 @@ pub struct Player {
 }
 
 #[derive(Clone, Copy)]
-struct Pose {
-    position: DVec3,
-    orientation: Quat,
+pub struct Pose {
+    pub position: DVec3,
+    pub orientation: Quat,
     /// Pitch and roll of the body on its springs.
-    tilt: [f32; 2],
-    steer: f32,
-    driven: f64,
+    pub tilt: [f32; 2],
+    pub steer: f32,
+    pub driven: f64,
 }
 
-struct Solid {
+pub struct Solid {
     body: Rid,
     hull: Rid,
 }
@@ -112,6 +112,26 @@ struct Other {
     acceleration: f64,
 }
 
+impl Other {
+    fn new(kind: usize, shell: Shell, seed: u64) -> Self {
+        Self {
+            kind,
+            shell,
+            before: Pose::NONE,
+            now: Pose::NONE,
+            ground: None,
+            solid: None,
+            adrift: None,
+            phase: (seed % 97) as f64 / 97.0,
+            blinker: Blinker::Off,
+            brakes: false,
+            horn: false,
+            speed: 0.0,
+            acceleration: 0.0,
+        }
+    }
+}
+
 pub struct Others {
     core: Traffic,
     shared: Shared,
@@ -123,6 +143,8 @@ pub struct Others {
     parent: Gd<Node3D>,
     known: HashSet<ChunkId>,
     graph_age: f64,
+    /// Vehicles that something else drives, for the traffic to mind.
+    pub guests: Vec<Actor>,
     ticks: u32,
     /// Collisions so far.
     pub hits: usize,
@@ -268,6 +290,7 @@ impl Others {
             parent,
             known: HashSet::new(),
             graph_age: f64::INFINITY,
+            guests: Vec::new(),
             ticks: 0,
             hits: 0,
         })
@@ -292,6 +315,91 @@ impl Others {
 
     pub fn level(&self) -> usize {
         self.core.level
+    }
+
+    /// Everybody is gone, for when the player is on another island.
+    pub fn leave(&mut self) {
+        self.core.vehicles.clear();
+        for o in self.others.values_mut() {
+            o.adrift = None;
+        }
+        self.graph_age = f64::INFINITY;
+        self.guests.clear();
+    }
+
+    pub fn kinds(&self) -> &[Kind] {
+        &self.core.config.kinds
+    }
+
+    /// Models by kind. Empty while there is no traffic at all.
+    pub fn designs(&mut self) -> &mut [Design] {
+        &mut self.designs
+    }
+
+    pub fn design(&self, kind: usize) -> &Design {
+        &self.designs[kind]
+    }
+
+    /// Somebody new, not yet anywhere.
+    pub fn dress(&mut self, kind: usize, seed: u64) -> Shell {
+        let class = self.core.config.kinds[kind].class;
+        let for_hire = matches!(class, Class::Truck | Class::Bus);
+        let look = everyday_look(class, seed);
+        self.designs[kind].shell(&look, seed, for_hire, &mut self.parent)
+    }
+
+    /// Vehicles of the traffic with their front bumpers.
+    pub fn bumpers(&self) -> impl Iterator<Item = (u32, DVec3, DVec3)> {
+        self.core.vehicles.iter().map(|v| {
+            let (front, rear) = v.reaches(&self.core.config);
+            (v.id, front, rear)
+        })
+    }
+
+    pub fn vehicle_length(&self, id: u32) -> f32 {
+        let o = self.others.get(&id);
+        o.map_or(0.0, |o| self.designs[o.kind].size[2])
+    }
+
+    /// Lets somebody leave the traffic: kind, shell and speed.
+    pub fn release(&mut self, id: u32) -> Option<(usize, Shell, f64)> {
+        let i = self.core.vehicles.iter().position(|v| v.id == id)?;
+        let o = self.others.remove(&id)?;
+        let v = self.core.vehicles.swap_remove(i);
+        Some((o.kind, o.shell, v.speed))
+    }
+
+    /// Takes somebody who drives by himself into the traffic, if there is room
+    /// on the lane under his front bumper.
+    pub fn adopt(
+        &mut self,
+        kind: usize,
+        shell: Box<Shell>,
+        bumper: DVec3,
+        heading: DVec2,
+        player: &Player,
+    ) -> Result<(), Box<Shell>> {
+        let found = self.core.graph.nearest(bumper, heading, 4.0);
+        let Some((at, along)) = found.map(|(lane, along)| (lane.at, along)) else {
+            return Err(shell);
+        };
+        let Some(id) = self
+            .core
+            .put_between(kind, at, along, &actors(player), 6.0, 2.4)
+        else {
+            return Err(shell);
+        };
+        let v = self
+            .core
+            .vehicles
+            .last_mut()
+            .expect("it was just put there");
+        v.speed = v.speed.min(3.0);
+        let mut o = Other::new(kind, *shell, v.seed);
+        let now = driven_pose(v, &self.designs[kind], &o, 0.0);
+        (o.before, o.now) = (now, now);
+        self.others.insert(id, o);
+        Ok(())
     }
 
     pub fn set_level(&mut self, level: usize) {
@@ -373,6 +481,7 @@ impl Others {
         self.notice_hits(player.body);
         self.drift(origin, player, dt);
         let mut actors = actors(player);
+        actors.append(&mut self.guests);
         for o in self.others.values().filter(|o| o.adrift.is_some()) {
             let design = &self.designs[o.kind];
             let kind = &self.core.config.kinds[o.kind];
@@ -402,21 +511,8 @@ impl Others {
             let o = self.others.entry(v.id).or_insert_with(|| {
                 let look = everyday_look(kind.class, v.seed);
                 let for_hire = matches!(kind.class, Class::Truck | Class::Bus);
-                Other {
-                    kind: v.kind,
-                    shell: design.shell(&look, v.seed, for_hire, &mut self.parent),
-                    before: Pose::NONE,
-                    now: Pose::NONE,
-                    ground: None,
-                    solid: None,
-                    adrift: None,
-                    phase: (v.seed % 97) as f64 / 97.0,
-                    blinker: Blinker::Off,
-                    brakes: false,
-                    horn: false,
-                    speed: 0.0,
-                    acceleration: 0.0,
-                }
+                let shell = design.shell(&look, v.seed, for_hire, &mut self.parent);
+                Other::new(v.kind, shell, v.seed)
             });
             let often = away < 45.0 || (self.ticks + v.id).is_multiple_of(3);
             if away > GROUNDED_M {
@@ -721,7 +817,7 @@ fn actors(player: &Player) -> Vec<Actor> {
 }
 
 impl Pose {
-    const NONE: Self = Self {
+    pub const NONE: Self = Self {
         position: DVec3::ZERO,
         orientation: Quat::IDENTITY,
         tilt: [0.0; 2],
@@ -794,7 +890,7 @@ fn driven_pose(v: &Vehicle, design: &Design, o: &Other, dt: f32) -> Pose {
 }
 
 impl Solid {
-    fn new(design: &Design, mass: f64, world: &Gd<World3D>) -> Self {
+    pub fn new(design: &Design, mass: f64, world: &Gd<World3D>) -> Self {
         let mut server = PhysicsServer3D::singleton();
         let hull = server.box_shape_create();
         let [width, height, length] = design.size;
@@ -830,8 +926,15 @@ impl Solid {
         Self { body, hull }
     }
 
+    /// Nobody pushes it about, and it only moves where it is put.
+    pub fn parked(design: &Design, world: &Gd<World3D>) -> Self {
+        let solid = Self::new(design, 1000.0, world);
+        PhysicsServer3D::singleton().body_set_mode(solid.body, BodyMode::STATIC);
+        solid
+    }
+
     /// Follows its driver.
-    fn carry(&self, pose: &Pose, velocity: DVec3, origin: DVec2) {
+    pub fn carry(&self, pose: &Pose, velocity: DVec3, origin: DVec2) {
         let mut server = PhysicsServer3D::singleton();
         let at = Transform3D::new(
             Basis::from_quaternion(quat_to_godot(pose.orientation)),
