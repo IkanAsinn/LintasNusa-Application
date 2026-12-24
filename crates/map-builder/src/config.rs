@@ -283,3 +283,62 @@ pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
         path,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn overrides(links: &str) -> Overrides {
+        toml::from_str(links).unwrap()
+    }
+
+    #[test]
+    fn links_are_drawn_into_the_map_and_meet_where_they_name_one_place() {
+        let mut osm = OsmData::default();
+        osm.nodes.insert(5, LatLon::new(-6.0, 106.0));
+        let links = overrides(
+            r#"
+            [[links]]
+            name = "A"
+            class = "secondary"
+            oneway = true
+            points = [5, { lat = -6.001, lon = 106.0 }]
+            note = "first"
+
+            [[links]]
+            name = "B"
+            class = "tertiary"
+            width_m = 7.0
+            points = [{ lat = -6.001, lon = 106.0 }, { lat = -6.002, lon = 106.0 }]
+            note = "second"
+            "#,
+        );
+        links.add_links(&mut osm).unwrap();
+        let [a, b] = &osm.ways[..] else {
+            panic!("{} ways", osm.ways.len())
+        };
+        assert_eq!(osm.nodes.len(), 3);
+        assert_eq!(a.nodes[0], 5);
+        assert_eq!(a.nodes[1], b.nodes[0]);
+        assert_eq!((a.tag("oneway"), b.tag("oneway")), (Some("yes"), None));
+        assert_eq!((a.tag("width"), b.tag("width")), (None, Some("7")));
+        // The report has to say which roads are not on the map.
+        assert_eq!(links.link(a.id).unwrap().note, "first");
+        assert_eq!(links.link(b.id).unwrap().note, "second");
+        assert!(links.link(5).is_none());
+    }
+
+    #[test]
+    fn a_link_to_a_missing_node_is_an_error() {
+        let links = overrides(
+            r#"
+            [[links]]
+            name = "A"
+            class = "secondary"
+            points = [5, 6]
+            note = ""
+            "#,
+        );
+        assert!(links.add_links(&mut OsmData::default()).is_err());
+    }
+}

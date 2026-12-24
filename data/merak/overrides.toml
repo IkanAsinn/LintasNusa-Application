@@ -25,12 +25,20 @@ note = "Jalan keluar pelabuhan"
 class = "secondary"
 note = "Jalan keluar pelabuhan"
 
-# Mengikuti way 908370704 dan 663160572, tanpa belokan sempit di loketnya.
+# Mengikuti way 908370704 dan 663160572, tanpa belokan sempit di loketnya. Titik
+# kedua membuatnya lepas searah jalan utama, yang menikung tepat di gerbang.
 [[links]]
 name = "Pelabuhan Merak"
 class = "secondary"
 oneway = true
-points = [6207701238, 14049225809, 14094384257, 14049225821, 4231273923]
+points = [
+    6207701238,
+    { lat = -5.9322946, lon = 105.9990733 },
+    14049225809,
+    14094384257,
+    14049225821,
+    4231273923,
+]
 note = "Dari gerbang pelabuhan ke jalan masuk"
 
 [[links]]

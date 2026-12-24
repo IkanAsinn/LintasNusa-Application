@@ -898,7 +898,7 @@ mod tests {
             });
         }
         let selection = Selection {
-            classes: Some(vec![RoadClass::Trunk]),
+            classes: Some(vec![RoadClass::Trunk, RoadClass::Secondary]),
             area: Some([DVec2::splat(-100.0), DVec2::splat(100.0)]),
         };
         let defaults = RoadDefaults::load(None).unwrap();
@@ -908,6 +908,12 @@ mod tests {
         assert_eq!(n.notes.len(), 1);
         let x: Vec<f64> = n.chains[0].points.iter().map(|p| p.x.round()).collect();
         assert_eq!(x, [-100.0, 50.0, 100.0]);
+
+        // An override of the class brings the lane in as well.
+        let lane: Overrides = toml::from_str("[ways.\"2\"]\nclass = \"secondary\"").unwrap();
+        let n = build_network(&osm, &projection, &defaults, &lane, &selection).unwrap();
+        assert!(n.attrs.iter().any(|a| a.class == RoadClass::Secondary));
+        assert!(n.notes.is_empty(), "way 3 is reached through it");
     }
 
     #[test]
