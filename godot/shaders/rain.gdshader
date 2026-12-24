@@ -5,7 +5,9 @@ render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabl
 
 global uniform vec3 eye;
 global uniform vec3 eye_motion;
-global uniform float rain_fall;
+global uniform vec3 rain_fall;
+// How fast the drops fall, with the wind in them.
+uniform vec3 drift = vec3(0.96, -8.0, 0.4);
 global uniform float night;
 
 const vec3 BOX = vec3(22.0, 14.0, 22.0);
@@ -17,10 +19,9 @@ varying float fade;
 void vertex() {
 	vec3 random = MODEL_MATRIX[3].xyz;
 	float pace = 0.85 + 0.3 * random.x;
-	vec3 fall = vec3(rain_fall * 0.12, -rain_fall, rain_fall * 0.05);
-	vec3 p = mod(random * BOX + fall - eye, BOX) - BOX * 0.5;
+	vec3 p = mod(random * BOX + rain_fall - eye, BOX) - BOX * 0.5;
 	float near = length(p);
-	vec3 velocity = vec3(0.96, -8.0, 0.4) * pace - eye_motion;
+	vec3 velocity = drift * pace - eye_motion;
 	vec3 streak = velocity * SHUTTER;
 	float len = max(length(streak), 0.02);
 	vec3 along = streak / len;

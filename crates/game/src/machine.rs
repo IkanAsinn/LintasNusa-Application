@@ -42,6 +42,10 @@ impl Params {
         matches!(self, Self::Car(p) if p.air_horns)
     }
 
+    pub fn air_brakes(&self) -> bool {
+        matches!(self, Self::Car(p) if p.air_brakes)
+    }
+
     pub fn body(&self) -> &Body {
         of!(self, body)
     }
@@ -61,6 +65,7 @@ impl Params {
             cylinders: engine.cylinders,
             diesel: self.fuel().name == FuelKind::Diesel,
             turbo: engine.turbo,
+            air_brakes: self.air_brakes(),
             litres: engine.litres,
             max_rpm: engine.max_rpm,
         }

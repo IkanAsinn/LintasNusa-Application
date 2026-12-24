@@ -78,7 +78,7 @@ Urutannya: `width_m` di override, lalu tag OSM `width`, lalu jumlah lajur dikali
 
 ## D16. Suara disintesis
 
-Suara dihitung dari putaran mesin, slip ban, angin, dan cuaca, lalu dikirim lewat `AudioStreamGenerator`. Tidak perlu berkas rekaman dan lisensinya jelas. Kelemahannya: tidak sekaya rekaman asli.
+Suara dihitung dari putaran mesin, slip ban, angin, dan cuaca, lalu dikirim lewat `AudioStreamGenerator`. Tidak perlu berkas rekaman dan lisensinya jelas. Kelemahannya: tidak sekaya rekaman asli. Mesin mobil, telolet, rem angin, dan turbo kemudian diganti rekaman (D66, D67).
 
 ## D17. Tempat singgah dari tag OSM
 
@@ -414,3 +414,25 @@ Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStree
 **Berhenti di Balaraja, belum di Jakarta.** Peta percobaan sampai tepi Jakarta (106,72 BT) berhasil dibangun, tetapi butuh 505 detik dan 3.089 MB untuk 605.721 bangunan, dan belum diperiksa. Tangerang dan Jakarta menjadi tahap berikutnya.
 
 **Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
+
+## D66. Rem angin dan turbo
+
+Suaranya potongan **rekaman CC0** dari lima unggahan di Freesound (`ASSETS.md`), digabung dalam satu WAV 0,4 MB yang ditanam di program. Rekaman lain yang keterangannya menyebut sumber dari orang lain tidak dipakai.
+
+**Rem angin** dinyalakan dengan `air_brakes` di file kendaraan, sekarang bus Tenryu Liner dan truk Daitetsu 26. Goriki 6 tidak, karena truk seukuran itu biasanya memakai rem hidraulis. Udara mendesis saat pedal dilepas (makin keras kalau tadi diinjak dalam), saat ganti gigi, saat rem parkir ditarik, dan saat tangki penuh lagi setelah kompresor bekerja. Bus dan truk lain di jalan juga, misalnya saat berangkat dari lampu merah.
+
+**Turbo** terdengar di semua mesin bertenaga turbo, paling jelas di diesel. Siulannya rekaman yang diputar lebih cepat saat tekanannya naik. Nada tertingginya 4,3 kHz untuk mesin besar dan 5,6 kHz untuk diesel kecil, dipilih di sekitar 5 sampai 5,5 kHz yang terukur di rekaman pikap diesel. Saat gas dilepas terdengar "stututu": delapan letupan udara sungguhan dari mobil turbo yang lewat, sekitar 20 kali per detik di rekamannya, dan diputar 0,88 kali untuk mesin kecil atau 0,7 kali untuk mesin besar. Keras-lemahnya perkiraan dan perlu dinilai telinga manusia.
+
+## D67. Mesin mobil dari rekaman
+
+Mesin yang dihitung terdengar seperti motor, jadi mobil, bus, dan truk memakai rekaman mobil asli (`ASSETS.md`). Hampir semuanya CC0, satu CC BY 4.0 yang pembuatnya disebut di sana. Motor tetap dihitung.
+
+Rekamannya mesin yang putarannya naik dan turun, sebagian di dyno. Setiap siklus mesin (dua putaran) di dalamnya ditandai lebih dulu di `engines.txt`, dari nada ledakannya. Saat main, dicari tempat yang direkam pada putaran terdekat, lalu rekaman itu diputar menerus, sedikit lebih cepat atau lambat supaya pas. Kalau kecepatannya sudah harus ditekuk lebih dari 11%, tempat lain mengambil alih di titik siklus yang sama. Percobaan pertama menyambung potongan 0,3 detik secara acak, dan itu terdengar sintetis.
+
+Ada empat kelompok: diesel kecil, diesel besar (di atas 4 liter), bensin empat silinder, dan bensin enam silinder. Diesel besar dan kedua mesin bensin memakai mobil lain untuk putaran rendah. Warna suara mesin bensin di putaran rendah didekatkan dengan filter ke rekaman utamanya. Semuanya 7 MB di dalam program.
+
+## D68. Hujan ringan, badai petir, dan air di kaca
+
+Ada tiga tingkat hujan: ringan, hujan, dan badai. Di badai, petir menyambar tiap 6 sampai 24 detik pada jarak 350 m sampai 6,9 km. Guntur menyusul dengan kecepatan suara (343 m/s), jadi jaraknya bisa dihitung dari jeda. Petir dekat memakai rekaman yang tajam, petir jauh rekaman yang bergemuruh. Letaknya acak dan tidak pernah mengenai apa pun: petir di sini cuma cuaca.
+
+Dari kamera luar, tetes air menempel dan mengalir di layar (`lens_drops.gdshader`) dan membiaskan gambar di belakangnya. Dari kabin tidak ada air di layar, karena airnya di kaca mobil. Wiper harus dinyalakan pemain sendiri (X, atau D-pad bawah) dan tidak pernah menyala otomatis. Saat hujan mulai, game mengingatkannya sekali. Karena D-pad bawah dipakai wiper, kualitas grafis di stik hanya bisa diganti saat jalan kaki.

@@ -24,6 +24,21 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
 | Noise awan 3D, 64 x 64 x 64 | `godot/assets/textures/cloud_noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_cloud_noise.py` | Proyek Lintas Nusa | CC0 |
 | Suara telolet, "Klakson Telolet (Indonesian Big Bus Custom Horn)" | `crates/game/assets/telolet.wav` | [Freesound 371450](https://freesound.org/people/redafs/sounds/371450/). Diambil dari file pratinjaunya, lalu dijadikan mono 32 kHz dengan ffmpeg | redafs | CC0 |
+| Rem parkir truk, "air_brakes_loud_fade_out" | `crates/game/assets/air_turbo.wav` | [Freesound 504865](https://freesound.org/s/504865/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | rabbydaw | CC0 |
+| Rem angin bus, "bus coach ext pull up brake air release idle" | `crates/game/assets/air_turbo.wav` | [Freesound 454420](https://freesound.org/s/454420/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | kyles | CC0 |
+| Katup angin truk, "Truck Brakes" | `crates/game/assets/air_turbo.wav` | [Freesound 192170](https://freesound.org/s/192170/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | KnapfordMaster98 | CC0 |
+| Siulan turbo, "Import car revs on Chassis Dyno with Turbo" | `crates/game/assets/air_turbo.wav` | [Freesound 496171](https://freesound.org/s/496171/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | editboy23 | CC0 |
+| Letupan turbo "stututu", "Turbo Spooling and Blow Off" | `crates/game/assets/air_turbo.wav` | [Freesound 659544](https://freesound.org/s/659544/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, jeda antarletupan dipertegas, mono 32 kHz | EwanPenman11 | CC0 |
+| Mesin diesel kecil, "vw diesel engine" | `crates/game/assets/engines.wav` | [Freesound 448217](https://freesound.org/s/448217/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | Evilmikie | CC0 |
+| Mesin diesel besar saat langsam, "FORD LTL 9000_engine start and idle" | `crates/game/assets/engines.wav` | [Freesound 435656](https://freesound.org/s/435656/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | YellowJacketStudios | CC0 |
+| Mesin diesel besar saat digas, "truck large diesel or military tank APC …" | `crates/game/assets/engines.wav` | [Freesound 405086](https://freesound.org/s/405086/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | kyles | CC0 |
+| Mesin bensin empat silinder, "DynoJet Scion FR-S" | `crates/game/assets/engines.wav` | [Freesound 183654](https://freesound.org/s/183654/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | dezoris | CC0 |
+| Mesin bensin empat silinder di putaran rendah, "CivicSI.Accelerating.Garage" | `crates/game/assets/engines.wav` | [Freesound 55385](https://freesound.org/s/55385/). Dipotong dari file pratinjaunya, kerasnya diratakan, warna suaranya didekatkan ke FR-S, mono 24 kHz | rfhache | CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ |
+| Mesin bensin empat silinder saat langsam, "Engine Idle" | `crates/game/assets/engines.wav` | [Freesound 818291](https://freesound.org/s/818291/). Dipotong dari file pratinjaunya, kerasnya diratakan, warna suaranya didekatkan ke FR-S, mono 24 kHz | microman502 | CC0 |
+| Mesin bensin enam silinder turbo, "Import car revs on Chassis Dyno with Turbo" | `crates/game/assets/engines.wav` | [Freesound 496171](https://freesound.org/s/496171/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | editboy23 | CC0 |
+| Mesin bensin enam silinder di putaran rendah, "Ford Ranger (2000) RPM variations outside 4 mics" | `crates/game/assets/engines.wav` | [Freesound 779214](https://freesound.org/s/779214/). Dipotong dari file pratinjaunya, kerasnya diratakan, warna suaranya didekatkan ke mobil dyno di atas, mono 24 kHz | YannSauvin | CC0 |
+| Petir dekat, "Closeup Thunder Strike 01" | `crates/game/assets/thunder.wav` | [Freesound 840628](https://freesound.org/s/840628/). Dipotong dari file pratinjaunya, mono 22,05 kHz | loganzsound | CC0 |
+| Guruh jauh, "Thunder (close up)" | `crates/game/assets/thunder.wav` | [Freesound 264826](https://freesound.org/s/264826/). Dipotong dari file pratinjaunya, mono 22,05 kHz | Martineerok | CC0 |
 
 ## Data peta
 
@@ -65,6 +80,6 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 ## Catatan
 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
-- Suara lain (mesin, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Satu-satunya rekaman adalah telolet di tabel di atas.
+- Suara lain (mesin motor, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Rekamannya hanya telolet, rem angin, turbo, mesin mobil, dan guntur di tabel di atas. `engines.txt` berisi tanda awal setiap siklus mesin di `engines.wav`, dihitung dari rekaman itu.
 - Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Tulisannya digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
 - "SPBU Lintas Nusa", "Toko Singgah", operator feri "Lintas Nusa", dan "KMP Selat Mayang" adalah nama fiktif. Bentuk semua kendaraan tidak meniru kendaraan tertentu. Nama model asli hanya muncul sebagai teks pembanding "real life".

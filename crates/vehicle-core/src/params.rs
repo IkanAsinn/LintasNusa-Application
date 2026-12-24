@@ -11,6 +11,9 @@ pub struct VehicleParams {
     /// Horns that play a tune, as on a coach. The physics does not use it.
     #[serde(default)]
     pub air_horns: bool,
+    /// Brakes worked by compressed air, which hisses out. Only heard.
+    #[serde(default)]
+    pub air_brakes: bool,
     /// Outer size for the model and the garage. The physics does not use it.
     #[serde(default)]
     pub size: Option<Size>,

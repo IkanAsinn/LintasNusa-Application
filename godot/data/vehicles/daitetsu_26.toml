@@ -13,6 +13,7 @@
 
 name = "Daitetsu 26"
 real_life = ["Hino 500", "Fighter X"]
+air_brakes = true
 
 [size]
 length_m = 8.66

@@ -20,6 +20,9 @@ uniform float cloud_time = 0.0;
 // Same fog as on the ground, so the horizon has no seam.
 uniform vec3 fog_color = vec3(0.5);
 uniform float fog_density = 0.0001;
+// Lightning: its light, and where it comes from.
+uniform float flash = 0.0;
+uniform vec3 flash_direction = vec3(0.0, 1.0, 0.0);
 
 const float GROUND = 6371e3;
 const float TOP = 6451e3;
@@ -204,6 +207,12 @@ void sky() {
 	if (!AT_HALF_RES_PASS) {
 		float fog = 1.0 - exp(-fog_density * 900.0 / max(dir.y, 0.004));
 		color = mix(color, fog_color, fog * smoothstep(0.0001, 0.0008, fog_density));
+	}
+	if (flash > 0.001 && !AT_HALF_RES_PASS && !AT_CUBEMAP_PASS) {
+		// Clouds glow around the strike, and a little everywhere.
+		float close = pow(max(dot(dir, flash_direction), 0.0), 6.0);
+		vec2 fold = textureLod(noise, dir.xz / (abs(dir.y) + 0.25) * 0.31 + offset / 9000.0, 2.0).rg;
+		color += vec3(0.72, 0.80, 1.0) * flash * (0.35 + 1.1 * fold.x) * (0.14 + 1.25 * close);
 	}
 	COLOR = color;
 }

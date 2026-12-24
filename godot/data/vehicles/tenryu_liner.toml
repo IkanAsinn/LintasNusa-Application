@@ -9,6 +9,7 @@
 name = "Tenryu Liner"
 real_life = ["Mercedes-Benz OH 1626"]
 air_horns = true
+air_brakes = true
 
 [size]
 length_m = 12.0
