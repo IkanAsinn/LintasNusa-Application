@@ -85,6 +85,7 @@ fn both_forms_of_nodes_give_the_whole_map_back() {
     let everything = Wanted {
         area: area(-90.0, -180.0, 90.0, 180.0),
         along: None,
+        shorten: None,
     };
     for dense in [true, false] {
         let path = file(
@@ -99,7 +100,15 @@ fn both_forms_of_nodes_give_the_whole_map_back() {
 fn only_what_touches_the_area_is_kept_and_stays_whole() {
     let path = file("part", &writer::write(&map(), true, &NEEDS));
     let area = area(-5.6, 105.035, -5.4, 105.045);
-    let found = read(&[path], &Wanted { area, along: None }).unwrap();
+    let found = read(
+        &[path],
+        &Wanted {
+            area,
+            along: None,
+            shorten: None,
+        },
+    )
+    .unwrap();
     // 13 lies elsewhere, but belongs to an outline of which 14 is a part.
     assert_eq!(ids(&found), [10, 12, 13, 14]);
     assert_eq!(found.ways[0].nodes.len(), 20);
@@ -118,6 +127,7 @@ fn along_a_road_only_land_and_water_are_kept_further_away() {
             is_road: &is_road,
             reach_m: 3000.0,
         }),
+        shorten: None,
     };
     let found = read(&[path], &wanted).unwrap();
     assert_eq!(ids(&found), [10, 12, 13, 14, 15]);
@@ -135,6 +145,7 @@ fn files_side_by_side_become_one_map() {
     let everything = Wanted {
         area: area(-90.0, -180.0, 90.0, 180.0),
         along: None,
+        shorten: None,
     };
     assert_eq!(read(&paths, &everything).unwrap(), map());
     // Alone, the west lacks the last node of the road.
@@ -147,6 +158,7 @@ fn broken_and_unknown_files_are_refused() {
     let everything = Wanted {
         area: area(-90.0, -180.0, 90.0, 180.0),
         along: None,
+        shorten: None,
     };
     let error = |name: &str, content: &[u8]| {
         let error = read(&[file(name, content)], &everything).unwrap_err();

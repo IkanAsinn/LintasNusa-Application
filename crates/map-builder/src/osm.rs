@@ -1,5 +1,6 @@
 //! Minimal OSM XML reader and writer, plain or compressed with gzip.
 
+use crate::mapped::Footprint;
 use crate::{Result, in_file};
 use geo::LatLon;
 use std::collections::BTreeMap;
@@ -15,6 +16,8 @@ pub struct OsmData {
     pub node_tags: BTreeMap<i64, Tags>,
     /// Only areas (`type=multipolygon`).
     pub relations: Vec<Relation>,
+    /// Buildings of which nothing but this is needed. Their ways are left out.
+    pub buildings: Vec<Footprint>,
 }
 
 /// Keys and values, sorted by key. Of buildings there are millions, each with

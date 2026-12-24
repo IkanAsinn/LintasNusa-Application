@@ -156,6 +156,7 @@ fn the_ferry_keeps_clear_of_land() {
     let wanted = map_builder::pbf::Wanted {
         area: map_builder::osm::Area([corner(-6.1, 105.6), corner(-5.7, 106.1)]),
         along: None,
+        shorten: None,
     };
     let files = ["lampung", "banten"];
     let files = files.map(|f| source_dir("raw/osm").join(f).with_extension("osm.pbf"));
@@ -234,6 +235,7 @@ fn read_around(r: &Region, paths: &[std::path::PathBuf]) -> map_builder::osm::Os
     let wanted = pbf::Wanted {
         area: osm::Area([low, high].map(|p| projection.inverse(p))),
         along: None,
+        shorten: None,
     };
     pbf::read(paths, &wanted).unwrap()
 }

@@ -7,6 +7,7 @@
 //!
 //! Format: <https://wiki.openstreetmap.org/wiki/PBF_Format>
 
+use crate::mapped::Footprint;
 use crate::osm::{Area, OsmData, Relation, Tags, Way};
 use crate::{Result, in_file, in_parallel};
 use geo::LatLon;
@@ -466,7 +467,13 @@ pub struct Wanted<'a> {
     pub area: Area,
     /// Only what lies along these roads. Everything in the area if left out.
     pub along: Option<Along<'a>>,
+    /// Told a way and the places of its nodes, it says if a footprint, or
+    /// nothing at all, can stand in for it. Then nodes that no other way has
+    /// are left out as well: most of a map is the corners of buildings.
+    pub shorten: Option<&'a Shorten<'a>>,
 }
+
+pub type Shorten<'a> = dyn Fn(&Way, &[LatLon]) -> Option<Option<Footprint>> + Sync + 'a;
 
 pub struct Along<'a> {
     pub is_road: &'a (dyn Fn(i64, &Tags) -> bool + Sync),
@@ -590,22 +597,48 @@ pub fn read(paths: &[PathBuf], wanted: &Wanted) -> Result<OsmData> {
         })?;
         Ok((places, tagged))
     })?;
+    let mut inside: Vec<(i64, LatLon)> = Vec::with_capacity(found.iter().map(|f| f.0.len()).sum());
     for (places, tagged) in found {
-        data.nodes.extend(places);
+        inside.extend(places);
         data.node_tags.extend(tagged);
     }
+    // Of a node in several files the last one counts.
+    inside.reverse();
+    inside.sort_by_key(|n| n.0);
+    inside.dedup_by_key(|n| n.0);
+    let place_of = |id: i64| {
+        let found = inside.binary_search_by_key(&id, |n| n.0);
+        found.ok().map(|i| inside[i].1)
+    };
 
-    let inside: Vec<i64> = data.nodes.keys().copied().collect();
     let ways = files.go_through(&with_ways, |block| {
-        block.ways(
-            |_, nodes| nodes.iter().any(|&n| is_in(&inside, n)),
+        let mut ways = block.ways(
+            |_, nodes| nodes.iter().any(|&n| place_of(n).is_some()),
             |_, _| true,
-        )
+        )?;
+        let mut buildings = Vec::new();
+        if let Some(shorten) = wanted.shorten {
+            ways.retain(|way| {
+                let places: Option<Vec<_>> = way.nodes.iter().map(|&n| place_of(n)).collect();
+                let short = places.and_then(|p| shorten(way, &p));
+                buildings.extend(short.flatten());
+                short.is_none()
+            });
+            ways.shrink_to_fit();
+        }
+        Ok((ways, buildings))
     })?;
-    data.ways.extend(ways.into_iter().flatten());
+    for (ways, buildings) in ways {
+        data.ways.extend(ways);
+        data.buildings.extend(buildings);
+    }
+    data.buildings.sort_by_key(|f| f.id);
+    data.buildings.dedup_by_key(|f| f.id);
     let known = sorted(data.ways.iter().map(|w| w.id));
+    let whole =
+        |way| is_in(&known, way) || data.buildings.binary_search_by_key(&way, |f| f.id).is_ok();
 
-    let areas = files.go_through(&with_relations, |b| b.areas(|way| is_in(&known, way)))?;
+    let areas = files.go_through(&with_relations, |b| b.areas(whole))?;
     data.relations = areas.into_iter().flatten().collect();
     data.relations
         .sort_by_key(|r| (r.id, usize::MAX - r.members.len()));
@@ -624,9 +657,17 @@ pub fn read(paths: &[PathBuf], wanted: &Wanted) -> Result<OsmData> {
         .sort_by_key(|w| (w.id, usize::MAX - w.nodes.len()));
     data.ways.dedup_by_key(|w| w.id);
 
-    let nodes = data.ways.iter().flat_map(|w| &w.nodes);
-    let outside = sorted(nodes.copied().filter(|&n| !is_in(&inside, n)));
-    data.nodes.extend(places_of(&outside)?);
+    let used = sorted(data.ways.iter().flat_map(|w| &w.nodes).copied());
+    let (near, outside): (Vec<i64>, Vec<i64>) =
+        used.into_iter().partition(|&n| place_of(n).is_some());
+    data.nodes = places_of(&outside)?.into_iter().collect();
+    if wanted.shorten.is_some() {
+        let tagged = data.node_tags.keys().copied().chain(near);
+        let tagged = tagged.filter_map(|n| Some((n, place_of(n)?)));
+        data.nodes.extend(tagged);
+    } else {
+        data.nodes.extend(inside.iter().copied());
+    }
     for way in &mut data.ways {
         keep_known(&mut way.nodes, |n| data.nodes.contains_key(&n));
     }

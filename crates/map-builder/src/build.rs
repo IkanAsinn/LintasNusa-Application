@@ -6,7 +6,7 @@ use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml
 use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths, settle_connectors};
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
-use crate::mapped::Mapped;
+use crate::mapped::{Mapped, only_a_building};
 use crate::network::{Network, Selection, build_network, named_class};
 use crate::place::Index;
 use crate::port::Harbours;
@@ -146,7 +146,13 @@ fn read_osm(
         is_road: &is_road,
         reach_m: reach + BESIDE_CORRIDOR,
     });
-    pbf::read(&paths, &pbf::Wanted { area, along })
+    let shorten = |way: &osm::Way, places: &[LatLon]| only_a_building(way, places, &projection);
+    let wanted = pbf::Wanted {
+        area,
+        along,
+        shorten: Some(&shorten),
+    };
+    pbf::read(&paths, &wanted)
 }
 
 /// Builds a region and keeps all of it in memory, for tests.

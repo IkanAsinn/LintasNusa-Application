@@ -5,7 +5,7 @@
 
 use crate::osm::{OsmData, Tags, Way};
 use crate::terrain::value_noise;
-use geo::Mercator;
+use geo::{LatLon, Mercator};
 use glam::DVec2;
 use map_format::land;
 use std::collections::BTreeMap;
@@ -18,7 +18,7 @@ const LAND_CELL: f64 = 256.0;
 const SMALLEST: f64 = 16.0;
 
 /// The smallest rectangle around a mapped building.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Footprint {
     /// The way in OSM. Guesses about the building depend on it, and so stay
     /// the same whatever else is in the file.
@@ -83,6 +83,7 @@ impl Mapped {
                 mapped.add_area(class, line(&ring[1..]), holes.clone());
             }
         }
+        mapped.buildings.clone_from(&osm.buildings);
         for way in &osm.ways {
             if way.tag("barrier") == Some("guard_rail") {
                 mapped.guard_rails.push(line(&way.nodes));
@@ -93,23 +94,18 @@ impl Mapped {
                 continue;
             }
             let outline = || line(&way.nodes[1..]);
-            if way
-                .tag("building")
-                .is_some_and(|b| !["no", "roof", "bridge", "construction"].contains(&b))
-            {
-                let Some(mut f) = smallest_rectangle(&outline()) else {
-                    continue;
-                };
-                if f.long * f.short < SMALLEST {
-                    continue;
-                }
-                f.id = way.id;
-                f.levels = way.tag("building:levels").and_then(|l| l.parse().ok());
-                *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
-                mapped.buildings.push(f);
+            if is_building(way) {
+                mapped.buildings.extend(footprint(way, &outline()));
             } else if let Some(class) = land_of(&way.tags) {
                 mapped.add_area(class, outline(), Vec::new());
             }
+        }
+        // Who comes first takes the room, wherever the building was read. Some
+        // are in both lists, as part of an area.
+        mapped.buildings.sort_by_key(|f| f.id);
+        mapped.buildings.dedup_by_key(|f| f.id);
+        for f in &mapped.buildings {
+            *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
         }
         mapped
     }
@@ -167,6 +163,37 @@ impl Mapped {
         }
         (count / VILLAGE).min(1.0)
     }
+}
+
+fn is_building(way: &Way) -> bool {
+    way.tag("building")
+        .is_some_and(|b| !["no", "roof", "bridge", "construction"].contains(&b))
+}
+
+/// `outline` has the corners in the plane, each once. Nothing for a building
+/// that is too small.
+fn footprint(way: &Way, outline: &[DVec2]) -> Option<Footprint> {
+    let mut f = smallest_rectangle(outline)?;
+    f.id = way.id;
+    f.levels = way.tag("building:levels").and_then(|l| l.parse().ok());
+    (f.long * f.short >= SMALLEST).then_some(f)
+}
+
+/// Is this a building and nothing else? Then its way is not needed once its
+/// footprint is known, for which see [`Mapped::read`]. The inner result is
+/// empty for a building that is too small.
+pub fn only_a_building(
+    way: &Way,
+    places: &[LatLon],
+    projection: &Mercator,
+) -> Option<Option<Footprint>> {
+    const OTHER_USES: [&str; 5] = ["highway", "barrier", "amenity", "natural", "landuse"];
+    let closed = way.nodes.len() > 3 && way.nodes.first() == way.nodes.last();
+    if !closed || !is_building(way) || OTHER_USES.iter().any(|k| way.tags.contains_key(k)) {
+        return None;
+    }
+    let outline = places[1..].iter().map(|&p| projection.forward(p));
+    Some(footprint(way, &outline.collect::<Vec<_>>()))
 }
 
 fn cell(p: DVec2, size: f64) -> (i32, i32) {

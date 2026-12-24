@@ -297,47 +297,64 @@ pub fn build_roads(
     // Junctions raised for a flyover that starts right behind them.
     let mut mounds: BTreeMap<i64, f64> = BTreeMap::new();
     let mut solved: Vec<Option<HeightInput>> = vec![None; roads.len()];
+    let levels = in_levels(&roads);
     for round in 0..60 {
-        for c in 0..roads.len() {
-            let ends = roads[c]
-                .ends
-                .map(|e| e.and_then(|n| joint_height.get(&n).copied()));
-            let natural = roads[c].ground.iter().zip(&pulled[c]);
-            let mut ground: Vec<f64> = natural.map(|(g, p)| g + p).collect();
-            for &i in lifted.get(&c).into_iter().flatten() {
-                overpasses[i].raise(&roads[c], &mut ground);
-            }
-            for (node, &at) in &roads[c].passes {
-                if let Some(&height) = mounds.get(node) {
-                    let grade = roads[c].attrs(at.min(roads[c].intervals.len() - 1), &net.attrs);
-                    raise(&roads[c], &mut ground, [at; 2], height, grade.max_grade);
+        for level in &levels {
+            // All of them look before any of them moves.
+            let found = in_parallel(level, |&c| {
+                let ends = roads[c]
+                    .ends
+                    .map(|e| e.and_then(|n| joint_height.get(&n).copied()));
+                let natural = roads[c].ground.iter().zip(&pulled[c]);
+                let mut ground: Vec<f64> = natural.map(|(g, p)| g + p).collect();
+                for &i in lifted.get(&c).into_iter().flatten() {
+                    overpasses[i].raise(&roads[c], &mut ground);
                 }
-            }
-            let own = || {
-                lifted
-                    .get(&c)
-                    .into_iter()
-                    .flatten()
-                    .map(|&i| &overpasses[i])
-            };
-            let mut steeper = vec![1.0f64; roads[c].intervals.len()];
-            own().for_each(|o| o.steepen(&roads[c], &mut steeper));
-            let supports: Vec<usize> = own().filter(|o| o.arched).map(|o| o.station[0]).collect();
-            let beside = if round == 0 {
-                [Vec::new(), Vec::new()]
-            } else {
-                [0, 1].map(|end| beside_main(&roads, c, end))
-            };
-            let input = HeightInput {
-                ground,
-                ends,
-                beside,
-                steeper,
-                supports,
-            };
-            // Most roads settle long before the last ones do.
-            if solved[c].as_ref() != Some(&input) {
-                solve_heights(&mut roads[c], &input, at_port(c), &net.attrs);
+                for (node, &at) in &roads[c].passes {
+                    if let Some(&height) = mounds.get(node) {
+                        let grade =
+                            roads[c].attrs(at.min(roads[c].intervals.len() - 1), &net.attrs);
+                        raise(&roads[c], &mut ground, [at; 2], height, grade.max_grade);
+                    }
+                }
+                let own = || {
+                    lifted
+                        .get(&c)
+                        .into_iter()
+                        .flatten()
+                        .map(|&i| &overpasses[i])
+                };
+                let mut steeper = vec![1.0f64; roads[c].intervals.len()];
+                own().for_each(|o| o.steepen(&roads[c], &mut steeper));
+                let supports: Vec<usize> =
+                    own().filter(|o| o.arched).map(|o| o.station[0]).collect();
+                let beside = if round == 0 {
+                    [Vec::new(), Vec::new()]
+                } else {
+                    [0, 1].map(|end| beside_main(&roads, c, end))
+                };
+                let input = HeightInput {
+                    ground,
+                    ends,
+                    beside,
+                    steeper,
+                    supports,
+                };
+                // Most roads settle long before the last ones do.
+                let changed = solved[c].as_ref() != Some(&input);
+                changed.then(|| {
+                    let heights = solve_heights(&roads[c], &input, at_port(c), &net.attrs);
+                    (input, heights)
+                })
+            });
+            for (&c, found) in level.iter().zip(found) {
+                let Some((input, (heights, grade_excess))) = found else {
+                    continue;
+                };
+                for (s, h) in roads[c].stations.iter_mut().zip(heights) {
+                    s.up = h;
+                }
+                roads[c].grade_excess = grade_excess;
                 solved[c] = Some(input);
             }
         }
@@ -407,6 +424,28 @@ pub fn build_roads(
         })
         .collect();
     (roads, overpasses)
+}
+
+/// Groups of roads whose heights can be worked out at the same time, with the
+/// same result as one road after the other: a road that joins another one sees
+/// it as it is after its turn if it has the lower number, and before otherwise.
+fn in_levels(roads: &[Road]) -> Vec<Vec<usize>> {
+    let mut level = vec![0; roads.len()];
+    let mut levels: Vec<Vec<usize>> = Vec::new();
+    for c in 0..roads.len() {
+        let mains = roads[c].merges.iter().flatten().map(|m| m.main);
+        for main in mains.clone().filter(|&m| m < c) {
+            level[c] = level[c].max(level[main] + 1);
+        }
+        for main in mains.filter(|&m| m > c) {
+            level[main] = level[main].max(level[c]);
+        }
+        if levels.len() <= level[c] {
+            levels.resize(level[c] + 1, Vec::new());
+        }
+        levels[level[c]].push(c);
+    }
+    levels
 }
 
 /// Where two roads at slightly different heights run closely beside each other,
@@ -976,7 +1015,13 @@ struct HeightInput {
     supports: Vec<usize>,
 }
 
-fn solve_heights(road: &mut Road, input: &HeightInput, at_port: [bool; 2], attrs: &[WayAttrs]) {
+/// The heights of all stations, and [`Road::grade_excess`].
+fn solve_heights(
+    road: &Road,
+    input: &HeightInput,
+    at_port: [bool; 2],
+    attrs: &[WayAttrs],
+) -> (Vec<f64>, f64) {
     let HeightInput {
         mut ground,
         mut ends,
@@ -1074,10 +1119,7 @@ fn solve_heights(road: &mut Road, input: &HeightInput, at_port: [bool; 2], attrs
             heights[road.from_end(end, k)] = *h;
         }
     }
-    for (s, h) in road.stations.iter_mut().zip(heights) {
-        s.up = h;
-    }
-    road.grade_excess = profile.grade_excess;
+    (heights, profile.grade_excess)
 }
 
 #[allow(clippy::too_many_arguments)]
