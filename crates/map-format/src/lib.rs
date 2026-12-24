@@ -9,6 +9,7 @@ mod codec;
 mod far;
 mod mesh;
 mod region;
+pub mod sea;
 mod signal;
 mod terrain;
 mod wire;

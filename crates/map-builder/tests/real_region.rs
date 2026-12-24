@@ -5,7 +5,11 @@
 
 mod common;
 
+use common::port::*;
 use common::*;
+use glam::DVec2;
+use map_format::LaneRef;
+use map_format::sea::{Quay, ferry_course};
 use std::sync::OnceLock;
 
 /// Every check on one region. `$step` is the highest wall allowed between
@@ -16,7 +20,7 @@ macro_rules! checks {
         mod $name {
             use super::*;
 
-            fn region() -> &'static Region {
+            pub fn region() -> &'static Region {
                 static REGION: OnceLock<Region> = OnceLock::new();
                 REGION.get_or_init(|| load(stringify!($name)))
             }
@@ -32,6 +36,14 @@ macro_rules! checks {
             #[ignore = "needs the raw data"]
             fn road_pieces_join_exactly() {
                 check_joints(region());
+                check_lane_steps(region());
+            }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn there_is_road_under_every_lane() {
+                check_lane_ground(region());
+                check_lane_walls(region());
             }
 
             #[test]
@@ -56,7 +68,137 @@ macro_rules! checks {
 }
 
 checks!(bakauheni, "selat-sunda.osm.gz", 3.0, 0.01);
+checks!(merak, "selat-sunda.osm.gz", 3.0, 0.03);
 checks!(sitinjau, "sitinjau-lauik.osm.gz", 3.0, 0.05);
+
+#[test]
+#[ignore = "needs the raw data"]
+fn yards_fit_into_the_real_ports() {
+    for region in [bakauheni::region(), merak::region()] {
+        check_yard_ground(region);
+        check_basin(region);
+        check_yard_road(region);
+        check_yard_buildings(region);
+        check_yard_gaps(region);
+    }
+}
+
+/// From the yard far away and back again, with lanes only.
+#[test]
+#[ignore = "needs the raw data"]
+fn lanes_lead_into_the_yards_and_out_of_them() {
+    use std::collections::{HashMap, HashSet};
+    for region in [bakauheni::region(), merak::region()] {
+        let port = port(region);
+        // Ends of all lanes, as seen from the port, and what follows on them.
+        let mut lanes: HashMap<LaneRef, ([DVec2; 2], Vec<LaneRef>)> = HashMap::new();
+        for (id, chunk) in &region.chunks {
+            for lane in &chunk.lanes {
+                let key = LaneRef {
+                    chunk: (id.x, id.y),
+                    lane: lane.lane,
+                    piece: lane.piece,
+                };
+                let ends = [0, lane.points.len() - 1]
+                    .map(|i| local(port, lane.points[i].to_world(id.origin()).plane()));
+                lanes.insert(key, (ends, lane.next.clone()));
+            }
+        }
+        let gate = |p: DVec2| p.distance(DVec2::new(0.0, -150.0)) < 4.0;
+        let find = |end: usize| {
+            let mut found = lanes.iter().filter(|(_, l)| gate(l.0[end]));
+            *found.next().expect("a lane at the yard").0
+        };
+        let mut before: HashMap<LaneRef, Vec<LaneRef>> = HashMap::new();
+        for (key, lane) in &lanes {
+            for next in &lane.1 {
+                before.entry(*next).or_default().push(*key);
+            }
+        }
+        let reach = |from: LaneRef, next: &dyn Fn(LaneRef) -> Vec<LaneRef>| {
+            let (mut seen, mut open) = (HashSet::from([from]), vec![from]);
+            while let Some(lane) = open.pop() {
+                open.extend(next(lane).into_iter().filter(|&n| seen.insert(n)));
+            }
+            seen
+        };
+        let out = reach(find(0), &|l| lanes[&l].1.clone());
+        let back = reach(find(1), &|l| before.get(&l).cloned().unwrap_or_default());
+        let furthest = |set: &mut dyn Iterator<Item = &LaneRef>| {
+            set.map(|l| lanes[l].0[0].length()).fold(0.0, f64::max) / 1000.0
+        };
+        let [away, home, round] = [
+            furthest(&mut out.iter()),
+            furthest(&mut back.iter()),
+            furthest(&mut out.intersection(&back)),
+        ];
+        println!(
+            "{}: {away:.1} km out, {home:.1} km in, {round:.1} km and back",
+            port.name
+        );
+        assert!(round > 3.0);
+    }
+}
+
+/// Along the whole way of the ferry, in both directions.
+#[test]
+#[ignore = "needs the raw data"]
+fn the_ferry_keeps_clear_of_land() {
+    let regions = [bakauheni::region(), merak::region()];
+    let osm = map_builder::osm::read(&source_dir("raw/osm").join("selat-sunda.osm.gz")).unwrap();
+    for [from, to] in [regions, [regions[1], regions[0]]] {
+        let [here, there] = [from, to].map(|r| r.built.manifest.island.projection());
+        assert_eq!(port(from).to_port, 0);
+        let across = Quay::from(port(to)).mapped(|p| here.forward(there.inverse(p)));
+        let course = ferry_course(&Quay::from(port(from)), &across);
+        let mut land = Vec::new();
+        for way in &osm.ways {
+            // Piers and breakwaters stop a ship as well.
+            let stops = way.tag("natural") == Some("coastline")
+                || matches!(way.tag("man_made"), Some("breakwater" | "pier"));
+            if stops {
+                let nodes = way.nodes.iter().filter_map(|n| osm.nodes.get(n));
+                let points: Vec<DVec2> = nodes.map(|&p| here.forward(p)).collect();
+                land.extend(points.windows(2).map(|w| [w[0], w[1]]));
+            }
+        }
+        let ends = [course[0], course[course.len() - 1]];
+        let (mut nearest, mut at, mut length) = (f64::INFINITY, DVec2::ZERO, 0.0);
+        for w in course.windows(2) {
+            let step = w[0].distance(w[1]);
+            length += step;
+            for i in 0..(step / 20.0).ceil() as usize {
+                let p = w[0].lerp(w[1], i as f64 * 20.0 / step);
+                // At the berth it lies next to a pier.
+                if ends.iter().any(|e| e.distance(p) < 250.0) {
+                    continue;
+                }
+                for [a, b] in &land {
+                    let d = *b - *a;
+                    let t = (p - *a).dot(d) / d.length_squared().max(1e-9);
+                    let away = p.distance(*a + d * t.clamp(0.0, 1.0));
+                    if away < nearest {
+                        (nearest, at) = (away, p);
+                    }
+                }
+            }
+        }
+        let tightest = course
+            .windows(3)
+            .map(|w| (w[1] - w[0], w[2] - w[1]))
+            .filter(|(u, v)| u.length() > 1.0 && v.length() > 1.0)
+            .map(|(u, v)| u.length().min(v.length()) / u.angle_to(v).abs().max(1e-12))
+            .fold(f64::INFINITY, f64::min);
+        println!(
+            "{} to {}: {:.1} km, bends of {tightest:.0} m, {nearest:.0} m from land at {}",
+            from.built.manifest.name,
+            to.built.manifest.name,
+            length / 1000.0,
+            from.describe(at)
+        );
+        assert!(nearest > 100.0 && tightest > 230.0);
+    }
+}
 
 /// Points of the source every few metres against the finished centre lines.
 fn check_against_source(r: &Region, osm: &str, cut_off: f64) {

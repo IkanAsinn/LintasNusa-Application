@@ -113,7 +113,10 @@ pub struct Network {
 }
 
 pub fn road_class(way: &Way) -> Option<RoadClass> {
-    let value = way.tag("highway")?;
+    named_class(way.tag("highway")?)
+}
+
+fn named_class(value: &str) -> Option<RoadClass> {
     Some(match value.strip_suffix("_link").unwrap_or(value) {
         "motorway" => RoadClass::Motorway,
         "trunk" => RoadClass::Trunk,
@@ -167,12 +170,15 @@ fn is_set(way: &Way, key: &str) -> bool {
 }
 
 pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> Option<WayAttrs> {
-    let class = road_class(way)?;
+    let fix = overrides.ways.get(&way.id.to_string());
+    let own = road_class(way)?;
+    let class = fix
+        .and_then(|f| f.class.as_deref())
+        .map_or(Some(own), named_class)?;
     let base = defaults.class(class);
     let link = way
         .tag("highway")
         .is_some_and(|value| value.ends_with("_link"));
-    let fix = overrides.ways.get(&way.id.to_string());
     let mut guessed = 0;
     let mut or_default = |value: Option<f64>, fallback: f64, bit: u8| {
         value.unwrap_or_else(|| {
@@ -308,7 +314,12 @@ pub fn build_network(
     overrides: &Overrides,
     selection: &Selection,
 ) -> Result<Network> {
-    for id in overrides.ways.keys() {
+    for (id, fix) in &overrides.ways {
+        if let Some(class) = &fix.class
+            && named_class(class).is_none()
+        {
+            return Err(format!("override for way {id}: unknown class '{class}'"));
+        }
         if !osm.ways.iter().any(|w| w.id.to_string() == *id) {
             return Err(format!(
                 "override for way {id}, which is not in the OSM data"

@@ -39,6 +39,9 @@ pub struct Port {
     pub to: String,
     /// Index in the ports of that region.
     pub to_port: usize,
+    /// East and north of points that lead the ship around land to open water.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channel: Vec<[f64; 2]>,
 }
 
 /// What the player reads, in another language than Indonesian.

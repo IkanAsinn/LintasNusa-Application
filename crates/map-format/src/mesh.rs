@@ -466,7 +466,8 @@ pub fn road_mesh(strip: &RoadStrip) -> MeshData {
     m
 }
 
-/// Underside and railings of the bridge parts of a strip.
+/// Underside and railings of the bridge parts of a strip. Where another road
+/// joins, guard rails around it take the place of the railing.
 pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
     let mut m = MeshData::default();
     for pair in strip.stations.windows(2) {
@@ -476,7 +477,17 @@ pub fn bridge_sides_mesh(strip: &RoadStrip) -> MeshData {
         let [a, b] = [section(&pair[0]), section(&pair[1])];
         let p = |s: &Section, i: usize| s.points[i].to_local();
         m.flat_quad([p(&a, 6), p(&a, 0), p(&b, 0), p(&b, 6)], CONCRETE);
-        for (outer, sign) in [(1, 1.0), (5, -1.0)] {
+        for (outer, sign, open) in [
+            (1, 1.0, station_flags::OPEN_LEFT),
+            (5, -1.0, station_flags::OPEN_RIGHT),
+        ] {
+            // Another road joins here.
+            if pair
+                .iter()
+                .all(|s| s.has(station_flags::ONEWAY) && s.has(open))
+            {
+                continue;
+            }
             let inward = |s: &Station| {
                 let r = s.right_vec() * sign * RAILING_THICKNESS;
                 Vec3::new(r.x as f32, 0.0, -r.y as f32)

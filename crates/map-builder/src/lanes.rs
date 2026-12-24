@@ -263,7 +263,7 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                     continue; // back along the other carriageway
                 }
                 // Does the main road itself lead into `b` or on from `a`?
-                let beside = merge_between(roads, from, to).filter(|&(_, joins)| {
+                let beside = merge_between(roads, from, to).filter(|&(_, joins, _)| {
                     let main = if joins { to } else { from };
                     let same_way = |g: &Group, at_end: bool| {
                         let l = &lanes[g.lanes[0]];
@@ -275,7 +275,7 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                     groups.iter().any(|g| same_way(g, joins))
                 });
                 let pairs = match beside {
-                    Some((merge, joins)) => {
+                    Some((merge, joins, _)) => {
                         let main = if joins { to } else { from };
                         let forward = main.stations[1] > main.stations[0];
                         let on_right = (merge.side > 0.0) == forward;
@@ -328,17 +328,29 @@ fn lane_pairs(a: &Group, b: &Group, lanes: &[Lane]) -> Vec<(usize, usize)> {
     }
 }
 
+/// Stations between the place where two pavements part and the end of a lane.
+const END_SLACK: usize = 20;
+
 /// If one lane belongs to a road that joins the road of the other one at a
-/// small angle: how, and whether it leads into that road.
-fn merge_between(roads: &[Road], from: &Lane, to: &Lane) -> Option<(Merge, bool)> {
-    let end = |l: &Lane, at: usize| usize::from(at * 2 > roads[l.road].intervals.len());
-    let into = roads[from.road].merges[end(from, from.stations[1])];
-    let off = roads[to.road].merges[end(to, to.stations[0])];
+/// small angle: how, whether it leads into that road, and where the outer edges
+/// of both pavements meet.
+fn merge_between(roads: &[Road], from: &Lane, to: &Lane) -> Option<(Merge, bool, DVec2)> {
+    let merge = |l: &Lane, at: usize| {
+        let road = &roads[l.road];
+        let left = road.intervals.len() - at;
+        let end = usize::from(left < at);
+        let merge = road.merges[end]?;
+        // The road may also touch the other one far from its end.
+        let edge = road.stations[road.from_end(end, merge.opens)].pos;
+        (left.min(at) <= merge.parts + END_SLACK).then_some((merge, edge))
+    };
+    let into = merge(from, from.stations[1]);
+    let off = merge(to, to.stations[0]);
     let same_way = heading(&from.points, true).dot(heading(&to.points, false)) > 0.8;
     match (into, off) {
         _ if !same_way => None,
-        (Some(m), _) if m.main == to.road => Some((m, true)),
-        (_, Some(m)) if m.main == from.road => Some((m, false)),
+        (Some((m, edge)), _) if m.main == to.road => Some((m, true, edge)),
+        (_, Some((m, edge))) if m.main == from.road => Some((m, false, edge)),
         _ => None,
     }
 }
@@ -353,12 +365,19 @@ fn ramp_pairs(a: &Group, b: &Group, joins: bool, on_right: bool) -> Vec<(usize, 
     (0..count).map(|k| (pick(a, k), pick(b, k))).collect()
 }
 
+/// Metres along the road for a metre to the side, at least.
+const GENTLE: f64 = 5.0;
+
 /// Way along the main road from one lane into the next, moving over gently.
+/// Between a ramp and the place `edge`, where its pavement has become one with
+/// that of the road, and nowhere else is there room for that. The flag says
+/// whether the ramp leads into the road.
 fn along_road(
     road: &Road,
     window: std::ops::Range<usize>,
     a: &Lane,
     b: &Lane,
+    ramp: Option<(bool, DVec2)>,
 ) -> Option<Vec<WorldPos>> {
     let start = *a.points.last()?;
     let stop = b.points[0];
@@ -378,9 +397,25 @@ fn along_road(
         return None;
     }
     let count = ((to.0 - from.0).abs() / 2.0).ceil().max(4.0) as usize;
+    // Parts of the way on which it moves over.
+    let whole = (to.0 - from.0).abs();
+    let shortest = (GENTLE * (to.1 - from.1).abs()).min(whole);
+    let moves = match ramp {
+        None => 0.0..1.0,
+        Some((joins, edge)) => {
+            let n = road.nearest_in(window.clone(), edge);
+            let met = (road.at(n.interval, n.t).along - from.0) * sense;
+            if joins {
+                0.0..met.clamp(shortest, whole) / whole
+            } else {
+                met.clamp(0.0, whole - shortest) / whole..1.0
+            }
+        }
+    };
     let inner = (1..count).map(|k| {
         let t = k as f64 / count as f64;
         let (interval, t_in) = road.locate(from.0 + (to.0 - from.0) * t);
+        let t = ((t - moves.start) / (moves.end - moves.start).max(1e-9)).clamp(0.0, 1.0);
         let lateral = from.1 + (to.1 - from.1) * t * t * (3.0 - 2.0 * t);
         let p = road.at(interval, t_in).offset(lateral);
         let up = road.surface(&Nearest {
@@ -395,9 +430,11 @@ fn along_road(
 }
 
 fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
-    let (main, mut stations) = match merge_between(roads, a, b) {
+    let merge = merge_between(roads, a, b);
+    let ramp = merge.map(|(_, joins, edge)| (joins, edge));
+    let (main, mut stations) = match merge {
         _ if a.road == b.road => (a.road, vec![a.stations[1], b.stations[0]]),
-        Some((m, true)) => (
+        Some((m, true, _)) => (
             b.road,
             vec![
                 b.stations[0],
@@ -406,7 +443,7 @@ fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
                 m.joint.saturating_sub(m.parts),
             ],
         ),
-        Some((m, false)) => (
+        Some((m, false, _)) => (
             a.road,
             vec![
                 a.stations[1],
@@ -422,7 +459,7 @@ fn connect(roads: &[Road], a: &Lane, b: &Lane, joint: Joint) -> Lane {
         (Some(&low), Some(&high)) if joint != Joint::Change(main, usize::MAX) => {
             let road = &roads[main];
             let window = low.saturating_sub(3)..(high + 3).min(road.intervals.len());
-            along_road(road, window, a, b)
+            along_road(road, window, a, b, ramp)
         }
         _ => None,
     }

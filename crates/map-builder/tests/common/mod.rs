@@ -1,8 +1,10 @@
 //! Both sample regions, built once per test program.
 #![allow(dead_code)]
 
+pub mod port;
+
 use geo::ChunkId;
-use glam::{DVec2, Vec3};
+use glam::{DVec2, DVec3, Vec3};
 use map_builder::build::{Built, build_region};
 use map_builder::config::RoadDefaults;
 use map_builder::sample::{EAST, WEST};
@@ -195,6 +197,159 @@ pub fn check_joints(r: &Region) {
     assert!(shared > 20, "the road should cross many chunk borders");
 }
 
+/// No lane jumps. One that does leads through the air beside the road.
+pub fn check_lane_steps(r: &Region) {
+    let (mut longest, mut at) = (0.0, DVec2::ZERO);
+    for (id, chunk) in &r.chunks {
+        for lane in &chunk.lanes {
+            for w in lane.points.windows(2) {
+                let [a, b] = [w[0], w[1]].map(|p| p.to_world(id.origin()).plane());
+                if a.distance(b) > longest {
+                    (longest, at) = (a.distance(b), a);
+                }
+            }
+        }
+    }
+    println!(
+        "longest step of a lane: {longest:.1} m at {}",
+        r.describe(at)
+    );
+    assert!(longest < 12.0);
+}
+
+/// Under every lane, as wide as a car, is something to drive on at the height
+/// of the lane: a road, or in the corners of a junction the ground.
+pub fn check_lane_ground(r: &Region) {
+    const CELL: f64 = 8.0;
+    let cell = |p: DVec2| ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64);
+    let mut cells: HashMap<(i64, i64), Vec<[DVec3; 3]>> = HashMap::new();
+    for (id, chunk) in &r.chunks {
+        let mut add = |t: [Vec3; 3]| {
+            let t = t.map(|p| {
+                let p = geo::WorldPos::from_local(p, id.origin());
+                DVec3::new(p.east, p.north, p.up)
+            });
+            let low = cell(t[0].min(t[1]).min(t[2]).truncate());
+            let high = cell(t[0].max(t[1]).max(t[2]).truncate());
+            for x in low.0..=high.0 {
+                for y in low.1..=high.1 {
+                    cells.entry((x, y)).or_default().push(t);
+                }
+            }
+        };
+        chunk
+            .roads
+            .iter()
+            .for_each(|s| road_mesh(s).triangles().for_each(&mut add));
+        chunk
+            .junctions
+            .iter()
+            .for_each(|p| junction_mesh(p).triangles().for_each(&mut add));
+    }
+    let over = |p: DVec3, t: &[DVec3; 3]| {
+        let q = t.map(|c| c.truncate() - p.truncate());
+        let whole = (q[1] - q[0]).perp_dot(q[2] - q[0]);
+        if whole.abs() < 1e-9 {
+            return false;
+        }
+        let w = [(1, 2), (2, 0), (0, 1)].map(|(i, j)| q[i].perp_dot(q[j]) / whole);
+        let up = w[0] * t[0].z + w[1] * t[1].z + w[2] * t[2].z;
+        w.iter().all(|&w| w > -0.02) && (up - p.z).abs() < 0.35
+    };
+    let (mut points, mut beside, mut bare) = (0, 0, Vec::new());
+    for (id, chunk) in &r.chunks {
+        for lane in &chunk.lanes {
+            let line: Vec<DVec3> = lane
+                .points
+                .iter()
+                .map(|p| p.to_world(id.origin()))
+                .map(|p| DVec3::new(p.east, p.north, p.up))
+                .collect();
+            for w in line.windows(2) {
+                let right = -(w[1] - w[0]).truncate().normalize_or_zero().perp();
+                for side in [-0.8, 0.0, 0.8] {
+                    let p = w[0] + (right * side).extend(0.0);
+                    points += 1;
+                    let under = cells.get(&cell(p.truncate()));
+                    if under.is_some_and(|c| c.iter().any(|t| over(p, t))) {
+                        continue;
+                    }
+                    beside += 1;
+                    let ground = r.ground(p.truncate()).unwrap_or(p.z);
+                    // Into the corner of a junction one may cut over the slope.
+                    if p.z - ground > 1.5 {
+                        bare.push((p.z - ground, p.truncate()));
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "{points} points of lanes, {beside} beside the road, {} above a gap",
+        bare.len()
+    );
+    let bare = places(r, bare);
+    assert!(bare.is_empty(), "{bare:#?}");
+}
+
+/// No railing or guard rail stands across a lane.
+pub fn check_lane_walls(r: &Region) {
+    const CELL: f64 = 8.0;
+    let cell = |p: DVec3| ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64);
+    let mut cells: HashMap<(i64, i64), Vec<[DVec3; 3]>> = HashMap::new();
+    let mut walls = 0;
+    for (id, chunk) in &r.chunks {
+        let sides = chunk.roads.iter().map(bridge_sides_mesh);
+        for mesh in sides.chain([rail_walls(&chunk.rails)]) {
+            for t in mesh.triangles() {
+                let t = t.map(|p| {
+                    let p = geo::WorldPos::from_local(p, id.origin());
+                    DVec3::new(p.east, p.north, p.up)
+                });
+                let low = cell(t[0].min(t[1]).min(t[2]));
+                let high = cell(t[0].max(t[1]).max(t[2]));
+                for x in low.0..=high.0 {
+                    for y in low.1..=high.1 {
+                        cells.entry((x, y)).or_default().push(t);
+                    }
+                }
+                walls += 1;
+            }
+        }
+    }
+    let crosses = |a: DVec3, b: DVec3, t: &[DVec3; 3]| {
+        let n = (t[1] - t[0]).cross(t[2] - t[0]);
+        let (u, v) = ((a - t[0]).dot(n), (b - t[0]).dot(n));
+        if u * v >= 0.0 {
+            return false;
+        }
+        let p = a.lerp(b, u / (u - v));
+        [(0, 1), (1, 2), (2, 0)]
+            .iter()
+            .all(|&(i, j)| (t[j] - t[i]).cross(p - t[i]).dot(n) >= 0.0)
+    };
+    let mut hit = Vec::new();
+    for (id, chunk) in &r.chunks {
+        for lane in &chunk.lanes {
+            let points = lane.points.iter().map(|p| p.to_world(id.origin()));
+            // At the height of a bumper.
+            let line: Vec<DVec3> = points
+                .map(|p| DVec3::new(p.east, p.north, p.up + 0.5))
+                .collect();
+            for w in line.windows(2) {
+                let near = [w[0], w[1]].map(cell);
+                let near = near.iter().filter_map(|c| cells.get(c)).flatten();
+                if near.into_iter().any(|t| crosses(w[0], w[1], t)) {
+                    hit.push((1.0, w[0].truncate()));
+                }
+            }
+        }
+    }
+    println!("{walls} pieces of railing, {} across a lane", hit.len());
+    let hit = places(r, hit);
+    assert!(hit.is_empty(), "{hit:#?}");
+}
+
 /// `highest_step` is how far the edge of a pavement may be above the ground.
 pub fn check_clearance(r: &Region, highest_step: f64) {
     let mut points = 0;
@@ -241,12 +396,20 @@ pub fn check_clearance(r: &Region, highest_step: f64) {
                 }
             }
         }
+        let stations = chunk.roads.iter().flat_map(|s| &s.stations);
+        let decks: Vec<Vec3> = stations
+            .filter(|s| s.has(station_flags::BRIDGE))
+            .map(|s| s.center.to_world(id.origin()).to_local(id.origin()))
+            .collect();
         for patch in &chunk.junctions {
             let mesh = junction_mesh(patch);
             for (n, t) in mesh.triangles().enumerate() {
                 let first = patch.indices[n * 3] as usize;
                 if patch.vertices[first].1 == PatchPart::Pavement {
-                    check(t, false);
+                    // Where a ramp joins on a bridge the wedge is part of the deck.
+                    let middle = (t[0] + t[1] + t[2]) / 3.0;
+                    let deck = decks.iter().any(|d| d.distance(middle) < 12.0);
+                    check(t, deck);
                 }
             }
         }

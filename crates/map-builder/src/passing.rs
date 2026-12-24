@@ -187,6 +187,7 @@ mod tests {
             drawn: [0, count],
             mouths: Vec::new(),
             openings: Vec::new(),
+            shared: Vec::new(),
             merges: [None; 2],
             closed: false,
             grade_excess: 1.0,

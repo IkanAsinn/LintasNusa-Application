@@ -145,6 +145,7 @@ impl PortSite {
             heading_deg: self.heading_deg,
             to: to.into(),
             to_port: 0,
+            channel: Vec::new(),
         }
     }
 }

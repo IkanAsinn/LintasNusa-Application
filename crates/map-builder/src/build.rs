@@ -9,7 +9,7 @@ use crate::mapped::Mapped;
 use crate::network::{Network, Selection, build_network};
 use crate::port::Harbours;
 use crate::rails::Rails;
-use crate::road::{Opening, Overpass, Road};
+use crate::road::{Opening, Overpass, Road, find_shared_decks};
 use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
 use crate::site::{Forecourts, read_pois};
@@ -64,7 +64,8 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         None => Overrides::default(),
     };
     let osm_path = source_dir.join(&source.osm);
-    let osm = osm::read(&osm_path)?;
+    let mut osm = osm::read(&osm_path)?;
+    overrides.add_links(&mut osm)?;
     let sheets = source
         .dem
         .iter()
@@ -124,6 +125,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     let island = source.island;
     let projection = island.projection();
     let far_size = [last.x - first.x + 1, last.y - first.y + 1];
+    find_shared_decks(&mut roads, &network.attrs);
     let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
     crate::passing::mark_passing(&network, &mut roads);
     let clusters = cluster_junctions(&network, &roads);
@@ -193,7 +195,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
         &village,
         &mapped.guard_rails,
     );
-    let mut rail_spans = rails.spans(island, &roads);
+    let mut rail_spans = rails.spans(island, &roads, &mouths);
     let mut objects = place_objects(island, &network, &roads, &ground, &courts, &poles, &rails);
     let tiles = in_parallel(&ids, |&id| {
         let tile = ground.tile(id);
@@ -512,6 +514,14 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
             station_flags::OPEN_LEFT
         };
     }
+    if oneway {
+        for (shared, flag) in road.shared[i]
+            .into_iter()
+            .zip([station_flags::OPEN_LEFT, station_flags::OPEN_RIGHT])
+        {
+            flags |= if shared { flag } else { 0 };
+        }
+    }
     if road.stops.contains(&i) {
         flags |= station_flags::STOP_LINE;
     }
@@ -762,6 +772,9 @@ fn write_report(
             );
             if let Some(o) = overrides.ways.get(&a.way.to_string()) {
                 let _ = writeln!(out, "    override: {}", o.note);
+            }
+            if let Some(link) = overrides.link(a.way) {
+                let _ = writeln!(out, "    BUATAN, tidak ada di peta: {}", link.note);
             }
             start = end;
         }

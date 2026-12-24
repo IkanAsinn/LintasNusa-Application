@@ -91,6 +91,11 @@ impl Harbour {
                 heading_deg: source.heading_deg,
                 to: source.to.clone(),
                 to_port: source.to_port,
+                channel: source
+                    .channel
+                    .iter()
+                    .map(|&p| projection.forward(p).into())
+                    .collect(),
             },
             origin,
             forward,
@@ -277,6 +282,7 @@ mod tests {
             heading_deg: 90.0,
             to: "b".into(),
             to_port: 0,
+            channel: Vec::new(),
         };
         let mut osm = OsmData::default();
         for (id, x, y) in [

@@ -11,6 +11,7 @@ osm = "../raw/osm/selat-sunda.osm.gz"
 dem = [
     "../raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif",
 ]
+overrides = "overrides.toml"
 max_hole_cells = 600
 seed = 3
 roads = ["motorway", "trunk", "primary", "secondary", "tertiary"]
@@ -36,3 +37,20 @@ heading_deg = 330.0
 [spawn.at]
 lat = -5.8600
 lon = 105.7440
+
+# Dermaga 6 in OSM: node 3844131016. The channel leads around the small islands
+# in front of the port.
+[[ports]]
+name = "Pelabuhan Bakauheni"
+heading_deg = 225.0
+to = "merak"
+to_port = 0
+channel = [
+    { lat = -5.8805, lon = 105.7490 },
+    { lat = -5.8757, lon = 105.7705 },
+    { lat = -5.8775, lon = 105.7880 },
+]
+
+[ports.at]
+lat = -5.8738479
+lon = 105.7502382

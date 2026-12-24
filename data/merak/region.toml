@@ -1,0 +1,52 @@
+name = "Merak"
+synthetic = false
+island = "java"
+attribution = "Jalan dan bangunan © kontributor OpenStreetMap (ODbL). Tinggi tanah: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Pihak yang bertanggung jawab atas program Copernicus tidak menanggung akibat apa pun dari pemakaian data ini."
+facts = [
+    "Tinggi bukit di peta ini berasal dari pengukuran radar satelit, dengan jarak titik sekitar 30 meter.",
+    "Kapal di game ini bersandar di tempat Dermaga 5 Merak dan Dermaga 6 Bakauheni.",
+    "Dengan jarak dua detik dari kendaraan di depan, ada waktu untuk bereaksi kalau kendaraan itu mengerem.",
+]
+osm = "../raw/osm/selat-sunda.osm.gz"
+dem = [
+    "../raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif",
+    "../raw/dem/Copernicus_DSM_COG_10_S06_00_E106_00_DEM.tif",
+]
+overrides = "overrides.toml"
+max_hole_cells = 600
+seed = 7
+roads = ["motorway", "trunk", "primary", "secondary", "tertiary"]
+corridor_m = 900.0
+
+[english]
+attribution = "Roads and buildings © OpenStreetMap contributors (ODbL). Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30."
+facts = [
+    "The hills on this map were measured by radar satellites, about every 30 metres.",
+    "The ship in this game lies where berth 5 of Merak and berth 6 of Bakauheni are.",
+    "Staying two seconds behind the vehicle ahead leaves time to react when it brakes.",
+]
+
+[bounds]
+south = -5.985
+west = 105.97
+north = -5.875
+east = 106.05
+
+[spawn]
+heading_deg = 330.0
+
+[spawn.at]
+lat = -5.9480
+lon = 106.0005
+
+# Dermaga 5 in OSM: node 2478053003.
+[[ports]]
+name = "Pelabuhan Merak"
+heading_deg = 318.0
+to = "bakauheni"
+to_port = 0
+channel = [{ lat = -5.9200, lon = 105.9840 }]
+
+[ports.at]
+lat = -5.9268648
+lon = 105.9939499

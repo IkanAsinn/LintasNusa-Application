@@ -131,6 +131,15 @@ fn lane_graph_is_connected_and_drives_on_the_left() {
     both().into_iter().for_each(check_lanes);
 }
 
+#[test]
+fn there_is_road_under_every_lane() {
+    for region in both() {
+        check_lane_steps(region);
+        check_lane_ground(region);
+        check_lane_walls(region);
+    }
+}
+
 fn check_lanes(r: &Region) {
     let mut pieces: HashMap<LaneRef, (ChunkId, &LanePiece)> = HashMap::new();
     for (id, chunk) in &r.chunks {

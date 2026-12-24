@@ -2,6 +2,7 @@
 //! drop. The second kind is an estimate, because few rails are mapped.
 
 use crate::build::yaw_units;
+use crate::junction::{EdgePoint, Mouth};
 use crate::network::Network;
 use crate::road::Road;
 use crate::scenery::Village;
@@ -131,7 +132,14 @@ impl Rails {
         spans.fold(0.0, |all, length: f64| all + length)
     }
 
-    pub fn spans(&self, island: Island, roads: &[Road]) -> BTreeMap<ChunkId, Vec<RailSpan>> {
+    /// Also those that close the gap in the railing of a bridge where another
+    /// road joins.
+    pub fn spans(
+        &self,
+        island: Island,
+        roads: &[Road],
+        mouths: &[Mouth],
+    ) -> BTreeMap<ChunkId, Vec<RailSpan>> {
         let mut out: BTreeMap<ChunkId, Vec<RailSpan>> = BTreeMap::new();
         for (rows, road) in self.0.iter().zip(roads) {
             for (row, sign) in rows.iter().zip(SIDES) {
@@ -163,6 +171,22 @@ impl Rails {
                     });
                 }
             }
+        }
+        for [a, b] in mouths.iter().flat_map(|m| &m.open_edge) {
+            if a.at.distance(b.at) < 0.4 {
+                continue;
+            }
+            let id = ChunkId::containing(island, (a.at + b.at) / 2.0);
+            let foot = |e: &EdgePoint| {
+                let at = WorldPos::new(e.at.x, e.at.y, e.up);
+                QPoint::from_world(at, id.origin())
+            };
+            out.entry(id).or_default().push(RailSpan {
+                from: foot(a),
+                to: foot(b),
+                yaw: [a, b].map(|e| yaw_units(e.toward)),
+                last: true,
+            });
         }
         out
     }

@@ -106,6 +106,9 @@ pub struct Road {
     /// Station ranges inside junctions.
     pub mouths: Vec<[usize; 2]>,
     pub openings: Vec<Opening>,
+    /// Stations whose left or right edge lies on the deck of another road, which
+    /// shares the bridge.
+    pub shared: Vec<[bool; 2]>,
     /// How this road joins another at its start and end, if at a small angle.
     pub merges: [Option<Merge>; 2],
     /// A ring: its end is its start.
@@ -387,19 +390,25 @@ const SLOPE_ROOM: f64 = 3.0;
 const HIGHEST_WALL: f64 = 2.5;
 
 /// Makes bridges longer where the end of an embankment would stand on another
-/// road, and turns a road high beside another one into a viaduct.
+/// road, and turns a road high beside another one, or touching a high bridge,
+/// into a viaduct.
 pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
     let nearby = Nearby::new(roads);
     let towers = |c: usize, i: usize| {
         let road = &roads[c];
         let s = road.at(i, 0.5);
         nearby.around(s.pos).any(|(r, k)| {
-            if r == c && k.abs_diff(i) < 30 || roads[r].attrs(k, attrs).bridge {
+            if r == c && k.abs_diff(i) < 30 {
                 return false;
             }
             let n = roads[r].nearest_on(k, s.pos);
             let o = roads[r].at(k, n.t);
             let paved = s.half_width + s.shoulder + o.half_width + o.shoulder;
+            if roads[r].attrs(k, attrs).bridge {
+                // An embankment touching a deck would come up through it.
+                let high = o.up - roads[r].ground[k] > HIGHEST_WALL;
+                return high && n.distance < paved && (s.up - o.up).abs() < HIGHEST_WALL;
+            }
             n.distance < paved + SLOPE_ROOM && s.up - o.up > HIGHEST_WALL
         })
     };
@@ -426,6 +435,38 @@ pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
             attrs.push(deck);
             attrs.len() - 1
         });
+    }
+}
+
+/// Finds where two roads lie side by side on one bridge.
+pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
+    let nearby = Nearby::new(roads);
+    let on_other = |c: usize, i: usize, side: f64| {
+        let road = &roads[c];
+        let last = road.intervals.len() - 1;
+        if !road.attrs(i.min(last), attrs).bridge {
+            return false;
+        }
+        let s = &road.stations[i];
+        let edge = s.offset(side * (s.half_width + s.shoulder));
+        nearby.around(edge).any(|(r, k)| {
+            let n = roads[r].nearest_on(k, edge);
+            let o = roads[r].at(k, n.t);
+            r != c
+                && roads[r].attrs(k, attrs).bridge
+                && n.distance < o.half_width + o.shoulder
+                && (o.up - s.up).abs() < 1.0
+        })
+    };
+    let all: Vec<Vec<[bool; 2]>> = (0..roads.len())
+        .map(|c| {
+            (0..roads[c].stations.len())
+                .map(|i| [-1.0, 1.0].map(|side| on_other(c, i, side)))
+                .collect()
+        })
+        .collect();
+    for (road, shared) in roads.iter_mut().zip(all) {
+        road.shared = shared;
     }
 }
 
@@ -912,6 +953,7 @@ fn cross_sections(
         drawn: [0, n - 1],
         mouths: Vec::new(),
         openings: Vec::new(),
+        shared: Vec::new(),
         merges: [None; 2],
         closed: chain.closed,
         grade_excess: 1.0,

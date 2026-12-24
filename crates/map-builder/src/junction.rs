@@ -22,6 +22,14 @@ fn ease(u: f64) -> f64 {
     u * u * (3.0 - 2.0 * u)
 }
 
+/// Outer edge of a shoulder, and the direction to the pavement from there.
+#[derive(Clone, Copy, Debug)]
+pub struct EdgePoint {
+    pub at: DVec2,
+    pub up: f64,
+    pub toward: DVec2,
+}
+
 /// Mouth of one side road, in world coordinates.
 #[derive(Clone, Debug)]
 pub struct Mouth {
@@ -38,6 +46,8 @@ pub struct Mouth {
     depth: f64,
     /// Both roads lie in one plane here.
     merge: bool,
+    /// Outer edge of a merge on a bridge, whose railing has a gap there.
+    pub open_edge: Vec<[EdgePoint; 2]>,
     main_intervals: std::ops::Range<usize>,
     arm_intervals: std::ops::Range<usize>,
 }
@@ -51,7 +61,7 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
         };
         for &(arm, end) in &junction.arms {
             mouths.push(match roads[arm].merges[end] {
-                Some(merge) => build_merge(roads, node, merge, arm, end),
+                Some(merge) => build_merge(net, roads, node, merge, arm, end),
                 None => build_mouth(roads, node, main, arm, end, corner_radius),
             });
         }
@@ -61,7 +71,14 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
 
 /// The wedge of pavement between a road and another one that leaves it at a
 /// small angle, from where the outer edge appears to where both have parted.
-fn build_merge(roads: &mut [Road], node: i64, merge: Merge, arm: usize, end: usize) -> Mouth {
+fn build_merge(
+    net: &Network,
+    roads: &mut [Road],
+    node: i64,
+    merge: Merge,
+    arm: usize,
+    end: usize,
+) -> Mouth {
     let m = &roads[merge.main];
     let a = &roads[arm];
     let outward = |k: usize| a.stations[a.from_end(end, k)];
@@ -154,11 +171,55 @@ fn build_merge(roads: &mut [Road], node: i64, merge: Merge, arm: usize, end: usi
         (ends[0].max(ends[1]) + 1).max(merge.joint).min(last),
     ];
     // The side of the joint where the arm is not.
-    if stations[1] == merge.joint {
+    let onward = stations[1] == merge.joint;
+    if onward {
         stations[1] = (merge.joint + MERGE_TAIL).min(last);
     } else {
         stations[0] = merge.joint.saturating_sub(MERGE_TAIL);
     }
+    // From where both have parted along the arm, then along the main road.
+    let arm_edge = (merge.opens..=merge.parts).rev().map(|k| {
+        let [outer, i] = [1, 0].map(|c| rim + (k - merge.opens) * 4 + c);
+        let (at, up, _) = vertices[outer];
+        let bridge = a
+            .attrs(a.from_end(end, k).min(a.intervals.len() - 1), &net.attrs)
+            .bridge;
+        let toward = (vertices[i].0 - at).normalize_or_zero();
+        (EdgePoint { at, up, toward }, bridge)
+    });
+    let met = main_at(merge.opens).0.interval;
+    let main_edge: Vec<usize> = if onward {
+        (met + 1..=stations[1]).collect()
+    } else {
+        (stations[0]..=met).rev().collect()
+    };
+    let main_edge = main_edge.into_iter().map(|i| {
+        let s = &m.stations[i];
+        let slope = if merge.side > 0.0 {
+            s.right_slope
+        } else {
+            s.left_slope
+        };
+        let up = s.up + slope * s.half_width - SHOULDER_DROP;
+        let at = s.offset(merge.side * (s.half_width + s.shoulder));
+        let bridge = m.attrs(i.min(m.intervals.len() - 1), &net.attrs).bridge;
+        (
+            EdgePoint {
+                at,
+                up,
+                toward: -s.right * merge.side,
+            },
+            bridge,
+        )
+    });
+    let edge: Vec<(EdgePoint, bool)> = arm_edge.chain(main_edge).collect();
+    let on_bridge = |w: &&[(EdgePoint, bool)]| w[0].1 || w[1].1;
+    let open_edge = edge
+        .windows(2)
+        .filter(on_bridge)
+        .map(|w| [w[0].0, w[1].0])
+        .collect();
+
     let count = a.intervals.len();
     let arm_intervals = if end == 0 {
         0..(merge.parts + 6).min(count)
@@ -181,6 +242,7 @@ fn build_merge(roads: &mut [Road], node: i64, merge: Merge, arm: usize, end: usi
         out: far.forward() * sign,
         depth: 1.0,
         merge: true,
+        open_edge,
         main_intervals,
         arm_intervals,
     }
@@ -358,6 +420,7 @@ fn build_mouth(
         out,
         depth,
         merge: false,
+        open_edge: Vec::new(),
         main_intervals,
         arm_intervals,
     }

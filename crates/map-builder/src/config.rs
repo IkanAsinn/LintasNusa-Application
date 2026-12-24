@@ -1,3 +1,4 @@
+use crate::osm::{OsmData, Way};
 use crate::{Result, in_file};
 use geo::{Island, LatLon};
 use map_format::{RegionText, RoadClass, RoadSurface};
@@ -97,11 +98,94 @@ impl RoadDefaults {
 pub struct Overrides {
     #[serde(default)]
     pub ways: BTreeMap<String, WayOverride>,
+    /// Roads that the map does not have.
+    #[serde(default)]
+    pub links: Vec<Link>,
+}
+
+/// A made-up road between places on the map.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Link {
+    pub name: String,
+    pub class: String,
+    #[serde(default)]
+    pub oneway: bool,
+    pub lanes: Option<u8>,
+    pub width_m: Option<f64>,
+    pub points: Vec<LinkPoint>,
+    /// Why it is there, for the report.
+    pub note: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum LinkPoint {
+    /// A node of the map. Where a road passes, the link joins it.
+    Node(i64),
+    At(LatLon),
+}
+
+/// Ways and nodes that were added to the map have ids below zero.
+const FIRST_ADDED: i64 = -1;
+
+impl Overrides {
+    /// The link that became this way.
+    pub fn link(&self, way: i64) -> Option<&Link> {
+        let k = usize::try_from(FIRST_ADDED - way).ok()?;
+        self.links.get(k)
+    }
+
+    /// Puts the links into the map, as if somebody had drawn them there.
+    pub fn add_links(&self, osm: &mut OsmData) -> Result<()> {
+        let mut id = FIRST_ADDED;
+        let mut added = BTreeMap::new();
+        for (k, link) in self.links.iter().enumerate() {
+            let mut nodes = Vec::new();
+            for point in &link.points {
+                nodes.push(match *point {
+                    LinkPoint::Node(node) if osm.nodes.contains_key(&node) => node,
+                    LinkPoint::Node(node) => {
+                        return Err(format!("link \"{}\": no node {node}", link.name));
+                    }
+                    // Links meet where they name the same place.
+                    LinkPoint::At(at) => *added
+                        .entry([at.lat.to_bits(), at.lon.to_bits()])
+                        .or_insert_with(|| {
+                            osm.nodes.insert(id, at);
+                            id -= 1;
+                            id + 1
+                        }),
+                });
+            }
+            let mut tags = BTreeMap::from([
+                ("highway".to_owned(), link.class.clone()),
+                ("name".to_owned(), link.name.clone()),
+            ]);
+            if link.oneway {
+                tags.insert("oneway".into(), "yes".into());
+            }
+            if let Some(lanes) = link.lanes {
+                tags.insert("lanes".into(), lanes.to_string());
+            }
+            if let Some(width) = link.width_m {
+                tags.insert("width".into(), width.to_string());
+            }
+            osm.ways.push(Way {
+                id: FIRST_ADDED - k as i64,
+                nodes,
+                tags,
+            });
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WayOverride {
+    /// Builds the way as this class, also if its own is left out. An OSM name.
+    pub class: Option<String>,
     /// Steepest allowed grade, for climbs that really are extreme.
     pub max_grade: Option<f64>,
     /// Pavement between the outer edges, without shoulders.
@@ -172,6 +256,9 @@ pub struct PortSource {
     pub heading_deg: f64,
     pub to: String,
     pub to_port: usize,
+    /// Leads the ship around land to open water.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channel: Vec<LatLon>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
