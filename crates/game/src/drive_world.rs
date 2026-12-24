@@ -3,6 +3,7 @@
 use crate::atmosphere::{Atmosphere, Weather};
 use crate::camera::{CameraRig, View};
 use crate::car::{Car, Way, nearest_road_spot};
+use crate::car_model::Wipers;
 use crate::controls::{Device, Inputs, help, help_photo, key_of};
 use crate::convert::{to_glam, to_godot};
 use crate::convoy::Mount;
@@ -22,6 +23,7 @@ use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::signals::Signals;
 use crate::sound::Sound;
+use crate::storm::Storm;
 use crate::streamer::{self, Streamer, read_chunk};
 use crate::synth::Scene;
 use crate::traffic::{Others, Player, saved_level};
@@ -65,6 +67,10 @@ pub struct Drive {
     pub clock: f64,
     pub inputs: Inputs,
     pub lights: Switch,
+    wipers: Wipers,
+    /// The driver has been told about the wipers in this shower.
+    told_of_rain: bool,
+    storm: Storm,
     pub sound: Sound,
     pub effects: Effects,
     pub off_road: f32,
@@ -527,7 +533,10 @@ impl INode3D for DriveWorld {
                 if d.inputs.pressed("world_later") {
                     d.atmosphere.pass(1.0);
                 }
-                if d.inputs.pressed("graphics_quality") {
+                let on_foot = !d.outing.is_driving();
+                if d.inputs.pressed("graphics_quality")
+                    || on_foot && d.inputs.pressed("foot_quality")
+                {
                     d.quality = d.quality.next();
                     d.scenery.rebuild();
                     new_quality = Some(d.quality);
@@ -574,8 +583,12 @@ impl INode3D for DriveWorld {
             Switch::Off => false,
         };
         let daylight = d.atmosphere.night() < 0.4;
-        d.car
-            .show(head, daylight, d.atmosphere.rain() > 0.05, dt as f32);
+        let on_car = if d.is_under_deck(d.car.pose().position) {
+            0.0
+        } else {
+            d.atmosphere.rain()
+        };
+        d.car.show(head, daylight, d.wipers, on_car, dt as f32);
         d.car.animate(dt as f32, head, d.atmosphere.night());
         d.car.draw(t, origin);
         let (position, orientation) = d.car.blended(t);
@@ -601,6 +614,21 @@ impl INode3D for DriveWorld {
             d.camera.show(&shot, origin);
         }
         let view = WorldPos::from_local(to_glam(d.camera.position()), origin);
+        // --strike=TURN,METRES holds a flash of lightning for a picture.
+        if let Some(strike) = argument("strike") {
+            let mut n = strike.split(',').flat_map(str::parse);
+            let turn = n.next().unwrap_or(0.0f64).to_radians();
+            d.storm
+                .strike_at(view, turn, n.next().unwrap_or(1200.0) as f32, 0.03);
+        }
+        d.storm.update(
+            d.atmosphere.storms(),
+            view,
+            origin,
+            d.atmosphere.night(),
+            dt as f32,
+        );
+        d.atmosphere.flash = d.storm.flash;
         d.atmosphere.update(view, dt);
         let eye = d.camera.shot(origin);
         let lamps = d.atmosphere.needs_lights();
@@ -652,6 +680,7 @@ impl INode3D for DriveWorld {
             d.off_road,
             speed.abs(),
             to_godot(motion),
+            !sheltered && !still,
             dt as f32,
         );
         if d.started && !still {
@@ -703,6 +732,8 @@ impl INode3D for DriveWorld {
                 shore: (1.0 - view.up as f32 / 14.0).clamp(0.0, 1.0),
                 ship: d.hears_ship(eye.eye),
                 ship_horn: d.crossing.hoot > 0.0,
+                claps: d.storm.claps,
+                clap_distance: d.storm.clap_distance,
             };
             d.sound.update(&scene, dt as f32);
         }
@@ -1234,6 +1265,14 @@ impl DriveWorld {
             camera,
             inputs: Inputs::new(),
             lights: Switch::Auto,
+            // --wiper=slow or fast, for pictures.
+            wipers: match argument("wiper").as_deref() {
+                Some("slow") => Wipers::Slow,
+                Some("fast") => Wipers::Fast,
+                _ => Wipers::Off,
+            },
+            told_of_rain: false,
+            storm: Storm::new(&mut parent),
             sound: Sound::new(&mut parent),
             effects,
             off_road: 0.0,
@@ -1358,6 +1397,29 @@ impl Drive {
         }
         if self.inputs.pressed("drive_lights") {
             self.lights = self.lights.next();
+        }
+        if self.inputs.pressed("drive_wiper") && !self.car.is_bike() {
+            self.wipers = self.wipers.next();
+            self.outing.say(match self.wipers {
+                _ if !self.car.vehicle.ignition() => tr("Mesin mati, wiper tidak bergerak."),
+                Wipers::Off => tr("Wiper mati"),
+                Wipers::Slow => tr("Wiper pelan"),
+                Wipers::Fast => tr("Wiper cepat"),
+            });
+        }
+        // Once per shower, when the driver can hardly see any more.
+        let water = self.car.screen_water();
+        if water < 0.05 {
+            self.told_of_rain = false;
+        } else if water > 0.35
+            && !self.told_of_rain
+            && self.is_inside()
+            && self.wipers == Wipers::Off
+        {
+            self.told_of_rain = true;
+            let key = key_of(self.inputs.device(), "drive_wiper", "X");
+            self.outing
+                .say(fill("Hujan. Tekan {} untuk menyalakan wiper.", &[&key]));
         }
         if self.inputs.pressed("drive_shift_mode") {
             let mode = match self.car.vehicle.telemetry().mode {

@@ -1,7 +1,7 @@
 //! The player's car: a Jolt rigid body driven by `vehicle-core`.
 
 use crate::bike_model::{self, BikeModel};
-use crate::car_model::{CarModel, Lights};
+use crate::car_model::{CarModel, Lights, Wipers};
 use crate::convert::*;
 use crate::convoy::Mount;
 use crate::custom::Look;
@@ -330,8 +330,9 @@ impl Car {
 
     /// The camera sits where the driver's head is.
     pub fn first_person(&mut self, on: bool) {
-        if let Model::Bike(m) = &mut self.model {
-            m.first_person(on);
+        match &mut self.model {
+            Model::Bike(m) => m.first_person(on),
+            Model::Car(m) => m.look_through(on),
         }
     }
 
@@ -548,10 +549,14 @@ impl Car {
         self.senses
     }
 
-    /// Instruments, lamps and wipers.
-    pub fn show(&mut self, head: bool, daylight: bool, raining: bool, dt: f32) {
+    /// Instruments, lamps and wipers. `rain` is what falls on the car.
+    pub fn show(&mut self, head: bool, daylight: bool, wipers: Wipers, rain: f32, dt: f32) {
         let t = self.vehicle.telemetry();
-        let raining = raining && self.vehicle.ignition();
+        let wipers = if self.vehicle.ignition() {
+            wipers
+        } else {
+            Wipers::Off
+        };
         let head = head && self.vehicle.ignition();
         // Not stepped while a ship carries the car.
         let rpm = if self.vehicle.ignition() { t.rpm } else { 0.0 };
@@ -565,7 +570,7 @@ impl Car {
         match &mut self.model {
             Model::Car(m) => {
                 m.set_dials(speed, rpm, head);
-                m.wipe(raining, dt);
+                m.wipe(wipers, rain, t.speed.abs(), dt);
             }
             Model::Bike(m) => m.set_dials(speed, rpm, head),
         }
@@ -573,6 +578,14 @@ impl Car {
 
     pub fn node(&mut self) -> &mut Gd<Node3D> {
         self.model.root()
+    }
+
+    /// Water on the windscreen from 0 to 1; a motorcycle has none.
+    pub fn screen_water(&self) -> f32 {
+        match &self.model {
+            Model::Car(m) => m.screen_water(),
+            Model::Bike(_) => 0.0,
+        }
     }
 
     /// 0 to 1 over one pass of the wipers.

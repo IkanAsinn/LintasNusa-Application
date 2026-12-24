@@ -425,8 +425,14 @@ Suaranya potongan **rekaman CC0** dari lima unggahan di Freesound (`ASSETS.md`),
 
 ## D67. Mesin mobil dari rekaman
 
-Mesin yang dihitung terdengar seperti motor, jadi mobil, bus, dan truk memakai rekaman CC0 (`ASSETS.md`). Motor tetap dihitung.
+Mesin yang dihitung terdengar seperti motor, jadi mobil, bus, dan truk memakai rekaman mobil asli (`ASSETS.md`). Hampir semuanya CC0, satu CC BY 4.0 yang pembuatnya disebut di sana. Motor tetap dihitung.
 
-Rekamannya mesin yang putarannya naik dan turun. Setiap siklus mesin (dua putaran) di dalamnya ditandai lebih dulu di `engines.txt`, dari nada ledakannya. Saat main, dicari siklus yang direkam pada putaran terdekat, diputar sedikit lebih cepat atau lambat, lalu disambung ke siklus berikutnya di titik yang sama. Jadi warna suaranya ikut berubah menurut putaran, bukan satu rekaman yang ditarik-tarik.
+Rekamannya mesin yang putarannya naik dan turun, sebagian di dyno. Setiap siklus mesin (dua putaran) di dalamnya ditandai lebih dulu di `engines.txt`, dari nada ledakannya. Saat main, dicari tempat yang direkam pada putaran terdekat, lalu rekaman itu diputar menerus, sedikit lebih cepat atau lambat supaya pas. Kalau kecepatannya sudah harus ditekuk lebih dari 11%, tempat lain mengambil alih di titik siklus yang sama. Percobaan pertama menyambung potongan 0,3 detik secara acak, dan itu terdengar sintetis.
 
-Ada tiga kelompok: diesel kecil, diesel besar (di atas 4 liter), dan bensin. Diesel besar memakai dua truk berbeda untuk langsam dan digas, jadi warna suaranya berubah sedikit di antaranya. Mesin enam silinder bensin memakai rekaman empat silinder, karena rekaman enam silinder yang lisensinya jelas dan putarannya lengkap belum ditemukan.
+Ada empat kelompok: diesel kecil, diesel besar (di atas 4 liter), bensin empat silinder, dan bensin enam silinder. Diesel besar dan kedua mesin bensin memakai mobil lain untuk putaran rendah. Warna suara mesin bensin di putaran rendah didekatkan dengan filter ke rekaman utamanya. Semuanya 7 MB di dalam program.
+
+## D68. Hujan ringan, badai petir, dan air di kaca
+
+Ada tiga tingkat hujan: ringan, hujan, dan badai. Di badai, petir menyambar tiap 6 sampai 24 detik pada jarak 350 m sampai 6,9 km. Guntur menyusul dengan kecepatan suara (343 m/s), jadi jaraknya bisa dihitung dari jeda. Petir dekat memakai rekaman yang tajam, petir jauh rekaman yang bergemuruh. Letaknya acak dan tidak pernah mengenai apa pun: petir di sini cuma cuaca.
+
+Dari kamera luar, tetes air menempel dan mengalir di layar (`lens_drops.gdshader`) dan membiaskan gambar di belakangnya. Dari kabin tidak ada air di layar, karena airnya di kaca mobil. Wiper harus dinyalakan pemain sendiri (X, atau D-pad bawah) dan tidak pernah menyala otomatis. Saat hujan mulai, game mengingatkannya sekali. Karena D-pad bawah dipakai wiper, kualitas grafis di stik hanya bisa diganti saat jalan kaki.

@@ -129,6 +129,7 @@ const BINDINGS: &[Binding] = {
             Some(JoyButton::RIGHT_STICK),
         ),
         bind(Car, "drive_lights", &[Key::L], Some(JoyButton::B)),
+        bind(Car, "drive_wiper", &[Key::X], Some(JoyButton::DPAD_DOWN)),
         bind(Car, "drive_horn", &[Key::H], Some(JoyButton::LEFT_STICK)),
         bind(Car, "drive_reset", &[Key::R], Some(JoyButton::BACK)),
         bind(Car, "car_menu", &[Key::F], Some(JoyButton::DPAD_UP)),
@@ -224,12 +225,9 @@ const BINDINGS: &[Binding] = {
             Some(JoyButton::DPAD_LEFT),
         ),
         bind(World, "world_later", &[Key::T], Some(JoyButton::DPAD_RIGHT)),
-        bind(
-            World,
-            "graphics_quality",
-            &[Key::F4],
-            Some(JoyButton::DPAD_DOWN),
-        ),
+        bind(World, "graphics_quality", &[Key::F4], None),
+        // In the car this button is taken by the wipers.
+        bind(Foot, "foot_quality", &[], Some(JoyButton::DPAD_DOWN)),
         bind(World, "show_help", &[Key::F1], Some(JoyButton::START)),
     ]
 };
@@ -254,8 +252,10 @@ const HELP_CAR: &[HelpLine] = &[
     ("kamera", "C", "drive_camera"),
     ("menoleh", "B: ke belakang", "look"),
     ("lampu: otomatis, nyala, mati", "L", "drive_lights"),
+    ("wiper: mati, pelan, cepat", "X", "drive_wiper"),
     ("klakson", "H", "drive_horn"),
     ("kembali ke jalan", "R", "drive_reset"),
+    ("kualitas grafis", "F4", "graphics_quality"),
 ];
 const HELP_FOOT: &[HelpLine] = &[
     ("jalan", "W, A, S, D", "stick"),
@@ -265,6 +265,7 @@ const HELP_FOOT: &[HelpLine] = &[
     ("kembali ke mobil", "R", "foot_to_car"),
     ("peta besar", "N", "foot_map"),
     ("mode foto", "P", "foot_photo"),
+    ("kualitas grafis", "F4", "foot_quality"),
 ];
 const HELP_PHOTO: &[HelpLine] = &[
     ("ambil foto", "Spasi", "photo_shoot"),
@@ -282,7 +283,6 @@ const HELP_PHOTO: &[HelpLine] = &[
 const HELP_WORLD: &[HelpLine] = &[
     ("ganti cuaca", "V", "world_weather"),
     ("maju satu jam", "T", "world_later"),
-    ("kualitas grafis", "F4", "graphics_quality"),
     ("bantuan", "F1", "show_help"),
 ];
 
@@ -670,10 +670,11 @@ mod tests {
         for b in BINDINGS {
             let pedal = PEDAL_AXES.iter().any(|p| p.0 == b.action);
             assert!(
-                // The map and photo mode are in the menu of the car.
+                // The map and photo mode are in the menu of the car, and the
+                // quality has a button on foot.
                 b.button.is_some()
                     || pedal
-                    || ["map_big", "car_photo"].contains(&b.action)
+                    || ["map_big", "car_photo", "graphics_quality"].contains(&b.action)
                     || BY_STICK.contains(&b.action),
                 "{}",
                 b.action

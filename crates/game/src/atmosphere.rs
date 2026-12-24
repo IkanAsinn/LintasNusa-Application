@@ -3,6 +3,7 @@
 use crate::convert::to_godot;
 use crate::lang::tr;
 use crate::stops::PrayerTimes;
+use crate::storm::Flash;
 use geo::WorldPos;
 use glam::Vec3;
 use godot::classes::{
@@ -24,16 +25,20 @@ pub enum Weather {
     Clear,
     Cloudy,
     Overcast,
+    Drizzle,
     Rain,
+    Storm,
     Mist,
 }
 
 impl Weather {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Clear,
         Self::Cloudy,
         Self::Overcast,
+        Self::Drizzle,
         Self::Rain,
+        Self::Storm,
         Self::Mist,
     ];
 
@@ -42,7 +47,9 @@ impl Weather {
             Self::Clear => tr("Cerah"),
             Self::Cloudy => tr("Berawan"),
             Self::Overcast => tr("Mendung"),
+            Self::Drizzle => tr("Hujan ringan"),
             Self::Rain => tr("Hujan deras"),
+            Self::Storm => tr("Badai petir"),
             Self::Mist => tr("Berkabut"),
         }
     }
@@ -52,7 +59,9 @@ impl Weather {
             "clear" => Self::Clear,
             "cloudy" => Self::Cloudy,
             "overcast" => Self::Overcast,
+            "drizzle" => Self::Drizzle,
             "rain" => Self::Rain,
+            "storm" => Self::Storm,
             "mist" => Self::Mist,
             _ => return None,
         })
@@ -63,7 +72,9 @@ impl Weather {
             Self::Clear => [0.47, 0.0, 0.000_07, 0.0],
             Self::Cloudy => [0.56, 0.12, 0.000_10, 0.0],
             Self::Overcast => [0.80, 0.62, 0.000_25, 0.0],
+            Self::Drizzle => [0.86, 0.60, 0.000_45, 0.35],
             Self::Rain => [0.98, 0.78, 0.001_1, 1.0],
+            Self::Storm => [1.0, 0.90, 0.001_9, crate::effects::HEAVIEST],
             Self::Mist => [0.62, 0.25, 0.006_0, 0.0],
         };
         Sky {
@@ -95,6 +106,8 @@ pub struct Atmosphere {
     pub weather: Weather,
     now: Sky,
     pub wetness: f32,
+    /// Lightning at this moment.
+    pub flash: Flash,
     clock: f64,
     latitude: f64,
     /// Counts midnights, from 1.
@@ -125,7 +138,8 @@ impl Atmosphere {
             speed: 10.0,
             weather,
             now,
-            wetness: now.rain,
+            wetness: now.rain.min(1.0).sqrt(),
+            flash: Flash::default(),
             clock: 0.0,
             latitude,
             day: 1,
@@ -159,11 +173,19 @@ impl Atmosphere {
             d if d < 0.48 => Weather::Clear,
             d if d < 0.72 => Weather::Cloudy,
             d if d < 0.82 => Weather::Overcast,
-            d if d < 0.90 => Weather::Rain,
+            d if d < 0.87 => Weather::Drizzle,
+            d if d < 0.92 => Weather::Rain,
+            d if d < 0.95 => Weather::Storm,
             _ => Weather::Mist,
         };
     }
 
+    /// Lightning strikes while a storm is overhead.
+    pub fn storms(&self) -> bool {
+        self.weather == Weather::Storm && self.now.rain > 1.05
+    }
+
+    /// 1 in a usual downpour, more in a storm.
     pub fn rain(&self) -> f32 {
         self.now.rain
     }
@@ -176,7 +198,7 @@ impl Atmosphere {
 
     /// Lamps go on at dusk and in bad weather.
     pub fn needs_lights(&self) -> bool {
-        self.night() > 0.15 || self.now.rain > 0.4 || self.now.fog > 0.003
+        self.night() > 0.15 || self.now.rain > 0.25 || self.now.fog > 0.003
     }
 
     pub fn update(&mut self, camera: WorldPos, dt: f64) {
@@ -195,7 +217,8 @@ impl Atmosphere {
         follow(&mut self.now.rain, to.rain);
         // Roads get wet in half a minute and take minutes to dry.
         let (goal, seconds) = if self.now.rain > 0.1 {
-            (self.now.rain, 25.0)
+            // Even a drizzle wets a road, only not as deep.
+            (self.now.rain.min(1.0).sqrt(), 25.0)
         } else {
             (0.0, 150.0)
         };
@@ -237,6 +260,9 @@ impl Atmosphere {
 
         let tint = light * 0.35 + Vec3::new(0.40, 0.46, 0.52) * smooth(-0.12, 0.25, sun.y);
         let fog = tint * (1.0 - 0.55 * self.now.dark) + Vec3::new(0.004, 0.005, 0.008);
+        // Rain in the air lights up with the clouds.
+        let flash = self.flash.strength * (1.1 - 0.85 * night);
+        let fog = fog + Vec3::new(0.72, 0.80, 1.0) * 0.30 * flash;
         if let Some(m) = &mut self.material {
             let v3 = |v: Vec3| Vector3::new(v.x, v.y, v.z).to_variant();
             let sun_on_clouds = if day {
@@ -252,6 +278,8 @@ impl Atmosphere {
             m.set_shader_parameter("night", &night.to_variant());
             m.set_shader_parameter("cloud_time", &(self.clock as f32).to_variant());
             m.set_shader_parameter("fog_color", &v3(fog));
+            m.set_shader_parameter("flash", &flash.to_variant());
+            m.set_shader_parameter("flash_direction", &v3(self.flash.from));
             m.set_shader_parameter("fog_density", &self.now.fog.to_variant());
             // 32 bits are enough for the soft shapes of the clouds.
             let offset = Vector2::new(camera.east as f32, -camera.north as f32);
@@ -267,7 +295,9 @@ impl Atmosphere {
         e.set_fog_light_color(Color::from_rgb(fog.x, fog.y, fog.z).linear_to_srgb());
         e.set_fog_sun_scatter(0.15 * grey * cloud_shade);
         // Eyes adapt to the dark, up to a point.
-        let exposure = 0.82 + 2.73 * night + 0.35 * self.now.dark;
+        // The clouds of a storm are so thick that the day turns to dusk.
+        let storm = ((self.now.rain - 1.0) / 0.4).clamp(0.0, 1.0);
+        let exposure = (0.82 + 2.73 * night + 0.35 * self.now.dark) * (1.0 - 0.45 * storm);
         // A racing night is shown as a long exposure.
         let long = ((self.rush - 1.0) / 34.0).clamp(0.0, 1.0) as f32;
         e.set_tonemap_exposure(exposure * (1.0 + 1.9 * night * long));
@@ -277,7 +307,8 @@ impl Atmosphere {
         server.global_shader_parameter_set("night", &night.to_variant());
         let wind = 0.3 + 0.35 * self.now.dark + 0.4 * self.now.rain;
         server.global_shader_parameter_set("wind", &wind.to_variant());
-        server.global_shader_parameter_set("rain", &self.now.rain.to_variant());
+        // Surfaces cannot get wetter than in a downpour.
+        server.global_shader_parameter_set("rain", &self.now.rain.min(1.0).to_variant());
     }
 }
 

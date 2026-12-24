@@ -19,6 +19,41 @@ use vehicle_core::WHEELS;
 
 /// One pass of the wipers, there and back.
 const WIPE_SECONDS: f32 = 1.5;
+const FAST_WIPE_SECONDS: f32 = 0.95;
+/// Rest between two passes at the slow setting.
+const WIPE_PAUSE: f32 = 2.4;
+
+/// The switch of the wipers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wipers {
+    #[default]
+    Off,
+    Slow,
+    Fast,
+}
+
+impl Wipers {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Slow,
+            Self::Slow => Self::Fast,
+            Self::Fast => Self::Off,
+        }
+    }
+}
+
+/// Water on the windscreen of the player's car.
+#[derive(Clone, Copy, Debug)]
+struct Wetness {
+    /// How much there would be if nobody wiped, from 0 to 1.
+    water: f32,
+    /// How far drops have run, in metres of glass.
+    run: f32,
+    /// Share of the drops that are back in the wiped sector.
+    rest: f32,
+    /// Seconds since the last pass.
+    idle: f32,
+}
 /// How far they turn. The glass shader knows the same number.
 pub const WIPE_ANGLE: f32 = 1.62;
 
@@ -45,6 +80,11 @@ pub struct CarModel {
     wiper_length: f32,
     screen: Screen,
     wipe: f32,
+    wet: Wetness,
+    /// The glass with and without drops that bend the light.
+    glasses: [Gd<Shader>; 2],
+    glass_paint: Gd<ShaderMaterial>,
+    near: bool,
     lamps: Vec<(&'static str, Gd<MeshInstance3D>)>,
     beams: Vec<Gd<SpotLight3D>>,
     /// Everything that takes the paint, and the wheels with their own colour.
@@ -103,6 +143,10 @@ fn mount(extras: &Extras, name: &str) -> Vec3 {
 
 pub fn load<T: Inherits<godot::classes::Resource>>(path: &str) -> Option<Gd<T>> {
     ResourceLoader::singleton().load(path)?.try_cast().ok()
+}
+
+fn shader(name: &str) -> Gd<Shader> {
+    load(&format!("res://shaders/{name}.gdshader")).unwrap_or_else(Shader::new_gd)
 }
 
 pub fn material(shader: &str) -> Gd<ShaderMaterial> {
@@ -388,7 +432,7 @@ impl CarModel {
         ] {
             glass_material.set_shader_parameter(name, &value);
         }
-        glass.set_material_override(&glass_material.upcast::<Material>());
+        glass.set_material_override(&glass_material.clone().upcast::<Material>());
         root.add_child(&glass);
 
         let under = |parent: &mut Gd<Node3D>, name: &str| {
@@ -566,6 +610,15 @@ impl CarModel {
             wiper_length: fit.wiper_length,
             screen: fit.screen.clone(),
             wipe: 0.0,
+            wet: Wetness {
+                water: 0.0,
+                run: 0.0,
+                rest: 1.0,
+                idle: 0.0,
+            },
+            glasses: ["car_glass", "car_glass_near"].map(shader),
+            glass_paint: glass_material,
+            near: false,
             lamps,
             beams,
             coats,
@@ -668,16 +721,74 @@ impl CarModel {
         }
     }
 
-    /// The wipers finish their pass after the rain has stopped.
-    pub fn wipe(&mut self, raining: bool, dt: f32) {
-        if raining || self.wipe > 0.0 {
-            self.wipe += dt / WIPE_SECONDS;
+    /// The wipers finish their pass after they are switched off. `rain` falls
+    /// on the windscreen, `speed` in metres per second blows the drops up.
+    pub fn wipe(&mut self, wipers: Wipers, rain: f32, speed: f32, dt: f32) {
+        let wet = &mut self.wet;
+        let goal = rain.clamp(0.0, 1.0).powf(0.6);
+        // A wet screen dries slowly, faster in the wind of the drive.
+        let seconds = if goal > wet.water {
+            7.0 / (0.5 + rain)
+        } else {
+            45.0 / (1.0 + speed * 0.15)
+        };
+        wet.water += (goal - wet.water) * (1.0 - (-dt / seconds).exp());
+        wet.run = (wet.run + dt * (0.035 - 0.12 * ((speed - 12.0) / 18.0).clamp(0.0, 1.0))) % 500.0;
+        wet.rest += (1.0 - wet.rest) * (1.0 - (-dt * (0.04 + 0.30 * rain)).exp());
+        wet.idle += dt;
+
+        let moving = self.wipe > 0.0;
+        let due = match wipers {
+            Wipers::Off => false,
+            Wipers::Slow => wet.idle > WIPE_PAUSE,
+            Wipers::Fast => true,
+        };
+        if moving || due {
+            let pass = if wipers == Wipers::Fast {
+                FAST_WIPE_SECONDS
+            } else {
+                WIPE_SECONDS
+            };
+            self.wipe += dt / pass;
             if self.wipe >= 1.0 {
-                self.wipe = if raining { self.wipe - 1.0 } else { 0.0 };
+                self.wet.rest = 0.12;
+                self.wet.idle = 0.0;
+                self.wipe = if wipers == Wipers::Fast {
+                    self.wipe - 1.0
+                } else {
+                    0.0
+                };
             }
             let angle = WIPE_ANGLE * 0.5 * (1.0 - (self.wipe * 2.0 * PI).cos());
             self.pose_wipers(angle);
         }
+        let Wetness {
+            water, run, rest, ..
+        } = self.wet;
+        for (name, value) in [
+            ("screen_water", water),
+            ("screen_run", run),
+            ("wiper_rest", rest),
+        ] {
+            self.glass
+                .set_instance_shader_parameter(name, &value.to_variant());
+        }
+    }
+
+    /// Whether the camera is behind this glass. Drops then bend the light,
+    /// which costs a copy of the picture.
+    pub fn look_through(&mut self, inside: bool) {
+        let near = inside && self.wet.water > 0.02;
+        if near != self.near {
+            self.near = near;
+            let shader = &self.glasses[usize::from(near)];
+            self.glass_paint.set_shader(shader);
+        }
+    }
+
+    /// How much water is on the windscreen, from 0 to 1.
+    pub fn screen_water(&self) -> f32 {
+        self.wet.water
     }
 
     pub fn wiper(&self) -> f32 {

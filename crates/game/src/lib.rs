@@ -37,6 +37,7 @@ mod showroom;
 mod signals;
 mod sound;
 mod stops;
+mod storm;
 mod streamer;
 mod synth;
 mod traffic;

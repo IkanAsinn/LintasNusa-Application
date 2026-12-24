@@ -32,7 +32,13 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Mesin diesel kecil, "vw diesel engine" | `crates/game/assets/engines.wav` | [Freesound 448217](https://freesound.org/s/448217/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | Evilmikie | CC0 |
 | Mesin diesel besar saat langsam, "FORD LTL 9000_engine start and idle" | `crates/game/assets/engines.wav` | [Freesound 435656](https://freesound.org/s/435656/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | YellowJacketStudios | CC0 |
 | Mesin diesel besar saat digas, "truck large diesel or military tank APC …" | `crates/game/assets/engines.wav` | [Freesound 405086](https://freesound.org/s/405086/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | kyles | CC0 |
-| Mesin bensin, "Renault 19 underhood acceleration" | `crates/game/assets/engines.wav` | [Freesound 141240](https://freesound.org/s/141240/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | lovretta | CC0 |
+| Mesin bensin empat silinder, "DynoJet Scion FR-S" | `crates/game/assets/engines.wav` | [Freesound 183654](https://freesound.org/s/183654/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | dezoris | CC0 |
+| Mesin bensin empat silinder di putaran rendah, "CivicSI.Accelerating.Garage" | `crates/game/assets/engines.wav` | [Freesound 55385](https://freesound.org/s/55385/). Dipotong dari file pratinjaunya, kerasnya diratakan, warna suaranya didekatkan ke FR-S, mono 24 kHz | rfhache | CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ |
+| Mesin bensin empat silinder saat langsam, "Engine Idle" | `crates/game/assets/engines.wav` | [Freesound 818291](https://freesound.org/s/818291/). Dipotong dari file pratinjaunya, kerasnya diratakan, warna suaranya didekatkan ke FR-S, mono 24 kHz | microman502 | CC0 |
+| Mesin bensin enam silinder turbo, "Import car revs on Chassis Dyno with Turbo" | `crates/game/assets/engines.wav` | [Freesound 496171](https://freesound.org/s/496171/). Dipotong dari file pratinjaunya, kerasnya diratakan, mono 24 kHz | editboy23 | CC0 |
+| Mesin bensin enam silinder di putaran rendah, "Ford Ranger (2000) RPM variations outside 4 mics" | `crates/game/assets/engines.wav` | [Freesound 779214](https://freesound.org/s/779214/). Dipotong dari file pratinjaunya, kerasnya diratakan, warna suaranya didekatkan ke mobil dyno di atas, mono 24 kHz | YannSauvin | CC0 |
+| Petir dekat, "Closeup Thunder Strike 01" | `crates/game/assets/thunder.wav` | [Freesound 840628](https://freesound.org/s/840628/). Dipotong dari file pratinjaunya, mono 22,05 kHz | loganzsound | CC0 |
+| Guruh jauh, "Thunder (close up)" | `crates/game/assets/thunder.wav` | [Freesound 264826](https://freesound.org/s/264826/). Dipotong dari file pratinjaunya, mono 22,05 kHz | Martineerok | CC0 |
 
 ## Data peta
 
@@ -74,6 +80,6 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 ## Catatan
 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
-- Suara lain (mesin motor, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Rekamannya hanya telolet, rem angin, turbo, dan mesin mobil di tabel di atas. `engines.txt` berisi tanda awal setiap siklus mesin di `engines.wav`, dihitung dari rekaman itu.
+- Suara lain (mesin motor, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Rekamannya hanya telolet, rem angin, turbo, mesin mobil, dan guntur di tabel di atas. `engines.txt` berisi tanda awal setiap siklus mesin di `engines.wav`, dihitung dari rekaman itu.
 - Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Tulisannya digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
 - "SPBU Lintas Nusa", "Toko Singgah", operator feri "Lintas Nusa", dan "KMP Selat Mayang" adalah nama fiktif. Bentuk semua kendaraan tidak meniru kendaraan tertentu. Nama model asli hanya muncul sebagai teks pembanding "real life".
