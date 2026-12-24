@@ -2,12 +2,16 @@ extends Node
 ## Queues for the ferry, drives aboard, crosses, and drives off on the other
 ## island. In parts that can run at the same time:
 ## godot --headless --path godot --fixed-fps 60 res://scenes/ferry_test.tscn -- --traffic=2 --part=queue
-## The other parts are short, real, skip and travel.
+## The other parts are short, real, skip and travel. With --map it crosses
+## from that region.
 
 @onready var world: DriveWorld = $Drive/World
 
 var _failures := 0
 var _keys := {}
+## Names of the map and the port on the other side.
+var _map := ""
+var _port := ""
 
 
 func _ready() -> void:
@@ -20,6 +24,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--part="):
 			part = a.trim_prefix("--part=")
+	_map = world.ferry().other_map
+	_port = world.ferry().other_port
+	_check("there is another side", _map != "" and _port != "")
 	await call("_" + part)
 	print("ferry test, %s: %s" % [part, "passed" if _failures == 0 else "%d failed" % _failures])
 	get_tree().quit(1 if _failures else 0)
@@ -34,7 +41,7 @@ func _queue() -> void:
 	_check("nobody stands in somebody else", f.room > 0.4, f.room)
 	world.park_in_port(-16.5, 40.0, 0.0)
 	await _seconds(1.0)
-	_check("the yard is no wilderness", not world.ferry().off_road)
+	_check("the yard is no wilderness", world.ferry().off_road < 0.01)
 	_check("the car stands on it", absf(world.ferry().car.y - 3.7) < 0.1, world.ferry().car)
 	_check("the queue is noticed", world.hud().message.contains("antrean"), world.hud().message)
 	var least: float = f.room
@@ -72,7 +79,7 @@ func _queue() -> void:
 
 ## Steers through the yard over the link span by pressing the keys a player has.
 func _drive_aboard() -> void:
-	var line: Array[Vector2] = [Vector2(-16.0, -30.0), Vector2(-9.0, -16.0), Vector2(-2.0, -3.0), Vector2(-0.8, 12.0), Vector2(1.75, 32.0), Vector2(1.75, 130.0)]
+	var line: Array[Vector2] = [Vector2(-16.0, -30.0), Vector2(-9.0, -20.0), Vector2(-1.0, -9.0), Vector2(-0.8, 12.0), Vector2(1.75, 32.0), Vector2(1.75, 130.0)]
 	var stuck := 0.0
 	while stuck < 40.0:
 		stuck += 1.0 / Engine.physics_ticks_per_second
@@ -129,7 +136,7 @@ func _short() -> void:
 	await _seconds(44.0)
 	var f := world.ferry()
 	_check("the ship is past the middle", f.share > 0.5 and f.sailing, f)
-	_check("over the map of the other island", f.map.contains("Barat"), f.map)
+	_check("over the map of the other island", f.map == _map, f.map)
 	print("      changing islands took %.1f ms" % f.switched_ms)
 	await _seconds(6.0)
 	_check("and the player is back on deck", world.hud().mode == "foot", world.hud().mode)
@@ -158,7 +165,7 @@ func _real() -> void:
 	world.skip_crossing()
 	await _seconds(3.0)
 	f = world.ferry()
-	_check("the other island comes near", f.map.contains("Barat") and f.left < 101.0 and f.sailing, f)
+	_check("the other island comes near", f.map == _map and f.left < 101.0 and f.sailing, f)
 	await _until_arrival(110)
 	_check("and it is as late as it should be", absf(_hours(day, hour) - 1.85) < 0.25, _hours(day, hour))
 	await _drive_off()
@@ -177,7 +184,7 @@ func _skip() -> void:
 		await get_tree().process_frame
 	await _seconds(1.0)
 	var f := world.ferry()
-	_check("the other island is there", f.map.contains("Barat") and not f.sailing, f)
+	_check("the other island is there", f.map == _map and not f.sailing, f)
 	_check("two hours later", absf(_hours(day, hour) - 1.85) < 0.25, _hours(day, hour))
 	await _drive_off()
 
@@ -190,7 +197,7 @@ func _travel() -> void:
 	while not world.has_begun():
 		await get_tree().process_frame
 	await _seconds(1.0)
-	_check("the car is on a road", not world.ferry().off_road and world.hud().altitude > 0.0, world.hud())
+	_check("the car is on a road", world.ferry().off_road < 0.01 and world.hud().altitude > 0.0, world.hud())
 	var hour: float = world.hud().hour
 	var day: int = world.hud().day
 	count = world.travel(-1)
@@ -200,8 +207,8 @@ func _travel() -> void:
 	while not world.has_begun():
 		await get_tree().process_frame
 	await _seconds(1.0)
-	_check("the other island is among them", world.ferry().map.contains("Barat"), world.ferry().map)
-	_check("the car is on a road there", not world.ferry().off_road and world.hud().altitude > 0.0, world.hud())
+	_check("the other island is among them", world.ferry().map == _map, world.ferry().map)
+	_check("the car is on a road there", world.ferry().off_road < 0.01 and world.hud().altitude > 0.0, world.hud())
 	_check("time has passed", _hours(day, hour) > 1.8, _hours(day, hour))
 	await _hold(KEY_W, 4.0)
 	_check("and it drives", world.hud().speed_kmh > 15.0, world.hud().speed_kmh)
@@ -220,7 +227,7 @@ func _until_arrival(most: int) -> void:
 		most -= 1
 		await _seconds(1.0)
 	var f := world.ferry()
-	_check("the ship arrives", not f.sailing and f.port.contains("Barat"), f)
+	_check("the ship arrives", not f.sailing and f.port == _port, f)
 	await _seconds(8.0)
 	_check("and lets the ramp down", world.ferry().is_open)
 
@@ -257,7 +264,7 @@ func _drive_off() -> void:
 		_key(code, false)
 	var f := world.ferry()
 	_check("the car drives off over the ramp", f.yard >= 6.0 and absf(world.hud().altitude - 3.7) < 0.15, f)
-	_check("onto firm ground", not f.off_road)
+	_check("onto firm ground", f.off_road < 0.01)
 
 
 func _hours(day: int, hour: float) -> float:

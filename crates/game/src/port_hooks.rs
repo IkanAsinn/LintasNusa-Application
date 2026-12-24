@@ -154,6 +154,11 @@ impl DriveWorld {
         vdict! {
             "port" => &GString::from(h.name()),
             "map" => &GString::from(&d.streamer.manifest.name),
+            // Where the ship goes: the name of that map and of its port.
+            "other_map" => &GString::from(h.shore.as_ref().map_or("", |s| &s.manifest.name)),
+            "other_port" => &GString::from(
+                h.shore.as_ref().map_or("", |s| &s.manifest.ports[s.port].name),
+            ),
             "gate" => &GString::from(&format!("{:?}", h.gate)),
             "sailing" => voyage.is_some(),
             "share" => voyage.map_or(0.0, |v| v.share()),

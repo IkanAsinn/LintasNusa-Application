@@ -13,6 +13,7 @@ use godot::classes::{
     ShaderMaterial, Shape3D, light_3d::Param,
 };
 use godot::prelude::*;
+use map_format::sea::Quay;
 use map_format::{Port, RegionManifest, far_tile_mesh};
 use std::path::{Path, PathBuf};
 
@@ -343,7 +344,7 @@ pub struct Shore {
     pub manifest: RegionManifest,
     pub port: usize,
     /// The other port in the coordinates of this island.
-    pub frame: Frame,
+    pub quay: Quay,
     there: Mercator,
     here: Mercator,
     hills: Vec<(Gd<MeshInstance3D>, DVec2)>,
@@ -534,6 +535,10 @@ impl Harbour {
         self.ports[self.port].1
     }
 
+    pub fn quay(&self) -> Quay {
+        Quay::from(&self.ports[self.port].0)
+    }
+
     pub fn frame_index(&self) -> usize {
         self.port
     }
@@ -593,11 +598,9 @@ impl Harbour {
                 return Err(format!("{}: no port {to_port}", folder.display()));
             };
             let (there, here) = (manifest.island.projection(), self.here);
-            let mut frame = frame_of(port);
-            let p = here.forward(there.inverse(frame.at.plane()));
-            (frame.at.east, frame.at.north) = (p.x, p.y);
-            let far = read_far(&folder, &manifest)?;
             let to_here = |p: DVec2| here.forward(there.inverse(p));
+            let quay = Quay::from(port).mapped(to_here);
+            let far = read_far(&folder, &manifest)?;
             let mut hills = Vec::new();
             for y in 0..usize::from(far.chunks[1]) {
                 for x in 0..usize::from(far.chunks[0]) {
@@ -617,7 +620,7 @@ impl Harbour {
             Ok(Shore {
                 folder: folder.clone(),
                 port: to_port,
-                frame,
+                quay,
                 there,
                 here,
                 hills,

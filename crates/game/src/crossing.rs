@@ -317,7 +317,7 @@ impl Drive {
 
     fn route(&self) -> Option<Route> {
         let h = self.harbour.as_ref()?;
-        Some(Route::new(h.frame(), h.shore.as_ref()?.frame))
+        Some(Route::new(&h.quay(), &h.shore.as_ref()?.quay))
     }
 
     /// Ropes off. The car stays where it stands on the deck.

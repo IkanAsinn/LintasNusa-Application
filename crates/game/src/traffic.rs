@@ -18,7 +18,7 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use traffic_core::{Actor, Blinker, Class, Config, Eye, Kind, Traffic, Vehicle};
+use traffic_core::{Actor, Blinker, Class, Config, Eye, Kind, Space, Traffic, Vehicle};
 
 /// Physics layer of the vehicles of others.
 pub const TRAFFIC_LAYER: u32 = 8;
@@ -383,9 +383,14 @@ impl Others {
         let Some((at, along)) = found.map(|(lane, along)| (lane.at, along)) else {
             return Err(shell);
         };
+        let space = Space {
+            room: 6.0,
+            beside: 2.4,
+            junction: 30.0,
+        };
         let Some(id) = self
             .core
-            .put_between(kind, at, along, &actors(player), 6.0, 2.4)
+            .put_between(kind, at, along, &actors(player), space)
         else {
             return Err(shell);
         };

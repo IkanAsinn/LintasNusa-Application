@@ -3,16 +3,13 @@
 
 use geo::WorldPos;
 use glam::{DVec2, Quat, Vec3};
+pub use map_format::sea::BERTH;
+use map_format::sea::{Quay, ferry_course};
 
-/// Ship's middle at the berth, in front of the quay.
-pub const BERTH: f64 = 72.0;
 /// Nine knots.
 const CRUISE: f64 = 4.6;
 const GATHER: f64 = 0.03;
 const SLOW: f64 = 0.015;
-/// Straight out of the port and straight in.
-const OUT: f64 = 500.0;
-const IN: f64 = 900.0;
 const POINT_EVERY: f64 = 20.0;
 
 /// The short version: seconds as they are at both ends, pictures between.
@@ -59,6 +56,7 @@ impl Frame {
         Quat::from_rotation_y(-self.yaw as f32)
     }
 
+    #[cfg(test)]
     pub fn ahead(self) -> DVec2 {
         let (sin, cos) = self.yaw.sin_cos();
         DVec2::new(sin, cos)
@@ -102,23 +100,9 @@ pub struct Route {
 }
 
 impl Route {
-    /// `from` and `to` are the ports, both looking out to sea.
-    pub fn new(from: Frame, to: Frame) -> Self {
-        let start = from.berth().at.plane();
-        let end = to.berth().at.plane();
-        let a = start + from.ahead() * OUT;
-        let d = end + to.ahead() * IN;
-        let reach = (a.distance(d) * 0.3).min(3500.0);
-        let (b, c) = (a + from.ahead() * reach, d + to.ahead() * reach);
-        let mut rough = vec![start];
-        for i in 0..=400 {
-            let t = f64::from(i) / 400.0;
-            let u = 1.0 - t;
-            rough.push(
-                a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t),
-            );
-        }
-        rough.push(end);
+    /// Between two quays, whose ships lie in the frames of [`Frame::berth`].
+    pub fn new(from: &Quay, to: &Quay) -> Self {
+        let rough = ferry_course(from, to);
         let length: f64 = rough.windows(2).map(|w| w[0].distance(w[1])).sum();
         let count = (length / POINT_EVERY).ceil().max(1.0) as usize;
         let mut points = Vec::with_capacity(count + 1);
@@ -132,7 +116,7 @@ impl Route {
             let t = (s - before) / rough[i].distance(rough[i + 1]);
             points.push(rough[i].lerp(rough[i + 1], t));
         }
-        points.push(end);
+        points.push(rough[rough.len() - 1]);
         Self { points, length }
     }
 
@@ -416,6 +400,14 @@ mod tests {
     use super::*;
     use geo::Island;
 
+    fn quay(port: Frame) -> Quay {
+        Quay {
+            at: port.at.plane(),
+            ahead: port.ahead(),
+            channel: Vec::new(),
+        }
+    }
+
     fn ports() -> (Frame, Frame) {
         let port = |east, north, degrees: f64| Frame {
             at: WorldPos::new(east, north, 0.0),
@@ -446,7 +438,7 @@ mod tests {
     #[test]
     fn the_way_leaves_and_enters_ports_straight() {
         let (from, to) = ports();
-        let route = Route::new(from, to);
+        let route = Route::new(&quay(from), &quay(to));
         for s in [0.0, 50.0, 150.0, 300.0] {
             let here = from.to_local(route.at(s).at);
             assert!(here.x.abs() < 0.5, "{here} after {s} m");
@@ -477,7 +469,7 @@ mod tests {
             f.at.east += middle.x;
             f.at.north += middle.y;
         }
-        let mut voyage = Voyage::new(Route::new(from, to), Pace::Real);
+        let mut voyage = Voyage::new(Route::new(&quay(from), &quay(to)), Pace::Real);
         while !voyage.wants_other_plane() {
             voyage.advance(1.0);
         }
@@ -493,7 +485,7 @@ mod tests {
     #[test]
     fn real_time_is_about_two_hours_and_never_jumps() {
         let (from, to) = ports();
-        let mut voyage = Voyage::new(Route::new(from, to), Pace::Real);
+        let mut voyage = Voyage::new(Route::new(&quay(from), &quay(to)), Pace::Real);
         let mut before = voyage.frame();
         let (mut hours, mut seconds) = (0.0, 0.0);
         while !voyage.is_over() {
@@ -513,7 +505,7 @@ mod tests {
     #[test]
     fn the_short_version_takes_minutes_but_the_same_hours() {
         let (from, to) = ports();
-        let route = Route::new(from, to);
+        let route = Route::new(&quay(from), &quay(to));
         let whole = Voyage::hours(&route);
         let mut voyage = Voyage::new(route, Pace::Short);
         let dt = 1.0 / 60.0;
@@ -542,7 +534,7 @@ mod tests {
     fn skipping_ends_near_the_other_port() {
         let (from, to) = ports();
         for pace in [Pace::Short, Pace::Real] {
-            let route = Route::new(from, to);
+            let route = Route::new(&quay(from), &quay(to));
             let whole = Voyage::hours(&route);
             let mut voyage = Voyage::new(route, pace);
             let mut hours = voyage.advance(30.0);

@@ -14,4 +14,4 @@ mod traffic;
 pub use config::{Class, Config, Kind, Manners};
 pub use graph::{Graph, Lane};
 pub use random::Random;
-pub use traffic::{Actor, Blinker, Eye, Traffic, Vehicle};
+pub use traffic::{Actor, Blinker, Eye, Space, Traffic, Vehicle};

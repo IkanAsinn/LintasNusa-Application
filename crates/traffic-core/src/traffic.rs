@@ -13,6 +13,26 @@ const THINK_S: f64 = 0.1;
 /// Free road needed around a new vehicle.
 const ROOM: f64 = 32.0;
 
+/// Metres a new vehicle needs around it.
+#[derive(Clone, Copy, Debug)]
+pub struct Space {
+    /// To everybody else on its way.
+    pub room: f64,
+    /// Whoever passes further to the side than this is not in the way.
+    pub beside: f64,
+    /// Before the next junction. Whoever is slow needs less of that.
+    pub junction: f64,
+}
+
+impl Space {
+    /// For a vehicle that appears at full speed.
+    const AT_SPEED: Self = Self {
+        room: ROOM,
+        beside: f64::INFINITY,
+        junction: 70.0,
+    };
+}
+
 /// Somebody who is not steered here: the player.
 #[derive(Clone, Copy, Debug)]
 pub struct Actor {
@@ -496,19 +516,17 @@ impl Traffic {
 
     /// Puts a vehicle of a kind on a lane, unless there is no room for it.
     pub fn put(&mut self, kind: usize, at: LaneRef, along: f64, actors: &[Actor]) -> Option<u32> {
-        self.put_between(kind, at, along, actors, ROOM, f64::INFINITY)
+        self.put_between(kind, at, along, actors, Space::AT_SPEED)
     }
 
-    /// The same with `room` metres to everybody else, apart from those who pass
-    /// more than `beside` metres to the side.
+    /// The same with as much space as the caller finds enough.
     pub fn put_between(
         &mut self,
         kind: usize,
         at: LaneRef,
         along: f64,
         actors: &[Actor],
-        room: f64,
-        beside: f64,
+        space: Space,
     ) -> Option<u32> {
         let mut random = Random::new(self.random.bits());
         let (mut path, start) = {
@@ -519,7 +537,7 @@ impl Traffic {
         let limit = self.graph.lane(at)?.limit;
         path.extend(&self.graph, s + SIGHT, &mut random);
         // Not at the very end of a road, nor in or right before a junction.
-        let (from, to) = (s - 25.0, s + 70.0);
+        let (from, to) = (s - 25.0, s + space.junction);
         let crosses = |l: &crate::path::Leg| {
             l.kind == LaneKind::Connector
                 && l.junction != NO_JUNCTION
@@ -539,7 +557,7 @@ impl Traffic {
                 let (here, along) = path.at(s);
                 let away = (f + r) / 2.0 - here;
                 let side = away.truncate().perp_dot(along).abs();
-                side < beside && away.length() < room + (long + f.distance(r)) / 2.0
+                side < space.beside && away.length() < space.room + (long + f.distance(r)) / 2.0
             });
         if taken {
             return None;
