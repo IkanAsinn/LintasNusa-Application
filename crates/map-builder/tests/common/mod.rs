@@ -254,7 +254,7 @@ pub fn check_lane_ground(r: &Region) {
         }
         let w = [(1, 2), (2, 0), (0, 1)].map(|(i, j)| q[i].perp_dot(q[j]) / whole);
         let up = w[0] * t[0].z + w[1] * t[1].z + w[2] * t[2].z;
-        w.iter().all(|&w| w > -0.02) && (up - p.z).abs() < 0.35
+        w.iter().all(|&w| w > -0.02) && (up - p.z).abs() < 0.15
     };
     let (mut points, mut beside, mut bare) = (0, 0, Vec::new());
     for (id, chunk) in &r.chunks {

@@ -3,7 +3,7 @@
 use crate::coast::Coast;
 use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
 use crate::dem::{DemSheet, HeightField};
-use crate::junction::{Mouth, build_mouths};
+use crate::junction::{Mouth, build_mouths, settle_connectors};
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::Mapped;
 use crate::network::{Network, Selection, build_network, named_class};
@@ -162,6 +162,7 @@ pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built>
     crate::passing::mark_passing(&network, &mut roads);
     let clusters = cluster_junctions(&network, &roads);
     let mut graph = build_lanes(&network, &roads, &clusters);
+    settle_connectors(&mut graph, &roads, &mouths);
     let signs = read_signs(&osm, &projection, &network, &clusters);
     let (lights, too_big) = control_junctions(&network, &mut roads, &mut graph, &signs, &clusters);
     let pois = read_pois(&osm, &projection);

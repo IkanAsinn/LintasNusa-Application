@@ -33,7 +33,9 @@ pub fn smooth_plan(
     spacing: f64,
 ) -> Plan {
     let last = nodes.len() - 1;
-    let (base, node_index) = catmull_rom(nodes, 1.0);
+    let (guided, place) = keep_straights(nodes);
+    let (base, index) = catmull_rom(&guided, 1.0);
+    let node_index: Vec<usize> = place.iter().map(|&i| index[i]).collect();
     let span_of = |i: usize| node_index.partition_point(|&n| n <= i).clamp(1, last) - 1;
     let widest = spans.iter().map(|s| s.smoothing).fold(0.1, f64::max);
 
@@ -93,6 +95,44 @@ pub fn smooth_plan(
         from = n;
     }
     plan
+}
+
+/// A straight has only the nodes at its ends, however long it is, and a curve
+/// has many. So where a long span follows a short one, or turns a corner, a
+/// point on the long one keeps the bend from running on into the straight.
+/// Returns the points and the place of each node among them.
+fn keep_straights(nodes: &[DVec2]) -> (Vec<DVec2>, Vec<usize>) {
+    const LONG: f64 = 100.0;
+    const LEAST: f64 = 30.0;
+    /// Cosine of the turn at one node that no curve of long spans makes.
+    const CORNER: f64 = 0.87;
+    let span = |i: usize| nodes[i + 1] - nodes[i];
+    let (mut points, mut place) = (vec![nodes[0]], vec![0]);
+    for i in 0..nodes.len() - 1 {
+        let whole = span(i).length();
+        let guide = |neighbour: Option<DVec2>| {
+            let other = neighbour?;
+            let turn = other.normalize_or_zero().dot(span(i) / whole);
+            let reach = if turn < CORNER {
+                LEAST
+            } else {
+                other.length().max(LEAST)
+            };
+            (whole > LONG && whole > 3.0 * reach).then_some(reach / whole)
+        };
+        let before = guide(i.checked_sub(1).map(span));
+        let after = guide((i + 2 < nodes.len()).then(|| span(i + 1)));
+        let guides = [before, after.map(|t| 1.0 - t)];
+        points.extend(
+            guides
+                .iter()
+                .flatten()
+                .map(|&t| nodes[i].lerp(nodes[i + 1], t)),
+        );
+        points.push(nodes[i + 1]);
+        place.push(points.len() - 1);
+    }
+    (points, place)
 }
 
 /// Centripetal Catmull-Rom through every node. Returns samples about `step`
@@ -161,6 +201,44 @@ mod tests {
         (0..20)
             .map(|i| DVec2::new(f64::from(i) * 30.0, if i % 2 == 0 { 0.0 } else { 9.0 }))
             .collect()
+    }
+
+    #[test]
+    fn a_long_straight_after_a_bend_stays_straight() {
+        let mut nodes: Vec<DVec2> = (0..12)
+            .map(|i| DVec2::from_angle(f64::from(i) * 0.1).perp() * -1300.0)
+            .collect();
+        let end = nodes[11] + DVec2::from_angle(1.1) * 1700.0;
+        nodes.push(end);
+        let rule = SpanRule {
+            smoothing: 12.0,
+            max_shift: 8.0,
+        };
+        let count = nodes.len();
+        let no = vec![false; count];
+        let plan = smooth_plan(&nodes, &vec![rule; count - 1], &no, &no, 3.0);
+        let straight = &nodes[count - 2..];
+        let past = |p: &&DVec2| p.distance(nodes[count - 2]) > 200.0;
+        let far = |p: &DVec2| distance_to_line(*p, straight);
+        let most = plan.points[plan.points.len() - 400..]
+            .iter()
+            .filter(past)
+            .map(far)
+            .fold(0.0, f64::max);
+        assert!(most < 1.0, "{most} m beside the straight");
+    }
+
+    #[test]
+    fn a_corner_between_long_spans_does_not_swing_out() {
+        let nodes = [[0.0, 0.0], [200.0, 0.0], [200.0, 120.0], [400.0, 120.0]].map(DVec2::from);
+        let rule = SpanRule {
+            smoothing: 5.0,
+            max_shift: 3.0,
+        };
+        let plan = smooth_plan(&nodes, &[rule; 3], &[false; 4], &[false; 4], 3.0);
+        let far = |p: &DVec2| distance_to_line(*p, &nodes);
+        let most = plan.points.iter().map(far).fold(0.0, f64::max);
+        assert!(most < 4.0, "{most} m from the road");
     }
 
     fn distance_to_line(p: DVec2, line: &[DVec2]) -> f64 {

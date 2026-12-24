@@ -500,13 +500,14 @@ pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
     }
 }
 
-/// Finds where two roads lie side by side on one bridge.
+/// Finds where the edge of a bridge lies on the road beside it, where a railing
+/// would stand in the way.
 pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
     let nearby = Nearby::new(roads);
     let on_other = |c: usize, i: usize, side: f64| {
         let road = &roads[c];
-        let last = road.intervals.len() - 1;
-        if !road.attrs(i.min(last), attrs).bridge {
+        let mut touching = i.saturating_sub(1)..=i.min(road.intervals.len() - 1);
+        if !touching.any(|k| road.attrs(k, attrs).bridge) {
             return false;
         }
         let s = &road.stations[i];
@@ -514,10 +515,8 @@ pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
         nearby.around(edge).any(|(r, k)| {
             let n = roads[r].nearest_on(k, edge);
             let o = roads[r].at(k, n.t);
-            r != c
-                && roads[r].attrs(k, attrs).bridge
-                && n.distance < o.half_width + o.shoulder
-                && (o.up - s.up).abs() < 1.0
+            // One of two bridges often begins a little before the other.
+            r != c && n.distance < o.half_width + o.shoulder && (o.up - s.up).abs() < 1.0
         })
     };
     let all: Vec<Vec<[bool; 2]>> = (0..roads.len())

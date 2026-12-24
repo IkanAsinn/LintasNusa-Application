@@ -1,9 +1,11 @@
 //! Pavement where a side road meets the edge of a through road.
 
+use crate::lanes::Lane;
 use crate::network::Network;
 use crate::road::{Merge, Opening, Road, near};
 use glam::DVec2;
-use map_format::{PatchPart, SHOULDER_DROP};
+use map_format::{LaneKind, PatchPart, SHOULDER_DROP};
+use std::collections::BTreeMap;
 
 const ROWS: usize = 10;
 const COLUMNS: usize = 8;
@@ -67,6 +69,42 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
         }
     }
     mouths
+}
+
+/// Lays the ways through junctions on the pavement, which often dips or rises
+/// between the ends of the lanes they connect.
+pub fn settle_connectors(lanes: &mut [Lane], roads: &[Road], mouths: &[Mouth]) {
+    const CELL: f64 = 32.0;
+    /// More than this apart is another level.
+    const LEVEL: f64 = 1.5;
+    let cell = |p: DVec2| (p / CELL).floor().as_i64vec2();
+    let mut near: BTreeMap<[i64; 2], Vec<&Mouth>> = BTreeMap::new();
+    for mouth in mouths {
+        let [low, high] = mouth.extent();
+        let main = &roads[mouth.main].stations[mouth.main_intervals.clone()];
+        let reach = main.iter().map(|s| s.half_width).fold(0.0, f64::max) * 2.0;
+        let (low, high) = (cell(low - reach), cell(high + reach));
+        for x in low.x..=high.x {
+            for y in low.y..=high.y {
+                near.entry([x, y]).or_default().push(mouth);
+            }
+        }
+    }
+    for lane in lanes.iter_mut().filter(|l| l.kind == LaneKind::Connector) {
+        let last = lane.points.len() - 1;
+        for p in &mut lane.points[1..last] {
+            let around = near.get(&cell(p.plane()).to_array());
+            let pavement = around
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.pavement(roads, p.plane()))
+                .filter(|(_, up)| (up - p.up).abs() < LEVEL)
+                .min_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+            if let Some((_, up)) = pavement {
+                p.up = up;
+            }
+        }
+    }
 }
 
 /// The wedge of pavement between a road and another one that leaves it at a
@@ -441,6 +479,18 @@ impl Mouth {
             nearest = nearest.min(p.distance(a + d * t));
         }
         if inside { 0.0 } else { nearest }
+    }
+
+    /// Height of the pavement here, and which: 0 on the main road, 1 on the
+    /// patch beside it.
+    fn pavement(&self, roads: &[Road], p: DVec2) -> Option<(u8, f64)> {
+        let main = &roads[self.main];
+        let n = main.nearest_in(self.main_intervals.clone(), p);
+        if n.distance <= main.at(n.interval, n.t).half_width {
+            Some((0, main.surface(&n)))
+        } else {
+            (self.distance(p) < 0.3).then(|| (1, self.surface(p)))
+        }
     }
 
     /// A height that the patch never goes below within [`FLOOR_MARGIN`].
