@@ -1198,6 +1198,10 @@ def mast(b, at):
 # --- Ramps ------------------------------------------------------------------------
 
 
+# Thin edge of the ramp that lies on the link span, so nothing trips over it.
+LIP = (6.35, -0.298)
+
+
 def build_ramp():
     """Lowered ramp in its own frame: hinge at 0, reaching out to z = 6."""
     r = Zone()
@@ -1216,7 +1220,8 @@ def build_ramp():
         for s in (-1, 1):
             b.poly([(s * w, y(z0) - deep(z0), z0), (s * w, y(z1) - deep(z1), z1), (s * w, y(z1), z1), (s * w, y(z0), z0)], TEAL, PAINT, 0.8, (s, 0, 0))
             b.poly([(s * (w - 0.18), y(z0) + 0.006, z0), (s * w, y(z0) + 0.006, z0), (s * w, y(z1) + 0.006, z1), (s * (w - 0.18), y(z1) + 0.006, z1)], YELLOW, HAZARD, 0.6, (0, 1, 0))
-    b.poly([(-w, y(6) - deep(6), 6), (w, y(6) - deep(6), 6), (w, y(6), 6), (-w, y(6), 6)], DARK, ZINC, 0.8, (0, 0, 1))
+    b.poly([(-w, y(6), 6), (w, y(6), 6), (w, LIP[1], LIP[0]), (-w, LIP[1], LIP[0])], DARK, ZINC, 0.8, (0, 1, 0))
+    b.poly([(-w, y(6) - deep(6), 6), (w, y(6) - deep(6), 6), (w, LIP[1], LIP[0]), (-w, LIP[1], LIP[0])], DARK, ZINC, 0.8, (0, -1, 0))
     b.poly([(-w, -0.29, 0.02), (w, -0.29, 0.02), (w, 0, 0.02), (-w, 0, 0.02)], DARK, PAINT, 0.8, (0, 0, -1))
     # Girders below, seen when the ramp is up: they are then the face of the ship.
     for x in np.arange(-3.2, 3.3, 1.6):
@@ -1234,7 +1239,8 @@ def build_ramp():
         c.poly([(-w, y(z0) - deep(z0), z0), (w, y(z0) - deep(z0), z0), (w, y(z1) - deep(z1), z1), (-w, y(z1) - deep(z1), z1)], WHITE, out=(0, -1, 0.1))
         for s in (-1, 1):
             c.poly([(s * w, y(z0) - deep(z0), z0), (s * w, y(z1) - deep(z1), z1), (s * w, y(z1), z1), (s * w, y(z0), z0)], WHITE, out=(s, 0, 0))
-    c.poly([(-w, y(6) - deep(6), 6), (w, y(6) - deep(6), 6), (w, y(6), 6), (-w, y(6), 6)], WHITE, out=(0, 0, 1))
+    c.poly([(-w, y(6), 6), (w, y(6), 6), (w, LIP[1], LIP[0]), (-w, LIP[1], LIP[0])], WHITE, out=(0, 1, 0))
+    c.poly([(-w, y(6) - deep(6), 6), (w, y(6) - deep(6), 6), (w, LIP[1], LIP[0]), (-w, LIP[1], LIP[0])], WHITE, out=(0, -1, 0))
     c.poly([(-w, -0.29, 0), (w, -0.29, 0), (w, 0, 0), (-w, 0, 0)], WHITE, out=(0, 0, -1))
     return r, c
 
