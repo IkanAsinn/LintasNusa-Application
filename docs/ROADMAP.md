@@ -69,13 +69,13 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**, di ruas Bakauhe
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Garis jalan jadi terhadap OSM | 298 km. Selisih mendatar: median 0,14 m, 95% di bawah 1,03 m, 99% di bawah 2,00 m, terbesar 6,36 m | Titik tiap 5 m, tes `roads_lie_where_the_map_has_them` |
+| Garis jalan jadi terhadap OSM | 298 km. Selisih mendatar: median 0,14 m, 95% di bawah 1,04 m, 99% di bawah 2,00 m, terbesar 6,36 m | Titik tiap 5 m, tes `roads_lie_where_the_map_has_them` |
 | Jalan OSM yang tidak dibuat | 0,6%, satu jalan yang tidak tersambung | Sama |
 | Persilangan tidak sebidang | 34, beda tinggi terkecil 6,5 m | `report.txt` |
 | Bangunan | 21.141 berdiri. Dilewati: 1.379 terlalu kecil, 1.694 menutup jalan atau bangunan lain, 803 di tanah miring, 341 terlalu besar | `report.txt` |
 | Tanah menembus jalan, celah antar-chunk, bangunan di jalan | 0 | `real_region.rs` |
 | Autopilot | 65,5 km rute terpanjang satu arah dan 9,4 km arah sebaliknya, tidak pernah jatuh. Suspensi mentok 21 langkah di satu tempat | `--drive-test` headless, dibagi empat |
-| Lama build | 43 detik, RAM puncak 486 MB, 1.465 chunk, 72 MB | Build release, 4 inti. Dua build menghasilkan file yang sama persis |
+| Lama build | 47 detik, RAM puncak 486 MB (diukur sebelum pagar dan relasi ditambahkan), 1.465 chunk, 72 MB | Build release, 4 inti. Dua build menghasilkan file yang sama persis |
 | Beban gambar | 239 sampai 688 draw call, 0,60 sampai 1,77 juta segitiga | Kualitas rendah, sembilan sudut pandang, tanpa lalu lintas |
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
@@ -89,7 +89,7 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**.
 | Garis jalan jadi terhadap OSM | 28,4 km. Selisih mendatar: median 0,12 m, 95% di bawah 0,73 m, 99% di bawah 1,10 m. Terbesar 23 m di samping penggal jalan yang tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Jalan OSM yang tidak dibuat | 4,7%, semuanya penggal satu jalan kampung yang hanya tersambung lewat jalan kecil | Sama |
 | Tanjakan jembatan Panorama 1 sampai Panorama 2 | 4,8 km, naik dari 393 ke 865 m. 2,2 km di atas 10%, 0,65 km di atas 15%, paling curam 21,8% di garis tengah (rata-rata 20 m) | `cargo run --example climb` |
-| Berhenti di tanjakan 23,6% di lajur | Raizan dan bus bergeser 0 sampai 4,5 mm dalam 12 detik | `--drive-test` headless |
+| Berhenti di tanjakan 23,6% di lajur | Raizan dan bus tidak bergerak, truk tiga sumbu bergeser 4,5 mm dalam 12 detik | `--drive-test` headless |
 | Autopilot | 16,9 km naik dan 13,6 km turun dengan mobil, dibagi beberapa bagian. Bus dan truk tiga sumbu naik dan turun lewat tikungan Panorama 1 dan 2. Penyimpangan dari lajur di tikungan jepit paling besar 1,58 m (bus) | Sama |
 | Lalu lintas padat di tikungan | Lolos dari dua titik mulai | `traffic_test.tscn` |
 | Tanah menembus jalan, celah antar-chunk, bangunan atau pagar di jalan | 0. Jarak terkecil tanah ke permukaan jalan 4,9 cm | `real_region.rs` |

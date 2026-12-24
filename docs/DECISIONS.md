@@ -279,7 +279,7 @@ Yang dibangun adalah **jalan sebelum jalan layang selesai**. Di data OSM yang di
 Batas biasa jalan nasional (10%) meratakan tanjakannya, jadi `data/sitinjau/overrides.toml` menaikkannya:
 
 - Dari jembatan sebelum Panorama 1 sampai Panorama 2, garis tengah dibatasi 22%. Acuannya [Antara](https://sumbar.antaranews.com/berita/725921/fly-over-sitinjau-lauik-akan-atasi-masalah-gradien-dan-radius-tikungan): tanjakan paling besar 26%, radius tikungan sekitar 15 m. Di sisi dalam tikungan jepit jalurnya lebih pendek, sehingga lebih curam dari garis tengahnya.
-- Tinggi tanah dirata-ratakan sejauh 25 m (`profile_smoothing_m`, setelan baru per ruas). Dengan 15 m, pucuk pohon di data Copernicus terbaca sebagai naik turun kecil dan 5% jalan malah menurun. Dengan 25 m tinggal sekitar 1%.
+- Tinggi tanah dirata-ratakan sejauh 25 m (`profile_smoothing_m`, setelan baru per ruas). Data Copernicus naik turun kecil di sepanjang tanjakan, kemungkinan karena pucuk pohon. Dengan perataan 15 m, 6,0% titik jalan malah menurun. Dengan 25 m tinggal 2,7%.
 - Ruas di bawah dan di atasnya dibatasi 14%. Angka ini pertimbangan sendiri, tanpa sumber.
 
 Satu pembanding tinggi: dokumen desain jalan layang ([JICE](https://riset.unisma.ac.id/index.php/JICE/article/view/25099/17687)) menyebut titik awalnya 379,2 m, dan Copernicus memberi 382,9 m di sekitar tempat itu. Satu titik belum membuktikan seluruh tanjakan.

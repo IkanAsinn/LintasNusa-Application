@@ -2,7 +2,7 @@
 # Batasnya dinaikkan supaya bentuk menurut data tinggi tidak diratakan. Angka
 # acuan: tanjakan paling besar 26%, radius tikungan sekitar 15 m (Antara, 12
 # November 2025). Kelandaian di garis tengah dibatasi 22%: di sisi dalam
-# tikungan jepit jalurnya lebih pendek, jadi di sana sudah sekitar 26%.
+# tikungan jepit jalurnya lebih pendek, jadi lebih curam (terukur 23,6% di lajur).
 
 [ways."686055224"]
 max_grade = 0.14
