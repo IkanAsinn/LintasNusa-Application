@@ -584,7 +584,8 @@ fn the_atlas_follows_every_road() {
         }
     }
     assert!(atlas.roads.iter().all(|r| !r.name.is_empty()));
-    assert_eq!(atlas.places.len(), 4);
+    // Four from the fuel station and the mapped prayer room, three at the port.
+    assert_eq!(atlas.places.len(), 7);
 }
 
 #[test]
@@ -599,17 +600,19 @@ fn building_twice_gives_identical_files() {
 }
 
 #[test]
-fn committed_sample_matches_the_generator() {
+fn committed_samples_match_the_generator() {
     let dir = std::env::temp_dir().join(format!("lintas-nusa-sample-{}", std::process::id()));
-    map_builder::sample::write_sample(&dir).unwrap();
-    for entry in std::fs::read_dir(&dir).unwrap() {
-        let name = entry.unwrap().file_name();
-        let fresh = std::fs::read(dir.join(&name)).unwrap();
-        let committed = std::fs::read(source_dir().join(&name)).unwrap();
-        assert!(
-            fresh == committed,
-            "{name:?} differs; run `map-builder sample`"
-        );
+    map_builder::sample::write_samples(&dir).unwrap();
+    for name in [map_builder::sample::EAST, map_builder::sample::WEST] {
+        let committed = source_dir().join("..").join(name);
+        for entry in std::fs::read_dir(dir.join(name)).unwrap() {
+            let file = entry.unwrap().file_name();
+            let fresh = std::fs::read(dir.join(name).join(&file)).unwrap();
+            assert!(
+                fresh == std::fs::read(committed.join(&file)).unwrap(),
+                "{name}/{file:?} differs; run `map-builder sample`"
+            );
+        }
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }

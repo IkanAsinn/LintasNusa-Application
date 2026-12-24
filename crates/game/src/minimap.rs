@@ -50,6 +50,7 @@ impl Drive {
                 PlaceKind::Fuel => "S",
                 PlaceKind::Prayer => "M",
                 PlaceKind::Toilet => "T",
+                PlaceKind::Port => "P",
             };
             let at = on_paper(metres(place.at), from);
             stops.push(&vdict! { "sign" => sign, "at" => at }.to_variant());

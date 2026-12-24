@@ -3,6 +3,7 @@
 use crate::dem::HeightField;
 use crate::junction::Mouth;
 use crate::network::WayAttrs;
+use crate::port::Harbours;
 use crate::road::Road;
 use crate::site::Forecourts;
 use geo::{CHUNK_SIZE, ChunkId};
@@ -34,6 +35,7 @@ pub struct Ground<'a> {
     attrs: &'a [WayAttrs],
     mouths: &'a [Mouth],
     courts: &'a Forecourts,
+    harbours: &'a Harbours,
     index: BTreeMap<(i32, i32), Vec<(u32, u32)>>,
     reach: f64,
 }
@@ -45,12 +47,14 @@ enum Structure {
 }
 
 impl<'a> Ground<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         field: &'a HeightField,
         roads: &'a [Road],
         attrs: &'a [WayAttrs],
         mouths: &'a [Mouth],
         courts: &'a Forecourts,
+        harbours: &'a Harbours,
         reach: f64,
     ) -> Self {
         let mut index: BTreeMap<(i32, i32), Vec<(u32, u32)>> = BTreeMap::new();
@@ -76,6 +80,7 @@ impl<'a> Ground<'a> {
             attrs,
             mouths,
             courts,
+            harbours,
             index,
             reach,
         }
@@ -132,6 +137,9 @@ impl<'a> Ground<'a> {
                 target + x * (CUT_SLOPE + SLOPE_GROWTH * x),
             ));
         }
+        for e in self.harbours.earthworks(p, self.reach) {
+            limits.push((e.rank, Structure::None, e.low, e.high));
+        }
         // The nearest road decides last. At equal distance (the end of a
         // bridge) solid ground wins over the deck.
         limits.sort_by(|a, b| {
@@ -148,11 +156,20 @@ impl<'a> Ground<'a> {
                 h = mouth.floor(self.roads, p) - PAVEMENT_CLEARANCE;
             }
         }
-        h
+        h.min(self.harbours.basin(p))
     }
 
-    /// Distance from the nearest road or forecourt, up to the reach.
+    /// Distance from the nearest road, forecourt or port, up to the reach.
     pub fn road_distance(&self, p: DVec2) -> f64 {
+        self.pavement_distance(p).min(self.harbours.distance(p))
+    }
+
+    /// Distance from the nearest ferry port, 0 on its yard.
+    pub fn port_distance(&self, p: DVec2) -> f64 {
+        self.harbours.distance(p)
+    }
+
+    fn pavement_distance(&self, p: DVec2) -> f64 {
         let road = self.near(p).iter().map(|&(r, i)| {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
@@ -172,7 +189,9 @@ impl<'a> Ground<'a> {
     pub fn is_refined(&self, x: i64, y: i64) -> bool {
         let center = (DVec2::new(x as f64, y as f64) + 0.5) * BASE_SPACING;
         let half_diagonal = BASE_SPACING * std::f64::consts::FRAC_1_SQRT_2;
-        self.road_distance(center) < 2.6 + 2.0 * FINE_REACH + half_diagonal
+        // The ground in the middle of a yard is out of sight.
+        let edge = self.harbours.rim_distance(center);
+        self.pavement_distance(center).min(edge) < 2.6 + 2.0 * FINE_REACH + half_diagonal
     }
 
     fn normal(&self, p: DVec2, step: f64) -> [i8; 2] {

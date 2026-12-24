@@ -25,3 +25,13 @@ heading_deg = 350.0
 [spawn.at]
 lat = -8.590441233215
 lon = 105.5068118280344
+
+[[ports]]
+name = "Pelabuhan Contoh Timur"
+heading_deg = 180.0
+to = "sample_west"
+to_port = 0
+
+[ports.at]
+lat = -8.601257249107272
+lon = 105.51767911428207
