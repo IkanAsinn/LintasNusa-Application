@@ -8,6 +8,9 @@ pub struct ProfileInput<'a> {
     pub length: &'a [f64],
     /// Bridge or tunnel: ignore the ground.
     pub structure: &'a [bool],
+    /// Stations where a bridge is not a straight line between its ends: its
+    /// height is that of the ground there.
+    pub supports: &'a [usize],
     pub max_grade: &'a [f64],
     /// Standard deviation of the height smoothing, in metres.
     pub smoothing: &'a [f64],
@@ -29,7 +32,7 @@ pub fn solve(input: &ProfileInput) -> Profile {
         along[i] = along[i - 1] + input.length[i - 1];
     }
     let mut raw = input.ground.to_vec();
-    span_structures(&mut raw, &along, input.structure);
+    span_structures(&mut raw, &along, input.structure, input.supports);
 
     let station_smoothing: Vec<f64> = (0..n)
         .map(|i| {
@@ -39,7 +42,7 @@ pub fn solve(input: &ProfileInput) -> Profile {
         .collect();
     let mut h = smooth(&raw, &along, &station_smoothing, [None, None]);
     // Averaging pulls the ground next to a bridge into it, so straighten again.
-    span_structures(&mut h, &along, input.structure);
+    span_structures(&mut h, &along, input.structure, input.supports);
 
     // Climb available between stations; grade limits make this a distance.
     let climb: Vec<f64> = (0..n - 1)
@@ -66,8 +69,9 @@ pub fn solve(input: &ProfileInput) -> Profile {
     }
 }
 
-/// Straight line in height across every run of structure intervals.
-fn span_structures(h: &mut [f64], along: &[f64], structure: &[bool]) {
+/// Straight line in height across every run of structure intervals, from
+/// support to support.
+fn span_structures(h: &mut [f64], along: &[f64], structure: &[bool], supports: &[usize]) {
     let mut i = 0;
     while i < structure.len() {
         if !structure[i] {
@@ -75,7 +79,7 @@ fn span_structures(h: &mut [f64], along: &[f64], structure: &[bool]) {
             continue;
         }
         let start = i;
-        while i < structure.len() && structure[i] {
+        while i < structure.len() && structure[i] && (i == start || !supports.contains(&i)) {
             i += 1;
         }
         let (a, b) = (h[start], h[i]);
@@ -104,25 +108,32 @@ fn smooth(h: &[f64], along: &[f64], sigma: &[f64], ends: [Option<f64>; 2]) -> Ve
             (along[i as usize], h[i as usize])
         }
     };
-    let mut out: Vec<f64> = (0..n)
-        .map(|i| {
-            let reach = 3.0 * sigma[i];
-            let (mut sum, mut weight) = (h[i], 1.0);
-            // Symmetric window, so a straight slope stays unchanged at any spacing.
-            for k in 1..n as isize {
-                let (sa, ha) = at(i as isize - k);
-                let (sb, hb) = at(i as isize + k);
-                let d = ((along[i] - sa) + (sb - along[i])) / 2.0;
-                if d > reach {
-                    break;
-                }
-                let w = libm::exp(-0.5 * (d / sigma[i]) * (d / sigma[i]));
-                sum += w * (ha + hb);
-                weight += 2.0 * w;
+    let average = |i: usize| {
+        let reach = 3.0 * sigma[i];
+        let (mut sum, mut weight) = (h[i], 1.0);
+        // Symmetric window, so a straight slope stays unchanged at any spacing.
+        for k in 1..n as isize {
+            let (sa, ha) = at(i as isize - k);
+            let (sb, hb) = at(i as isize + k);
+            let d = ((along[i] - sa) + (sb - along[i])) / 2.0;
+            if d > reach {
+                break;
             }
-            sum / weight
-        })
-        .collect();
+            let w = libm::exp(-0.5 * (d / sigma[i]) * (d / sigma[i]));
+            sum += w * (ha + hb);
+            weight += 2.0 * w;
+        }
+        sum / weight
+    };
+    // Motorways are long enough to be worth all cores.
+    const PART: usize = 1500;
+    let parts: Vec<usize> = (0..n).step_by(PART).collect();
+    let mut out: Vec<f64> = if parts.len() == 1 {
+        (0..n).map(average).collect()
+    } else {
+        let part = |&from: &usize| (from..n.min(from + PART)).map(average).collect::<Vec<_>>();
+        crate::in_parallel(&parts, part).concat()
+    };
     if let Some(e) = ends[0] {
         out[0] = e;
     }
@@ -197,6 +208,7 @@ mod tests {
                 ground: &self.ground,
                 length: &vec![3.0; n],
                 structure: &self.structure,
+                supports: &[],
                 max_grade: &self.max_grade,
                 smoothing: &vec![25.0; n],
                 ends: self.ends,

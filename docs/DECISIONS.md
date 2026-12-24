@@ -347,3 +347,12 @@ File satu provinsi atau pulau hanya ada dalam format `.osm.pbf`. Pembacanya ditu
 Tes mengubah data Merak dan Sitinjau Lauik ke PBF lalu membangunnya lagi. Semua file peta keluar sama persis. Hanya `report.txt` yang berbeda, karena menghitung juga tempat di luar region.
 
 **Tebakan rupa bangunan memakai ID bangunan di OSM.** Sebelumnya dipakai nomor urutnya di file, sehingga satu bangunan yang ditambah atau tidak dibaca mengubah rupa semua bangunan sesudahnya. Akibatnya, rumah di peta yang sudah ada berganti rupa satu kali.
+
+## D50. Jembatan layang di kota
+
+Peta sampai Bandar Lampung berhasil dibangun, tetapi jembatan layangnya salah. Ada jembatan 9 m yang naik 100 m. Penyebabnya, jembatan dan jalan yang lewat di bawahnya sering bertemu di simpang yang sama, sehingga keduanya saling mengangkat tanpa batas. Sekarang:
+
+- **Jalan bawah tidak ikut naik.** Aturan "jalan berdampingan disamakan tingginya" tidak berlaku di sekitar persilangan tak sebidang. Dua jalan yang menyatu dianggap berpisah begitu salah satunya masuk jembatan, walaupun di peta aspalnya bertumpuk.
+- **Angkatannya terbatas**, paling tinggi 14 m. Kalau masih kurang, berturut-turut: jembatan diberi tumpuan di titik lintasnya sehingga bentuknya naik lalu turun, opritnya boleh 1,4 kali lebih curam dari batas kelasnya, dan simpang di ujungnya dinaikkan paling tinggi 5 m.
+
+Di antara 121 persilangan pada peta percobaan itu, ruang terendah naik dari -28 m menjadi 6,36 m. Bentuk jembatannya hasil hitungan dari letak di peta, bukan data tinggi asli.

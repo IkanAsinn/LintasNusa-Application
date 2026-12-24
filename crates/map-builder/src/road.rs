@@ -35,6 +35,14 @@ const MERGE_BLEND: f64 = 45.0;
 /// Room for the tallest vehicles under a bridge, the deck itself, and the
 /// crossfall of both roads, from centre line to centre line.
 const CLEARANCE: f64 = 5.1 + 1.1 + 0.3;
+/// A bridge that needs more than this starts too close to a junction. Without a
+/// limit, bridge and junction would lift each other for ever.
+const HIGHEST_LIFT: f64 = 14.0;
+/// Junctions up to this far from such a crossing are raised as well.
+const MOUND_REACH: f64 = 200.0;
+const HIGHEST_MOUND: f64 = 5.0;
+/// If all that is not enough, its ramps may be steeper than the class allows.
+const STEEPEST: f64 = 1.4;
 
 #[derive(Clone, Copy, Debug)]
 pub struct RoadStation {
@@ -261,13 +269,16 @@ pub fn build_roads(
         lifted.entry(o.upper).or_default().push(i);
     }
 
-    let companions = find_companions(&roads, &net.attrs);
+    let companions = find_companions(&roads, &net.attrs, &overpasses);
     let mut pulled: Vec<Vec<f64>> = roads.iter().map(|r| vec![0.0; r.stations.len()]).collect();
 
     // Side roads end at the height of the road they join. That road may itself
     // end on another one, and bridges follow the roads below them, so repeat
     // until nothing moves.
     let mut joint_height: BTreeMap<i64, f64> = BTreeMap::new();
+    // Junctions raised for a flyover that starts right behind them.
+    let mut mounds: BTreeMap<i64, f64> = BTreeMap::new();
+    let mut solved: Vec<Option<HeightInput>> = vec![None; roads.len()];
     for round in 0..60 {
         for c in 0..roads.len() {
             let ends = roads[c]
@@ -278,12 +289,39 @@ pub fn build_roads(
             for &i in lifted.get(&c).into_iter().flatten() {
                 overpasses[i].raise(&roads[c], &mut ground);
             }
+            for (node, &at) in &roads[c].passes {
+                if let Some(&height) = mounds.get(node) {
+                    let grade = roads[c].attrs(at.min(roads[c].intervals.len() - 1), &net.attrs);
+                    raise(&roads[c], &mut ground, [at; 2], height, grade.max_grade);
+                }
+            }
+            let own = || {
+                lifted
+                    .get(&c)
+                    .into_iter()
+                    .flatten()
+                    .map(|&i| &overpasses[i])
+            };
+            let mut steeper = vec![1.0f64; roads[c].intervals.len()];
+            own().for_each(|o| o.steepen(&roads[c], &mut steeper));
+            let supports: Vec<usize> = own().filter(|o| o.arched).map(|o| o.station[0]).collect();
             let beside = if round == 0 {
                 [Vec::new(), Vec::new()]
             } else {
                 [0, 1].map(|end| beside_main(&roads, c, end))
             };
-            solve_heights(&mut roads[c], ground, ends, beside, at_port(c), &net.attrs);
+            let input = HeightInput {
+                ground,
+                ends,
+                beside,
+                steeper,
+                supports,
+            };
+            // Most roads settle long before the last ones do.
+            if solved[c].as_ref() != Some(&input) {
+                solve_heights(&mut roads[c], &input, at_port(c), &net.attrs);
+                solved[c] = Some(input);
+            }
         }
         let mut moved = 0.0f64;
         for (&node, junction) in &net.junctions {
@@ -291,7 +329,8 @@ pub fn build_roads(
                 (Some((c, _)), _) => roads[c].stations[roads[c].passes[&node]].up,
                 (None, Some(&(c, end))) => {
                     let points = &net.chains[c].points;
-                    field.sample(points[end * (points.len() - 1)])
+                    let raised = mounds.get(&node).unwrap_or(&0.0);
+                    field.sample(points[end * (points.len() - 1)]) + raised
                 }
                 (None, None) => continue,
             };
@@ -301,8 +340,31 @@ pub fn build_roads(
         for o in &mut overpasses {
             let missing = CLEARANCE - o.clearance(&roads);
             if missing > 0.0 {
-                o.lift += missing * 1.1;
-                moved = moved.max(missing);
+                if o.lift < HIGHEST_LIFT {
+                    o.lift = (o.lift + missing * 1.1).min(HIGHEST_LIFT);
+                    moved = moved.max(missing);
+                    continue;
+                }
+                if !o.arched {
+                    (o.arched, o.lift) = (true, 0.0);
+                    moved = moved.max(missing);
+                    continue;
+                }
+                if o.steeper < STEEPEST {
+                    o.steeper = (o.steeper + 0.1).min(STEEPEST);
+                    moved = moved.max(missing);
+                }
+                let road = &roads[o.upper];
+                let along = road.stations[o.station[0]].along;
+                for (node, away) in road.ends.into_iter().zip([along, road.length() - along]) {
+                    if let Some(node) = node.filter(|_| away < MOUND_REACH) {
+                        let height = mounds.entry(node).or_default();
+                        if *height < HIGHEST_MOUND {
+                            *height = (*height + 0.5 * missing).min(HIGHEST_MOUND);
+                            moved = moved.max(missing);
+                        }
+                    }
+                }
             }
         }
         for (c, list) in companions.iter().enumerate() {
@@ -472,9 +534,25 @@ pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
 
 /// For every station the nearest road that runs beside it, if any. Both
 /// carriageways of a motorway and its ramps belong together over a wider gap
-/// than roads that only happen to be neighbours.
-fn find_companions(roads: &[Road], attrs: &[WayAttrs]) -> Vec<Vec<Companion>> {
+/// than roads that only happen to be neighbours. A flyover and the street below
+/// it do not.
+fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Vec<Companion>> {
     const PARALLEL: f64 = 0.94;
+    /// The ramps are this long, or a little less.
+    const RAMP: f64 = 170.0;
+    /// Roads that cross need different heights at least this far around.
+    const CROSSING: f64 = 250.0;
+    let mut flyover: Vec<Vec<bool>> = roads
+        .iter()
+        .map(|r| vec![false; r.stations.len()])
+        .collect();
+    for lift in lifts {
+        let stations = &roads[lift.upper].stations;
+        let [first, last] = lift.deck.map(|i| stations[i].along);
+        for (s, high) in stations.iter().zip(&mut flyover[lift.upper]) {
+            *high |= (first - RAMP..=last + RAMP).contains(&s.along);
+        }
+    }
     let nearby = Nearby::new(roads);
     let find = |c: usize, i: usize| {
         let road = &roads[c];
@@ -489,6 +567,16 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs]) -> Vec<Vec<Companion>> {
                 };
                 // Merging roads already share their height where they touch.
                 if other == c || joined(c, other) || joined(other, c) {
+                    return None;
+                }
+                if flyover[c][i] != flyover[other][k] {
+                    return None;
+                }
+                let crosses = |l: &Lift| {
+                    let pair = [l.upper, l.lower];
+                    (pair == [c, other] || pair == [other, c]) && l.at.distance(s.pos) < CROSSING
+                };
+                if lifts.iter().any(crosses) {
                     return None;
                 }
                 let n = roads[other].nearest_on(k, s.pos);
@@ -546,6 +634,11 @@ struct Lift {
     lift: f64,
     /// Steepest slope of the ramps on both sides.
     slope: f64,
+    /// Rises to the crossing and falls behind it, instead of straight from end
+    /// to end. For long bridges of which one end has to stay low.
+    arched: bool,
+    /// How far the ramps may exceed the grade limit of the road.
+    steeper: f64,
 }
 
 impl Lift {
@@ -575,6 +668,8 @@ impl Lift {
             deck,
             lift: 0.0,
             slope: 0.6 * road.attrs(near, attrs).max_grade,
+            arched: false,
+            steeper: 1.0,
         }
     }
 
@@ -584,20 +679,38 @@ impl Lift {
     }
 
     fn raise(&self, road: &Road, ground: &mut [f64]) {
-        if self.lift <= 0.0 {
-            return;
+        if self.lift > 0.0 {
+            let top = if self.arched {
+                [self.station[0]; 2]
+            } else {
+                self.deck
+            };
+            raise(road, ground, top, self.lift, self.slope);
         }
-        let along = |i: usize| road.stations[i].along;
-        let ramp = self.lift * std::f64::consts::FRAC_PI_2 / self.slope;
-        for i in 0..ground.len() {
-            let away = (along(self.deck[0]) - along(i))
-                .max(along(i) - along(self.deck[1]))
-                .max(0.0);
-            if away < ramp {
-                let share = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * away / ramp);
-                // Two bridges in a row share the ground between them.
-                ground[i] = ground[i].max(road.ground[i] + self.lift * share);
+    }
+
+    fn steepen(&self, road: &Road, steeper: &mut [f64]) {
+        let at = road.stations[self.station[0]].along;
+        for (s, more) in road.stations.iter().zip(steeper) {
+            if (s.along - at).abs() < MOUND_REACH {
+                *more = more.max(self.steeper);
             }
+        }
+    }
+}
+
+/// Raises the ground between two stations, with ramps on both sides.
+fn raise(road: &Road, ground: &mut [f64], top: [usize; 2], height: f64, slope: f64) {
+    let along = |i: usize| road.stations[i].along;
+    let ramp = height * std::f64::consts::FRAC_PI_2 / slope;
+    for i in 0..ground.len() {
+        let away = (along(top[0]) - along(i))
+            .max(along(i) - along(top[1]))
+            .max(0.0);
+        if away < ramp {
+            let share = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * away / ramp);
+            // Two bridges in a row share the ground between them.
+            ground[i] = ground[i].max(road.ground[i] + height * share);
         }
     }
 }
@@ -660,6 +773,18 @@ fn find_merges(net: &Network, roads: &mut [Road]) {
             let Some(mut merge) = find_merge(&roads[main], main, &roads[arm], end, node) else {
                 continue;
             };
+            // Where one is on a bridge and the other goes below, they have parted,
+            // also if they lie on top of each other on the map.
+            let same_level = |k: usize| {
+                let i = roads[arm].from_end(end, k);
+                let place = roads[arm].stations[i].pos;
+                let n = roads[main].nearest_in(near(&roads[main], merge.joint, k), place);
+                let own = roads[arm].attrs(i.min(roads[arm].intervals.len() - 1), &net.attrs);
+                own.bridge == roads[main].attrs(n.interval, &net.attrs).bridge
+            };
+            let parted = (1..merge.parts).find(|&k| !same_level(k));
+            merge.parts = parted.unwrap_or(merge.parts);
+            merge.opens = merge.opens.min(merge.parts);
             if let Some(other) = roads[arm].merges[1 - end] {
                 let room = roads[arm].intervals.len() - 1;
                 merge.parts = merge.parts.min(room.saturating_sub(other.parts)).max(1);
@@ -768,14 +893,28 @@ fn beside_main(roads: &[Road], c: usize, end: usize) -> Vec<f64> {
         .collect()
 }
 
-fn solve_heights(
-    road: &mut Road,
-    mut ground: Vec<f64>,
-    mut ends: [Option<f64>; 2],
+/// What the heights of a road follow from.
+#[derive(Clone, PartialEq)]
+struct HeightInput {
+    ground: Vec<f64>,
+    /// Heights of the junctions at the ends.
+    ends: [Option<f64>; 2],
+    /// Heights at the ends while the road runs beside the one it joins.
     beside: [Vec<f64>; 2],
-    at_port: [bool; 2],
-    attrs: &[WayAttrs],
-) {
+    /// Per interval, how far the grade limit may be exceeded.
+    steeper: Vec<f64>,
+    /// See [`ProfileInput::supports`].
+    supports: Vec<usize>,
+}
+
+fn solve_heights(road: &mut Road, input: &HeightInput, at_port: [bool; 2], attrs: &[WayAttrs]) {
+    let HeightInput {
+        mut ground,
+        mut ends,
+        beside,
+        steeper,
+        supports,
+    } = input.clone();
     let last = road.stations.len() - 1;
     for (height, _) in ends.iter_mut().zip(at_port).filter(|e| e.1) {
         *height = Some(port::LEVEL);
@@ -794,6 +933,9 @@ fn solve_heights(
         road.intervals.iter().map(|&(a, _)| f(&attrs[a])).collect()
     };
     let mut max_grade = per_interval(&|a| a.max_grade);
+    for (grade, more) in max_grade.iter_mut().zip(steeper) {
+        *grade *= more;
+    }
     for end in 0..2 {
         // Whoever merges keeps the speed, so there is no landing.
         if ends[end].is_none() || road.merges[end].is_some() {
@@ -824,6 +966,7 @@ fn solve_heights(
             ground: &ground,
             length: &length,
             structure: &structure,
+            supports: &supports,
             max_grade: &max_grade,
             smoothing: &per_interval(&|a| a.profile_smoothing),
             ends,
@@ -1051,4 +1194,84 @@ fn average(values: &[f64], along: &[f64], reach: f64) -> Vec<f64> {
             values[first..end].iter().sum::<f64>() / (end - first) as f64
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Overrides, RoadDefaults};
+    use crate::network::{Selection, build_network};
+    use crate::osm::{OsmData, Way};
+    use geo::{Island, LatLon};
+
+    /// A street with a flyover in its middle that starts 50 m from the crossing.
+    /// The street itself goes on right below the flyover.
+    #[test]
+    fn a_short_flyover_clears_the_street_without_lifting_it() {
+        let mut osm = OsmData::default();
+        // Metres to the east and to the north.
+        for (id, x, y) in [
+            (1, -900.0, 0.0),
+            (2, -50.0, 0.0),
+            (3, -35.0, 0.0),
+            (4, 200.0, 0.0),
+            (5, 215.0, 0.0),
+            (6, 900.0, 0.0),
+            (7, -40.0, 1.0),
+            (8, 0.0, 1.5),
+            (9, 205.0, 1.0),
+            (10, 0.0, -600.0),
+            (11, 0.0, 600.0),
+        ] {
+            let at = LatLon::new(-7.0 + y / 110_600.0, 110.0 + x / 110_500.0);
+            osm.nodes.insert(id, at);
+        }
+        let mut way = |id: i64, nodes: &[i64], tags: &[(&str, &str)]| {
+            let tags = tags.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.collect(),
+            });
+        };
+        way(1, &[1, 2], &[("highway", "trunk")]);
+        way(2, &[2, 3], &[("highway", "primary")]);
+        way(
+            3,
+            &[3, 4],
+            &[("highway", "primary"), ("bridge", "yes"), ("layer", "1")],
+        );
+        way(4, &[4, 5], &[("highway", "primary")]);
+        way(5, &[5, 6], &[("highway", "trunk")]);
+        way(6, &[2, 7, 8, 9, 5], &[("highway", "trunk")]);
+        way(7, &[10, 8, 11], &[("highway", "primary")]);
+        let projection = Island::Java.projection();
+        let net = build_network(
+            &osm,
+            &projection,
+            &RoadDefaults::load(None).unwrap(),
+            &Overrides::default(),
+            &Selection::default(),
+        )
+        .unwrap();
+        let middle = projection.forward(LatLon::new(-7.0, 110.0));
+        let far = DVec2::splat(1500.0);
+        let field = HeightField::from_fn(middle - far, middle + far, 0, |_| Some(10.0));
+        let (roads, overpasses) = build_roads(&net, &field, &[]);
+
+        assert!(!overpasses.is_empty());
+        for o in &overpasses {
+            assert!(o.clearance > 6.0, "{:.2} m of room", o.clearance);
+        }
+        for road in &roads {
+            for (i, s) in road.stations.iter().enumerate() {
+                let above = s.up - 10.0;
+                assert!((-1.0..16.0).contains(&above), "{above:.1} m above ground");
+                let near = i.min(road.intervals.len() - 1);
+                if s.pos.distance(middle) < 8.0 && !road.attrs(near, &net.attrs).bridge {
+                    assert!(above < 3.0, "the street is {above:.1} m above ground");
+                }
+            }
+        }
+    }
 }
