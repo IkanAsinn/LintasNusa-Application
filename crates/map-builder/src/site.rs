@@ -3,6 +3,7 @@
 
 use crate::network::Network;
 use crate::osm::OsmData;
+use crate::place::Extents;
 use crate::road::Road;
 use geo::{LatLon, Mercator};
 use glam::DVec2;
@@ -268,13 +269,9 @@ impl Forecourts {
     /// One per filling station that stands at a level enough road.
     pub fn plan(pois: &[Poi], net: &Network, roads: &[Road], reach: f64) -> Self {
         let mut out = Self::default();
+        let extents = Extents::new(roads);
         for poi in pois.iter().filter(|p| p.kind == PoiKind::Fuel) {
-            let nearest = roads
-                .iter()
-                .enumerate()
-                .map(|(r, road)| (r, road.nearest_in(road.drawn[0]..road.drawn[1], poi.at)))
-                .min_by(|a, b| a.1.distance.total_cmp(&b.1.distance));
-            let Some((r, n)) = nearest.filter(|(_, n)| n.distance < MAX_ROAD_DISTANCE) else {
+            let Some((r, n)) = extents.nearest(roads, poi.at, MAX_ROAD_DISTANCE) else {
                 continue;
             };
             let road = &roads[r];

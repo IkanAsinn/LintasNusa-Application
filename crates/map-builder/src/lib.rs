@@ -7,6 +7,7 @@
 
 pub mod alignment;
 pub mod build;
+pub mod clock;
 mod coast;
 pub mod config;
 pub mod dem;
@@ -18,6 +19,7 @@ pub mod network;
 pub mod osm;
 pub mod passing;
 pub mod pbf;
+mod place;
 pub mod port;
 pub mod profile;
 pub mod rails;
@@ -66,4 +68,26 @@ pub(crate) fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + S
     });
     results.sort_by_key(|r| r.0);
     results.into_iter().map(|r| r.1).collect()
+}
+
+/// The same, but goes through the items by place. Neighbours come soon after
+/// each other, so what is worked out for one is still there for the next. The
+/// results are in the order of the items.
+pub(crate) fn in_parallel_near<T: Sync, R: Send>(
+    items: &[T],
+    place: impl Fn(&T) -> glam::DVec2,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    const SQUARE: f64 = 2048.0;
+    let mut order: Vec<([i64; 2], usize)> = items
+        .iter()
+        .map(|t| (place(t) / SQUARE).floor())
+        .map(|c| [c.x as i64, c.y as i64])
+        .zip(0..)
+        .collect();
+    order.sort_unstable();
+    let found = in_parallel(&order, |&(_, i)| f(&items[i]));
+    let mut found: Vec<(usize, R)> = order.iter().map(|o| o.1).zip(found).collect();
+    found.sort_by_key(|r| r.0);
+    found.into_iter().map(|r| r.1).collect()
 }

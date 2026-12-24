@@ -6,6 +6,7 @@
 use crate::build::yaw_units;
 use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
+use crate::place::Extents;
 use crate::port::{self, Harbours};
 use crate::road::Road;
 use crate::signals::Pole;
@@ -197,6 +198,8 @@ pub struct Village {
     taken: BTreeMap<ChunkId, Vec<(DVec2, f64)>>,
     /// Place, height, direction, and whether a lamp hangs there.
     poles: Vec<(DVec2, f64, u16, bool)>,
+    /// Their indices by chunk.
+    poles_in: BTreeMap<ChunkId, Vec<usize>>,
     /// Indices of neighbouring poles.
     links: Vec<(usize, usize)>,
     /// Filling stations, prayer rooms and toilets.
@@ -228,6 +231,7 @@ impl Village {
             props: BTreeMap::new(),
             taken: BTreeMap::new(),
             poles: Vec::new(),
+            poles_in: BTreeMap::new(),
             links: Vec::new(),
             stops: 0,
             mapped: [0; 5],
@@ -275,6 +279,7 @@ impl Village {
         courts: &Forecourts,
         pois: &[Poi],
     ) {
+        let extents = Extents::new(roads);
         // Prayer rooms have their back to Mecca's side: the niche is there.
         let front_of_prayer = |p: DVec2| -qibla(projection.inverse(p));
         for court in &courts.list {
@@ -307,11 +312,8 @@ impl Village {
                 continue;
             };
             let to_road = || {
-                let nearest = roads
-                    .iter()
-                    .map(|r| (r, r.nearest_in(r.drawn[0]..r.drawn[1], poi.at)))
-                    .min_by(|a, b| a.1.distance.total_cmp(&b.1.distance));
-                nearest.map_or(DVec2::Y, |(r, n)| r.at(n.interval, n.t).pos - poi.at)
+                let nearest = extents.nearest(roads, poi.at, f64::INFINITY);
+                nearest.map_or(DVec2::Y, |(r, n)| roads[r].at(n.interval, n.t).pos - poi.at)
             };
             let front = match kind {
                 ObjectKind::PrayerRoom => front_of_prayer(poi.at),
@@ -756,6 +758,8 @@ impl Village {
             let index = self.poles.len();
             let lit = ground.settled(p) > 0.25;
             self.poles.push((p, up - 0.1, yaw_units(s.forward()), lit));
+            let id = ChunkId::containing(self.island, p);
+            self.poles_in.entry(id).or_default().push(index);
             if let Some(before) = last
                 && self.poles[before].0.distance(p) < MAX_SPAN
             {
@@ -774,12 +778,11 @@ impl Village {
                 ..placement(h.kind, h.at, h.up, h.yaw, 1.0, id)
             })
             .collect();
-        for &(p, up, yaw, lit) in &self.poles {
-            if ChunkId::containing(self.island, p) == id {
-                out.push(placement(ObjectKind::PowerPole, p, up, yaw, 1.0, id));
-                if lit {
-                    out.push(placement(ObjectKind::StreetLamp, p, up, yaw, 1.0, id));
-                }
+        for &i in self.poles_in.get(&id).into_iter().flatten() {
+            let (p, up, yaw, lit) = self.poles[i];
+            out.push(placement(ObjectKind::PowerPole, p, up, yaw, 1.0, id));
+            if lit {
+                out.push(placement(ObjectKind::StreetLamp, p, up, yaw, 1.0, id));
             }
         }
         out.extend(self.props.get(&id).into_iter().flatten());

@@ -84,7 +84,18 @@ impl Mercator {
     }
 
     pub fn inverse(&self, p: DVec2) -> LatLon {
-        let psi = (p.y + self.north0) / self.ak0;
+        LatLon::new(self.latitude(p.y), self.longitude(p.x))
+    }
+
+    /// Longitude in degrees, which depends on the way east alone.
+    pub fn longitude(&self, east: f64) -> f64 {
+        self.lon0 + (east / self.ak0).to_degrees()
+    }
+
+    /// Latitude in degrees, which depends on the way north alone. Slow: for a
+    /// grid, ask once per row.
+    pub fn latitude(&self, north: f64) -> f64 {
+        let psi = (north + self.north0) / self.ak0;
         let e = WGS84_E2.sqrt();
         // Fixed-point iteration; converges by a factor of about e^2 per step.
         let mut phi = 2.0 * libm::atan(libm::exp(psi)) - FRAC_PI_2;
@@ -93,7 +104,7 @@ impl Mercator {
             let corrected = psi + e * libm::atanh(es);
             phi = 2.0 * libm::atan(libm::exp(corrected)) - FRAC_PI_2;
         }
-        LatLon::new(phi.to_degrees(), self.lon0 + (p.x / self.ak0).to_degrees())
+        phi.to_degrees()
     }
 
     /// Projected metres per true ground metre at a latitude. 1.0 means no error.

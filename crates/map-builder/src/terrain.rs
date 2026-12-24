@@ -31,6 +31,8 @@ const FINE_REACH: f64 = FINE_SPACING * std::f64::consts::SQRT_2 + 0.1;
 const MOUNTAIN: f64 = 250.0;
 /// How far from the pavement slopes are cut bare.
 const ROAD_CUT: f64 = 14.0;
+/// Steeper ground than this is bare, if no forest holds it.
+const STEEP: f64 = 0.62;
 /// Steepest fill and cut close to the road.
 const FILL_SLOPE: f64 = 0.55;
 const CUT_SLOPE: f64 = 0.8;
@@ -51,6 +53,8 @@ pub struct Ground<'a> {
     mouths: &'a [Mouth],
     /// Mouths by place, with [`MOUTH_REACH`] around them.
     mouth_index: BTreeMap<(i32, i32), Vec<u32>>,
+    /// See [`Mouth::paved_extent`].
+    mouth_extents: Vec<[DVec2; 2]>,
     courts: &'a Forecourts,
     harbours: &'a Harbours,
     mapped: &'a Mapped,
@@ -128,6 +132,7 @@ impl<'a> Ground<'a> {
             attrs,
             mouths,
             mouth_index,
+            mouth_extents: mouths.iter().map(Mouth::paved_extent).collect(),
             courts,
             harbours,
             mapped,
@@ -151,12 +156,17 @@ impl<'a> Ground<'a> {
             .map_or(&[], Vec::as_slice)
     }
 
-    fn mouths_near(&self, p: DVec2) -> impl Iterator<Item = &'a Mouth> {
+    /// All mouths less than `reach` away, up to [`MOUTH_REACH`], and some more.
+    fn mouths_near(&self, p: DVec2, reach: f64) -> impl Iterator<Item = &'a Mouth> {
         let key = (p / INDEX_CELL).floor();
         let list = self.mouth_index.get(&(key.x as i32, key.y as i32));
-        list.into_iter()
-            .flatten()
-            .map(|&m| &self.mouths[m as usize])
+        let near = move |m: &usize| {
+            let [low, high] = self.mouth_extents[*m];
+            // Rounding must not hide one.
+            p.distance(p.clamp(low, high)) < reach + 1e-3
+        };
+        let list = list.into_iter().flatten().map(|&m| m as usize);
+        list.filter(near).map(|m| &self.mouths[m])
     }
 
     /// Distance to the edge of the nearest pavement that lies on the ground,
@@ -168,9 +178,9 @@ impl<'a> Ground<'a> {
                 return None;
             }
             let n = road.nearest_on(i as usize, p);
-            Some(n.distance - road.at(n.interval, n.t).half_width)
+            Some(n.distance - road.half_width(&n))
         });
-        near.chain(self.mouths_near(p).map(|m| m.distance(p)))
+        near.chain(self.mouths_near(p, self.reach).map(|m| m.distance(p)))
             .fold(self.reach, f64::min)
     }
 
@@ -184,15 +194,15 @@ impl<'a> Ground<'a> {
         for &(r, i) in self.near(p) {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
-            let s = road.at(n.interval, n.t);
-            let flat = s.half_width + s.shoulder + FINE_REACH;
+            let half_width = road.half_width(&n);
+            let flat = half_width + road.between(&n, |s| s.shoulder) + FINE_REACH;
             if n.distance > flat + self.reach {
                 continue;
             }
             let x = (n.distance - flat).max(0.0);
             let surface = road.surface(&n);
             // Who is nearer counts from the edge, and pavement comes first.
-            let edge = n.distance - s.half_width;
+            let edge = n.distance - half_width;
             let rank = if edge > 0.0 {
                 edge + USUAL_HALF_WIDTH
             } else {
@@ -248,7 +258,7 @@ impl<'a> Ground<'a> {
         for (_, _, low, high) in limits {
             h = h.max(low).min(high);
         }
-        let mouths = self.mouths_near(p);
+        let mouths = self.mouths_near(p, 1.5 + FINE_REACH);
         let floor = mouths
             .filter(|m| m.distance(p) < 1.5 + FINE_REACH)
             .map(|m| m.floor(self.roads, p).min(m.lowest(p, FINE_REACH)) - MOUTH_CLEARANCE)
@@ -295,9 +305,9 @@ impl<'a> Ground<'a> {
         let road = self.near(p).iter().map(|&(r, i)| {
             let road = &self.roads[r as usize];
             let n = road.nearest_on(i as usize, p);
-            n.distance - road.at(n.interval, n.t).half_width
+            n.distance - road.half_width(&n)
         });
-        let mouths = self.mouths_near(p).map(|m| m.distance(p));
+        let mouths = self.mouths_near(p, self.reach).map(|m| m.distance(p));
         road.chain(mouths)
             .chain([self.courts.distance(p)])
             .fold(self.reach, f64::min)
@@ -310,13 +320,6 @@ impl<'a> Ground<'a> {
         // The ground in the middle of a yard is out of sight.
         let edge = self.harbours.rim_distance(center);
         self.pavement_distance(center).min(edge) < 2.6 + 2.0 * FINE_REACH + half_diagonal
-    }
-
-    fn normal(&self, p: DVec2, step: f64) -> [i8; 2] {
-        let slope = |d: DVec2| (self.height(p + d) - self.height(p - d)) / (2.0 * step);
-        let (e, n) = (slope(DVec2::X * step), slope(DVec2::Y * step));
-        let length = (1.0 + e * e + n * n).sqrt();
-        pack_normal(-e / length, -n / length)
     }
 
     pub fn tile(&self, id: ChunkId) -> TerrainTile {
@@ -339,17 +342,19 @@ impl<'a> Ground<'a> {
             refined,
             patches: Vec::new(),
         };
+        let mut heights = Heights::new(self, origin);
         for y in 0..BASE_VERTS {
             for x in 0..BASE_VERTS {
                 let p = origin + DVec2::new(x as f64, y as f64) * BASE_SPACING;
+                let at = [x, y].map(|v| (v * FINE_PER_CELL) as i32);
                 let (cx, cy) = (x as i32, y as i32);
                 let fine = [(cx - 1, cy - 1), (cx, cy - 1), (cx - 1, cy), (cx, cy)]
                     .iter()
                     .any(|&(x, y)| tile.refined.get(x, y));
-                let step = if fine { FINE_SPACING } else { BASE_SPACING };
-                let normal = self.normal(p, step);
-                tile.heights.push(to_units(self.height(p)));
-                tile.classes.push(self.land_class(p, normal));
+                let normal = heights.normal(at, if fine { 1 } else { FINE_PER_CELL as i32 });
+                let height = heights.at(at);
+                tile.heights.push(to_units(height));
+                tile.classes.push(self.land_class_at(p, height, normal));
                 tile.normals.push(normal);
             }
         }
@@ -358,16 +363,14 @@ impl<'a> Ground<'a> {
                 if !tile.refined.get(x as i32, y as i32) {
                     continue;
                 }
-                let corner = origin + DVec2::new(x as f64, y as f64) * BASE_SPACING;
                 let at = |i: usize| {
                     let (fx, fy) = (i % FINE_VERTS, i / FINE_VERTS);
-                    corner + DVec2::new(fx as f64, fy as f64) * FINE_SPACING
+                    [x * FINE_PER_CELL + fx, y * FINE_PER_CELL + fy].map(|v| v as i32)
                 };
-                debug_assert_eq!(at(FINE_PER_CELL).x, corner.x + BASE_SPACING);
                 tile.patches.push(TerrainPatch {
                     cell: [x as u8, y as u8],
-                    heights: std::array::from_fn(|i| to_units(self.height(at(i)))),
-                    normals: std::array::from_fn(|i| self.normal(at(i), FINE_SPACING)),
+                    heights: std::array::from_fn(|i| to_units(heights.at(at(i)))),
+                    normals: std::array::from_fn(|i| heights.normal(at(i), 1)),
                 });
             }
         }
@@ -388,13 +391,17 @@ impl<'a> Ground<'a> {
         if forest && self.road_distance(p) > ROAD_CUT {
             0.80
         } else {
-            0.62
+            STEEP
         }
     }
 
     /// Guess from height, slope and noise. Real land use arrives with later data.
     pub fn land_class(&self, p: DVec2, normal: [i8; 2]) -> u8 {
-        let h = self.height(p);
+        self.land_class_at(p, self.height(p), normal)
+    }
+
+    /// The same where the height is known already.
+    pub fn land_class_at(&self, p: DVec2, h: f64, normal: [i8; 2]) -> u8 {
         let steep = f64::from(normal[0]).hypot(f64::from(normal[1])) / 127.0;
         let patchy = value_noise(p / 90.0) + 0.5 * value_noise(p / 31.0);
         if h < -0.3 {
@@ -403,7 +410,7 @@ impl<'a> Ground<'a> {
             land::SAND
         } else if self.road_distance(p) < 2.0 {
             land::VERGE
-        } else if steep > self.bare_slope(p) {
+        } else if steep > STEEP && steep > self.bare_slope(p) {
             land::ROCK
         } else if let Some(class) = self.mapped.land(p) {
             class
@@ -416,6 +423,50 @@ impl<'a> Ground<'a> {
         } else {
             land::GRASS
         }
+    }
+}
+
+/// Heights in and around one chunk, each worked out once: most are asked for
+/// again for the slopes beside them.
+struct Heights<'a> {
+    ground: &'a Ground<'a>,
+    origin: DVec2,
+    /// Not a number where nobody asked yet.
+    known: Vec<f64>,
+}
+
+impl<'a> Heights<'a> {
+    /// Slopes at the border reach one coarse cell into the next chunk.
+    const AROUND: i32 = FINE_PER_CELL as i32;
+    const SIDE: i32 = (BASE_CELLS * FINE_PER_CELL) as i32 + 1 + 2 * Self::AROUND;
+
+    fn new(ground: &'a Ground<'a>, origin: DVec2) -> Self {
+        Self {
+            ground,
+            origin,
+            known: vec![f64::NAN; (Self::SIDE * Self::SIDE) as usize],
+        }
+    }
+
+    /// `at` counts fine steps from the south-west corner. Such places have no
+    /// rounding error, so it does not matter from which chunk one looks.
+    fn at(&mut self, [x, y]: [i32; 2]) -> f64 {
+        let place = (y + Self::AROUND) * Self::SIDE + x + Self::AROUND;
+        let known = &mut self.known[place as usize];
+        if known.is_nan() {
+            let p = self.origin + DVec2::new(f64::from(x), f64::from(y)) * FINE_SPACING;
+            *known = self.ground.height(p);
+        }
+        *known
+    }
+
+    /// From the slope between the places `step` fine steps on either side.
+    fn normal(&mut self, [x, y]: [i32; 2], step: i32) -> [i8; 2] {
+        let wide = 2.0 * f64::from(step) * FINE_SPACING;
+        let e = (self.at([x + step, y]) - self.at([x - step, y])) / wide;
+        let n = (self.at([x, y + step]) - self.at([x, y - step])) / wide;
+        let length = (1.0 + e * e + n * n).sqrt();
+        pack_normal(-e / length, -n / length)
     }
 }
 

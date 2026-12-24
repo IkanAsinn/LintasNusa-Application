@@ -5,6 +5,7 @@ use crate::dem::HeightField;
 use crate::network::{Chain, Crossing, Network, WayAttrs};
 use crate::port::{self, RoadEnd};
 use crate::profile::{ProfileInput, solve};
+use crate::{in_parallel, in_parallel_near};
 use glam::DVec2;
 use map_format::RoadClass;
 use std::collections::BTreeMap;
@@ -143,6 +144,10 @@ pub struct Nearest {
 }
 
 impl Road {
+    pub fn start(&self) -> DVec2 {
+        self.stations[0].pos
+    }
+
     pub fn length(&self) -> f64 {
         self.stations.last().map_or(0.0, |s| s.along)
     }
@@ -190,6 +195,17 @@ impl Road {
         }
     }
 
+    /// The same as [`Road::at`], for the half width alone.
+    pub fn half_width(&self, n: &Nearest) -> f64 {
+        self.between(n, |s| s.half_width)
+    }
+
+    /// The same as [`Road::at`], for one value.
+    pub fn between(&self, n: &Nearest, value: impl Fn(&RoadStation) -> f64) -> f64 {
+        let [a, b] = [n.interval, n.interval + 1].map(|i| value(&self.stations[i]));
+        a + (b - a) * n.t
+    }
+
     /// Interval and position in it for a distance along the road.
     pub fn locate(&self, along: f64) -> (usize, f64) {
         let along = along.clamp(0.0, self.length());
@@ -204,13 +220,15 @@ impl Road {
 
     /// Height of the pavement plane, continued a little past the edges.
     pub fn surface(&self, n: &Nearest) -> f64 {
-        let s = self.at(n.interval, n.t);
-        let t = n.lateral.abs().min(s.half_width + EXTENSION);
-        s.up + t * if n.lateral < 0.0 {
-            s.left_slope
-        } else {
-            s.right_slope
-        }
+        let t = n.lateral.abs().min(self.half_width(n) + EXTENSION);
+        let slope = |s: &RoadStation| {
+            if n.lateral < 0.0 {
+                s.left_slope
+            } else {
+                s.right_slope
+            }
+        };
+        self.between(n, |s| s.up) + t * self.between(n, slope)
     }
 
     /// First and last station of the junction around a station on a through road.
@@ -252,9 +270,9 @@ pub fn build_roads(
 ) -> (Vec<Road>, Vec<Overpass>) {
     let at_port =
         |chain: usize| [0, 1].map(|end| ports.iter().any(|p| (p.chain, p.end) == (chain, end)));
-    let mut roads: Vec<Road> = (0..net.chains.len())
-        .map(|c| lay_out(net, c, field, at_port(c)))
-        .collect();
+    let chains: Vec<usize> = (0..net.chains.len()).collect();
+    let start = |&c: &usize| net.chains[c].points[0];
+    let mut roads = in_parallel_near(&chains, start, |&c| lay_out(net, c, field, at_port(c)));
     find_merges(net, &mut roads);
 
     let mut overpasses: Vec<Lift> = net
@@ -420,9 +438,7 @@ fn narrow_shoulders(roads: &mut [Road]) {
         });
         gaps[0].min(gaps[1])
     };
-    let all: Vec<Vec<f64>> = (0..roads.len())
-        .map(|c| (0..roads[c].stations.len()).map(|i| room(c, i)).collect())
-        .collect();
+    let all: Vec<Vec<f64>> = per_station(roads, room);
     for (road, room) in roads.iter_mut().zip(all) {
         for (i, s) in road.stations.iter_mut().enumerate() {
             // The stations around it as well: it is straight between them.
@@ -519,9 +535,10 @@ pub fn extend_bridges(roads: &mut [Road], attrs: &mut Vec<WayAttrs>) {
         })
     };
     let mut raised: Vec<(usize, usize)> = Vec::new();
-    for (c, road) in roads.iter().enumerate() {
+    let all = per_station(roads, |c, i| i < roads[c].intervals.len() && towers(c, i));
+    for ((c, road), high) in roads.iter().enumerate().zip(all) {
         let count = road.intervals.len();
-        let high: Vec<bool> = (0..count).map(|i| towers(c, i)).collect();
+        let high = &high[..count];
         for i in 0..count {
             // One more on each side, so that the ground can rise to the deck.
             let near = &high[i.saturating_sub(1)..(i + 2).min(count)];
@@ -563,13 +580,7 @@ pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
             r != c && n.distance < o.half_width + o.shoulder && (o.up - s.up).abs() < 1.0
         })
     };
-    let all: Vec<Vec<[bool; 2]>> = (0..roads.len())
-        .map(|c| {
-            (0..roads[c].stations.len())
-                .map(|i| [-1.0, 1.0].map(|side| on_other(c, i, side)))
-                .collect()
-        })
-        .collect();
+    let all = per_station(roads, |c, i| [-1.0, 1.0].map(|side| on_other(c, i, side)));
     for (road, shared) in roads.iter_mut().zip(all) {
         road.shared = shared;
     }
@@ -596,6 +607,11 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
             *high |= (first - RAMP..=last + RAMP).contains(&s.along);
         }
     }
+    let mut crossings: BTreeMap<[usize; 2], Vec<DVec2>> = BTreeMap::new();
+    for l in lifts {
+        let pair = [l.upper.min(l.lower), l.upper.max(l.lower)];
+        crossings.entry(pair).or_default().push(l.at);
+    }
     let nearby = Nearby::new(roads);
     let find = |c: usize, i: usize| {
         let road = &roads[c];
@@ -619,11 +635,11 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                 if flyover[c][i] != flyover[other][k] {
                     return None;
                 }
-                let crosses = |l: &Lift| {
-                    let pair = [l.upper, l.lower];
-                    (pair == [c, other] || pair == [other, c]) && l.at.distance(s.pos) < CROSSING
-                };
-                if lifts.iter().any(crosses) {
+                let mut crossed = crossings
+                    .get(&[c.min(other), c.max(other)])
+                    .into_iter()
+                    .flatten();
+                if crossed.any(|at| at.distance(s.pos) < CROSSING) {
                     return None;
                 }
                 let n = roads[other].nearest_on(k, s.pos);
@@ -654,20 +670,23 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|f| f.1)
     };
-    (0..roads.len())
-        .map(|c| {
-            let alone = |station| Companion {
-                station,
-                other: c,
-                interval: 0,
-                t: 0.0,
-                pull: 0.0,
-            };
-            (0..roads[c].stations.len())
-                .map(|i| find(c, i).unwrap_or(alone(i)))
-                .collect()
+    per_station(roads, |c, station| {
+        find(c, station).unwrap_or(Companion {
+            station,
+            other: c,
+            interval: 0,
+            t: 0.0,
+            pull: 0.0,
         })
-        .collect()
+    })
+}
+
+/// Asks something about every station of every road, on all cores.
+fn per_station<R: Send>(roads: &[Road], f: impl Fn(usize, usize) -> R + Sync) -> Vec<Vec<R>> {
+    let all: Vec<usize> = (0..roads.len()).collect();
+    in_parallel(&all, |&c| {
+        (0..roads[c].stations.len()).map(|i| f(c, i)).collect()
+    })
 }
 
 /// How much a bridge and the ground before it are raised.

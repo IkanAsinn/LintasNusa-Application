@@ -224,6 +224,10 @@ pub fn control_junctions(
             .lanes
             .push(l);
     }
+    let mut members: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for (&node, &leader) in clusters {
+        members.entry(leader).or_default().push(node);
+    }
     let (mut lights, mut too_big) = (Vec::new(), Vec::new());
     for (&node, number) in net.junctions.keys().zip(0..) {
         let Some(list) = approaches.remove(&number) else {
@@ -253,8 +257,8 @@ pub fn control_junctions(
         if signalled {
             too_big.push(node);
         }
-        let nodes = clusters.iter().filter(|c| *c.1 == node).map(|c| *c.0);
-        let main = main_sides(net, roads, &nodes.collect::<Vec<_>>(), number);
+        let nodes = members.get(&node).map_or(&[][..], Vec::as_slice);
+        let main = main_sides(net, roads, nodes, number);
         for a in &list {
             let side = (number, a.road, a.arm);
             if signs.yields.contains(&side) || !main.contains(&side) {

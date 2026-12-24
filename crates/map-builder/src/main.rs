@@ -1,6 +1,6 @@
 use geo::ChunkId;
 use map_builder::Result;
-use map_builder::build::{build_region, read_chunk, read_manifest, write_region};
+use map_builder::build::{build_into, read_chunk, read_manifest};
 use map_builder::config::RoadDefaults;
 use map_builder::sample;
 use std::path::{Path, PathBuf};
@@ -63,6 +63,7 @@ fn run() -> Result<()> {
         }
         "build" => {
             let args = Args::parse(rest, &["--source", "--out", "--roads"])?;
+            map_builder::clock::start();
             let defaults = RoadDefaults::load(args.get("--roads").map(Path::new))?;
             let jobs = if args.get("--source").or(args.get("--out")).is_some() {
                 let source = args.path("--source", "data/sample");
@@ -96,9 +97,8 @@ fn build(jobs: &[(PathBuf, PathBuf)], defaults: &RoadDefaults) -> Result<()> {
             .iter()
             .map(|(source, out)| {
                 scope.spawn(move || {
-                    let built = build_region(source, defaults)?;
-                    write_region(&built, out)?;
-                    Ok((built.report, built.chunks.len()))
+                    let built = build_into(source, defaults, out)?;
+                    Ok((built.report, built.manifest.chunks.len()))
                 })
             })
             .collect();

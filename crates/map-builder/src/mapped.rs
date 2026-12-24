@@ -34,6 +34,8 @@ pub struct Footprint {
 
 struct Area {
     class: u8,
+    /// Corners of the rectangle around it.
+    extent: [DVec2; 2],
     outline: Vec<DVec2>,
     holes: Vec<Vec<DVec2>>,
 }
@@ -116,6 +118,7 @@ impl Mapped {
         let far = DVec2::splat(f64::INFINITY);
         let low = outline.iter().copied().fold(far, DVec2::min);
         let high = outline.iter().copied().fold(-far, DVec2::max);
+        let extent = [low, high];
         let (low, high) = (cell(low, LAND_CELL), cell(high, LAND_CELL));
         let index = self.areas.len() as u32;
         for y in low.1..=high.1 {
@@ -125,6 +128,7 @@ impl Mapped {
         }
         self.areas.push(Area {
             class,
+            extent,
             outline,
             holes,
         });
@@ -134,8 +138,11 @@ impl Mapped {
     pub fn land(&self, p: DVec2) -> Option<u8> {
         let list = self.index.get(&cell(p, LAND_CELL))?;
         let mut areas = list.iter().rev().map(|&i| &self.areas[i as usize]);
-        let inside =
-            |a: &&Area| contains(&a.outline, p) && !a.holes.iter().any(|hole| contains(hole, p));
+        let inside = |a: &&Area| {
+            p.clamp(a.extent[0], a.extent[1]) == p
+                && contains(&a.outline, p)
+                && !a.holes.iter().any(|hole| contains(hole, p))
+        };
         areas.find(inside).map(|a| a.class)
     }
 

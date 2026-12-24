@@ -628,6 +628,14 @@ impl Mouth {
         })
     }
 
+    /// The same around all of the pavement: some of a folded mouth lies beside
+    /// its outline.
+    pub fn paved_extent(&self) -> [DVec2; 2] {
+        let [low, high] = self.extent();
+        let points = self.vertices.iter().map(|v| v.0);
+        points.fold([low, high], |[low, high], p| [low.min(p), high.max(p)])
+    }
+
     pub fn center(&self) -> DVec2 {
         self.outline.iter().sum::<DVec2>() / self.outline.len() as f64
     }

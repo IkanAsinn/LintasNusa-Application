@@ -2,8 +2,10 @@
 //! drop. The second kind is an estimate, because few rails are mapped.
 
 use crate::build::yaw_units;
+use crate::in_parallel_near;
 use crate::junction::{EdgePoint, Mouth};
 use crate::network::Network;
+use crate::place::Index;
 use crate::road::Road;
 use crate::scenery::Village;
 use crate::site::Forecourts;
@@ -42,6 +44,13 @@ impl Rails {
         village: &Village,
         mapped: &[Vec<DVec2>],
     ) -> Self {
+        let mut index = Index::default();
+        for (m, line) in mapped.iter().enumerate() {
+            for w in line.windows(2) {
+                let reach = DVec2::splat(MAPPED_REACH);
+                index.add(m, [w[0].min(w[1]) - reach, w[0].max(w[1]) + reach]);
+            }
+        }
         let place = |road: &Road, i: usize, side: usize| -> bool {
             let a = road.attrs(i, &net.attrs);
             if a.bridge || a.tunnel || road.in_junction(i) || road.in_junction(i + 1) {
@@ -57,9 +66,9 @@ impl Rails {
             {
                 return false;
             }
-            if mapped
-                .iter()
-                .any(|line| distance_to(line, p) < MAPPED_REACH)
+            if index
+                .at(p)
+                .any(|m| distance_to(&mapped[m], p) < MAPPED_REACH)
             {
                 return true;
             }
@@ -77,7 +86,7 @@ impl Rails {
             let drop = s.up - ground.height(p + s.right * sign * LOOK_BEHIND);
             drop > if outside { DROP_IN_TURN } else { DROP }
         };
-        let all = roads.iter().map(|road| {
+        let all = in_parallel_near(roads, Road::start, |road| {
             [0, 1].map(|side| {
                 let drawn = road.drawn[0]..road.drawn[1];
                 let mut row: Vec<bool> = (0..road.intervals.len())
@@ -120,7 +129,7 @@ impl Rails {
                 row
             })
         });
-        Self(all.collect())
+        Self(all)
     }
 
     /// Is there a rail on this side (-1 left, 1 right) of a station?
@@ -181,12 +190,16 @@ impl Rails {
                 }
             }
         }
+        let mut index = Index::default();
+        for (m, mouth) in mouths.iter().enumerate() {
+            index.add(m, mouth.extent());
+        }
         let edges = mouths.iter().enumerate();
         for (m, [a, b]) in edges.flat_map(|(m, x)| x.open_edge.iter().map(move |e| (m, e))) {
             // Yet another road may join right there.
             let taken = [a.at, (a.at + b.at) / 2.0, b.at].iter().any(|&p| {
-                let mut others = mouths.iter().enumerate().filter(|o| o.0 != m);
-                others.any(|(_, o)| {
+                let mut others = index.at(p).filter(|&o| o != m).map(|o| &mouths[o]);
+                others.any(|o| {
                     let [low, high] = o.extent();
                     p.clamp(low, high) == p && o.distance(p) == 0.0
                 })

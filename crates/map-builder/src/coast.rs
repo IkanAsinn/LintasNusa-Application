@@ -42,57 +42,68 @@ impl Coast {
         self.segments.is_empty()
     }
 
-    /// Is there sea at each `first + i * step` on the line `y`? `None` where no
-    /// coast crosses that line at all.
-    fn row(&self, y: f64, xs: impl Iterator<Item = f64>) -> Option<Vec<bool>> {
-        let mut crossings: Vec<Crossing> = self
-            .segments
-            .iter()
-            .filter(|[a, b]| (a.y > y) != (b.y > y))
-            .map(|[a, b]| Crossing {
-                x: a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x),
-                sea_to_the_east: b.y > a.y,
-            })
-            .collect();
-        crossings.sort_by(|a, b| a.x.total_cmp(&b.x));
-        let first = crossings.first()?;
-        let west_of_all = !first.sea_to_the_east;
-        let mut next = 0;
-        let mut sea = west_of_all;
-        Some(
-            xs.map(|x| {
-                while next < crossings.len() && crossings[next].x <= x {
-                    sea = crossings[next].sea_to_the_east;
-                    next += 1;
+    /// The coast as seen from `count` lines from west to east, `spacing` apart.
+    /// The first starts at `corner`.
+    pub fn rows(&self, corner: DVec2, spacing: f64, count: usize) -> Rows {
+        // Mapped points never lie on this odd offset.
+        let north = |r: usize| corner.y + r as f64 * spacing + 1e-4;
+        let mut crossings: Vec<Vec<Crossing>> = vec![Vec::new(); count];
+        for [a, b] in &self.segments {
+            let near = |y: f64| (y - corner.y) / spacing;
+            let low = (near(a.y.min(b.y)) - 2.0).max(0.0) as usize;
+            let high = (near(a.y.max(b.y)) + 2.0).max(0.0) as usize;
+            for r in low..(high + 1).min(count) {
+                let y = north(r);
+                if (a.y > y) != (b.y > y) {
+                    crossings[r].push(Crossing {
+                        x: a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x),
+                        sea_to_the_east: b.y > a.y,
+                    });
                 }
-                sea
-            })
-            .collect(),
-        )
-    }
-
-    /// Sea or land for a grid of points, row by row from the south-west corner.
-    pub fn grid(&self, corner: DVec2, spacing: f64, columns: usize, rows: usize) -> Vec<bool> {
-        // A row without any coast is all sea or all land, like the end of the
-        // nearest row that has some.
-        let mut out: Vec<Option<Vec<bool>>> = (0..rows)
-            .map(|r| {
-                // Mapped points never lie on this odd offset.
-                let y = corner.y + r as f64 * spacing + 1e-4;
-                self.row(y, (0..columns).map(|c| corner.x + c as f64 * spacing))
-            })
-            .collect();
-        let known: Vec<(usize, bool)> = (0..rows)
-            .filter_map(|r| Some((r, *out[r].as_ref()?.first()?)))
-            .collect();
-        for r in 0..rows {
-            if out[r].is_some() {
-                continue;
             }
-            let nearest = known.iter().min_by_key(|(k, _)| k.abs_diff(r));
-            out[r] = Some(vec![nearest.is_some_and(|&(_, sea)| sea); columns]);
         }
-        out.into_iter().flatten().flatten().collect()
+        for row in &mut crossings {
+            row.sort_by(|a, b| a.x.total_cmp(&b.x));
+        }
+        let mut rows = Rows {
+            crossings,
+            whole: vec![false; count],
+        };
+        // A row without any coast is all sea or all land, like the west end of
+        // the nearest row that has some.
+        let known: Vec<(usize, bool)> = (0..count)
+            .filter(|&r| !rows.crossings[r].is_empty())
+            .map(|r| (r, rows.is_sea(r, corner.x)))
+            .collect();
+        for r in 0..count {
+            let after = known.partition_point(|k| k.0 < r);
+            let around = [after.checked_sub(1), Some(after)];
+            let around = around.into_iter().flatten().filter_map(|i| known.get(i));
+            rows.whole[r] = around.min_by_key(|k| k.0.abs_diff(r)).is_some_and(|k| k.1);
+        }
+        rows
+    }
+}
+
+/// See [`Coast::rows`].
+#[derive(Clone, Debug, Default)]
+pub struct Rows {
+    /// From west to east.
+    crossings: Vec<Vec<Crossing>>,
+    /// Whether a row without crossings is sea.
+    whole: Vec<bool>,
+}
+
+impl Rows {
+    pub fn is_sea(&self, row: usize, x: f64) -> bool {
+        let crossings = &self.crossings[row];
+        let Some(first) = crossings.first() else {
+            return self.whole[row];
+        };
+        match crossings.partition_point(|c| c.x <= x) {
+            0 => !first.sea_to_the_east,
+            passed => crossings[passed - 1].sea_to_the_east,
+        }
     }
 }
 
@@ -121,8 +132,8 @@ mod tests {
 
     #[test]
     fn land_is_on_the_left_of_the_line() {
-        let grid = coast().grid(DVec2::ZERO, 5.0, 21, 21);
-        let sea = |x: usize, y: usize| grid[y / 5 * 21 + x / 5];
+        let rows = coast().rows(DVec2::ZERO, 5.0, 21);
+        let sea = |x: usize, y: usize| rows.is_sea(y / 5, x as f64);
         assert!(!sea(0, 25) && !sea(40, 25), "mainland");
         assert!(sea(60, 25) && sea(100, 25), "open water");
         assert!(!sea(85, 25), "island");

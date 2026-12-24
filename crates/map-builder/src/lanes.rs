@@ -245,14 +245,16 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
         }
     }
 
-    let joints: BTreeSet<Joint> = groups
-        .iter()
-        .flat_map(|g| [g.from, g.to])
-        .flatten()
-        .map(|(j, _)| j)
-        .collect();
+    // Who meets at each joint, in the order of the groups.
+    let mut joints: BTreeMap<Joint, Vec<&Group>> = BTreeMap::new();
+    for g in &groups {
+        let ends: BTreeSet<Joint> = [g.from, g.to].into_iter().flatten().map(|e| e.0).collect();
+        for joint in ends {
+            joints.entry(joint).or_default().push(g);
+        }
+    }
     let inner = InnerRoads::new(net, roads, clusters);
-    for joint in joints {
+    for (joint, groups) in joints {
         let at = |side: Option<(Joint, u8)>| side.filter(|s| s.0 == joint).map(|s| s.1);
         for a in &groups {
             let Some(arm_in) = at(a.to) else { continue };
@@ -285,7 +287,7 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                 }
             };
             let ranked: Vec<(u8, &Group)> =
-                groups.iter().filter_map(|b| Some((rank(b)?, b))).collect();
+                groups.iter().filter_map(|&b| Some((rank(b)?, b))).collect();
             let best = ranked.iter().map(|r| r.0).min();
             let exits = ranked.into_iter().filter(|r| Some(r.0) == best);
             let mut connectors = Vec::new();

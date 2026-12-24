@@ -4,7 +4,7 @@
 mod writer;
 
 use geo::LatLon;
-use map_builder::build::{build_region, write_region};
+use map_builder::build::build_into;
 use map_builder::config::RoadDefaults;
 use map_builder::osm::{Area, OsmData, Relation, Way};
 use map_builder::pbf::{Along, Wanted, read};
@@ -203,7 +203,7 @@ fn check_same_map(name: &str) {
     let defaults = RoadDefaults::load(None).unwrap();
     let maps = [&source, &copy].map(|from| {
         let to = copy.with_file_name(if from == &copy { "pbf" } else { "xml" });
-        write_region(&build_region(from, &defaults).unwrap(), &to).unwrap();
+        build_into(from, &defaults, &to).unwrap();
         let mut files = BTreeMap::new();
         collect(&to, &to, &mut files);
         // It counts everything in the source, and PBF leaves out what lies far
