@@ -720,7 +720,8 @@ impl INode3D for DriveWorld {
         d.signals
             .update(&d.streamer, view, origin, d.clock, d.atmosphere.night());
         d.road_signs.update(&d.streamer, view.plane(), origin);
-        let movers = d.movers();
+        // The car joins the world once its surroundings are loaded.
+        let movers = if d.started { d.movers() } else { Vec::new() };
         let night = d.atmosphere.night();
         d.tolls
             .update(&d.streamer, view, origin, dt as f32, night, &movers);

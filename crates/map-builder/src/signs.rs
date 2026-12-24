@@ -299,7 +299,10 @@ impl Planner<'_> {
                 let (i, t) = road.locate(along);
                 let a = road.attrs(i, &self.net.attrs);
                 let drawn = (road.drawn[0]..road.drawn[1]).contains(&i);
-                if a.bridge || a.tunnel || a.toll || !drawn || road.in_junction(i) {
+                // Before a bend in a two-way road may come a one-way part of it.
+                let own = f64::from(direction(road, i, &self.net.attrs));
+                let against = own != 0.0 && own != sense;
+                if a.bridge || a.tunnel || a.toll || !drawn || against || road.in_junction(i) {
                     return None;
                 }
                 let s = road.at(i, t);

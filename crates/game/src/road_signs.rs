@@ -46,13 +46,13 @@ pub struct Plate {
     indices: Vec<i32>,
 }
 
-/// Letters for boards: the font of the engine, bolder.
+/// Letters for boards: the font of the engine, half bold. Made bolder still, the
+/// outlines of M, N, and W cross themselves and the letters go missing.
 pub fn letter_font() -> Gd<Font> {
     let mut font = FontVariation::new_gd();
     if let Some(base) = ThemeDb::singleton().get_fallback_font() {
         font.set_base_font(&base);
     }
-    font.set_variation_embolden(0.55);
     font.upcast()
 }
 

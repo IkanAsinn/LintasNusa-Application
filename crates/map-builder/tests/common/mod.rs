@@ -540,17 +540,21 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
 }
 
 pub fn check_village(r: &Region) {
-    let mut roads: BTreeMap<ChunkId, Vec<(DVec2, DVec2, f64)>> = BTreeMap::new();
+    // Start, way along, and pavement on the left and on the right.
+    let mut roads: BTreeMap<ChunkId, Vec<(DVec2, DVec2, [f64; 2])>> = BTreeMap::new();
     for (id, chunk) in &r.chunks {
         for strip in &chunk.roads {
             for pair in strip.stations.windows(2) {
                 let [a, b] = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
-                let width = pair.iter().flat_map(|s| s.paved_width_m());
-                let width = width.fold(0.0, f64::max);
-                roads.entry(*id).or_default().push((a, b - a, width));
+                let [s, e] = [0, 1].map(|i| pair[i].paved_width_m());
+                let widths = [0, 1].map(|side| s[side].max(e[side]));
+                roads.entry(*id).or_default().push((a, b - a, widths));
             }
         }
     }
+    let width = |start: DVec2, along: DVec2, widths: [f64; 2], p: DVec2| {
+        widths[usize::from((p - start).perp_dot(along) > 0.0)]
+    };
     let (mut things, mut closest, mut on_road) = (0, f64::INFINITY, Vec::new());
     for (id, chunk) in &r.chunks {
         for o in &chunk.objects {
@@ -578,10 +582,11 @@ pub fn check_village(r: &Region) {
                 for j in 0..=8 {
                     let (x, y) = (f64::from(i) / 4.0 - 1.0, f64::from(j) / 8.0);
                     let p = at + right * half * x + ahead * (y * (back + front) - back);
-                    for (start, along, width) in &near {
+                    for (start, along, widths) in &near {
                         let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
                         let nearest = start + along * t.clamp(0.0, 1.0);
-                        gap = gap.min(nearest.distance(p) - width);
+                        let wide = width(*start, *along, *widths, p);
+                        gap = gap.min(nearest.distance(p) - wide);
                     }
                 }
             }
@@ -597,10 +602,11 @@ pub fn check_village(r: &Region) {
             let [a, b] = [rail.from, rail.to].map(|p| p.to_world(id.origin()).plane());
             rails += a.distance(b);
             let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
-            for (start, along, width) in around.filter_map(|id| roads.get(&id)).flatten() {
+            for (start, along, widths) in around.filter_map(|id| roads.get(&id)).flatten() {
                 for p in [a, (a + b) / 2.0] {
                     let t = (p - start).dot(*along) / along.length_squared().max(1e-9);
-                    let gap = (start + along * t.clamp(0.0, 1.0)).distance(p) - width;
+                    let wide = width(*start, *along, *widths, p);
+                    let gap = (start + along * t.clamp(0.0, 1.0)).distance(p) - wide;
                     nearest_rail = nearest_rail.min(gap);
                     // The railing of a bridge stands on the outer edge of its
                     // shoulder, and none is narrower than 0.15 m.
