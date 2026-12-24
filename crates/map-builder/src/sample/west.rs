@@ -109,7 +109,7 @@ pub(super) fn write(dir: &Path) -> Result<()> {
             ],
         }),
         bounds: canvas.bounds(),
-        osm: OSM_FILE.into(),
+        osm: vec![OSM_FILE.into()],
         dem: vec!["dem.tif".into()],
         overrides: None,
         max_hole_cells: 600,

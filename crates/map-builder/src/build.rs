@@ -6,7 +6,7 @@ use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths};
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::Mapped;
-use crate::network::{Network, Selection, build_network};
+use crate::network::{Network, Selection, build_network, named_class};
 use crate::port::Harbours;
 use crate::rails::Rails;
 use crate::road::{Opening, Overpass, Road, find_shared_decks};
@@ -14,7 +14,7 @@ use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
 use crate::site::{Forecourts, read_pois};
 use crate::terrain::{Ground, far_position};
-use crate::{Result, in_file, osm};
+use crate::{Result, in_file, in_parallel, osm, pbf};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
 use glam::DVec2;
 use map_format::*;
@@ -26,6 +26,8 @@ const FAR_FILE: &str = "far.lnf";
 const REPORT_FILE: &str = "report.txt";
 /// Roads go on this far past the last chunk.
 const BORDER: f64 = 60.0;
+/// The map is read this much further from the roads than chunks are built.
+const BESIDE_CORRIDOR: f64 = 2000.0;
 /// A pier keeps this far from the pavement of the road below.
 const PIER_CLEARANCE: f64 = 2.0;
 const PIER_SPACING: f64 = 24.0;
@@ -63,9 +65,6 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         Some(file) => read_toml(&source_dir.join(file))?,
         None => Overrides::default(),
     };
-    let osm_path = source_dir.join(&source.osm);
-    let mut osm = osm::read(&osm_path)?;
-    overrides.add_links(&mut osm)?;
     let sheets = source
         .dem
         .iter()
@@ -80,6 +79,8 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
     };
     let min = first.origin();
     let max = last.origin() + DVec2::splat(CHUNK_SIZE);
+    let mut osm = read_osm(source_dir, &source, &overrides, [min, max])?;
+    overrides.add_links(&mut osm)?;
     let coast = Coast::read(&osm, &projection);
     let holes = source.max_hole_cells;
     let field = HeightField::from_sheets(&sheets, &coast, &projection, min, max, holes);
@@ -107,6 +108,37 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         roads,
         overpasses,
     })
+}
+
+/// Of large files, only what this region needs.
+fn read_osm(
+    source_dir: &Path,
+    source: &RegionSource,
+    overrides: &Overrides,
+    [min, max]: [DVec2; 2],
+) -> Result<osm::OsmData> {
+    let paths: Vec<_> = source.osm.iter().map(|f| source_dir.join(f)).collect();
+    let is_pbf = |p: &std::path::PathBuf| p.extension().is_some_and(|e| e == "pbf");
+    if !paths.iter().all(is_pbf) {
+        return match &paths[..] {
+            [one] => osm::read(one),
+            _ => Err("several OSM files have to be .osm.pbf, all of them".into()),
+        };
+    }
+    let projection = source.island.projection();
+    let corners = [min - 2.0 * BORDER, max + 2.0 * BORDER];
+    let area = osm::Area(corners.map(|p| projection.inverse(p)));
+    let classes = source.road_classes()?;
+    let is_road = |id: i64, tags: &BTreeMap<String, String>| {
+        let class = tags.get("highway").and_then(|c| named_class(c));
+        let chosen = |c| classes.as_ref().is_none_or(|all| all.contains(&c));
+        overrides.ways.contains_key(&id.to_string()) || class.is_some_and(chosen)
+    };
+    let along = source.corridor_m.map(|reach| pbf::Along {
+        is_road: &is_road,
+        reach_m: reach + BESIDE_CORRIDOR,
+    });
+    pbf::read(&paths, &pbf::Wanted { area, along })
 }
 
 pub fn build_region(source_dir: &Path, defaults: &RoadDefaults) -> Result<Built> {
@@ -408,35 +440,6 @@ fn near_roads(ids: Vec<ChunkId>, roads: &[Road], reach: f64) -> Vec<ChunkId> {
     ids.into_iter()
         .filter(|id| near.contains(&(id.x, id.y)))
         .collect()
-}
-
-/// Runs `f` for every item on all cores. Results keep the input order, so the
-/// output does not depend on scheduling.
-fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let workers = std::thread::available_parallelism().map_or(1, usize::from);
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut done = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(item) = items.get(i) else {
-                            return done;
-                        };
-                        done.push((i, f(item)));
-                    }
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().expect("worker panicked"))
-            .collect()
-    });
-    results.sort_by_key(|r| r.0);
-    results.into_iter().map(|r| r.1).collect()
 }
 
 fn cut_strips(island: Island, net: &Network, roads: &[Road]) -> BTreeMap<ChunkId, Vec<RoadStrip>> {

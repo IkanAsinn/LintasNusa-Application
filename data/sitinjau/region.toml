@@ -8,7 +8,7 @@ facts = [
     "Kalau jalan menanjak terlalu sempit untuk berpapasan, kendaraan yang turun memberi jalan kepada yang naik.",
     "Truk dan bus butuh hampir seluruh lebar jalan di tikungan jepit, jadi beri mereka ruang.",
 ]
-osm = "../raw/osm/sitinjau-lauik.osm.gz"
+osm = ["../raw/osm/sitinjau-lauik.osm.gz"]
 dem = [
     "../raw/dem/Copernicus_DSM_COG_10_S01_00_E100_00_DEM.tif",
 ]

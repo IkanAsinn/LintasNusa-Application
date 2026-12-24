@@ -116,7 +116,7 @@ pub fn road_class(way: &Way) -> Option<RoadClass> {
     named_class(way.tag("highway")?)
 }
 
-fn named_class(value: &str) -> Option<RoadClass> {
+pub(crate) fn named_class(value: &str) -> Option<RoadClass> {
     Some(match value.strip_suffix("_link").unwrap_or(value) {
         "motorway" => RoadClass::Motorway,
         "trunk" => RoadClass::Trunk,

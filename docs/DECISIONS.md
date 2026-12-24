@@ -331,3 +331,19 @@ Di tengah selat, peta pulau asal diganti peta pulau tujuan. Dulu file peta dibac
 Sekarang indeks, atlas, dan medan jauh kedua pulau dibaca saat loading dan disimpan bersama (`Island`). Medan jauh pulau di seberang memakai mesh yang sama dengan medan jauh saat pulau itu dimasuki, jadi di tengah selat hanya letaknya yang berubah. Mesh itu per petak 8 x 8 chunk (D41), sehingga pulau seberang juga jauh lebih ringan digambar.
 
 Alternatif menyusunnya di thread lain selama pelayaran ditolak: hasilnya tetap harus diserahkan ke Godot di thread utama, dan bentuk yang sama akan disusun dua kali.
+
+## D49. Pembaca `.osm.pbf` sendiri
+
+File satu provinsi atau pulau hanya ada dalam format `.osm.pbf`. Pembacanya ditulis sendiri di `map-builder/src/pbf.rs`. Formatnya kecil dan `flate2` sudah dipakai, jadi tidak perlu dependensi baru untuk protobuf atau OSM.
+
+**Yang disimpan hanya yang dibutuhkan region.** File dibaca beberapa kali, blob demi blob, di semua core:
+
+- Pertama dicari jalan yang akan dibangun, lalu ditandai jalur di sekitarnya selebar `corridor_m` ditambah 2 km.
+- Di dalam jalur itu semuanya disimpan. Jalan dan garis luar yang keluar dari jalur tetap utuh.
+- Garis pantai dan penggunaan lahan disimpan di seluruh batas region, karena perbukitan jauh dan laut membutuhkannya.
+
+`osm` di `region.toml` sekarang berupa daftar. Beberapa file `.osm.pbf` yang bersebelahan digabung, dan yang tercatat di dua file dipakai sekali. Jalan yang sebagian node-nya tidak ada di file dipotong menjadi bagian terpanjang yang utuh.
+
+Tes mengubah data Merak dan Sitinjau Lauik ke PBF lalu membangunnya lagi. Semua file peta keluar sama persis. Hanya `report.txt` yang berbeda, karena menghitung juga tempat di luar region.
+
+**Tebakan rupa bangunan memakai ID bangunan di OSM.** Sebelumnya dipakai nomor urutnya di file, sehingga satu bangunan yang ditambah atau tidak dibaca mengubah rupa semua bangunan sesudahnya. Akibatnya, rumah di peta yang sudah ada berganti rupa satu kali.

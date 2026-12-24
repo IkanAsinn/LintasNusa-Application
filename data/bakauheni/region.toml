@@ -7,7 +7,7 @@ facts = [
     "Dari Bakauheni ada dua pilihan ke Kalianda: jalan tol atau jalan Trans Sumatera yang lama.",
     "Dengan jarak dua detik dari kendaraan di depan, ada waktu untuk bereaksi kalau kendaraan itu mengerem.",
 ]
-osm = "../raw/osm/selat-sunda.osm.gz"
+osm = ["../raw/osm/selat-sunda.osm.gz"]
 dem = [
     "../raw/dem/Copernicus_DSM_COG_10_S06_00_E105_00_DEM.tif",
 ]

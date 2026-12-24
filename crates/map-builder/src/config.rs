@@ -213,7 +213,8 @@ pub struct RegionSource {
     pub english: Option<RegionText>,
     /// Chunks whose centre lies inside are built.
     pub bounds: Bounds,
-    pub osm: String,
+    /// One `.osm` or `.osm.gz`, or any number of `.osm.pbf` that lie side by side.
+    pub osm: Vec<String>,
     pub dem: Vec<String>,
     pub overrides: Option<String>,
     /// Closed areas without data up to this many 8 m cells are filled in from

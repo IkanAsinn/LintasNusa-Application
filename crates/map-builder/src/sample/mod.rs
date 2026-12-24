@@ -308,7 +308,7 @@ fn write_source(
         in_file(std::fs::write(&path, text), &path)
     };
     let note = "DATA BUATAN / SYNTHETIC. Not a real place, not from OpenStreetMap.";
-    write(&source.osm, &write_xml(osm, note))?;
+    write(&source.osm[0], &write_xml(osm, note))?;
     if let (Some(name), Some(text)) = (&source.overrides, overrides) {
         write(name, text)?;
     }

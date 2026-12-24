@@ -157,7 +157,6 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di beberapa simpangan, lajur memotong sedikit bahu atau rumput di sisi dalam belokan. Beda tinggi tanahnya di sana di bawah 1,5 m.
 - Lereng tanah di bawah ujung timbunan simpang susun Merak tampak bergerigi dari udara.
 
-- `.osm.pbf` belum bisa dibaca, hanya `.osm` dan `.osm.gz`. Dibutuhkan untuk file seluruh pulau di Milestone 6.
 - Terowongan belum memotong lereng di mulutnya.
 - Bakauheni-Kalianda: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan. Jalan berhenti begitu saja di batas area.
 - Bakauheni-Kalianda: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.

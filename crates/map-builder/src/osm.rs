@@ -32,6 +32,17 @@ pub struct Way {
     pub tags: BTreeMap<String, String>,
 }
 
+/// A rectangle on the map: south-west and north-east corner.
+#[derive(Clone, Copy, Debug)]
+pub struct Area(pub [LatLon; 2]);
+
+impl Area {
+    pub fn contains(&self, p: LatLon) -> bool {
+        let [low, high] = self.0;
+        (low.lat..=high.lat).contains(&p.lat) && (low.lon..=high.lon).contains(&p.lon)
+    }
+}
+
 impl Way {
     pub fn tag(&self, key: &str) -> Option<&str> {
         self.tags.get(key).map(String::as_str)
