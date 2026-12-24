@@ -212,7 +212,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         None if oneway != 0 => {
             let half = (f64::from(base.lanes) / 2.0).ceil();
             // Larger roads are only split or one-way to have room for passing.
-            if class <= RoadClass::Secondary {
+            if class <= RoadClass::Tertiary {
                 half.max(2.0)
             } else {
                 half
