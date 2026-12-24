@@ -280,7 +280,7 @@ fn solve_heights(
             continue;
         }
         let (length, grade) = if at_port[end] {
-            (port::LANDING, 0.0)
+            (port::LEVEL_STRETCH, 0.0)
         } else {
             (LANDING_LENGTH, LANDING_GRADE)
         };

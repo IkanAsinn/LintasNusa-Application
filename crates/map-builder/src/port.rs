@@ -16,8 +16,11 @@ use map_format::{ObjectKind, Port};
 pub const LEVEL: f64 = 3.0;
 /// The public road ends here, on the axis of the port.
 pub const ROAD_END: f64 = -150.0;
-/// The road is level and straight over this distance before the yard.
-pub const LANDING: f64 = 30.0;
+/// The road is straight over this distance before the yard.
+const LANDING: f64 = 30.0;
+/// It gets level over this distance. The rounding of its heights reaches some
+/// way into it, so the last stretch really is.
+pub const LEVEL_STRETCH: f64 = 50.0;
 
 /// Left, right, back and front, in the frame of the port.
 type Area = [f64; 4];
