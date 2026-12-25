@@ -393,6 +393,8 @@ pub struct Inputs {
     pad: i32,
     shift_up: bool,
     shift_down: bool,
+    /// Esc closes a menu then, and keeps the mouse.
+    pub in_menu: bool,
     /// Movement of the mouse since the last frame, in pixels.
     mouse: Vector2,
     on_foot: bool,
@@ -443,6 +445,7 @@ impl Inputs {
             pad: 0,
             shift_up: false,
             shift_down: false,
+            in_menu: false,
             mouse: Vector2::ZERO,
             on_foot: false,
             mouse_speed: setting("lintas_nusa/input/mouse_speed", 1.0.to_variant())
@@ -468,7 +471,8 @@ impl Inputs {
     pub fn notice(&mut self, event: &Gd<InputEvent>) {
         if let Ok(key) = event.clone().try_cast::<InputEventKey>() {
             self.device = Device::Keyboard;
-            if self.on_foot && key.is_pressed() && key.get_physical_keycode() == Key::ESCAPE {
+            let free = self.on_foot && !self.in_menu;
+            if free && key.is_pressed() && key.get_physical_keycode() == Key::ESCAPE {
                 self.input.set_mouse_mode(MouseMode::VISIBLE);
             }
             return;
@@ -591,6 +595,11 @@ impl Inputs {
 
     /// Call once per drawn frame: a press is seen in one frame, but that frame
     /// may hold no physics step, or several.
+    /// Whoever cannot look around now does not do so later either.
+    pub fn forget_mouse(&mut self) {
+        self.mouse = Vector2::ZERO;
+    }
+
     pub fn collect(&mut self) {
         self.shift_up |= self.pressed("drive_shift_up");
         self.shift_down |= self.pressed("drive_shift_down");

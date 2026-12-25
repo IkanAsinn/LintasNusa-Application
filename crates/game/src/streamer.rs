@@ -553,6 +553,56 @@ impl Streamer {
         Some(live.data.chunk.terrain.height_at(local.x, local.y))
     }
 
+    /// Is there a road right here and at this height?
+    pub fn is_near_road(&self, p: WorldPos) -> bool {
+        let stations = self.live.values().flat_map(|l| {
+            let origin = l.data.chunk.id.origin();
+            let roads = l.data.chunk.roads.iter();
+            roads
+                .flat_map(|r| &r.stations)
+                .map(move |s| (s.center.to_world(origin), s.half_width_m()))
+        });
+        stations.into_iter().any(|(at, half)| {
+            (at.up - p.up).abs() < 2.5 && at.plane().distance(p.plane()) < half + 4.0
+        })
+    }
+
+    /// Is this place on the pavement of a junction?
+    pub fn is_on_junction(&self, p: WorldPos) -> bool {
+        /// Junctions are not larger, and pavement further up or down is another road.
+        const REACH: f64 = 90.0;
+        const LEVEL: f64 = 2.0;
+        let id = ChunkId::containing(self.island.manifest.island, p.plane());
+        // A junction is in the chunk of its middle, which may be the next one.
+        let near = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
+        let near = near.filter(|id| id.distance_to(p.plane()) < REACH);
+        near.filter_map(|id| self.live.get(&id)).any(|l| {
+            let origin = l.data.chunk.id.origin();
+            let patches = l.data.chunk.junctions.iter();
+            patches
+                .filter(|j| {
+                    let first = j.vertices.first().map(|v| v.0.to_world(origin));
+                    first.is_some_and(|v| {
+                        v.plane().distance(p.plane()) < REACH && (v.up - p.up).abs() < 12.0
+                    })
+                })
+                .any(|j| {
+                    j.indices.chunks_exact(3).any(|t| {
+                        let v = [0, 1, 2].map(|i| &j.vertices[usize::from(t[i])]);
+                        if v.iter().any(|v| v.1 != PatchPart::Pavement) {
+                            return false;
+                        }
+                        let c = v.map(|v| v.0.to_world(origin));
+                        let d = c.map(|c| c.plane() - p.plane());
+                        let side = [0, 1, 2].map(|i| d[i].perp_dot(d[(i + 1) % 3]));
+                        let inside =
+                            side.iter().all(|s| *s >= 0.0) || side.iter().all(|s| *s <= 0.0);
+                        inside && (c[0].up - p.up).abs() < LEVEL
+                    })
+                })
+        })
+    }
+
     /// Objects of loaded chunks within a distance.
     pub fn objects_near(
         &self,

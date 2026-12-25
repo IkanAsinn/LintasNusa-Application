@@ -109,7 +109,7 @@ pub struct Atmosphere {
     /// Lightning at this moment.
     pub flash: Flash,
     clock: f64,
-    latitude: f64,
+    pub latitude: f64,
     /// Counts midnights, from 1.
     pub day: u32,
     /// Clouds race while a night passes; 1 is their usual pace.

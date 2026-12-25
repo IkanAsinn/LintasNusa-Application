@@ -48,7 +48,8 @@ use vehicle_core::*;
 /// Main-thread time for new chunks per frame.
 const BUDGET_DRIVING_MS: f64 = 2.0;
 const BUDGET_LOADING_MS: f64 = 14.0;
-/// Below this height the car is in the sea and gets put back on the road.
+/// Below this height the car is in the sea and gets put back on the road, unless
+/// the road itself lies as low.
 const DROWNED: f64 = -1.0;
 /// No piece of a lane is longer: a chunk from corner to corner, with bends.
 const FIRST_LANE: f64 = 1000.0;
@@ -381,7 +382,8 @@ impl INode3D for DriveWorld {
 
         let ground = d.streamer.ground_height(position.plane());
         let under = ground.is_some_and(|h| position.up < h - 0.5);
-        if d.test.is_none() && (under || position.up < DROWNED || !state.position.is_finite()) {
+        let drowned = position.up < DROWNED && !d.streamer.is_near_road(position);
+        if d.test.is_none() && (under || drowned || !state.position.is_finite()) {
             d.put_on_road();
             return;
         }
@@ -489,7 +491,8 @@ impl INode3D for DriveWorld {
                         right
                     };
                     away.length() > paved + 0.4
-                });
+                })
+            && !d.streamer.is_on_junction(position);
         let ease = (dt as f32 / 0.15).min(1.0);
         d.off_road += (f32::from(u8::from(beside)) - d.off_road) * ease;
         let wet = d.atmosphere.wetness;
@@ -941,9 +944,13 @@ impl DriveWorld {
             Some((hours.parse::<f64>().ok()?, share.parse::<f32>().ok()?))
         }) {
             let car = d.car.pose().position;
-            let night = Sleep::new(d.atmosphere.hour, hours, car, car.up, |p| {
-                d.streamer.ground_height(p)
-            })
+            let night = Sleep::new(
+                (d.atmosphere.day, d.atmosphere.hour),
+                hours,
+                car,
+                car.up,
+                |p| d.streamer.ground_height(p),
+            )
             .at(share);
             d.outing.interlude = Some(Interlude::Sleep(night));
         }
@@ -1414,7 +1421,6 @@ impl DriveWorld {
 
 impl Drive {
     fn drive_buttons(&mut self) {
-        self.inputs.collect();
         if self.inputs.pressed("drive_camera") {
             self.camera.toggle();
         }
@@ -1424,6 +1430,7 @@ impl Drive {
         if self.is_sailing() {
             return;
         }
+        self.inputs.collect();
         if self.inputs.pressed("drive_reset") {
             self.put_on_road();
         }

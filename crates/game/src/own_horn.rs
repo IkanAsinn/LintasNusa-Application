@@ -44,6 +44,13 @@ impl OwnHorn {
     }
 }
 
+/// Which file there is and when it was last changed. Reading one takes long, so
+/// a broken one is only tried again once this is different.
+pub fn version() -> Option<(&'static str, u64)> {
+    let path = FILES.into_iter().find(|p| FileAccess::file_exists(*p))?;
+    Some((path, FileAccess::get_modified_time(path)))
+}
+
 /// The sound at the rate of the synthesizer, or why there is none.
 pub fn read() -> Result<Vec<f32>, OwnHorn> {
     let path = FILES.into_iter().find(|p| FileAccess::file_exists(*p));

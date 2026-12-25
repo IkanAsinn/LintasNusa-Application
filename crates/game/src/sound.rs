@@ -17,6 +17,7 @@ pub struct Sound {
     pub own_horn: OwnHorn,
     /// Seconds since the last look for its file.
     looked: f32,
+    horn_version: Option<(&'static str, u64)>,
 }
 
 impl Sound {
@@ -41,6 +42,7 @@ impl Sound {
             samples: Vec::new(),
             own_horn: OwnHorn::default(),
             looked: 0.0,
+            horn_version: None,
         }
     }
 
@@ -50,6 +52,11 @@ impl Sound {
             return;
         }
         self.looked = 0.0;
+        let version = own_horn::version();
+        if self.own_horn == OwnHorn::Unreadable && version == self.horn_version {
+            return;
+        }
+        self.horn_version = version;
         self.own_horn = match own_horn::read() {
             Ok(sound) => {
                 let seconds = sound.len() as f32 / RATE;

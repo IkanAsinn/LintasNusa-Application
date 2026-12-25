@@ -30,6 +30,8 @@ pub enum Interlude {
 
 /// A night, or a nap, seen from high above the car.
 pub struct Sleep {
+    /// When it began, in days and hours.
+    pub day: u32,
     from: f64,
     hours: f64,
     seconds: f32,
@@ -45,7 +47,7 @@ const ABOVE: f64 = 46.0;
 
 impl Sleep {
     pub fn new(
-        from: f64,
+        (day, from): (u32, f64),
         hours: f64,
         car: WorldPos,
         ground: f64,
@@ -72,6 +74,7 @@ impl Sleep {
             .map_or(sun, |best| best.1)
             .to_radians() as f32;
         Self {
+            day,
             from,
             hours,
             seconds: (9.0 + 1.3 * hours as f32).clamp(11.0, 22.0),
@@ -204,7 +207,10 @@ mod tests {
 
     #[test]
     fn a_night_runs_smoothly_from_evening_to_the_chosen_hour() {
-        let mut night = Interlude::Sleep(Sleep::new(21.0, 8.5, WorldPos::default(), 0.0, |_| None));
+        let mut night =
+            Interlude::Sleep(Sleep::new((1, 21.0), 8.5, WorldPos::default(), 0.0, |_| {
+                None
+            }));
         let mut before = 21.0;
         let mut fastest = 0.0f64;
         let mut seconds = 0.0;
@@ -229,7 +235,10 @@ mod tests {
 
     #[test]
     fn pictures_change_only_behind_black() {
-        let mut night = Interlude::Sleep(Sleep::new(21.0, 8.5, WorldPos::default(), 0.0, |_| None));
+        let mut night =
+            Interlude::Sleep(Sleep::new((1, 21.0), 8.5, WorldPos::default(), 0.0, |_| {
+                None
+            }));
         let mut shown = false;
         while !night.advance(1.0 / 120.0) {
             if night.shot().is_some() != shown {

@@ -8,7 +8,9 @@ use geo::WorldPos;
 use glam::{Quat, Vec3};
 use godot::classes::image::Format;
 use godot::classes::os::SystemDir;
-use godot::classes::{Camera3D, CameraAttributesPractical, DirAccess, Os, Time, Viewport};
+use godot::classes::{
+    Camera3D, CameraAttributesPractical, DirAccess, Os, PhysicsServer3D, Time, Viewport,
+};
 use godot::prelude::*;
 
 /// The camera stays this near, where the world is complete.
@@ -169,6 +171,8 @@ impl Drive {
         self.inputs.vibrate(0.0, 0.0);
         self.inputs.walk(true);
         self.car.freeze(true);
+        // Others are moved by physics and would roll on.
+        PhysicsServer3D::singleton().set_active(false);
     }
 
     fn end_photo(&mut self) {
@@ -176,6 +180,7 @@ impl Drive {
         self.camera.clear_lens();
         self.inputs.walk(self.outing.walker.is_some());
         self.car.freeze(false);
+        PhysicsServer3D::singleton().set_active(true);
     }
 
     /// Once per drawn frame.

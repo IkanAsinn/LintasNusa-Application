@@ -148,8 +148,15 @@ impl Drive {
         if self.outing.nearby_age <= 0.0 {
             self.outing.nearby_age = 1.0;
             self.outing.nearby = self.stops_in_sight();
+            // Where the sun stands depends on how far north this is.
+            let here = self.projection.inverse(self.player_position().plane());
+            self.atmosphere.latitude = here.lat;
         }
+        self.inputs.in_menu = self.outing.menu.is_some();
         let film = self.film();
+        if film || self.outing.interlude.is_some() || self.outing.menu.is_some() {
+            self.inputs.forget_mouse();
+        }
         if film && self.inputs.pressed("menu_ok") {
             self.skip_ahead();
         }
@@ -370,6 +377,8 @@ impl Drive {
         if let Some(world) = self.parent.get_world_3d() {
             car.enter(&world);
         }
+        let mode = old.vehicle.telemetry().mode;
+        car.vehicle.set_mode(mode);
         self.effects.follow(&mut car);
         self.car = car;
         self.camera.fit(&self.car.shape, self.car.is_bike());
@@ -633,7 +642,7 @@ impl Drive {
         self.car.leave(true);
         self.inputs.vibrate(0.0, 0.0);
         self.outing.interlude = Some(Interlude::Sleep(Sleep::new(
-            self.atmosphere.hour,
+            (self.atmosphere.day, self.atmosphere.hour),
             hours,
             car,
             ground,
@@ -653,11 +662,10 @@ impl Drive {
         match interlude {
             Interlude::Sleep(s) => {
                 let day = self.atmosphere.day;
-                let so_far = (s.hour() - self.atmosphere.hour).rem_euclid(24.0);
-                // Rounding must not turn standing still into a whole day.
-                if so_far < 23.5 {
-                    self.atmosphere.pass(so_far);
-                }
+                // Counted in days, so that a night of more than 24 hours is one.
+                let nights = f64::from(day - s.day);
+                let left = s.hour() - (24.0 * nights + self.atmosphere.hour);
+                self.atmosphere.pass(left.max(0.0));
                 self.atmosphere.rush = s.rush().max(1.001);
                 if self.atmosphere.day != day {
                     self.atmosphere.new_day();
