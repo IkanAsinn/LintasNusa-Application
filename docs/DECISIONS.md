@@ -567,7 +567,7 @@ Peta kota di OSM hanya berisi garis dan sebagian besar tanpa lebar. Di simpangan
 - **Celah yang dilewati lajur** ditutup aspal selebar mobil (`fill_gaps`).
 - **Jalur yang hanya ada di atas kertas**, yaitu yang berbalik di tempat di dalam gugus simpang, tidak dibuat kalau kedua ujungnya punya jalur lain (`drop_kinked`).
 - **Bundaran** dipatok 30 km/jam (`roundabout_kmh`).
-- **Terowongan menjadi galian terbuka.** Medan adalah satu tinggi per titik, jadi tidak bisa ada di atas jalan. Tanah malah menutup jalan di dalamnya. Hampir semua terowongan di data adalah underpass kota yang aslinya juga terbuka. Yang benar-benar menembus bukit hanya satu, di tol Cisumdawu (sekitar 500 m), dan di game ia berupa celah yang dalam.
+- **Terowongan menjadi galian terbuka.** Medan adalah satu tinggi per titik, jadi tidak bisa ada di atas jalan. Tanah malah menutup jalan di dalamnya. Hampir semua terowongan di data adalah underpass kota yang aslinya juga terbuka. Terowongan sampai 150 m dengan jalan di atasnya diperlakukan sebagai underpass, dan yang lebih panjang sebagai galian lurus di antara kedua mulutnya, hanya kalau tanah di atasnya memang lebih tinggi 4 m. Yang benar-benar menembus bukit hanya satu, di tol Cisumdawu (sekitar 500 m), dan di game ia berupa celah yang dalam.
 
 Tes peta asli sekarang juga memeriksa tanah yang menutup lajur (`lane buried`). Batas atas tiap jenis kesalahan diturunkan ke angka yang baru.
 
@@ -580,3 +580,21 @@ Diminta pemilik proyek: interior mobil lebih realistis.
 - Layar, radio, dan tombol digambar sendiri di satu gambar (`cabin_print.py`), tanpa merek. Jam di layar mengikuti jam game. Peta di layar tengah hanya gambar. Peta yang sungguhan tetap minimap.
 - Kabin tidak membuat bayangan sendiri, karena bodinya sudah.
 - Array tekstur harus dimuat sebagai `TextureLayered`. Dengan `Texture2DArray` hasilnya kosong tanpa pesan, sehingga tekstur bak kayu truk dari D71 dulu tidak pernah tampil. Sekarang tampil.
+
+## D74. Hasil tinjauan kode (25 Desember 2026)
+
+Diminta pemilik proyek. Empat peninjau menemukan 36 hal. Yang mengubah perilaku:
+
+- **Jalan yang tertutup untuk mobil tidak dibuat.** Yang dibaca adalah tag paling khusus lebih dulu: `motorcar`, `motor_vehicle`, `vehicle`, lalu `access`. Nilai yang menutup: `no`, `bus`, `psv`, `bicycle`, `foot`, `emergency`, dan `military`. Jadi jalur busway tidak ada di peta. `private` tetap dibuat. Nomor way yang dilewati ada di `report.txt`, dan override yang memberi kelas jalan menghidupkannya lagi.
+- **Jalan dua arah dengan jumlah lajur ganjil** memakai jumlah genap di bawahnya, karena format peta membagi lajur sama rata per arah. Lebar aspalnya tetap.
+- **Satu gerbang tol untuk satu titik.** Gerbang yang berdekatan di jalan yang sama tidak lagi menumpuk.
+- **Bangunan dari relasi multipolygon** OSM ikut dibuat. Nomornya disimpan negatif supaya tidak tertukar dengan way.
+- **Logaritma, eksponen, dan arctan** di `map-builder` memakai `libm`, supaya hasil build sama di semua sistem.
+- **Titik jalan tanpa data ketinggian** dihitung dan dilaporkan sebagai peringatan. Dulu tingginya diam-diam 0.
+- **Lalu lintas tetap berhenti setelah memutuskan berhenti.** Dulu truk dan bus menimbang ulang tiap langkah, dan sebagian menerobos lampu merah. Semua simpangan dalam 90 m ke depan diperiksa, bukan hanya yang terdekat.
+- **Dua kendaraan yang bertemu di jalan sempit** saling melewati pelan dengan dua roda di bahu setelah 3 detik berhadapan. Dulu keduanya diam selamanya.
+- **Dua lajur yang menyatu** dilalui bergantian. Jalan buntu yang lebih pendek dari 180 m tidak dipilih.
+- **Mobil dianggap tenggelam** hanya kalau di bawah -1 m dan tidak ada jalan setinggi itu di dekatnya. Beberapa underpass di Jakarta memang di bawah muka laut.
+- **Mode foto menghentikan server fisika**, jadi kendaraan lain juga diam.
+
+Larangan belok (`type=restriction`) di OSM belum dibaca. Itu perlu cara baru untuk menghapus jalur di simpangan, dan dicatat sebagai keterbatasan.

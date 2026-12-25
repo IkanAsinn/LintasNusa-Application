@@ -124,7 +124,7 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 |---|---|---|
 | Isi | 6.874 chunk, 212.401 bangunan | `report.txt` |
 | Garis jalan terhadap OSM | 1.446,2 km. Selisih mendatar: median 0,08 m, 95% di bawah 0,81 m, 99% di bawah 2,48 m, terbesar 10,11 m. Tidak dibuat: 0,1% | Tes `real_region` |
-| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39 | Sama. Jumlah ini jadi batas atas tes |
+| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72 dan D74: 17, diukur 25 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
 | Autopilot di dalam kota | 1 dari 5 rute selesai (21,9 km). Satu sampai di ujung setelah 21,6 km, tetapi bodi menyentuh jalan. Tiga lainnya tersangkut atau berhenti di tengah | `--drive-test` headless |
 | Lama build | 87 detik, RAM puncak 1.334 MB | Build release |
 
@@ -241,7 +241,9 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 39 tempat di peta Jawa 344, kebanyakan di sekitar Jakarta, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 17 tempat, di peta Merak-Jakarta 255, di peta Jawa 344, kebanyakan di sekitar Jakarta, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
+- Bandar Lampung, simpang di -5,4188, 105,2694: lima jalan bertemu dengan selisih tinggi sampai 0,75 m, dan kolong mobil menyentuh aspal di sana.
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
