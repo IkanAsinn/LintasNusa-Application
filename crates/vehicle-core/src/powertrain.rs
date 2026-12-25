@@ -75,9 +75,9 @@ impl Powertrain {
     pub fn shift_up(&mut self, g: &Gearbox, e: &Engine, wheel_speed: f32) {
         let next = match (self.mode, self.gear) {
             (ShiftMode::Automatic, Gear::Forward(_)) => return,
-            (ShiftMode::Automatic, _) => Gear::Forward(1),
+            (ShiftMode::Automatic, _) => self.first_that_fits(g, e, wheel_speed),
             (_, Gear::Reverse) => Gear::Neutral,
-            (_, Gear::Neutral) => Gear::Forward(1),
+            (_, Gear::Neutral) => self.first_that_fits(g, e, wheel_speed),
             (_, Gear::Forward(n)) => Gear::Forward((n + 1).min(g.forward.len() as u8)),
         };
         self.change(next, g, e, wheel_speed);
@@ -92,6 +92,13 @@ impl Powertrain {
             _ => Gear::Reverse,
         };
         self.change(next, g, e, wheel_speed);
+    }
+
+    /// Out of neutral while rolling: the lowest gear that does not over-rev.
+    fn first_that_fits(&self, g: &Gearbox, e: &Engine, wheel_speed: f32) -> Gear {
+        let fits = |n: &u8| wheel_speed * ratio_of(g, Gear::Forward(*n)) * RPM <= e.max_rpm;
+        let last = g.forward.len() as u8;
+        Gear::Forward((1..=last).find(fits).unwrap_or(last))
     }
 
     fn change(&mut self, next: Gear, g: &Gearbox, e: &Engine, wheel_speed: f32) {
@@ -237,4 +244,30 @@ fn ratio_of(g: &Gearbox, gear: Gear) -> f32 {
             Gear::Neutral => 0.0,
             Gear::Forward(n) => g.forward[usize::from(n) - 1],
         }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn out_of_neutral_comes_a_gear_that_fits_the_speed() {
+        let text = include_str!("../../../godot/data/vehicles/goriki_16.toml");
+        let params = crate::VehicleParams::from_toml(text).unwrap();
+        let (g, e) = (&params.gearbox, &params.engine);
+        for mode in [ShiftMode::Manual, ShiftMode::Automatic] {
+            for wheel_speed in [0.0, 5.0, 12.0, 25.0] {
+                let mut p = Powertrain::new(e);
+                p.mode = mode;
+                p.gear = Gear::Neutral;
+                p.shift_up(g, e, wheel_speed);
+                let Gear::Forward(n) = p.gear else {
+                    panic!("still in {:?} at {wheel_speed}", p.gear)
+                };
+                let rpm = |n: u8| wheel_speed * ratio_of(g, Gear::Forward(n)) * RPM;
+                assert!(rpm(n) <= e.max_rpm);
+                assert!(n == 1 || rpm(n - 1) > e.max_rpm);
+            }
+        }
+    }
 }
