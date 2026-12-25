@@ -349,7 +349,7 @@ fn build(
         let chunk = Chunk {
             id,
             synthetic: source.synthetic,
-            water: sea_water(&terrain),
+            water: sea_water(&terrain, |p| ground.is_dug(id.origin() + p)),
             terrain,
             roads: parts.strips,
             junctions: parts.patches,
@@ -862,14 +862,19 @@ fn place_objects(
     out
 }
 
-/// Every cell that reaches below sea level. Land below sea level behind a dyke
-/// needs real water outlines and is not handled yet.
-fn sea_water(tile: &TerrainTile) -> Vec<WaterSurface> {
+/// Every cell that reaches below sea level, unless it was dug for an underpass.
+/// Land below sea level behind a dyke needs real water outlines and is not
+/// handled yet.
+fn sea_water(tile: &TerrainTile, is_dug: impl Fn(DVec2) -> bool) -> Vec<WaterSurface> {
     let mut cells = vec![0u64; BASE_CELLS];
     for (y, row) in cells.iter_mut().enumerate() {
         for x in 0..BASE_CELLS {
             let corners = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
-            if corners.iter().any(|&(x, y)| tile.base(x, y) < 0) {
+            let is_sea = |&(x, y): &(usize, usize)| {
+                let at = DVec2::new(x as f64, y as f64) * BASE_SPACING;
+                tile.base(x, y) < 0 && !is_dug(at)
+            };
+            if corners.iter().any(is_sea) {
                 *row |= 1 << x;
             }
         }

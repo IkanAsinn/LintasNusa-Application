@@ -196,6 +196,12 @@ impl<'a> Ground<'a> {
             .fold(self.reach, f64::min)
     }
 
+    /// Is this dry land by nature? A road that lies below sea level there has an
+    /// underpass with pumps, not the sea.
+    pub fn is_dug(&self, p: DVec2) -> bool {
+        self.field.sample(p) >= 0.0 && self.harbours.earthworks(p, self.reach).next().is_none()
+    }
+
     /// Final ground height at any position. A pure function of the position, so
     /// neighbouring chunks agree on their shared edge.
     pub fn height(&self, p: DVec2) -> f64 {

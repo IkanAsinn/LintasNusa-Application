@@ -114,6 +114,8 @@ pub struct Crossing {
     pub lower: usize,
     /// How far from the start of the upper and the lower chain.
     pub along: [f64; 2],
+    /// The upper road stays on the ground, and the lower one was dug below it.
+    pub dug: bool,
 }
 
 /// Which part of the source becomes roads. Everything by default.
@@ -821,17 +823,20 @@ fn separate_grades(net: &mut Network) {
             let before = points[..=i].windows(2).map(|w| w[0].distance(w[1]));
             before.sum::<f64>() + points[i].distance(at)
         });
+        let (above, below) = (&net.attrs[attr(upper)], &net.attrs[attr(lower)]);
+        // The road above a long tunnel may only cross the hill that it is for.
+        let long =
+            below.tunnel && tunnel_length(&net.attrs, &net.chains[lower.0], lower.1) > UNDERPASS;
+        if below.tunnel && !long {
+            opened.insert(attr(lower));
+        }
         net.crossings.push(Crossing {
             at,
             upper: upper.0,
             lower: lower.0,
             along,
+            dug: !long && (above.layer <= 0 || below.tunnel && !above.bridge),
         });
-        let below = &net.attrs[attr(lower)];
-        // The road above a long tunnel may only cross the hill that it is for.
-        if below.tunnel && tunnel_length(&net.attrs, &net.chains[lower.0], lower.1) <= UNDERPASS {
-            opened.insert(attr(lower));
-        }
         if !net.attrs[attr(upper)].bridge {
             let along = along[0];
             let sine = (cross / (da.length() * db.length())).abs().max(0.3);
@@ -1039,6 +1044,7 @@ mod tests {
         assert_eq!(decks, [false, true, false]);
         let length = motorway.points[1].distance(motorway.points[2]);
         assert!((10.0..20.0).contains(&length), "{length}");
+        assert!(n.crossings[0].dug);
     }
 
     #[test]

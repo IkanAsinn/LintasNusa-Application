@@ -44,6 +44,9 @@ const CLEARANCE: f64 = 5.1 + 1.1 + 0.3;
 /// A bridge that needs more than this starts too close to a junction. Without a
 /// limit, bridge and junction would lift each other for ever.
 const HIGHEST_LIFT: f64 = 14.0;
+/// An underpass is dug this deep at most. If that is not enough, because of
+/// a junction close by, the road above rises as well.
+const DEEPEST: f64 = 9.0;
 /// Junctions up to this far from such a crossing are raised as well.
 const MOUND_REACH: f64 = 200.0;
 const HIGHEST_MOUND: f64 = 5.0;
@@ -328,8 +331,12 @@ fn settle_roads(
         .map(|c| Lift::new(c, &roads, &net.attrs))
         .collect();
     let mut lifted: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut dug: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for (i, o) in overpasses.iter().enumerate() {
         lifted.entry(o.upper).or_default().push(i);
+        if o.dug {
+            dug.entry(o.lower).or_default().push(i);
+        }
     }
 
     let companions = find_companions(&roads, &net.attrs, &overpasses);
@@ -355,6 +362,15 @@ fn settle_roads(
                 let mut ground: Vec<f64> = natural.map(|(g, p)| g + p).collect();
                 for &i in lifted.get(&c).into_iter().flatten() {
                     overpasses[i].raise(&roads[c], &mut ground);
+                }
+                if let Some(below) = dug.get(&c) {
+                    let mut hole = vec![0.0; ground.len()];
+                    for &i in below {
+                        overpasses[i].dig(&roads[c], &mut hole);
+                    }
+                    for (g, deep) in ground.iter_mut().zip(hole) {
+                        *g -= deep;
+                    }
                 }
                 for (node, &at) in &roads[c].passes {
                     if let Some(&height) = mounds.get(node) {
@@ -421,6 +437,11 @@ fn settle_roads(
         for o in &mut overpasses {
             let missing = CLEARANCE - o.clearance(&roads);
             if missing > 0.0 {
+                if o.dug && o.depth < DEEPEST {
+                    o.depth = (o.depth + missing * 1.1).min(DEEPEST);
+                    moved = moved.max(missing);
+                    continue;
+                }
                 if o.lift < HIGHEST_LIFT {
                     o.lift = (o.lift + missing * 1.1).min(HIGHEST_LIFT);
                     moved = moved.max(missing);
@@ -725,15 +746,25 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
     const RAMP: f64 = 170.0;
     /// Roads that cross need different heights at least this far around.
     const CROSSING: f64 = 250.0;
-    let mut flyover: Vec<Vec<bool>> = roads
-        .iter()
-        .map(|r| vec![false; r.stations.len()])
-        .collect();
+    // Which of three levels every station is on.
+    let mut flyover: Vec<Vec<i8>> = roads.iter().map(|r| vec![0; r.stations.len()]).collect();
     for lift in lifts {
+        if lift.dug {
+            let stations = &roads[lift.lower].stations;
+            let at = stations[lift.station[1]].along;
+            for (s, level) in stations.iter().zip(&mut flyover[lift.lower]) {
+                if (s.along - at).abs() < RAMP {
+                    *level = -1;
+                }
+            }
+            continue;
+        }
         let stations = &roads[lift.upper].stations;
         let [first, last] = lift.deck.map(|i| stations[i].along);
-        for (s, high) in stations.iter().zip(&mut flyover[lift.upper]) {
-            *high |= (first - RAMP..=last + RAMP).contains(&s.along);
+        for (s, level) in stations.iter().zip(&mut flyover[lift.upper]) {
+            if (first - RAMP..=last + RAMP).contains(&s.along) {
+                *level = 1;
+            }
         }
     }
     let mut crossings: BTreeMap<[usize; 2], Vec<DVec2>> = BTreeMap::new();
@@ -821,7 +852,8 @@ pub(crate) fn per_station<R: Send>(
     })
 }
 
-/// How much a bridge and the ground before it are raised.
+/// How much a bridge and the ground before it are raised, or the road below it
+/// is dug into the ground.
 struct Lift {
     at: DVec2,
     upper: usize,
@@ -832,6 +864,10 @@ struct Lift {
     lift: f64,
     /// Steepest slope of the ramps on both sides.
     slope: f64,
+    /// The same for the lower road, if that is the one to make room.
+    dug: bool,
+    depth: f64,
+    descent: f64,
     /// Rises to the crossing and falls behind it, instead of straight from end
     /// to end. For long bridges of which one end has to stay low.
     arched: bool,
@@ -866,6 +902,13 @@ impl Lift {
             deck,
             lift: 0.0,
             slope: 0.6 * road.attrs(near, attrs).max_grade,
+            dug: c.dug,
+            depth: 0.0,
+            descent: {
+                let below = &roads[c.lower];
+                let near = station[1].min(below.intervals.len() - 1);
+                0.9 * below.attrs(near, attrs).max_grade
+            },
             arched: false,
             steeper: 1.0,
         }
@@ -884,6 +927,21 @@ impl Lift {
                 self.deck
             };
             raise(road, ground, top, self.lift, self.slope);
+        }
+    }
+
+    /// `hole` is how deep the ground of the lower road is dug already.
+    fn dig(&self, road: &Road, hole: &mut [f64]) {
+        if self.depth > 0.0 {
+            let at = road.stations[self.station[1]].along;
+            let ramp = self.depth * std::f64::consts::FRAC_PI_2 / self.descent;
+            for (deep, s) in hole.iter_mut().zip(&road.stations) {
+                let away = (s.along - at).abs();
+                if away < ramp {
+                    let share = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * away / ramp);
+                    *deep = deep.max(self.depth * share);
+                }
+            }
         }
     }
 
@@ -1508,6 +1566,59 @@ mod tests {
         };
         assert_eq!(through([5.0, 5.0, 20.0, 18.0, 6.0, 5.0]), cuts);
         assert_eq!(through([5.0, 5.0, 6.0, 6.0, 6.0, 5.0]), [false; 5]);
+    }
+
+    /// A main road below a street with a junction 60 m from the crossing.
+    #[test]
+    fn an_underpass_is_dug_and_the_street_above_stays() {
+        let mut osm = OsmData::default();
+        for (id, x, y) in [
+            (1, -900.0, 0.0),
+            (2, -30.0, 0.0),
+            (3, 30.0, 0.0),
+            (4, 900.0, 0.0),
+            (5, 0.0, -600.0),
+            (6, 0.0, 60.0),
+            (7, 0.0, 600.0),
+            (8, 500.0, 62.0),
+        ] {
+            let at = LatLon::new(-7.0 + y / 110_600.0, 110.0 + x / 110_500.0);
+            osm.nodes.insert(id, at);
+        }
+        let mut way = |id: i64, nodes: &[i64], tags: &[(&str, &str)]| {
+            let tags = tags.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.collect(),
+            });
+        };
+        let below = [("highway", "primary"), ("tunnel", "yes"), ("layer", "-1")];
+        way(1, &[1, 2], &[("highway", "primary")]);
+        way(2, &[2, 3], &below);
+        way(3, &[3, 4], &[("highway", "primary")]);
+        way(4, &[5, 6, 7], &[("highway", "secondary")]);
+        way(5, &[6, 8], &[("highway", "secondary")]);
+        let projection = Island::Java.projection();
+        let net = build_network(
+            &osm,
+            &projection,
+            &RoadDefaults::load(None).unwrap(),
+            &Overrides::default(),
+            &Selection::default(),
+        )
+        .unwrap();
+        let middle = projection.forward(LatLon::new(-7.0, 110.0));
+        let far = DVec2::splat(1500.0);
+        let field = HeightField::from_fn(middle - far, middle + far, 0, |_| Some(10.0));
+        let (roads, overpasses) = build_roads(&net, &field, &[]);
+
+        assert_eq!(overpasses.len(), 1);
+        let o = &overpasses[0];
+        assert!(o.clearance > 6.0, "{:.2} m of room", o.clearance);
+        for s in &roads[o.upper].stations {
+            assert!((s.up - 10.0).abs() < 0.3, "the street is at {:.1}", s.up);
+        }
     }
 
     #[test]
