@@ -142,14 +142,14 @@ checks!(
     0.03,
     JAKARTA
 );
-// Six in ten of them are in and around Jakarta, on 13,000 km of roads.
+// On 13,000 km of roads.
 const JAVA: [(&str, usize); 6] = [
-    ("clearance", 103),
-    ("lane bumps", 113),
-    ("lane ground", 43),
-    ("lane walls", 51),
-    ("roadside", 43),
-    ("village", 37),
+    ("clearance", 49),
+    ("lane bumps", 38),
+    ("lane ground", 7),
+    ("lane walls", 24),
+    ("roadside", 44),
+    ("village", 34),
 ];
 checks!(
     java,

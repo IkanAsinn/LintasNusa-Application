@@ -130,15 +130,15 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 
 ## Hasil ukur Milestone 6, seluruh Jawa
 
-Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Diukur 24 dan 25 Desember 2026 di container 4 inti tanpa GPU.
+Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Dibangun ulang dan diukur 25 Desember 2026 di container 4 inti tanpa GPU, setelah D74 dan D75.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Isi | 66.355 chunk, 3,0 GB. 6.092.735 bangunan, 891 SPBU, 364 persimpangan berlampu, 16.294 rambu, 617 arah gerbang tol | `report.txt` |
-| Garis jalan terhadap OSM | 13.020,9 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,07 m, 95% di bawah 0,76 m, 99% di bawah 2,94 m, terbesar 24,95 m. Tidak dibuat: 0,1% | Tes `real_region` |
-| Tempat yang salah | 390, di 344 lokasi. 204 di antaranya di dalam dan sekitar Jakarta | Sama. Jumlah ini jadi batas atas tes |
+| Isi | 66.013 chunk, 3,0 GB. 6.087.770 bangunan, 893 SPBU, 366 persimpangan berlampu, 16.170 rambu, 603 arah gerbang tol | `report.txt` |
+| Garis jalan terhadap OSM | 12.954,2 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,29 m, terbesar 24,97 m. Tidak dibuat: 0,6%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
+| Tempat yang salah | 196. Sebelum D72, D74, dan D75: 390 | Sama. Jumlah ini jadi batas atas tes |
 | Autopilot | 7 dari 7 rute selesai: Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 2,19 m, di rute Tegal | `--drive-test` headless, `--start` di tiap kota |
-| Lama build | 29 menit, RAM puncak 8.673 MB | Build release |
+| Lama build | 34 menit, sebagian waktu bersamaan dengan tes lain | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
 **Belum diukur:** fps pada GPU sungguhan. Kota lain dan simpang susun di dalam Jakarta tidak dicoba satu per satu.
@@ -241,7 +241,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 17 tempat, di peta Merak-Jakarta 232, di peta Jawa 344, kebanyakan di sekitar Jakarta, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 17 tempat, di peta Merak-Jakarta 232, di peta Jawa 196, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Bandar Lampung, simpang di dekat 362364, -598484 (meter peta): belokan kiri ke jembatan terlalu dekat dengan pagar, jadi mobil uji naik ke pagar dan miring 45 derajat, lalu jalan terus.
 - Jakarta, simpang di dekat -343628, 126973 (meter peta): aspal mulut simpang menonjol sampai 0,3 m di atas jalan, dan mobil uji terguling di sana pada 39 km/jam.
