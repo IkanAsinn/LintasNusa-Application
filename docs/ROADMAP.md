@@ -147,9 +147,9 @@ Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat 
 |---|---|---|
 | Isi | 66.013 chunk, 3,0 GB. 6.087.770 bangunan, 893 SPBU, 366 persimpangan berlampu, 16.170 rambu, 603 arah gerbang tol | `report.txt` |
 | Garis jalan terhadap OSM | 12.954,2 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,29 m, terbesar 24,97 m. Tidak dibuat: 0,6%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
-| Tempat yang salah | 196. Sebelum D72, D74, dan D75: 390 | Sama. Jumlah ini jadi batas atas tes |
+| Tempat yang salah | 188 setelah D77. Sebelumnya 196, dan 390 sebelum D72, D74, dan D75. 13 di antaranya dihitung sebagai tanah di bawah lajur: 12 karena aspal miring atau berundak di simpang, dan satu lubang sungguhan sepanjang 8 m di Depok | Sama. Jumlah ini jadi batas atas tes |
 | Autopilot | 9 dari 10 rute selesai: Cisumdawu ke timur 65,7 km, Jakarta 0,4 km, Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 1,31 m, di rute Tegal. Cisumdawu ke barat (23,8 km) sampai di ujung tetapi keluar lajur 3,6 m di gerbang tol | `--drive-test` headless, `--start` di tiap kota |
-| Lama build | 34 menit, sebagian waktu bersamaan dengan tes lain | Build release |
+| Lama build | 34 menit, dan 46 menit saat banyak tes berjalan bersamaan | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
 **Belum diukur:** fps pada GPU sungguhan. Kota lain dan simpang susun di dalam Jakarta tidak dicoba satu per satu.
@@ -252,7 +252,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 16 tempat, di peta Merak-Jakarta 216, di peta Jawa 196, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Depok, jembatan di atas jalan tol di -6.381284, 106.866787: sekitar 8 m jalur belok tidak punya aspal, dan mobil bisa jatuh sekitar 6 m di sana.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 16 tempat, di peta Merak-Jakarta 216, di peta Jawa 188, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.

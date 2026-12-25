@@ -144,12 +144,13 @@ checks!(
     0.03,
     JAKARTA
 );
-// On 13,000 km of roads.
+// On 13,000 km of roads. Lane ground is mostly leaning pavement too, but at
+// -6.381284, 106.866787 (Depok) 8 m of a turning lane on a bridge are missing.
 const JAVA: [(&str, usize); 6] = [
     ("clearance", 49),
-    ("lane bumps", 38),
-    ("lane ground", 7),
-    ("lane walls", 24),
+    ("lane bumps", 35),
+    ("lane ground", 13),
+    ("lane walls", 13),
     ("roadside", 44),
     ("village", 34),
 ];
