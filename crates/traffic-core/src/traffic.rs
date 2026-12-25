@@ -1,7 +1,9 @@
 //! All vehicles around the player: who is there, and how they move.
 
 use crate::config::{Class, Config};
-use crate::driver::{Approach, BEHIND, Body, Decision, Myself, Pass, SIGHT, SLOPE, Who, rank};
+use crate::driver::{
+    Approach, BEHIND, Body, CAN_STOP, Decision, Myself, Pass, SIGHT, SLOPE, Who, rank,
+};
 use crate::graph::Graph;
 use crate::path::{End, Path};
 use crate::random::Random;
@@ -298,6 +300,8 @@ impl Traffic {
             impatience: v.impatience,
             pass: v.decision.pass,
             waited: v.waited,
+            holds: v.decision.holds,
+            squeezes: v.decision.squeezes,
         };
         let (graph, clock) = (&self.graph, self.clock);
         let green = |junction: u32, group: u8| {
@@ -340,7 +344,11 @@ impl Traffic {
                 length: kind.length_m,
                 is_bike: kind.class == Class::Bike,
                 overtakes: v.overtakes(),
-                approach: self.approach(v, kind.length_m),
+                approaches: self.approaches(v, kind.length_m),
+                merge: v
+                    .path
+                    .merge(&self.graph, v.s, 70.0)
+                    .map(|(lane, at)| (lane, at - v.s)),
             });
         }
         for (i, a) in actors.iter().enumerate() {
@@ -354,19 +362,24 @@ impl Traffic {
                 length: a.front.distance(a.rear),
                 is_bike: false,
                 overtakes: false,
-                approach: self.guess(a),
+                approaches: self.guess(a).into_iter().collect(),
+                merge: None,
             });
         }
         bodies
     }
 
-    fn approach(&self, v: &Vehicle, length: f64) -> Option<Approach> {
-        let (first, control) = v.path.junction(v.s - length)?;
+    /// To the junction that the tail is still in, and to those ahead.
+    fn approaches(&self, v: &Vehicle, length: f64) -> Vec<Approach> {
+        let ways = v.path.junctions(v.s - length);
+        let near = ways.take_while(|w| v.path.legs[w.0].start - v.s < 150.0);
+        near.map(|(first, control)| self.approach(v, first, control))
+            .collect()
+    }
+
+    fn approach(&self, v: &Vehicle, first: usize, control: LaneControl) -> Approach {
         let leg = &v.path.legs[first];
         let entry = leg.start - v.s;
-        if entry > 150.0 {
-            return None;
-        }
         let turn = |l: &&crate::path::Leg| l.at.lane == leg.at.lane;
         let turn: f64 = v.path.legs.iter().filter(turn).map(|l| l.turn).sum();
         let red = self.is_red(leg.junction, control);
@@ -375,16 +388,18 @@ impl Traffic {
         let through = inside
             .map(|n| (manners.cornering / n.bend.abs().max(1e-5)).sqrt())
             .fold(leg_limit(&v.path, first) * v.pace, f64::min);
-        Some(Approach {
+        let begun = v.decision.holds == Some(leg.at.lane);
+        let can_stop = begun || v.speed * v.speed / (2.0 * entry) < CAN_STOP;
+        Approach {
             junction: leg.junction,
             entry,
             lanes: vec![leg.at.lane],
             rank: rank(control, turn),
-            held: entry > 0.0 && red && v.speed * v.speed / (2.0 * entry) < 3.5,
+            held: entry > 0.0 && red && can_stop,
             speed: v.speed,
             through,
             acceleration: manners.acceleration,
-        })
+        }
     }
 
     fn is_red(&self, junction: u32, control: LaneControl) -> bool {
@@ -436,7 +451,7 @@ impl Traffic {
                     entry,
                     lanes: next.iter().map(|l| l.at.lane).collect(),
                     rank: rank(lane.control, 0.0),
-                    held: red && speed * speed / (2.0 * entry.max(0.5)) < 3.5,
+                    held: red && speed * speed / (2.0 * entry.max(0.5)) < CAN_STOP,
                     speed,
                     through: speed.min(6.0),
                     acceleration: 2.0,
@@ -514,9 +529,7 @@ impl Traffic {
         if !near(p) || hidden.is_some_and(|h| eye.sees(p, h)) {
             return false;
         }
-        let road_width = lane
-            .oncoming
-            .map_or(lane.width, |d| d + 2.0 * lane.left_room);
+        let road_width = lane.road_width;
         let config = &self.config;
         let share = |i: usize| {
             if road_width >= config.min_width(i) {

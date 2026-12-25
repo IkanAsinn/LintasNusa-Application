@@ -29,6 +29,8 @@ pub struct Lane {
     pub left_room: f64,
     /// From the middle of this lane to that of the oncoming one.
     pub oncoming: Option<f64>,
+    /// Pavement of the whole road, with all lanes.
+    pub road_width: f64,
 }
 
 /// Where two paths through a junction touch, as metres along each of them.
@@ -95,6 +97,7 @@ impl Graph {
                     length,
                     left_room: f64::from(p.width_cm) / 200.0,
                     oncoming: None,
+                    road_width: f64::from(p.width_cm) / 100.0,
                 },
             );
         }
@@ -106,12 +109,24 @@ impl Graph {
                 .filter(|o| o.road == lane.road && o.kind == lane.kind)
                 .filter_map(|o| beside(lane, o))
                 .min_by(f64::total_cmp);
-            if let (Some(away), Some(lane)) = (found, self.lanes.get_mut(&at)) {
+            // On a one-way road the lanes that lead the same way.
+            let along = here
+                .iter()
+                .map(|o| &self.lanes[o])
+                .filter(|o| o.road == lane.road && o.kind == lane.kind && parallel(lane, o))
+                .map(|o| o.width)
+                .sum::<f64>();
+            let Some(lane) = self.lanes.get_mut(&at) else {
+                continue;
+            };
+            lane.road_width = along.max(lane.width);
+            if let Some(away) = found {
                 lane.oncoming = Some(away);
                 // On a road for one car at a time both lanes lie close together.
                 if away < 0.75 * lane.width {
                     lane.left_room = (lane.width - away) / 2.0;
                 }
+                lane.road_width = away + 2.0 * lane.left_room;
             }
         }
         self.chunks.insert(key, here);
@@ -162,6 +177,20 @@ impl Graph {
 
     pub fn before(&self, at: LaneRef) -> &[LaneRef] {
         self.before.get(&at).map_or(&[], Vec::as_slice)
+    }
+
+    /// Does the road go on for at least this far from here? What is not loaded
+    /// may well go on.
+    pub fn goes_on(&self, at: LaneRef, far: f64) -> bool {
+        self.reaches(at, far, 0)
+    }
+
+    fn reaches(&self, at: LaneRef, far: f64, depth: usize) -> bool {
+        let Some(lane) = self.lanes.get(&at) else {
+            return true;
+        };
+        let left = far - lane.length;
+        left <= 0.0 || depth > 12 || lane.next.iter().any(|&n| self.reaches(n, left, depth + 1))
     }
 
     /// Whole path of a lane through a junction, over the edges of chunks.
@@ -221,6 +250,19 @@ impl Graph {
         }
         best.map(|(lane, along, _)| (lane, along))
     }
+}
+
+/// Does the other lane, or this one itself, lead the same way right beside the
+/// middle of this one?
+fn parallel(lane: &Lane, other: &Lane) -> bool {
+    let i = (lane.points.len() - 1) / 2;
+    let a = lane.points[i];
+    let u = (lane.points[i + 1] - a).truncate().normalize_or_zero();
+    other.points.windows(2).any(|w| {
+        let (p, q) = (w[0] - a, w[1] - a);
+        let (from, to) = (p.truncate().dot(u), q.truncate().dot(u));
+        from <= 0.0 && to > 0.0 && u.perp_dot(p.truncate()).abs() < 16.0 && p.z.abs() < 2.0
+    })
 }
 
 /// Distance to the right from the middle of `lane` to a lane the other way.

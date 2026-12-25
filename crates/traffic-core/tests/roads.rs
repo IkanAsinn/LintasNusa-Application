@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use glam::{DVec2, DVec3};
-use map_format::{LaneControl, SignalPhase, SignalPlan};
-use traffic_core::{Actor, Blinker};
+use map_format::{LaneControl, LaneKind, LanePiece, SignalPhase, SignalPlan};
+use traffic_core::{Actor, Blinker, Space};
 
 const MINUTE: usize = 60 * 30;
 
@@ -281,4 +281,186 @@ fn a_vehicle_that_was_pushed_drives_on() {
     }
     assert!(t.vehicles[0].speed > 8.0, "{}", t.vehicles[0].speed);
     assert!(t.vehicles[0].offset().abs() < 0.3);
+}
+
+/// Lane 0 to the north, a way through junction 1, `between` metres of lane 1,
+/// a way through junction 2 whose rule is `control`, and lane 2.
+fn two_junctions(between: f64, control: LaneControl) -> Vec<LanePiece> {
+    let ends = [0.0, 400.0, 412.0, 412.0 + between, 432.0 + between, 1300.0];
+    let next: [(u32, &[u32]); 5] = [(0, &[10]), (10, &[1]), (1, &[11]), (11, &[2]), (2, &[])];
+    let mut pieces: Vec<LanePiece> = next
+        .iter()
+        .zip(ends.windows(2))
+        .map(|(&(id, next), w)| piece(id, 0, &[[0.0, w[0]], [0.0, w[1]]], false, next))
+        .collect();
+    for (i, junction) in [(0, 1), (1, 1), (2, 2), (3, 2)] {
+        pieces[i].junction = junction;
+    }
+    pieces[1].kind = LaneKind::Connector;
+    pieces[3].kind = LaneKind::Connector;
+    pieces[2].control = control;
+    pieces
+}
+
+/// Group 0 never gets green.
+fn always_red(junction: u32) -> SignalPlan {
+    SignalPlan {
+        junction,
+        middle: point(0.0, 400.0),
+        offset_s: 0,
+        yellow_s: 3,
+        clear_s: 2,
+        phases: vec![SignalPhase {
+            groups: 2,
+            green_s: 20,
+        }],
+        heads: Vec::new(),
+    }
+}
+
+#[test]
+fn heavy_vehicles_stay_at_a_light_that_is_always_red() {
+    // Also when the light is right behind another junction.
+    for between in [8.0, 24.0, 200.0] {
+        for id in ["tenryu_liner", "goriki_6", "daitetsu_26", "akari_7"] {
+            for seed in 0..6 {
+                let mut t = traffic(
+                    &[two_junctions(between, LaneControl::Signal(0))],
+                    &[always_red(2)],
+                );
+                only(&mut t, 1);
+                let start = 150.0 + 7.0 * f64::from(seed);
+                t.put(kind(id), lane(0), start, &[]).expect("free road");
+                let eye = eye(DVec3::new(0.0, 400.0, 0.0));
+                for _ in 0..MINUTE {
+                    t.update(STEP, eye, 0.0, &[]);
+                }
+                let v = &t.vehicles[0];
+                let front = v.reaches(&t.config).0.y;
+                let line = 412.0 + between;
+                assert!(v.speed < 0.1, "{id} still moves");
+                assert!((line - 4.0..line + 0.1).contains(&front), "{id}: {front}");
+            }
+        }
+    }
+}
+
+#[test]
+fn two_who_meet_on_a_narrow_road_get_past_each_other() {
+    for width in [200, 250, 300] {
+        for (a, b) in [
+            ("akari_7", "akari_7"),
+            ("goriki_6", "akari_7"),
+            ("goriki_6", "goriki_6"),
+        ] {
+            // Both directions share one strip, as the map builder makes it.
+            let mut pieces = vec![
+                piece(0, 0, &[[0.0, 0.0], [0.0, 3000.0]], false, &[]),
+                piece(1, 0, &[[0.0, 3000.0], [0.0, 0.0]], false, &[]),
+            ];
+            for p in &mut pieces {
+                (p.width_cm, p.speed_limit_kmh) = (width, 40);
+            }
+            let mut t = traffic(&[pieces], &[]);
+            only(&mut t, 2);
+            t.put(kind(a), lane(0), 300.0, &[]).unwrap();
+            t.put(kind(b), lane(1), 2500.0, &[]).unwrap();
+            let eye = eye(DVec3::new(0.0, 400.0, 0.0));
+            let mut watch = Watch::default();
+            for _ in 0..2 * MINUTE {
+                t.update(STEP, eye, 0.0, &[]);
+                watch.look(&t);
+            }
+            let [north, south] = [0, 1].map(|i| t.vehicles.get(i).map(|v| v.front_axle.y));
+            let past = north.is_none() || south.is_none() || north > south;
+            assert!(past, "{a} and {b} at {width} cm");
+            assert_eq!(watch.touched, Vec::<String>::new());
+        }
+    }
+}
+
+#[test]
+fn two_lanes_become_one_like_a_zip() {
+    let mut met = 0;
+    for behind in 0..14 {
+        for other in ["akari_7", "suzume_125", "goriki_6"] {
+            let mut pieces = vec![
+                piece(0, 0, &[[-3.5, 0.0], [-3.5, 400.0]], false, &[2]),
+                piece(1, 0, &[[0.0, 0.0], [0.0, 400.0]], false, &[3]),
+                piece(2, 0, &[[-3.5, 400.0], [-1.75, 424.0]], false, &[4]),
+                piece(3, 0, &[[0.0, 400.0], [-1.75, 424.0]], false, &[4]),
+                piece(4, 0, &[[-1.75, 424.0], [-1.75, 2500.0]], false, &[]),
+            ];
+            pieces[2].kind = LaneKind::Connector;
+            pieces[3].kind = LaneKind::Connector;
+            let mut t = traffic(&[pieces], &[]);
+            only(&mut t, 2);
+            let beside = Space {
+                room: 0.0,
+                beside: 2.0,
+                junction: 10.0,
+            };
+            t.put(kind("akari_7"), lane(0), 300.0, &[]).unwrap();
+            let at = 300.0 - f64::from(behind);
+            let second = t.put_between(kind(other), lane(1), at, &[], beside);
+            met += usize::from(second.is_some());
+            let eye = eye(DVec3::new(0.0, 420.0, 0.0));
+            let mut watch = Watch::default();
+            for _ in 0..MINUTE / 2 {
+                t.update(STEP, eye, 0.0, &[]);
+                watch.look(&t);
+            }
+            assert_eq!(watch.touched, Vec::<String>::new());
+            let through = |v: &traffic_core::Vehicle| v.front_axle.y > 450.0;
+            assert!(t.vehicles.iter().all(through));
+        }
+    }
+    assert!(met > 30, "{met}");
+}
+
+#[test]
+fn buses_use_one_way_roads_with_several_lanes() {
+    let lanes = |count: u32| -> Vec<LanePiece> {
+        let x = |k: u32| 3.5 * f64::from(k);
+        (0..count)
+            .map(|k| piece(k, 0, &[[x(k), 0.0], [x(k), 3000.0]], false, &[]))
+            .collect()
+    };
+    let bus = kind("tenryu_liner");
+    for (count, allowed) in [(1, false), (2, true)] {
+        let t = traffic(&[lanes(count)], &[]);
+        let wide = t.graph.lane(lane(0)).unwrap().road_width;
+        assert_eq!(wide, 3.5 * f64::from(count));
+        assert_eq!(wide >= t.config.min_width(bus), allowed);
+    }
+}
+
+#[test]
+fn nobody_chooses_a_dead_end() {
+    for end in [60.0, 900.0] {
+        let mut pieces = vec![
+            piece(0, 0, &[[0.0, 0.0], [0.0, 400.0]], false, &[10, 11]),
+            piece(10, 0, &[[0.0, 400.0], [0.0, 420.0]], false, &[1]),
+            piece(11, 1, &[[0.0, 400.0], [14.0, 412.0]], false, &[2]),
+            piece(1, 0, &[[0.0, 420.0], [0.0, 2000.0]], false, &[]),
+            piece(2, 1, &[[14.0, 412.0], [14.0 + end, 412.0]], false, &[]),
+        ];
+        for i in [1, 2] {
+            (pieces[i].kind, pieces[i].junction) = (LaneKind::Connector, 1);
+        }
+        let mut turned = 0;
+        for start in 0..12 {
+            let mut t = traffic(&[pieces.clone()], &[]);
+            only(&mut t, 1);
+            for _ in 0..start {
+                t.clear_around(DVec3::ZERO, 1e4);
+                t.put(kind("akari_7"), lane(0), 200.0, &[]).unwrap();
+            }
+            for _ in 0..MINUTE / 2 {
+                t.update(STEP, eye(DVec3::new(0.0, 400.0, 0.0)), 0.0, &[]);
+            }
+            turned += t.vehicles.iter().filter(|v| v.front_axle.x > 13.0).count();
+        }
+        assert_eq!(turned > 0, end > 180.0, "{turned} turned into {end} m");
+    }
 }

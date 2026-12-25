@@ -5,7 +5,7 @@ use crate::config::{Class, Kind, LONG, Manners};
 use crate::graph::Graph;
 use crate::path::{End, Path};
 use glam::{DVec2, DVec3};
-use map_format::{LaneControl, LaneKind};
+use map_format::{LaneControl, LaneKind, LaneRef};
 
 pub const GRAVITY: f64 = 9.81;
 /// A driver knows the road this far ahead.
@@ -15,6 +15,12 @@ pub const BEHIND: f64 = 60.0;
 /// Part of the shoulder that may be used to let somebody pass.
 const SHOULDER: f64 = 0.6;
 const HARDEST_BRAKING: f64 = 6.5;
+/// Who would have to brake harder than this for a red light drives on.
+pub const CAN_STOP: f64 = 3.5;
+/// Seconds that two stand nose to nose before they squeeze past each other, and
+/// how far they then go over the edge of the road.
+const NOSE_TO_NOSE: f64 = 3.0;
+const VERGE: f64 = 1.3;
 /// Metres sideways per metre ahead when going around something slowly.
 pub const SLOPE: f64 = 0.7;
 
@@ -31,7 +37,11 @@ pub struct Body {
     pub is_bike: bool,
     /// Moves over the lane for oncoming traffic at the moment.
     pub overtakes: bool,
-    pub approach: Option<Approach>,
+    /// To the junction it is in and the next ones.
+    pub approaches: Vec<Approach>,
+    /// The lane that it shares soon with those from the lane beside it, and how
+    /// many metres of its own are left until there.
+    pub merge: Option<(LaneRef, f64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,11 +106,18 @@ struct Seen<'a> {
     right: f64,
     /// Speed along the path, negative towards the driver.
     along: f64,
+    /// Points towards the driver, moving or not.
+    faces: bool,
 }
 
 impl Seen<'_> {
+    /// The player may stand anywhere, but others who stop will come.
     fn comes(&self) -> bool {
-        self.along < -0.5
+        self.along < -0.5 || self.faces && self.along < 0.5 && self.is_vehicle()
+    }
+
+    fn is_vehicle(&self) -> bool {
+        matches!(self.body.who, Who::Vehicle(_))
     }
 
     fn within(&self, low: f64, high: f64) -> bool {
@@ -138,6 +155,9 @@ pub struct Myself<'a> {
     pub impatience: f64,
     pub pass: Option<Pass>,
     pub waited: f64,
+    /// See [`Decision`].
+    pub holds: Option<u32>,
+    pub squeezes: Option<Who>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -147,6 +167,10 @@ pub struct Decision {
     pub pass: Option<Pass>,
     /// Waits at a red light or for others at a junction.
     pub waits: bool,
+    /// The way through that junction. Who has begun to stop does so.
+    pub holds: Option<u32>,
+    /// On a road that is too narrow for both: creeps past this one on the verge.
+    pub squeezes: Option<Who>,
     /// The player stands in the way.
     pub blocked: bool,
     /// Begins to overtake now.
@@ -226,7 +250,13 @@ impl Myself<'_> {
         if distance < 0.6 {
             return -HARDEST_BRAKING.min(v / 0.3 + 0.5);
         }
-        self.follow(distance + self.manners.standing_gap_m - 0.4, 0.0, 0.4)
+        let least = v * v / (2.0 * distance);
+        let gentle = self.follow(distance + self.manners.standing_gap_m - 0.4, 0.0, 0.4);
+        if least > 0.8 * self.manners.braking {
+            gentle.min(-least)
+        } else {
+            gentle
+        }
     }
 
     fn look<'a>(&self, bodies: &'a [Body]) -> Vec<Seen<'a>> {
@@ -238,15 +268,19 @@ impl Myself<'_> {
                 continue;
             }
             let (from, to) = (self.s - BEHIND, self.s + SIGHT);
-            let project = |p| self.path.project(p, from, to, 9.0);
-            let Some(middle) = project(body.middle) else {
+            let project = |p, from, to| self.path.project(p, from, to, 9.0);
+            let Some(middle) = project(body.middle, from, to) else {
                 continue;
             };
-            let ends = [project(body.front), project(body.rear)];
+            // The path may come back close to the other end.
+            let half = body.length / 2.0 + 3.0;
+            let (from, to) = (middle.s - half, middle.s + half);
+            let ends = [body.front, body.rear].map(|p| project(p, from, to));
             let ends = ends.map(|e| e.unwrap_or(middle));
             // How far the body reaches along and across the path.
             let across = body.half_width;
             let forward = (body.front - body.rear).truncate().normalize_or_zero();
+            let faces = middle.direction.dot(forward) < -0.7;
             let along = middle.direction.dot(forward).abs();
             let reach = across * (1.0 - along * along).max(0.0).sqrt();
             let side = across * along;
@@ -264,6 +298,7 @@ impl Myself<'_> {
                 left: least(|p| p.right) - side,
                 right: most(|p| p.right) + side,
                 along: body.velocity.dot(middle.direction),
+                faces,
             });
         }
         seen.sort_by(|a, b| a.near.total_cmp(&b.near));
@@ -293,9 +328,22 @@ impl Myself<'_> {
         let swing = (self.kind.wheelbase_m.powi(2) * bend / 2.0).min(0.8);
         let place = self.place - swing;
         let mut offset = place.max(leftmost.min(0.0));
+        // Two who stand nose to nose on a narrow road both move onto the verge.
+        let near = |o: &&Seen| o.near < 7.0 && o.far > -self.kind.length_m - 1.0;
+        let facing = seen.iter().filter(near).find(|o| {
+            let known = self.squeezes == Some(o.body.who);
+            o.faces && o.is_vehicle() && (known || self.waited > NOSE_TO_NOSE && o.along > -0.5)
+        });
+        out.squeezes = facing.map(|o| o.body.who);
+        let leftmost = leftmost - if facing.is_some() { VERGE } else { 0.0 };
         for o in seen.iter().filter(ahead).filter(|o| o.comes()) {
             let meeting = o.near.max(0.0) / (self.speed - o.along).max(1.0);
             let free = o.left - 0.45 - half;
+            if out.squeezes == Some(o.body.who) {
+                offset = free.max(leftmost).min(offset);
+                top = top.min(1.4);
+                continue;
+            }
             if meeting < 5.0 && o.near < 120.0 && o.right > -half && free < offset {
                 offset = free.max(leftmost).min(offset);
                 let left_over = o.left - (offset + half);
@@ -307,23 +355,35 @@ impl Myself<'_> {
 
         // Junction: red light, or others who go first.
         let mut to_stop = f64::INFINITY;
-        if let Some((first, control)) = self.path.junction(self.s) {
+        for (first, control) in self.path.junctions(self.s) {
             let entry = self.path.legs[first].start - self.s;
-            if entry > 0.0 && entry < 90.0 {
-                let lane = self.path.legs[first].at.lane;
-                let junction = self.path.legs[first].junction;
-                let needed = self.speed * self.speed / (2.0 * entry.max(0.1));
-                let held = match control {
-                    LaneControl::Signal(group) => !light(junction, group) && needed < 3.5,
-                    _ => false,
-                };
-                let blocked = needed < 5.5 && self.must_wait(bodies, graph, lane);
-                if held || blocked {
-                    to_stop = entry;
-                    acceleration = acceleration.min(self.stop_at(entry));
-                    out.waits = true;
-                }
+            if entry > 90.0 {
+                break;
             }
+            if entry <= 0.0 {
+                continue;
+            }
+            let lane = self.path.legs[first].at.lane;
+            let junction = self.path.legs[first].junction;
+            let needed = self.speed * self.speed / (2.0 * entry.max(0.1));
+            let begun = self.holds == Some(lane);
+            let held = match control {
+                LaneControl::Signal(group) => {
+                    !light(junction, group) && (begun || needed < CAN_STOP)
+                }
+                _ => false,
+            };
+            let blocked = (begun || needed < 5.5) && self.must_wait(bodies, graph, lane);
+            if held || blocked {
+                to_stop = entry;
+                acceleration = acceleration.min(self.stop_at(entry));
+                out.waits = true;
+                out.holds = Some(lane);
+                break;
+            }
+        }
+        if let Some(a) = self.zip(bodies) {
+            acceleration = acceleration.min(a);
         }
 
         // End of the known road.
@@ -416,6 +476,9 @@ impl Myself<'_> {
                 }
             }
             if !o.within(low, high) || o.far < 0.0 && o.near < 0.0 {
+                continue;
+            }
+            if out.squeezes == Some(o.body.who) {
                 continue;
             }
             let overtaken = pass
@@ -625,9 +688,27 @@ impl Myself<'_> {
         })
     }
 
+    /// Where two lanes become one, whoever is nearer to that goes first, and the
+    /// other one leaves room behind them.
+    fn zip(&self, bodies: &[Body]) -> Option<f64> {
+        let me = bodies.iter().find(|b| b.who == Who::Vehicle(self.id))?;
+        let (lane, left) = me.merge?;
+        let first = bodies.iter().filter_map(|o| {
+            let (theirs, ahead) = o.merge?;
+            let sooner = (ahead, o.who) < (left, me.who);
+            (theirs == lane && o.who != me.who && sooner)
+                .then(|| (left - ahead - o.length, o.velocity.length()))
+        });
+        let (gap, speed) = first.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        // There is time to fall back gently.
+        let hard = if left > 25.0 { 1.8 } else { 3.5 };
+        Some(self.follow(gap, speed, 0.7 * self.headway).max(-hard))
+    }
+
     fn must_wait(&self, bodies: &[Body], graph: &Graph, lane: u32) -> bool {
         let me = bodies.iter().find(|b| b.who == Who::Vehicle(self.id));
-        let Some(mine) = me.and_then(|b| b.approach.as_ref()) else {
+        let mine = me.and_then(|b| b.approaches.iter().find(|a| a.lanes.contains(&lane)));
+        let Some(mine) = mine else {
             return false;
         };
         // The longer the wait, the smaller the gap that will do.
@@ -660,7 +741,7 @@ impl Myself<'_> {
             !a.held && first && a.seconds(c.other[0])[0] < needed
         };
         bodies.iter().any(|o| {
-            o.approach.as_ref().is_some_and(|a| {
+            o.approaches.iter().any(|a| {
                 a.junction == mine.junction
                     && o.who != Who::Vehicle(self.id)
                     && a.lanes.iter().any(|&other| blocks(o, a, other))

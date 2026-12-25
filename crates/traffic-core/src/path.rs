@@ -7,6 +7,8 @@ use map_format::{LaneControl, LaneKind, LaneRef, NO_JUNCTION};
 
 /// Curvature is measured over this many metres to each side.
 const BEND: f64 = 6.0;
+/// Roads that end sooner than this are avoided.
+const DEAD_END: f64 = 180.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -71,9 +73,7 @@ fn road_width(graph: &Graph, mut at: LaneRef) -> f64 {
         match lane.next.first() {
             Some(&next) if lane.kind == LaneKind::Connector => at = next,
             _ => {
-                return lane
-                    .oncoming
-                    .map_or(lane.width, |d| d + 2.0 * lane.left_room);
+                return lane.road_width;
             }
         }
     }
@@ -205,6 +205,11 @@ impl Path {
             }
             self.end = End::Open;
             if known.len() > 1 {
+                // Nobody drives into a dead end who does not have to.
+                let on = |n: &LaneRef| graph.goes_on(*n, DEAD_END);
+                if known.iter().any(on) {
+                    known.retain(on);
+                }
                 let fits = |n: &LaneRef| road_width(graph, *n) >= self.min_width;
                 if known.iter().any(fits) {
                     known.retain(fits);
@@ -295,17 +300,38 @@ impl Path {
     /// The next junction whose paths are not yet behind `rear`, with the index
     /// of its first leg. The rule on the way in is that of the leg before.
     pub fn junction(&self, rear: f64) -> Option<(usize, LaneControl)> {
-        let i = self.legs.iter().position(|l| {
-            l.end > rear && l.kind == LaneKind::Connector && l.junction != NO_JUNCTION
-        })?;
-        let mut first = i;
-        while first > 0 && self.legs[first - 1].at.lane == self.legs[i].at.lane {
-            first -= 1;
-        }
-        let control = match first {
-            0 => LaneControl::Free,
-            _ => self.legs[first - 1].control,
-        };
-        Some((first, control))
+        self.junctions(rear).next()
+    }
+
+    /// That one and all those after it.
+    pub fn junctions(&self, rear: f64) -> impl Iterator<Item = (usize, LaneControl)> + '_ {
+        let lane = |i: usize| self.legs[i].at.lane;
+        let through = |l: &Leg| l.kind == LaneKind::Connector && l.junction != NO_JUNCTION;
+        // A way through a junction may be cut by the edges of chunks.
+        let last = move |i: usize| i + 1 == self.legs.len() || lane(i + 1) != lane(i);
+        (0..self.legs.len())
+            .filter(move |&i| through(&self.legs[i]) && last(i) && self.legs[i].end > rear)
+            .map(move |i| {
+                let first = (0..i).rev().take_while(|&k| lane(k) == lane(i)).last();
+                let first = first.unwrap_or(i);
+                let control = match first {
+                    0 => LaneControl::Free,
+                    _ => self.legs[first - 1].control,
+                };
+                (first, control)
+            })
+    }
+
+    /// Where two lanes become one outside of junctions within `reach` ahead of
+    /// `s`: the lane after it, and where that begins.
+    pub fn merge(&self, graph: &Graph, s: f64, reach: f64) -> Option<(LaneRef, f64)> {
+        self.legs.windows(2).find_map(|w| {
+            let narrows = w[0].kind == LaneKind::Connector
+                && w[0].junction == NO_JUNCTION
+                && w[1].start > s
+                && w[1].start < s + reach
+                && graph.before(w[1].at).len() > 1;
+            narrows.then_some((w[1].at, w[1].start))
+        })
     }
 }
