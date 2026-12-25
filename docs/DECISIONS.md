@@ -689,3 +689,12 @@ Aspal dimiringkan di tikungan sesuai batas kecepatan. Kemiringan itu dulu mulai 
 - **Kemiringan dirata-ratakan dua kali** di sepanjang jalan, masing-masing 12 m ke depan dan ke belakang. Di Sitinjau Lauik kenaikan terbesar kini 31 cm, dan tempat yang naik lebih dari 4% turun dari 263 ke 102.
 - **Tikungan pendek jadi lebih datar.** Yang panjang tetap miring sepenuhnya.
 - **Di simpangan, jalan selain tol hampir datar** (paling miring 2%) sampai 20 m sebelum dan sesudahnya. Dua jalur searah yang berdampingan dulu sama-sama miring, sehingga di celah mediannya beda tinggi 75 cm harus ditutup jalan penghubung sepanjang 11 m. Di Bandar Lampung tempat dengan undakan turun dari 8 ke 5.
+
+## D84. Putaran di ujung jalan, lajur di tikungan, dan aspal di percabangan
+
+Rute uji Depok yang lebih panjang (279 km) menemukan dua cacat lama di Ciputat, dan satu di Depok sendiri.
+
+- **Jalan yang berbalik arah dibuatkan putaran.** Di ujung jalan nasional, dua jalur searah bertemu seperti huruf V dengan jari-jari sekitar 3 m, karena jalan kota yang meneruskannya tidak ada di peta. Aturan D82 tidak mengenalinya. Mobil autopilot melenceng 5,3 m di sana. Sekarang lengkungnya mundur ke tempat kedua jalur cukup terpisah, atau melebar di ujungnya kalau tidak ada tempat.
+- **Semua lajur ikut terus** kalau jalan yang sama melewati simpangan di tikungan. Dulu hanya satu lajur yang diteruskan dan lajur di sebelahnya buntu.
+- **Aspal di percabangan berakhir dengan kemiringan yang sama** dengan awal jalan cabangnya. Dulu tingginya diukur dari jalan utama yang membelok, dan sisi luarnya bisa berselisih 25 cm. Mobil yang lewat 88 km/jam miring sampai 25°. Di potongan peta Ciputat kemiringan terbesar turun dari 21° ke 12°.
+- **Autopilot berhenti di batas peta**, di tempat game memutar balik mobil. Diputar balik di tempat lain tetap dinilai gagal.

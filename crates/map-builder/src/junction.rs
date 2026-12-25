@@ -636,6 +636,29 @@ fn build_merge(
     let seen = own * sign;
 
     const ACROSS: usize = 3;
+    /// Metres before the end on which the wedge comes to the cross-section that
+    /// the arm goes on with. Beside a bend that is not the plane of the bend.
+    const BACK: f64 = 15.0;
+    let share_of = |c: usize| c as f64 / ACROSS as f64;
+    let last_row = [-own, own].map(|side| far.offset(side * far.half_width));
+    let missing: Vec<f64> = (0..=ACROSS)
+        .map(|c| {
+            let side = own * (2.0 * share_of(c) - 1.0);
+            let slope = if side < 0.0 {
+                far.left_slope
+            } else {
+                far.right_slope
+            };
+            let up = far.up + slope * side.abs() * far.half_width;
+            up - height(last_row[0].lerp(last_row[1], share_of(c)))
+        })
+        .collect();
+    let height_at = |k: usize, c: usize, p: DVec2| {
+        // The inner edge lies on the main road as long as there is one.
+        let own_edge = c > 0 || k == merge.parts;
+        let left = (outward(k).along - far.along).abs() / BACK;
+        height(p) + missing[c] * ease(1.0 - left.min(1.0)) * f64::from(u8::from(own_edge))
+    };
     let first = merge.opens.saturating_sub(1);
     let rows: Vec<[DVec2; 2]> = (first..=merge.parts)
         .map(|k| {
@@ -662,12 +685,12 @@ fn build_merge(
         };
         indices.extend(corners.map(|i| i as u16));
     };
-    for &[inner, outer] in &rows {
+    for (row, &[inner, outer]) in rows.iter().enumerate() {
         for c in 0..=ACROSS {
-            let p = inner.lerp(outer, c as f64 / ACROSS as f64);
+            let p = inner.lerp(outer, share_of(c));
             // Just below the main road where both overlap.
             let sunk = if c == 0 { 0.02 } else { 0.0 };
-            vertices.push((p, height(p) - sunk, PatchPart::Pavement));
+            vertices.push((p, height_at(first + row, c, p) - sunk, PatchPart::Pavement));
         }
     }
     let stride = ACROSS + 1;
@@ -686,7 +709,7 @@ fn build_merge(
         let width = from + (s.shoulder(own) - from) * share;
         let p = s.offset(own * s.half_width);
         let outer = p + s.right * own * width;
-        let h = height(p);
+        let h = height_at(k, ACROSS, p);
         vertices.push((p, h, PatchPart::Shoulder));
         vertices.push((outer, h - SHOULDER_DROP, PatchPart::Shoulder));
         vertices.push((outer, h - SHOULDER_DROP, PatchPart::Skirt));
@@ -1265,6 +1288,70 @@ mod tests {
             let p = end.pos + end.forward() * x;
             let paved = slabs.iter().any(|s| s.distance(p) < 0.01);
             assert!(paved, "a hole {x} m after the end, {half_width}");
+        }
+    }
+
+    /// A ramp leaves a toll road that leans in a bend. The wedge between them
+    /// has to end in the cross-section with which the ramp goes on.
+    #[test]
+    fn a_wedge_ends_as_its_ramp_begins() {
+        use crate::osm::{OsmData, Way};
+        let projection = geo::Island::Java.projection();
+        let mut osm = OsmData::default();
+        let mut add = |id: i64, p: DVec2| osm.nodes.insert(id, projection.inverse(p));
+        // A quarter of a circle, and straight on from its middle.
+        for k in 0..=20 {
+            let angle = f64::from(k) * 0.075;
+            let on = DVec2::new(angle.sin(), 1.0 - angle.cos()) * 300.0;
+            add(k.into(), on);
+        }
+        let (from, angle) = (DVec2::new(0.6816, 0.2683) * 300.0, 0.75_f64);
+        for k in 1..=10 {
+            let way = DVec2::from_angle(angle - f64::from(k) * 0.02);
+            add(100 + i64::from(k), from + way * 20.0 * f64::from(k));
+        }
+        let ramp = std::iter::once(10).chain(101..=110).collect();
+        let ways: [(i64, Vec<i64>, &str); 2] = [
+            (1, (0..=20).collect(), "motorway"),
+            (2, ramp, "motorway_link"),
+        ];
+        for (id, nodes, class) in ways {
+            let tags = [("highway", class), ("oneway", "yes"), ("maxspeed", "80")];
+            osm.ways.push(Way {
+                id,
+                nodes,
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let net = crate::network::build_network(
+            &osm,
+            &projection,
+            &crate::config::RoadDefaults::load(None).unwrap(),
+            &crate::config::Overrides::default(),
+            &crate::network::Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(900.0);
+        let field = crate::dem::HeightField::from_fn(-far, far, 0, |p| Some(100.0 - p.y * 0.1));
+        let (mut roads, _) = crate::road::build_roads(&net, &field, &[]);
+        let mouths = build_mouths(&net, &mut roads, 8.0);
+        let wedge = mouths.iter().find(|m| m.merge).expect("a merge");
+        let arm = &roads[wedge.arm];
+        let at = arm.stations.iter().find(|s| s.pos == wedge.stop).unwrap();
+        assert!(at.left_slope.abs().max(at.right_slope.abs()) > 0.03);
+        for side in [-1.0, 1.0] {
+            let slope = if side < 0.0 {
+                at.left_slope
+            } else {
+                at.right_slope
+            };
+            let up = at.up + slope * at.half_width;
+            let edge = at.offset(side * at.half_width);
+            let near = |v: &&(DVec2, f64, PatchPart)| {
+                v.2 == PatchPart::Pavement && v.0.distance(edge) < 0.01
+            };
+            let there = wedge.vertices.iter().find(near).unwrap().1;
+            assert!((there - up).abs() < 0.025, "{there} beside {up}");
         }
     }
 

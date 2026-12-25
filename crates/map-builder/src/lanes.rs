@@ -425,12 +425,18 @@ fn heading(points: &[WorldPos], at_end: bool) -> DVec2 {
     (points[b].plane() - points[a].plane()).normalize_or(DVec2::Y)
 }
 
-/// Which lane may continue into which: turns use the lanes on their own side.
+/// Which lane may continue into which: turns use the lanes on their own side. A
+/// road that goes on through a junction in a bend takes all its lanes along.
 fn lane_pairs(a: &Group, b: &Group, lanes: &[Lane]) -> Vec<(usize, usize)> {
     let from = heading(&lanes[a.lanes[0]].points, true);
     let to = heading(&lanes[b.lanes[0]].points, false);
     let (na, nb) = (a.lanes.len(), b.lanes.len());
-    if from.dot(to) > 0.8 {
+    let [x, y] = [&lanes[a.lanes[0]], &lanes[b.lanes[0]]];
+    let forward = |l: &Lane| l.stations[1] > l.stations[0];
+    let goes_on = x.road == y.road
+        && forward(x) == forward(y)
+        && (y.stations[0] >= x.stations[1]) == forward(x);
+    if from.dot(to) > 0.8 || goes_on {
         return (0..na.max(nb))
             .map(|k| (a.lanes[k.min(na - 1)], b.lanes[k.min(nb - 1)]))
             .collect();
@@ -1252,6 +1258,23 @@ mod tests {
         let lanes = [side, lanes[1].clone(), lanes[2].clone(), lanes[3].clone()];
         let pairs = lane_pairs(&group(&[0]), &group(&[1, 2, 3]), &lanes);
         assert_eq!(pairs, [(0, 3)]);
+
+        // Where the road itself goes on around a bend, no lane ends.
+        let mut bend = [
+            lane([(-40.0, 0.0), (0.0, 0.0)]),
+            lane([(-40.0, 4.0), (0.0, 4.0)]),
+            lane([(8.0, -5.0), (8.0, -50.0)]),
+            lane([(12.0, -5.0), (12.0, -50.0)]),
+        ];
+        bend[2].stations = [1, 2];
+        bend[3].stations = [1, 2];
+        let pairs = lane_pairs(&group(&[0, 1]), &group(&[2, 3]), &bend);
+        assert_eq!(pairs, [(0, 2), (1, 3)]);
+        // Another road takes one lane of it.
+        bend[2].road = 1;
+        bend[3].road = 1;
+        let pairs = lane_pairs(&group(&[0, 1]), &group(&[2, 3]), &bend);
+        assert_eq!(pairs.len(), 1);
 
         let from = (WorldPos::new(0.0, 0.0, 0.0), DVec2::new(0.94, 0.34));
         let to = (WorldPos::new(0.0, 9.0, 0.0), DVec2::new(-1.0, 0.0));

@@ -119,7 +119,7 @@ macro_rules! checks {
 // In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
 const BANDAR_LAMPUNG: [(&str, usize); 4] = [
     ("clearance", 4),
-    ("lane bumps", 5),
+    ("lane bumps", 4),
     ("lane ground", 1),
     ("lane walls", 1),
 ];

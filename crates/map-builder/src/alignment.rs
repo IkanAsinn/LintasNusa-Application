@@ -1,5 +1,6 @@
 //! Smooth plan (top-down shape) of a road through its OSM nodes.
 
+use crate::road::lengths;
 use glam::DVec2;
 
 /// One node-to-node span of the input line.
@@ -113,12 +114,25 @@ fn round_corners(line: &mut [DVec2], stops: &[usize]) {
     /// corner. The hairpins of mountain roads are wider.
     const NEAR: usize = 2;
     const SHARP: f64 = 0.87;
+    /// The same for a road that goes back the way it came, seen from further
+    /// away, by the angle after which it does.
+    const TIGHT: f64 = 0.5;
+    const FAR: usize = 8;
+    const BACK: f64 = 1.6;
     /// Wide enough for a car, and how far from the corner the bend may begin.
     const RADIUS: f64 = 7.0;
     const FARTHEST: usize = 30;
-    let turn_at = |line: &[DVec2], i: usize| {
-        let (a, b) = (line[i] - line[i - NEAR], line[i + NEAR] - line[i]);
+    /// Below this no car gets around in one go.
+    const DRIVABLE: f64 = 5.0;
+    let turn_over = |line: &[DVec2], i: usize, far: usize| {
+        let (a, b) = (line[i] - line[i - far], line[i + far] - line[i]);
         a.angle_to(b).abs()
+    };
+    let turn_at = |line: &[DVec2], i: usize| turn_over(line, i, NEAR);
+    let is_corner = |line: &[DVec2], i: usize| {
+        let turn = turn_at(line, i);
+        let whole = i >= FAR && i + FAR < line.len();
+        turn > SHARP || turn > TIGHT && whole && turn_over(line, i, FAR) > BACK
     };
     let tightest = |curve: &[DVec2]| {
         let radius = |w: &[DVec2]| {
@@ -130,7 +144,7 @@ fn round_corners(line: &mut [DVec2], stops: &[usize]) {
     let mut from = 0;
     while let Some(i) = (from + NEAR..line.len().saturating_sub(NEAR)).find(|&i| {
         // The middle of the corner, where it turns most.
-        turn_at(line, i) > SHARP
+        is_corner(line, i)
             && (i + 1 + NEAR >= line.len() || turn_at(line, i + 1) <= turn_at(line, i))
     }) {
         let low = stops.iter().filter(|&&k| k <= i).max().map_or(0, |&k| k);
@@ -165,6 +179,16 @@ fn round_corners(line: &mut [DVec2], stops: &[usize]) {
                 break;
             }
         }
+        // Both sides too close together: the bend swings out beyond them.
+        let reach = room.min(FARTHEST);
+        if best.as_ref().is_some_and(|b| b.0 < DRIVABLE)
+            && let Some(curve) = loop_around(&line[i - reach - 1..=i + reach + 1], RADIUS)
+        {
+            let radius = tightest(&curve);
+            if best.as_ref().is_some_and(|b| radius > b.0) {
+                best = Some((radius, i - reach - 1, curve));
+            }
+        }
         from = i + 1;
         if let Some((radius, first, curve)) = best
             && radius > tightest(&line[i - NEAR..=i + NEAR])
@@ -173,6 +197,60 @@ fn round_corners(line: &mut [DVec2], stops: &[usize]) {
             line[first..first + curve.len()].copy_from_slice(&curve);
         }
     }
+}
+
+/// A way there and back again as wide as a turning place, with the same ends and
+/// as many points as `line`: straight to a circle around the corner in the
+/// middle, along it, and straight back.
+fn loop_around(line: &[DVec2], radius: f64) -> Option<Vec<DVec2>> {
+    const ROUNDS: usize = 10;
+    const STEPS: usize = 24;
+    /// Points at both ends that keep the direction the way comes from.
+    const LEAD: usize = 4;
+    let last = line.len() - 1;
+    if last < 4 * LEAD {
+        return None;
+    }
+    let (p, q, corner) = (line[LEAD], line[last - LEAD], line[last / 2]);
+    let side = (corner - p).perp_dot(q - corner).signum();
+    let sine = |from: DVec2| radius / from.distance(corner);
+    if sine(p).max(sine(q)) > 0.7 {
+        return None;
+    }
+    // Where a line from outside touches the circle.
+    let touch = |from: DVec2, side: f64| {
+        let to = corner - from;
+        let turn = DVec2::from_angle(-side * sine(from).asin());
+        from + turn.rotate(to) * (1.0 - sine(from) * sine(from)).sqrt()
+    };
+    let (a, b) = (touch(p, side) - corner, touch(q, -side) - corner);
+    let sweep = (side * a.angle_to(b)).rem_euclid(std::f64::consts::TAU);
+    let mut way = vec![line[0], p];
+    way.extend((0..=STEPS).map(|k| {
+        let angle = side * sweep * k as f64 / STEPS as f64;
+        corner + DVec2::from_angle(angle).rotate(a)
+    }));
+    way.extend([q, line[last]]);
+
+    let along = lengths(&way);
+    let step = along[along.len() - 1] / last as f64;
+    let mut points: Vec<DVec2> = (0..=last)
+        .map(|k| {
+            let at = k as f64 * step;
+            let i = along.partition_point(|&l| l <= at).clamp(1, way.len() - 1);
+            let t = (at - along[i - 1]) / (along[i] - along[i - 1]);
+            way[i - 1].lerp(way[i], t)
+        })
+        .collect();
+    (points[0], points[last]) = (line[0], line[last]);
+    // Without a corner where it leaves the straight.
+    for _ in 0..ROUNDS {
+        let before = points.clone();
+        for i in 1..last {
+            points[i] = (before[i - 1] + 2.0 * before[i] + before[i + 1]) / 4.0;
+        }
+    }
+    Some(points)
 }
 
 /// A straight has only the nodes at its ends, however long it is, and a curve
@@ -320,6 +398,34 @@ mod tests {
     }
 
     /// An exit to a street that is not built, and the way back up from there.
+    /// Two carriageways 3 m apart that meet 20 m after a side street.
+    #[test]
+    fn a_turn_between_carriageways_swings_out() {
+        let leg = |k: usize, side: f64| DVec2::new(k as f64, side * (1.5 + 0.1 * k as f64));
+        let mut line: Vec<DVec2> = (0..=40).rev().map(|k| leg(k, -1.0)).collect();
+        line.push(DVec2::new(-1.0, 0.0));
+        line.extend((0..=40).map(|k| leg(k, 1.0)));
+        // As the averaging leaves it.
+        for _ in 0..6 {
+            let before = line.clone();
+            for i in 30..=52 {
+                line[i] = (before[i - 1] + before[i + 1]) / 2.0;
+            }
+        }
+        let before = line.clone();
+        let stops = [0, 20, 62, line.len() - 1];
+        round_corners(&mut line, &stops);
+        for k in stops.into_iter().chain(0..=20).chain(62..line.len()) {
+            assert_eq!(line[k], before[k]);
+        }
+        for w in line.windows(3) {
+            let (a, b) = (w[1] - w[0], w[2] - w[1]);
+            let radius = a.length().min(b.length()) / a.angle_to(b).abs().max(1e-6);
+            assert!(radius > 4.5, "{radius} m at {}", w[1]);
+            assert!(a.length() < 2.5, "{} m at {}", a.length(), w[1]);
+        }
+    }
+
     #[test]
     fn a_sharp_point_between_two_ramps_becomes_a_bend() {
         let side = |sense: f64| DVec2::new(sense * 0.42, -0.91);
