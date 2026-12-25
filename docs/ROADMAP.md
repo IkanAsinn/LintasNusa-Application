@@ -137,7 +137,7 @@ Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat 
 | Isi | 66.013 chunk, 3,0 GB. 6.087.770 bangunan, 893 SPBU, 366 persimpangan berlampu, 16.170 rambu, 603 arah gerbang tol | `report.txt` |
 | Garis jalan terhadap OSM | 12.954,2 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,29 m, terbesar 24,97 m. Tidak dibuat: 0,6%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
 | Tempat yang salah | 196. Sebelum D72, D74, dan D75: 390 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 7 dari 7 rute selesai: Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 1,31 m, di rute Tegal | `--drive-test` headless, `--start` di tiap kota |
+| Autopilot | 9 dari 10 rute selesai: Cisumdawu ke timur 65,7 km, Jakarta 0,4 km, Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 1,31 m, di rute Tegal. Cisumdawu ke barat (23,8 km) sampai di ujung tetapi keluar lajur 3,6 m di gerbang tol | `--drive-test` headless, `--start` di tiap kota |
 | Lama build | 34 menit, sebagian waktu bersamaan dengan tes lain | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
@@ -245,6 +245,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Bandar Lampung, simpang di dekat 362364, -598484 (meter peta): belokan kiri ke jembatan terlalu dekat dengan pagar, jadi mobil uji naik ke pagar dan miring 45 derajat, lalu jalan terus.
 - Jakarta, simpang di dekat -343628, 126973 (meter peta): aspal mulut simpang menonjol sampai 0,3 m di atas jalan, dan mobil uji terguling di sana pada 39 km/jam.
+- Jakarta, di dekat -348442, 129444, dan gerbang tol di ruas Cisumdawu, di dekat -248145, 39516 (meter peta): jalur menekuk terlalu tajam untuk kecepatannya. Mobil uji keluar 2,5 m dan 3,6 m dari tengah lajur, lalu jalan terus. Di gerbang itu tujuh gardu dicapai dari satu lajur dalam 43 m.
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
