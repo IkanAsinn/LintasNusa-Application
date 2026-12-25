@@ -162,6 +162,43 @@ const WORDS: &[(&str, &str)] = &[
     ),
     ("Mode foto", "Photo mode"),
     ("Peta besar", "Big map"),
+    ("Menu awal", "Start screen"),
+    ("Peta", "Map"),
+    ("Mulai dari", "Start at"),
+    // The button names the language it switches to.
+    ("Language: English", "Bahasa: Indonesia"),
+    ("belum terpasang", "not installed"),
+    (
+        "Belum ada peta. Jalankan installer lagi, lalu pilih petanya.",
+        "There is no map yet. Run the installer again and choose one.",
+    ),
+    (
+        "Peta lain bisa ditambah dengan menjalankan installer lagi.",
+        "Run the installer again to add more maps.",
+    ),
+    (
+        "Semua tol dan jalan nasional, dari Merak sampai Banyuwangi",
+        "All toll roads and national roads, from Merak to Banyuwangi",
+    ),
+    (
+        "Semua tol dan jalan nasional, dari Bakauheni sampai Aceh",
+        "All toll roads and national roads, from Bakauheni to Aceh",
+    ),
+    (
+        "Lebih rinci: jalan kota dan jalan kecil juga ada",
+        "More detail: city streets and small roads as well",
+    ),
+    (
+        "Tanjakan Padang–Solok yang terkenal curam",
+        "The famously steep climb between Padang and Solok",
+    ),
+    ("Kaki tanjakan", "Foot of the climb"),
+    ("Pelabuhan Merak", "Port of Merak"),
+    ("Pelabuhan Bakauheni", "Port of Bakauheni"),
+    ("Tol Cisumdawu", "Cisumdawu toll road"),
+    ("Kutoarjo, jalur selatan", "Kutoarjo, southern route"),
+    ("Tegal, Pantura", "Tegal, north coast road"),
+    ("Keluar dari game", "Quit the game"),
     ("Lalu lintas: {}", "Traffic: {}"),
     ("Blur gerak: {}", "Motion blur: {}"),
     ("blur gerak", "motion blur"),
@@ -538,7 +575,7 @@ mod tests {
 
     #[test]
     fn every_text_has_an_english_one() {
-        const SOURCES: [&str; 11] = [
+        const SOURCES: [&str; 12] = [
             include_str!("atmosphere.rs"),
             include_str!("controls.rs"),
             include_str!("crossing.rs"),
@@ -550,6 +587,7 @@ mod tests {
             include_str!("stops.rs"),
             include_str!("../../../godot/scripts/hud.gd"),
             include_str!("../../../godot/scripts/loading.gd"),
+            include_str!("../../../godot/scripts/start.gd"),
         ];
         let mut found = 0;
         for source in SOURCES {
@@ -589,6 +627,21 @@ mod tests {
                 assert_eq!(id.matches(mark).count(), en.matches(mark).count(), "{id}");
             }
             assert_eq!(WORDS.iter().filter(|w| w.0 == *id).count(), 1, "{id} twice");
+        }
+    }
+
+    #[test]
+    fn the_maps_to_start_on_are_described_in_english_too() {
+        let maps = include_str!("../../../godot/data/places.json");
+        let maps: serde_json::Value = serde_json::from_str(maps).unwrap();
+        for map in maps.as_array().unwrap() {
+            let about = map["about"].as_str().unwrap();
+            assert!(english(about).is_some(), "no English for {about:?}");
+            for place in map["places"].as_array().unwrap() {
+                let parts = place[1].as_str().unwrap().split(',');
+                let numbers = parts.filter(|p| p.parse::<f64>().is_ok()).count();
+                assert!(numbers == 2 || place[1] == "", "{place}");
+            }
         }
     }
 }

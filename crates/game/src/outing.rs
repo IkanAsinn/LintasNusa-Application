@@ -57,6 +57,9 @@ pub enum Choice {
     Language,
     /// The same, and asks again how to start.
     StartLanguage,
+    /// Back to where a map and a place are chosen.
+    FirstScreen,
+    Quit,
     Nothing,
 }
 
@@ -93,6 +96,13 @@ enum Offer {
     At(Spot, WorldPos, f32),
 }
 
+/// Where to, when the player ends the drive.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Leaves {
+    ForFirstScreen,
+    Game,
+}
+
 #[derive(Default)]
 pub struct Outing {
     /// Present while the player is on foot.
@@ -102,6 +112,7 @@ pub struct Outing {
     pub garage: Option<Garage>,
     pub photo: Option<Photo>,
     pub big_map: bool,
+    pub leaves: Option<Leaves>,
     message: String,
     message_left: f32,
     /// Litres still to go in.
@@ -235,6 +246,10 @@ impl Drive {
                 Choice::CallForFuel,
             ));
         }
+        items.extend([
+            (tr("Menu awal").to_owned(), Choice::FirstScreen),
+            (tr("Keluar dari game").to_owned(), Choice::Quit),
+        ]);
         self.outing.menu = Some(Menu::new(&self.car_title(), items));
     }
 
@@ -332,6 +347,8 @@ impl Drive {
                 self.crossing.trip = to.map(Trip::Road);
             }
             Choice::Language => lang::switch(),
+            Choice::FirstScreen => self.outing.leaves = Some(Leaves::ForFirstScreen),
+            Choice::Quit => self.outing.leaves = Some(Leaves::Game),
             Choice::StartLanguage => {
                 lang::switch();
                 self.ask_before_start();

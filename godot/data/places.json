@@ -1,0 +1,55 @@
+[
+	{
+		"map": "java", "name": "Jawa",
+		"about": "Semua tol dan jalan nasional, dari Merak sampai Banyuwangi",
+		"places": [
+			["Pelabuhan Merak", ""],
+			["Jakarta, Tanjung Priok", "-6.151235,106.889294"],
+			["Karawang", "-6.4000,107.4500"],
+			["Tol Cisumdawu", "-6.8664,107.8335"],
+			["Tegal, Pantura", "-6.8700,109.0500"],
+			["Semarang", "-7.0500,110.4600"],
+			["Kutoarjo, jalur selatan", "-7.7200,109.4000"],
+			["Nganjuk", "-7.5570,111.9000"],
+			["Probolinggo", "-7.7600,113.5000"]
+		]
+	},
+	{
+		"map": "sumatra", "name": "Sumatera",
+		"about": "Semua tol dan jalan nasional, dari Bakauheni sampai Aceh",
+		"places": [
+			["Pelabuhan Bakauheni", ""],
+			["Mesuji", "-4.2000,105.3000"],
+			["Palembang", "-2.9500,104.7000"],
+			["Bengkulu", "-3.8000,102.2700"],
+			["Jambi", "-1.6200,103.6000"],
+			["Bukittinggi", "-0.3100,100.3700"],
+			["Medan", "3.5900,98.7500"],
+			["Langsa", "4.4700,97.9700"],
+			["Bireuen", "5.2000,96.7000"]
+		]
+	},
+	{
+		"map": "merak", "name": "Merak–Jakarta",
+		"about": "Lebih rinci: jalan kota dan jalan kecil juga ada",
+		"places": [
+			["Pelabuhan Merak", ""],
+			["Jakarta, Tanjung Priok", "-6.151235,106.889294"]
+		]
+	},
+	{
+		"map": "bakauheni", "name": "Bakauheni–Bandar Lampung",
+		"about": "Lebih rinci: jalan kota dan jalan kecil juga ada",
+		"places": [
+			["Pelabuhan Bakauheni", ""],
+			["Bandar Lampung", "-5.4290,105.2620"]
+		]
+	},
+	{
+		"map": "sitinjau", "name": "Sitinjau Lauik",
+		"about": "Tanjakan Padang–Solok yang terkenal curam",
+		"places": [
+			["Kaki tanjakan", ""]
+		]
+	}
+]

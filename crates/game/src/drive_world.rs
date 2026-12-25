@@ -18,13 +18,14 @@ use crate::interlude::{Interlude, Shot, Sleep};
 use crate::island::Island;
 use crate::lang::{self, fill, is_english, tr};
 use crate::motion_blur::MotionBlur;
-use crate::outing::{Outing, fuel_name, view_at};
+use crate::outing::{Leaves, Outing, fuel_name, view_at};
 use crate::photo;
 use crate::road_signs::RoadSigns;
 use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::signals::Signals;
 use crate::sound::Sound;
+use crate::start;
 use crate::storm::Storm;
 use crate::streamer::{self, Streamer, read_chunk};
 use crate::synth::Scene;
@@ -251,23 +252,16 @@ fn loading_budget() -> f64 {
 }
 
 fn map_folder() -> PathBuf {
-    let settings = ProjectSettings::singleton();
-    let configured = settings
-        .get_setting_ex("lintas_nusa/map_folder")
-        .default_value(&"res://../data/build/sample".to_variant())
-        .done()
-        .to_string();
-    let path = argument("map").unwrap_or(configured);
-    if path.starts_with("res://") || path.starts_with("user://") {
-        PathBuf::from(settings.globalize_path(&path).to_string())
-    } else {
-        PathBuf::from(path)
-    }
+    argument("map").map_or_else(start::chosen_folder, |path| start::folder_at(&path))
 }
+
+const FIRST_SCREEN: &str = "res://scenes/start.tscn";
 
 /// A route is looked for this far around its start, in metres. A map can be a
 /// whole island.
 const ROUTE_REACH: f64 = 60_000.0;
+/// Whoever drives needs only the lane to start on.
+const START_REACH: f64 = 3_000.0;
 
 #[godot_api]
 impl INode3D for DriveWorld {
@@ -533,6 +527,16 @@ impl INode3D for DriveWorld {
     fn process(&mut self, dt: f64) {
         let viewport = self.base().get_viewport();
         let Some(d) = &mut self.drive else { return };
+        if let Some(leaves) = d.outing.leaves.take() {
+            let mut tree = self.base().get_tree();
+            match leaves {
+                Leaves::ForFirstScreen => {
+                    tree.change_scene_to_file(FIRST_SCREEN);
+                }
+                Leaves::Game => tree.quit(),
+            }
+            return;
+        }
         // Photo mode keeps this moment.
         let still = d.outing.photo.is_some();
         d.use_photo(viewport, dt as f32);
@@ -1139,7 +1143,8 @@ impl DriveWorld {
             )
         };
         // --start=LAT,LON begins on the lane nearest to a place.
-        let wanted = argument("start").and_then(|a| {
+        let place = argument("start").or_else(start::chosen_place);
+        let wanted = place.and_then(|a| {
             let (lat, lon) = a.split_once(',')?;
             Some(geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?))
         });
@@ -1160,6 +1165,7 @@ impl DriveWorld {
         };
 
         let testing = argument("drive-test").is_some();
+        let reach = if testing { ROUTE_REACH } else { START_REACH };
         let route = match testing || wanted.is_some() {
             false => None,
             true => {
@@ -1167,8 +1173,8 @@ impl DriveWorld {
                     .chunks
                     .iter()
                     .map(|c| ChunkId::new(manifest.island, c[0], c[1]))
-                    .filter(|id| id.distance_to(around) < ROUTE_REACH)
-                    .map(|id| read_chunk(&folder, id))
+                    .filter(|id| id.distance_to(around) < reach)
+                    .map(|id| read_chunk(&island.chunks, id))
                     .collect::<Result<Vec<_>, _>>()?;
                 let other_way = argument("other-way").is_some();
                 Some(Route::cover(&chunks, other_way, wanted).ok_or("map has no lanes")?)

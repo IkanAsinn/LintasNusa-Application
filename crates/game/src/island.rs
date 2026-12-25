@@ -10,12 +10,14 @@ use glam::{DVec2, Vec3};
 use godot::classes::ArrayMesh;
 use godot::prelude::*;
 use map_format::{
-    Atlas, FAR_BLOCK, FAR_REACH, FarBlock, FarTerrain, MeshData, RegionManifest, far_tile_mesh,
+    Atlas, ChunkStore, FAR_BLOCK, FAR_REACH, FarBlock, FarTerrain, MeshData, RegionManifest,
+    far_tile_mesh,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Side of a block of coarse ground in metres.
 const BLOCK_SIZE: f64 = FAR_BLOCK as f64 * CHUNK_SIZE;
@@ -26,6 +28,7 @@ const KEEP: f64 = 6_000.0;
 pub struct Island {
     pub folder: PathBuf,
     pub manifest: RegionManifest,
+    pub chunks: Arc<ChunkStore>,
     pub atlas: Atlas,
     far: FarTerrain,
     /// Finished blocks of coarse ground, by their south-west chunk.
@@ -43,6 +46,7 @@ impl Island {
         let island = Self {
             atlas: read_atlas(folder)?,
             far: read_far(folder, &manifest)?,
+            chunks: Arc::new(ChunkStore::open(folder)?),
             folder: folder.to_owned(),
             manifest,
             meshes: RefCell::default(),

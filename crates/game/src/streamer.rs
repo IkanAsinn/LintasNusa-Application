@@ -219,10 +219,8 @@ pub fn read_far(dir: &Path, manifest: &RegionManifest) -> Result<FarTerrain, Str
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk, String> {
-    let path = dir.join(chunk_file_name(id));
-    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    decode_chunk(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+pub fn read_chunk(store: &ChunkStore, id: ChunkId) -> Result<Chunk, String> {
+    decode_chunk(&store.read(id)?).map_err(|e| format!("{}: {e}", chunk_file_name(id)))
 }
 
 impl Streamer {
@@ -239,13 +237,13 @@ impl Streamer {
         let job_queue = Arc::new(Mutex::new(job_queue));
         let workers = (0..WORKERS)
             .map(|_| {
-                let (queue, results, dir) =
-                    (job_queue.clone(), results.clone(), island.folder.clone());
+                let (queue, results, store) =
+                    (job_queue.clone(), results.clone(), island.chunks.clone());
                 std::thread::spawn(move || {
                     loop {
                         let job = queue.lock().expect("queue lock").recv();
                         let Ok(id) = job else { return };
-                        let prepared = read_chunk(&dir, id).map(|c| Prepared::new(c, &views));
+                        let prepared = read_chunk(&store, id).map(|c| Prepared::new(c, &views));
                         if results.send((id, prepared)).is_err() {
                             return;
                         }
