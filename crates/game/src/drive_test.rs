@@ -72,6 +72,7 @@ pub struct DriveTest {
     missing_ground: u32,
     airborne_steps: u64,
     lowest_up: f32,
+    lowest_up_at: f64,
     /// Two wheels in line, which lean in turns.
     bike: bool,
     /// Its heading in the last step and how fast that turns.
@@ -123,6 +124,7 @@ impl DriveTest {
             missing_ground: 0,
             airborne_steps: 0,
             lowest_up: 1.0,
+            lowest_up_at: 0.0,
             bike: false,
             ahead: None,
             turning: 0.0,
@@ -250,7 +252,9 @@ impl DriveTest {
         if o.wheels.iter().any(|w| w.compression > 0.235) {
             self.bottomed += 1;
         }
-        self.lowest_up = self.lowest_up.min(o.up);
+        if o.up < self.lowest_up {
+            (self.lowest_up, self.lowest_up_at) = (o.up, self.s);
+        }
         self.max_speed = self.max_speed.max(o.telemetry.speed);
         let fuel = o.telemetry.fuel_l;
         self.fuel_used += self.fuel.map_or(0.0, |before| (before - fuel).max(0.0));
@@ -379,6 +383,8 @@ impl DriveTest {
             "max_lane_error_at": place(self.max_error_at),
             "fuel_used_l": self.fuel_used,
             "largest_lean_deg": self.lowest_up.min(1.0).acos().to_degrees(),
+            "largest_lean_at_m": self.lowest_up_at.round(),
+            "largest_lean_at": place(self.lowest_up_at),
             "fell_through_steps": self.fell_through,
             "steps_without_ground_loaded": self.missing_ground,
             "lowest_body_clearance_m": self.lowest_clearance,
