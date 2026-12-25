@@ -31,6 +31,10 @@ const EXTENSION: f64 = 6.0;
 /// beside it as an extra lane until their pavements part.
 const MERGE_SINE: f64 = 0.5;
 const LONGEST_MERGE: f64 = 300.0;
+/// Up to this length a merge goes on along a bridge, if the two roads do not
+/// cross within the second distance behind it.
+const SHORT_MERGE: f64 = 90.0;
+const AFTER_MERGE: f64 = 60.0;
 /// Past the end of a merge its road takes on its own height and slope over
 /// this distance.
 const MERGE_BLEND: f64 = 45.0;
@@ -288,9 +292,33 @@ pub fn build_roads(
 ) -> (Vec<Road>, Vec<Overpass>) {
     let at_port =
         |chain: usize| [0, 1].map(|end| ports.iter().any(|p| (p.chain, p.end) == (chain, end)));
+    let mut aside = BTreeMap::new();
+    let plan = settle_roads(net, field, &aside, at_port);
+    let ports: Vec<_> = (0..net.chains.len()).map(at_port).collect();
+    aside = crate::spread::spread(&plan.0, net, &ports);
+    clock::mark("room beside ramps");
+    let (mut roads, overpasses) = if aside.is_empty() {
+        plan
+    } else {
+        drop(plan);
+        settle_roads(net, field, &aside, at_port)
+    };
+    narrow_shoulders(&mut roads);
+    (roads, overpasses)
+}
+
+/// Roads with their heights. `aside` is how far the stations of some are moved.
+fn settle_roads(
+    net: &Network,
+    field: &HeightField,
+    aside: &BTreeMap<usize, Vec<DVec2>>,
+    at_port: impl Fn(usize) -> [bool; 2] + Sync,
+) -> (Vec<Road>, Vec<Overpass>) {
     let chains: Vec<usize> = (0..net.chains.len()).collect();
     let start = |&c: &usize| net.chains[c].points[0];
-    let mut roads = in_parallel_near(&chains, start, |&c| lay_out(net, c, field, at_port(c)));
+    let mut roads = in_parallel_near(&chains, start, |&c| {
+        lay_out(net, c, field, aside.get(&c), at_port(c))
+    });
     find_merges(net, &mut roads);
     clock::mark("road plans");
 
@@ -444,7 +472,6 @@ pub fn build_roads(
     let at: Vec<[usize; 2]> = overpasses.iter().map(|o| o.station).collect();
     crate::stack::make_room(&mut roads, net, &before, &at, at_port);
     clock::mark("room in interchanges");
-    narrow_shoulders(&mut roads);
     let overpasses = found(&roads);
     (roads, overpasses)
 }
@@ -489,7 +516,7 @@ fn narrow_shoulders(roads: &mut [Road]) {
             let up = s.up + slope * s.half_width;
             nearby
                 .around(edge)
-                .filter(|&(r, _)| r != c)
+                .filter(|&(r, k)| is_other(c, i, r, k))
                 .filter_map(|(r, k)| {
                     let n = roads[r].nearest_on(k, edge);
                     let o = roads[r].at(k, n.t);
@@ -540,6 +567,13 @@ impl Companion {
 }
 
 const CELL: f64 = 40.0;
+
+/// Is interval `k` of road `r` another road, seen from station `i` of road `c`?
+/// Both carriageways of a street may be one road that turns back at its end.
+pub(crate) fn is_other(c: usize, i: usize, r: usize, k: usize) -> bool {
+    const FURTHER_ON: usize = 40;
+    r != c || k.abs_diff(i) > FURTHER_ON
+}
 
 /// Intervals of all roads by where they start.
 pub(crate) struct Nearby(BTreeMap<(i32, i32), Vec<(u32, u32)>>);
@@ -672,7 +706,7 @@ pub fn find_shared_decks(roads: &mut [Road], attrs: &[WayAttrs]) {
             let n = roads[r].nearest_on(k, edge);
             let o = roads[r].at(k, n.t);
             // One of two bridges often begins a little before the other.
-            r != c && n.distance < o.outer(n.lateral) && (o.up - s.up).abs() < 1.0
+            is_other(c, i, r, k) && n.distance < o.outer(n.lateral) && (o.up - s.up).abs() < 1.0
         })
     };
     let all = per_station(roads, |c, i| [-1.0, 1.0].map(|side| on_other(c, i, side)));
@@ -724,7 +758,7 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                     let mut merges = roads[a].merges.iter().zip(away);
                     merges.any(|(m, away)| m.is_some_and(|m| m.main == b && away <= m.parts))
                 };
-                if other == c || joined(c, i, other) || joined(other, k, c) {
+                if !is_other(c, i, other, k) || joined(c, i, other) || joined(other, k, c) {
                     return None;
                 }
                 if flyover[c][i] != flyover[other][k] {
@@ -880,7 +914,13 @@ fn raise(road: &Road, ground: &mut [f64], top: [usize; 2], height: f64, slope: f
 }
 
 /// Plan and cross-sections of a road. Heights are still missing.
-fn lay_out(net: &Network, c: usize, field: &HeightField, at_port: [bool; 2]) -> Road {
+fn lay_out(
+    net: &Network,
+    c: usize,
+    field: &HeightField,
+    aside: Option<&Vec<DVec2>>,
+    at_port: [bool; 2],
+) -> Road {
     let chain = &net.chains[c];
     let last = chain.nodes.len() - 1;
     let joint: Vec<bool> = chain
@@ -915,6 +955,9 @@ fn lay_out(net: &Network, c: usize, field: &HeightField, at_port: [bool; 2]) -> 
         .collect();
     let widened = widen_turns(&mut points, &intervals, &fixed, &net.attrs);
     let plazas = Plaza::lay_out(&net.gates, c, &mut points, &intervals);
+    for (p, by) in points.iter_mut().zip(aside.into_iter().flatten()) {
+        *p += *by;
+    }
     let ground = points.iter().map(|&p| field.sample(p)).collect();
     let mut road = cross_sections(
         points, &widened, intervals, ground, passes, chain, at_port, &net.attrs,
@@ -952,6 +995,7 @@ fn find_merges(net: &Network, roads: &mut [Road]) {
                 own.bridge == roads[main].attrs(n.interval, &net.attrs).bridge
             };
             let parted = (1..merge.parts).find(|&k| !same_level(k));
+            let parted = parted.filter(|_| !parts_early(net, &roads[arm], arm, main, end, &merge));
             merge.parts = parted.unwrap_or(merge.parts);
             merge.opens = merge.opens.min(merge.parts);
             if let Some(other) = roads[arm].merges[1 - end] {
@@ -996,6 +1040,30 @@ fn find_merges(net: &Network, roads: &mut [Road]) {
     }
 }
 
+/// Does a road part from the one it joins well before it crosses anything? Then
+/// both keep one height until then, also if one of them is a bridge already.
+fn parts_early(
+    net: &Network,
+    road: &Road,
+    arm: usize,
+    main: usize,
+    end: usize,
+    merge: &Merge,
+) -> bool {
+    let from_joint = |along: f64| (along - road.stations[road.from_end(end, 0)].along).abs();
+    let parts = from_joint(road.stations[road.from_end(end, merge.parts)].along);
+    // Where this road needs a height of its own: over any other road, and below
+    // the one it joins.
+    let mut crossed = net.crossings.iter().filter_map(|c| {
+        if c.upper == arm {
+            Some(c.along[0])
+        } else {
+            ((c.upper, c.lower) == (main, arm)).then_some(c.along[1])
+        }
+    });
+    parts < SHORT_MERGE && crossed.all(|along| from_joint(along) > parts + AFTER_MERGE)
+}
+
 /// Intervals of the main road that station `k` of a merging road can touch.
 pub(crate) fn near(main: &Road, joint: usize, k: usize) -> std::ops::Range<usize> {
     let reach = k + 12;
@@ -1017,7 +1085,11 @@ fn find_merge(m: &Road, main: usize, a: &Road, end: usize, node: i64) -> Option<
         };
         [outward, -outward].map(|t| {
             let n = m.nearest_in(near(m, joint, k), s.offset(t * s.half_width));
-            n.lateral * side >= m.at(n.interval, n.t).half_width
+            let wide = m.at(n.interval, n.t).half_width;
+            // Beyond the end of the main road there is nothing to touch.
+            let (first, last) = (n.interval == 0, n.interval + 1 == m.intervals.len());
+            let past = (first && n.t <= 0.0) || (last && n.t >= 1.0);
+            n.lateral * side >= wide || (past && n.distance > wide)
         })
     };
     // The side is clear once the road has moved away a little.
@@ -1134,7 +1206,7 @@ fn solve_heights(
     let structure: Vec<bool> = road
         .intervals
         .iter()
-        .map(|&(a, _)| attrs[a].bridge || attrs[a].tunnel)
+        .map(|&(a, _)| attrs[a].bridge || attrs[a].tunnel || attrs[a].cutting)
         .collect();
     let solved = |ends| {
         solve(&ProfileInput {
@@ -1352,7 +1424,10 @@ fn widen_turns(
 /// How much wider than usual the pavement is in a turn of this curvature: what
 /// a truck needs in every lane, `length² / 2 radius`.
 fn widening(bend: f64, a: &WayAttrs) -> f64 {
-    let built_to_standard = matches!(a.class, RoadClass::Trunk | RoadClass::Primary);
+    let built_to_standard = matches!(
+        a.class,
+        RoadClass::Trunk | RoadClass::Primary | RoadClass::Secondary
+    );
     if !built_to_standard || a.link || a.roundabout || a.lanes < 2 || a.bridge {
         return 0.0;
     }

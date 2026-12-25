@@ -237,7 +237,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di beberapa simpangan, lajur memotong sedikit bahu atau rumput di sisi dalam belokan. Beda tinggi tanahnya di sana di bawah 1,5 m.
 - Lereng tanah di bawah ujung timbunan simpang susun Merak tampak bergerigi dari udara.
 
-- Terowongan belum memotong lereng di mulutnya.
+- Terowongan dibuat sebagai galian terbuka. Yang paling terlihat adalah terowongan tol Cisumdawu, yang di game berupa celah dalam di bukit (D72).
+- Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
 - Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 39 tempat di peta Jawa 344, kebanyakan di sekitar Jakarta, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.

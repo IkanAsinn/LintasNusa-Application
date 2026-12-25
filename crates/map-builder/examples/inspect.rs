@@ -1,4 +1,5 @@
 //! Lists the roads around places: `inspect data/bakauheni lat,lon ...`
+//! or `east,north ...`
 use geo::LatLon;
 use map_builder::{build::plan_roads, config::RoadDefaults};
 fn main() -> Result<(), String> {
@@ -11,11 +12,12 @@ fn main() -> Result<(), String> {
     }
     for place in args {
         let v: Vec<f64> = place.split(',').filter_map(|v| v.parse().ok()).collect();
-        let p = plan
-            .source
-            .island
-            .projection()
-            .forward(LatLon::new(v[0], v[1]));
+        let projection = plan.source.island.projection();
+        let p = if v[0].abs() < 90.0 {
+            projection.forward(LatLon::new(v[0], v[1]))
+        } else {
+            glam::DVec2::new(v[0], v[1])
+        };
         println!("== {place}");
         for (r, road) in plan.roads.iter().enumerate() {
             let n = road.nearest_in(0..road.intervals.len(), p);
@@ -39,6 +41,15 @@ fn main() -> Result<(), String> {
                 ahead.x.atan2(ahead.y).to_degrees(),
                 road.merges.map(|m| m.map(|m| (m.main, m.opens, m.parts))),
             );
+        }
+        for (c, o) in plan.network.crossings.iter().zip(&plan.overpasses) {
+            if c.at.distance(p) < 60.0 {
+                let away = c.at - p;
+                println!(
+                    "      {} over {} at {:.0},{:.0}, {:.0} m and {:.0} m along, room {:.1}",
+                    c.upper, c.lower, away.x, away.y, c.along[0], c.along[1], o.clearance
+                );
+            }
         }
     }
     Ok(())

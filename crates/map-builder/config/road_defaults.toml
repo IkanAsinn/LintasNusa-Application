@@ -12,6 +12,8 @@ max_shift_m = 2.0
 earthwork_reach_m = 70.0
 # Turning radius of the pavement edge at a junction.
 corner_radius_m = 7.0
+# Nobody goes faster around a roundabout.
+roundabout_kmh = 30
 
 # Ramps and slip roads (`highway=*_link`): one lane if they are one-way.
 [link]

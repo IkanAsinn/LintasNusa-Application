@@ -178,7 +178,12 @@ impl DriveTest {
             ahead = half.rotate(half.rotate(ahead));
         }
         // Steer along the circle through a point ahead.
-        let reach = 5.0 + 0.55 * v.abs();
+        let reach = if self.bike {
+            5.0 + 0.55 * v.abs()
+        } else {
+            // Any further, and it cuts across the inside of a hairpin.
+            3.4 + 0.65 * v.abs()
+        };
         let (at, _) = self.route.project(place, s);
         let past_end = (at + reach - self.route.length()).max(0.0);
         let target = self.route.at(at + reach).plane()
@@ -366,6 +371,7 @@ impl DriveTest {
             "route_m": self.route.length().round(),
             "from_m": (self.route.length() * self.options.from).round(),
             "reached_m": self.s.round(),
+            "reached_at": place(self.s),
             "simulated_s": self.time.round(),
             "max_speed_kmh": self.max_speed * 3.6,
             "max_lane_error_m": self.max_error,

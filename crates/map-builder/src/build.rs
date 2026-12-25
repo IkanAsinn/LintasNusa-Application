@@ -4,7 +4,7 @@ use crate::clock;
 use crate::coast::Coast;
 use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
 use crate::dem::{DemSheet, HeightField};
-use crate::junction::{Mouth, build_mouths, settle_connectors};
+use crate::junction::{Mouth, build_mouths, fill_gaps, settle_connectors};
 use crate::landmark::Landmarks;
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::{Mapped, only_a_building};
@@ -224,12 +224,14 @@ fn build(
     let island = source.island;
     let projection = island.projection();
     find_shared_decks(&mut roads, &network.attrs);
-    let mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
+    let mut mouths = build_mouths(&network, &mut roads, defaults.corner_radius_m);
     crate::passing::mark_passing(&network, &mut roads);
     clock::mark("junctions");
     let clusters = cluster_junctions(&network, &roads);
     let mut graph = build_lanes(&network, &roads, &clusters);
     settle_connectors(&mut graph, &roads, &mouths);
+    let fillings = fill_gaps(&network, &mut graph, &roads, &mouths);
+    mouths.extend(fillings);
     let controls = read_signs(&osm, &projection, &network, &clusters);
     let (lights, too_big) =
         control_junctions(&network, &mut roads, &mut graph, &controls, &clusters);

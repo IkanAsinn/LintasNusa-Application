@@ -15,6 +15,7 @@ pub struct RoadDefaults {
     pub max_shift_m: f64,
     pub earthwork_reach_m: f64,
     pub corner_radius_m: f64,
+    pub roundabout_kmh: u8,
     /// Ramps and slip roads (`highway=*_link`) differ from the road they serve.
     pub link: LinkDefaults,
     pub toll: TollDefaults,

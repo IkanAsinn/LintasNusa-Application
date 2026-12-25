@@ -3,7 +3,7 @@
 
 use crate::road::{Nearest, Road};
 use glam::DVec2;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const CELL: f64 = 64.0;
 
@@ -34,6 +34,14 @@ impl Index {
     pub fn at(&self, p: DVec2) -> impl Iterator<Item = usize> + '_ {
         let list = self.0.get(&Self::cell(p));
         list.into_iter().flatten().map(|&i| i as usize)
+    }
+
+    /// Everything that may matter in a rectangle.
+    pub fn within(&self, low: DVec2, high: DVec2) -> BTreeSet<usize> {
+        let (low, high) = (Self::cell(low), Self::cell(high));
+        let rows = (low.1..=high.1).flat_map(|y| (low.0..=high.0).map(move |x| (x, y)));
+        let lists = rows.filter_map(|c| self.0.get(&c));
+        lists.flatten().map(|&i| i as usize).collect()
     }
 }
 

@@ -2,7 +2,8 @@
 
 use crate::lanes::Lane;
 use crate::network::{Network, WayAttrs};
-use crate::road::{Merge, Opening, Road, near};
+use crate::place::Index;
+use crate::road::{Merge, Nearby, Opening, Road, near};
 use glam::DVec2;
 use map_format::{LaneKind, PatchPart, SHOULDER_DROP};
 use std::collections::BTreeMap;
@@ -54,10 +55,16 @@ pub struct Mouth {
     pub open_edge: Vec<[EdgePoint; 2]>,
     main_intervals: std::ops::Range<usize>,
     arm_intervals: std::ops::Range<usize>,
+    /// Only fills a gap between other pavements, see [`fill_gaps`]. The flag
+    /// says whether it is part of a deck.
+    filling: Option<bool>,
+    /// Its heights are partly those of its neighbours, see [`agree`].
+    evened: bool,
 }
 
 /// Builds every mouth and shortens the side roads to where their mouth begins.
 pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Vec<Mouth> {
+    rest_on_main(net, roads);
     let mut mouths = Vec::new();
     for (&node, junction) in &net.junctions {
         let Some((main, _)) = junction.through else {
@@ -70,7 +77,248 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
             });
         }
     }
+    agree(&mut mouths);
+    give_way(&mut mouths, roads);
     mouths
+}
+
+/// A very short road, such as a gap in a median, cannot be cut back to the edge
+/// of the road it ends on. Lays what is left of it there on that pavement, also
+/// where only one side of it still is on that, and leads back to its own height.
+fn rest_on_main(net: &Network, roads: &mut [Road]) {
+    /// More than this apart is another level.
+    const LEVEL: f64 = 2.0;
+    /// Metres along the road on which it comes back to its own height.
+    const BACK: f64 = 15.0;
+    /// Intervals of a road that is no longer than a gap in a median.
+    const SHORT: usize = 12;
+    for (node, junction) in &net.junctions {
+        let Some((main, _)) = junction.through else {
+            continue;
+        };
+        for &(arm, end) in &junction.arms {
+            if arm == main || roads[arm].merges[end].is_some() {
+                continue;
+            }
+            let joint = roads[main].passes[node];
+            let last = roads[arm].stations.len() - 1;
+            if last <= SHORT {
+                end_at_edge(roads, main, joint, arm, end);
+            }
+            // How much the last station on the pavement moved up, and where.
+            let mut moved = None;
+            for k in 0..=last {
+                let i = roads[arm].from_end(end, k);
+                let s = &roads[arm].stations[i];
+                let up = |p: DVec2| {
+                    let n = roads[main].nearest_in(near(&roads[main], joint, k), p);
+                    let inside = n.distance < roads[main].half_width(&n);
+                    (inside, roads[main].surface(&n))
+                };
+                let (inside, middle) = up(s.pos);
+                let sides = [-1.0, 1.0].map(|side| up(s.offset(side * s.half_width)));
+                let touches =
+                    (sides[0].0 || sides[1].0) && (middle - s.up).abs() < LEVEL && 2 * k <= last;
+                if !inside && !touches {
+                    break;
+                }
+                let slopes = sides.map(|side| (side.1 - middle) / s.half_width);
+                let s = &mut roads[arm].stations[i];
+                moved = Some((k, middle - s.up));
+                s.up = middle;
+                [s.left_slope, s.right_slope] = slopes;
+            }
+            let Some((from, by)) = moved else { continue };
+            let along = |k: usize| roads[arm].stations[roads[arm].from_end(end, k)].along;
+            // The other half belongs to the other end.
+            let room = (along(last / 2) - along(from)).abs().min(BACK);
+            let shifts: Vec<(usize, f64)> = (from + 1..=last / 2)
+                .map(|k| (k, (along(k) - along(from)).abs() / room))
+                .take_while(|&(_, t)| t < 1.0)
+                .map(|(k, t)| (roads[arm].from_end(end, k), by * ease(1.0 - t)))
+                .collect();
+            for (i, shift) in shifts {
+                roads[arm].stations[i].up += shift;
+            }
+        }
+    }
+}
+
+/// Moves the last station of `arm` on the pavement of the main road to the edge
+/// of that, so that it climbs beside the road and not on it.
+fn end_at_edge(roads: &mut [Road], main: usize, joint: usize, arm: usize, end: usize) {
+    let (m, a) = (&roads[main], &roads[arm]);
+    let half = (a.stations.len() - 1) / 2;
+    let at = |k: usize| &a.stations[a.from_end(end, k)];
+    let inside = |k: usize, p: DVec2| {
+        let n = m.nearest_in(near(m, joint, k), p);
+        n.distance < m.half_width(&n)
+    };
+    let Some(out) = (0..=half).find(|&k| !inside(k, at(k).pos)) else {
+        return;
+    };
+    if out < 2 {
+        return;
+    }
+    let (from, to) = (at(out - 1), at(out));
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..20 {
+        let t = (low + high) / 2.0;
+        if inside(out, from.pos.lerp(to.pos, t)) {
+            low = t;
+        } else {
+            high = t;
+        }
+    }
+    // Never so close to the next one that there is no interval left.
+    let t = low.min(0.8);
+    let pos = from.pos.lerp(to.pos, t);
+    let along = from.along + (to.along - from.along) * t;
+    let i = a.from_end(end, out - 1);
+    let s = &mut roads[arm].stations[i];
+    (s.pos, s.along) = (pos, along);
+}
+
+/// Beside narrow medians the pavement of a mouth may reach into a road that
+/// passes the junction, and stick out of its asphalt. Lays it just below that.
+/// Where it is the other way round and another road covers a part of the mouth,
+/// rises to that road before it, so that there is no kerb across the way.
+fn give_way(mouths: &mut [Mouth], roads: &[Road]) {
+    /// More than this apart is another level.
+    const LEVEL: f64 = 2.0;
+    const HIGHEST_KERB: f64 = 1.2;
+    const BELOW: f64 = 0.02;
+    /// Closer than this to the edge of the road, it only touches that.
+    const EDGE: f64 = 0.05;
+    /// How far before the other road the pavement begins to rise, and on how
+    /// many metres it comes back to the height at its own edges.
+    const RISE: f64 = 6.0;
+    const OWN: f64 = 3.0;
+    let nearby = Nearby::new(roads);
+    for mouth in mouths {
+        let mut evened = false;
+        let main = &roads[mouth.main];
+        for v in &mut mouth.vertices {
+            // Distance to the edge of a road, less than nothing on it.
+            let place = |(r, k): (usize, usize)| {
+                let n = roads[r].nearest_on(k, v.0);
+                let beside = n.distance - roads[r].half_width(&n);
+                (beside, n.distance, roads[r].surface(&n) - BELOW)
+            };
+            let others = nearby.around(v.0);
+            let others = others.filter(|&(r, k)| r != mouth.arm && roads[r].is_drawn(k));
+            let near = others.map(|n| (n.0, place(n)));
+            let near: Vec<(usize, (f64, f64, f64))> = near.filter(|n| n.1.0 < RISE).collect();
+            let on = near.iter().filter(|n| n.1.0 < -EDGE);
+            let on = on.min_by(|a, b| a.1.1.total_cmp(&b.1.1));
+            if let Some(&(_, (.., up))) = on
+                && (0.05..LEVEL).contains(&(v.1 - up))
+            {
+                v.1 = up;
+                evened = true;
+                continue;
+            }
+            if mouth.merge {
+                continue;
+            }
+            let from_main = main.nearest_in(mouth.main_intervals.clone(), v.0);
+            let from_main = from_main.distance - main.half_width(&from_main);
+            let from_stop = (mouth.stop - v.0).dot(mouth.out);
+            let own = (from_main.min(from_stop) / OWN).clamp(0.0, 1.0);
+            let rise = near.iter().filter(|n| n.0 != mouth.main).map(|n| {
+                let (beside, _, up) = n.1;
+                let step = up - v.1;
+                if (0.05..HIGHEST_KERB).contains(&step) {
+                    step * ease(1.0 - (beside / RISE).clamp(0.0, 1.0))
+                } else {
+                    0.0
+                }
+            });
+            let rise = own * rise.fold(0.0, f64::max);
+            if rise > 0.01 {
+                v.1 += rise;
+                evened = true;
+            }
+        }
+        mouth.evened |= evened;
+    }
+}
+
+/// Where junctions lie close together, their mouths cover each other, each on
+/// its own way from one height to another. Gives the shared part one height:
+/// at the edge of one mouth that of the other, and in between a mean of both.
+fn agree(mouths: &mut [Mouth]) {
+    /// More than this apart is another level.
+    const LEVEL: f64 = 1.2;
+    let mut index = Index::default();
+    for (m, mouth) in mouths.iter().enumerate() {
+        index.add(m, mouth.extent());
+    }
+    let shared = |m: usize, p: DVec2, up: f64| -> f64 {
+        let (mut sum, mut weights) = (0.0, 0.0);
+        for other in index.at(p) {
+            let mouth = &mouths[other];
+            let depth = if other == m || mouth.distance(p) == 0.0 {
+                mouth.depth_at(p)
+            } else {
+                0.0
+            };
+            if other == m {
+                // A little, so that a vertex on every edge keeps its height.
+                sum += up * (depth + 1e-6);
+                weights += depth + 1e-6;
+            } else if depth > 0.0 {
+                let there = mouth.surface(p);
+                if (there - up).abs() < LEVEL {
+                    sum += there * depth;
+                    weights += depth;
+                }
+            }
+        }
+        if weights > 0.0 { sum / weights } else { up }
+    };
+    let moved: Vec<Option<Vec<f64>>> = mouths
+        .iter()
+        .enumerate()
+        .map(|(m, mouth)| {
+            let [low, high] = mouth.extent();
+            let meets = |o: usize| {
+                let [a, b] = mouths[o].extent();
+                o != m && a.cmple(high).all() && b.cmpge(low).all()
+            };
+            if !index.within(low, high).into_iter().any(meets) {
+                return None;
+            }
+            let paved = |v: &&(DVec2, f64, PatchPart)| v.2 == PatchPart::Pavement;
+            let by: Vec<(DVec2, f64)> = mouth
+                .vertices
+                .iter()
+                .filter(paved)
+                .map(|v| (v.0, shared(m, v.0, v.1) - v.1))
+                .collect();
+            if by.iter().all(|b| b.1.abs() < 1e-3) {
+                return None;
+            }
+            // The shoulder goes along with the edge it belongs to.
+            let nearest = |p: DVec2| {
+                by.iter()
+                    .min_by(|a, b| {
+                        let far = |v: &(DVec2, f64)| v.0.distance_squared(p);
+                        far(a).total_cmp(&far(b))
+                    })
+                    .map_or(0.0, |b| b.1)
+            };
+            Some(mouth.vertices.iter().map(|v| nearest(v.0)).collect())
+        })
+        .collect();
+    for (mouth, by) in mouths.iter_mut().zip(moved) {
+        if let Some(by) = by {
+            for (v, by) in mouth.vertices.iter_mut().zip(by) {
+                v.1 += by;
+            }
+            mouth.evened = true;
+        }
+    }
 }
 
 /// Lays the ways through junctions on the pavement, which often dips or rises
@@ -108,6 +356,135 @@ pub fn settle_connectors(lanes: &mut [Lane], roads: &[Road], mouths: &[Mouth]) {
         }
     }
 }
+
+/// Where roads meet closely, the way of a connector may lead over a corner that
+/// no road and no mouth covers. On a bridge that would be a hole. Lays pavement
+/// there, as wide as a car, and evens out the way over it.
+pub fn fill_gaps(
+    net: &Network,
+    lanes: &mut [Lane],
+    roads: &[Road],
+    mouths: &[Mouth],
+) -> Vec<Mouth> {
+    /// Half of its width, how much of that has to be paved already, and how far
+    /// up or down pavement still counts.
+    const HALF: f64 = 1.5;
+    const WHEELS: f64 = 1.0;
+    const LEVEL: f64 = 0.14;
+    const SUNK: f64 = 0.015;
+    let nearby = Nearby::new(roads);
+    let mut index = Index::default();
+    for (m, mouth) in mouths.iter().enumerate() {
+        index.add(m, mouth.extent());
+    }
+    let paved = |p: DVec2, up: f64| {
+        let on_road = nearby.around(p).any(|(r, k)| {
+            let n = roads[r].nearest_on(k, p);
+            roads[r].is_drawn(k)
+                && n.distance <= roads[r].half_width(&n) + 0.1
+                && (roads[r].surface(&n) - up).abs() < LEVEL
+        });
+        on_road
+            || index
+                .at(p)
+                .any(|m| mouths[m].distance(p) < 0.1 && (mouths[m].surface(p) - up).abs() < LEVEL)
+    };
+    let before: BTreeMap<usize, usize> = lanes
+        .iter()
+        .enumerate()
+        .flat_map(|(a, lane)| lane.next.iter().map(move |&n| (n, a)))
+        .collect();
+    let mut fillings = Vec::new();
+    for (c, &a) in &before {
+        if lanes[*c].kind != LaneKind::Connector {
+            continue;
+        }
+        let points = &lanes[*c].points;
+        let last = points.len() - 1;
+        let across = |i: usize| {
+            let along = points[(i + 1).min(last)].plane() - points[i.saturating_sub(1)].plane();
+            let forward = along.normalize_or(DVec2::Y);
+            DVec2::new(forward.y, -forward.x)
+        };
+        let arms = [lanes[a].road, lanes[*c].road];
+        let aloft = |p: DVec2, up: f64| {
+            nearby.around(p).any(|(r, k)| {
+                let n = roads[r].nearest_on(k, p);
+                arms.contains(&r)
+                    && n.distance < 25.0
+                    && roads[r].attrs(k, &net.attrs).bridge
+                    && (roads[r].surface(&n) - up).abs() < LEVEL_BETWEEN
+            })
+        };
+        let bare: Vec<bool> = (0..=last)
+            .map(|i| {
+                let (p, up) = (points[i].plane(), points[i].up);
+                let covered = |t: f64| paved(p + across(i) * t, up);
+                i > 0
+                    && i < last
+                    && (!covered(0.0) || (aloft(p, up) && !(covered(-WHEELS) && covered(WHEELS))))
+            })
+            .collect();
+        let mut heights: Vec<f64> = points.iter().map(|p| p.up).collect();
+        let mut i = 0;
+        while i <= last {
+            let end = (i..=last).find(|&k| bare[k] != bare[i]).unwrap_or(last + 1);
+            if !bare[i] {
+                i = end;
+                continue;
+            }
+            // One more on each side, where there is pavement.
+            let (low, high) = (i - 1, end.min(last));
+            i = end;
+            for k in low + 1..high {
+                let far = |k: usize| points[k].plane().distance(points[low].plane());
+                let t = far(k) / far(high).max(1e-9);
+                heights[k] = heights[low] + (heights[high] - heights[low]) * t.min(1.0);
+            }
+            let at = |k: usize, side: f64| points[k].plane() + across(k) * (side * HALF);
+            let mut vertices = Vec::new();
+            for k in low..=high {
+                for side in [-1.0, 1.0] {
+                    vertices.push((at(k, side), heights[k] - SUNK, PatchPart::Pavement));
+                }
+            }
+            let mut indices: Vec<u16> = Vec::new();
+            for k in 0..(high - low) as u16 {
+                let [l, r] = [2 * k, 2 * k + 1];
+                indices.extend([l, r, r + 2, l, r + 2, l + 2]);
+            }
+            let left = (low..=high).map(|k| at(k, -1.0));
+            let outline = left.chain((low..=high).rev().map(|k| at(k, 1.0))).collect();
+            let middle = points[(low + high) / 2];
+            let folded = face_up(&vertices, &mut indices);
+            fillings.push(Mouth {
+                node: 0,
+                main: arms[0],
+                arm: arms[1],
+                vertices,
+                indices,
+                outline,
+                folded,
+                stop: middle.plane(),
+                out: DVec2::Y,
+                depth: 1.0,
+                merge: true,
+                open_edge: Vec::new(),
+                main_intervals: 0..1,
+                arm_intervals: 0..1,
+                filling: Some(aloft(middle.plane(), middle.up)),
+                evened: false,
+            });
+        }
+        for (p, up) in lanes[*c].points.iter_mut().zip(heights) {
+            p.up = up;
+        }
+    }
+    fillings
+}
+
+/// Roads further above or below than this are on another level.
+const LEVEL_BETWEEN: f64 = 2.5;
 
 /// The wedge of pavement between a road and another one that leaves it at a
 /// small angle, from where the outer edge appears to where both have parted.
@@ -287,6 +664,8 @@ fn build_merge(
         open_edge,
         main_intervals,
         arm_intervals,
+        filling: None,
+        evened: false,
     }
 }
 
@@ -470,6 +849,8 @@ fn build_mouth(
         open_edge: Vec::new(),
         main_intervals,
         arm_intervals,
+        filling: None,
+        evened: false,
     }
 }
 
@@ -535,6 +916,24 @@ impl Mouth {
         if inside { 0.0 } else { nearest }
     }
 
+    /// How far a place inside is from the edge, not counting the edge where the
+    /// side road goes on.
+    fn depth_at(&self, p: DVec2) -> f64 {
+        let n = self.outline.len();
+        let sides = (0..n).map(|i| (self.outline[i], self.outline[(i + 1) % n]));
+        // More does not matter, and a sliver may have no other edge.
+        const MOST: f64 = 10.0;
+        let end = |q: DVec2| (q - self.stop).dot(self.out).abs() < 0.05;
+        sides
+            .filter(|(a, b)| !(end(*a) && end(*b)))
+            .map(|(a, b)| {
+                let d = b - a;
+                let t = ((p - a).dot(d) / d.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                p.distance(a + d * t)
+            })
+            .fold(MOST, f64::min)
+    }
+
     /// Height of the pavement here, and which: 0 on the main road, 1 on the
     /// patch beside it.
     fn pavement(&self, roads: &[Road], p: DVec2) -> Option<(u8, f64)> {
@@ -549,6 +948,9 @@ impl Mouth {
 
     /// Whether it is part of a deck here: both roads are bridges.
     pub fn is_aloft(&self, roads: &[Road], attrs: &[WayAttrs], p: DVec2) -> bool {
+        if let Some(aloft) = self.filling {
+            return aloft;
+        }
         let sides = [
             (self.main, self.main_intervals.clone()),
             (self.arm, self.arm_intervals.clone()),
@@ -561,11 +963,19 @@ impl Mouth {
 
     /// A height that the patch never goes below within [`FLOOR_MARGIN`].
     pub fn floor(&self, roads: &[Road], p: DVec2) -> f64 {
+        if self.filling.is_some() {
+            return self.lowest(p, FLOOR_MARGIN);
+        }
         let (m, a) = (&roads[self.main], &roads[self.arm]);
         let main = m.surface(&m.nearest_in(self.main_intervals.clone(), p));
         let arm = a.surface(&a.nearest_in(self.arm_intervals.clone(), p));
+        let own = if self.evened {
+            self.lowest(p, FLOOR_MARGIN)
+        } else {
+            f64::INFINITY
+        };
         if self.merge {
-            return main.min(arm);
+            return own.min(main).min(arm);
         }
         // Along the patch the distance from the main road grows with the
         // square of `u`, see the curves above.
@@ -574,7 +984,8 @@ impl Mouth {
             let share = ease((distance / self.depth).clamp(0.0, 1.0).sqrt());
             main + (arm - main) * share
         };
-        at(from_main - FLOOR_MARGIN).min(at(from_main + FLOOR_MARGIN))
+        let blend = at(from_main - FLOOR_MARGIN).min(at(from_main + FLOOR_MARGIN));
+        own.min(blend)
     }
 
     /// The plane of the nearest piece of pavement of the patch itself.
@@ -672,5 +1083,201 @@ mod tests {
             let [a, b, c] = [0, 1, 2].map(|i| square[usize::from(t[i])].0);
             assert!((b - a).perp_dot(c - a) > 0.0);
         }
+    }
+
+    /// Level pavement of 10 by 10 m that starts at `west`.
+    fn square(west: f64, up: f64) -> Mouth {
+        let corner = DVec2::new(west, 0.0);
+        let vertices = (0..121).map(|i| {
+            let p = corner + DVec2::new(f64::from(i % 11), f64::from(i / 11));
+            (p, up, PatchPart::Pavement)
+        });
+        let cells = (0..100u16).map(|i| i / 10 * 11 + i % 10);
+        Mouth {
+            node: 0,
+            main: 0,
+            arm: 0,
+            vertices: vertices.collect(),
+            indices: cells
+                .flat_map(|a| [a, a + 1, a + 12, a, a + 12, a + 11])
+                .collect(),
+            outline: [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+                .map(|(x, y)| corner + DVec2::new(x, y))
+                .to_vec(),
+            folded: false,
+            stop: DVec2::splat(500.0),
+            out: DVec2::Y,
+            depth: 10.0,
+            merge: false,
+            open_edge: Vec::new(),
+            main_intervals: 0..0,
+            arm_intervals: 0..0,
+            filling: None,
+            evened: false,
+        }
+    }
+
+    #[test]
+    fn mouths_that_cover_each_other_get_one_height() {
+        let mut mouths = [square(0.0, 10.0), square(6.0, 10.4), square(3.0, 16.0)];
+        agree(&mut mouths);
+        let [a, b, above] = &mouths;
+        for x in 6..=10 {
+            for y in 1..10 {
+                let p = DVec2::new(f64::from(x), f64::from(y));
+                let step = (a.surface(p) - b.surface(p)).abs();
+                assert!(step < 0.03, "a step of {step:.2} m at {p}");
+            }
+        }
+        // Where there is only one, and on another level, nothing changes.
+        assert!((a.surface(DVec2::new(2.0, 5.0)) - 10.0).abs() < 1e-6);
+        assert!((b.surface(DVec2::new(14.0, 5.0)) - 10.4).abs() < 1e-6);
+        assert!(above.vertices.iter().all(|v| (v.1 - 16.0).abs() < 1e-6));
+    }
+
+    /// A mouth of other roads reaches over the edge of a street, 0.6 m higher.
+    #[test]
+    fn a_mouth_gives_way_to_the_road_beside_it() {
+        let projection = geo::Island::Java.projection();
+        let mut osm = crate::osm::OsmData::default();
+        let nodes = [
+            (1, -300.0, 0.0),
+            (2, 300.0, 0.0),
+            (3, -250.0, 400.0),
+            (4, -250.0, 0.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let ways: [(i64, &[i64], &str); 2] =
+            [(1, &[1, 4, 2], "secondary"), (2, &[4, 3], "tertiary")];
+        for (id, nodes, class) in ways {
+            osm.ways.push(crate::osm::Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: [("highway".to_string(), class.to_string())].into(),
+            });
+        }
+        let net = crate::network::build_network(
+            &osm,
+            &projection,
+            &crate::config::RoadDefaults::load(None).unwrap(),
+            &crate::config::Overrides::default(),
+            &crate::network::Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(600.0);
+        let field = crate::dem::HeightField::from_fn(-far, far, 0, |_| Some(10.0));
+        let (roads, _) = crate::road::build_roads(&net, &field, &[]);
+        let street = roads.iter().position(|r| {
+            let n = r.nearest_in(0..r.intervals.len(), DVec2::ZERO);
+            n.distance < 1.0
+        });
+        let street = street.expect("the street");
+        let middle = roads[street].nearest_in(0..roads[street].intervals.len(), DVec2::ZERO);
+        let edge = roads[street].half_width(&middle);
+        let up = roads[street].surface(&middle);
+
+        let mouth = |up: f64| {
+            let mut mouth = square(0.0, up);
+            mouth.main = 1 - street;
+            mouth.arm = 1 - street;
+            mouth.main_intervals = 0..1;
+            for v in &mut mouth.vertices {
+                v.0.y += edge - 2.5;
+            }
+            mouth
+        };
+        let mut mouths = [mouth(up + 0.6), mouth(up - 0.6)];
+        give_way(&mut mouths, &roads);
+        assert!(mouths.iter().all(|m| m.evened));
+        for v in &mouths[0].vertices {
+            let n = roads[street].nearest_in(0..roads[street].intervals.len(), v.0);
+            if n.distance < edge - 0.1 {
+                let below = roads[street].surface(&n) - v.1;
+                assert!(
+                    (0.0..0.05).contains(&below),
+                    "{below:.2} m below the street"
+                );
+            } else if n.distance > edge {
+                assert!((v.1 - up - 0.6).abs() < 1e-6, "changed too far away");
+            }
+        }
+        // One that the street covers rises to it instead, a little at a time.
+        let far = |v: &&(DVec2, f64, PatchPart)| {
+            let n = roads[street].nearest_in(0..roads[street].intervals.len(), v.0);
+            n.distance - edge
+        };
+        for v in &mouths[1].vertices {
+            let (beside, below) = (far(&v), up - v.1);
+            if beside < 0.0 {
+                assert!(below < 0.2, "a kerb of {below:.2} m");
+            }
+            assert!(below <= 0.601 && below >= (0.6 * (beside / 6.0).min(1.0) - 0.3).max(0.0));
+        }
+    }
+
+    /// A gap in the median between two carriageways of different heights.
+    #[test]
+    fn a_gap_in_a_median_climbs_beside_the_roads() {
+        use crate::osm::{OsmData, Way};
+        let projection = geo::Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (1, -300.0, 0.0),
+            (2, 0.0, 0.0),
+            (3, 300.0, 0.0),
+            (4, -300.0, 14.0),
+            (5, 0.0, 14.0),
+            (6, 300.0, 14.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let ways: [(i64, &[i64], &str); 3] = [
+            (1, &[3, 2, 1], "secondary"),
+            (2, &[4, 5, 6], "secondary"),
+            (3, &[2, 5], "secondary_link"),
+        ];
+        for (id, nodes, class) in ways {
+            let tags = [("highway", class), ("oneway", "yes")];
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let net = crate::network::build_network(
+            &osm,
+            &projection,
+            &crate::config::RoadDefaults::load(None).unwrap(),
+            &crate::config::Overrides::default(),
+            &crate::network::Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(600.0);
+        let field =
+            crate::dem::HeightField::from_fn(-far, far, 0, |p| Some(5.0 + 0.1 * p.y.max(0.0)));
+        let (mut roads, _) = crate::road::build_roads(&net, &field, &[]);
+        rest_on_main(&net, &mut roads);
+        let gap = (0..roads.len())
+            .min_by(|&a, &b| roads[a].length().total_cmp(&roads[b].length()))
+            .unwrap();
+        for s in &roads[gap].stations {
+            for t in [-s.half_width, 0.0, s.half_width] {
+                let p = s.offset(t);
+                let slope = if t < 0.0 { s.left_slope } else { s.right_slope };
+                let up = s.up + slope * t.abs();
+                for (_, road) in roads.iter().enumerate().filter(|r| r.0 != gap) {
+                    let n = road.nearest_in(0..road.intervals.len(), p);
+                    if n.distance < road.half_width(&n) {
+                        let step = (up - road.surface(&n)).abs();
+                        assert!(step < 0.02, "{step:.2} m above the road at {p}");
+                    }
+                }
+            }
+        }
+        let along: Vec<f64> = roads[gap].stations.iter().map(|s| s.along).collect();
+        assert!(along.windows(2).all(|w| w[1] > w[0] + 0.2), "{along:?}");
     }
 }

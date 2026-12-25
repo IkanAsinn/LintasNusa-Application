@@ -433,6 +433,24 @@ pub fn check_lane_ground(r: &Region) {
     assert!(bare.is_empty(), "{bare:#?}");
 }
 
+/// The ground does not come up through the pavement. Far above it, it is the
+/// hill over a tunnel.
+pub fn check_lane_buried(r: &Region) {
+    let mut buried = Vec::new();
+    for (id, chunk) in &r.chunks {
+        for p in chunk.lanes.iter().flat_map(|l| &l.points) {
+            let p = p.to_world(id.origin());
+            let p = DVec3::new(p.east, p.north, p.up);
+            let above = r.ground(p.truncate()).unwrap_or(p.z) - p.z;
+            if (0.25..4.0).contains(&above) {
+                buried.push((above, p.truncate()));
+            }
+        }
+    }
+    let buried = places(r, buried);
+    assert!(buried.is_empty(), "{buried:#?}");
+}
+
 /// No railing or guard rail stands across a lane.
 pub fn check_lane_walls(r: &Region) {
     const CELL: f64 = 8.0;

@@ -144,6 +144,7 @@ fn there_is_road_under_every_lane() {
     for region in both() {
         check_lane_steps(region);
         check_lane_ground(region);
+        check_lane_buried(region);
         check_lane_walls(region);
     }
 }

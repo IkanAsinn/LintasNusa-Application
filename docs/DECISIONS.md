@@ -253,7 +253,7 @@ Data contoh dibuat rapi, sedangkan data asli tidak. Aturan yang ditambahkan:
 - **Yang diambil** hanya tol sampai jalan tersier beserta penghubungnya, sesuai cakupan v1. Chunk dibuat sejauh 900 m dari jalan (`corridor_m`), dan sisanya hanya medan jauh. Bagian jalan yang tidak tersambung ke jaringan utama tidak dibuat dan disebut di laporan.
 - **Garis pantai** dari `natural=coastline`, bukan dari tinggi 0 m.
 - **Lengan yang masuk miring** (ramp tol) menyatu lewat baji, bukan simpangan siku. Garis tepi terbuka di sepanjang baji itu.
-- **Persilangan tidak sebidang** dijaga paling sedikit 6,5 m. Kalau data hanya menandai jalan di bawah, misalnya terowongan pendek, yang di atas menjadi jembatan.
+- **Persilangan tidak sebidang** dijaga paling sedikit 6,5 m. Kalau data hanya menandai jalan di bawah, misalnya terowongan pendek, yang di atas menjadi jembatan. Terowongan lain menjadi galian terbuka (D72).
 - **Jalan yang sejajar** saling menarik tingginya, supaya ramp dan jalan utama tidak saling menimbun. Jalan yang tetap lebih tinggi dari 2,5 m di atas perkerasan sebelahnya, tanpa ruang untuk lereng, dilanjutkan sebagai jembatan.
 - **Sisi jalan** turun 3,5 m, sehingga berfungsi sebagai dinding penahan di tempat sempit.
 - **Jalan satu arah** kelas tersier ke atas dianggap punya dua lajur kalau OSM tidak menyebut jumlahnya, karena jalan sekelas itu dibelah supaya kendaraan bisa saling mendahului. Lebar tetap ditandai perkiraan.
@@ -288,7 +288,7 @@ Lebar 7 m dan bahu 1,4 m adalah nilai baku, karena tidak ada sumber yang menyebu
 
 ## D43. Jalan utama melebar di tikungan tajam
 
-Roda belakang truk memotong tikungan, jadi jalan nasional dan primer dilebarkan di sana. Tambahannya per lajur `8² / 2R` meter, dari 0,4 sampai 2,5 m, untuk paling banyak dua lajur. Tepi dalam tetap di tempatnya dan garis tengah bergeser ke luar, sehingga radiusnya ikut membesar. Di tikungan Panorama 1, lebarnya menjadi 11,4 m dan radius garis tengahnya 11 m. Ini **perkiraan** dari ukuran truk umum, bukan pengukuran di tempat. Di dekat simpangan dan jembatan tidak ada pelebaran.
+Roda belakang truk memotong tikungan, jadi jalan nasional, primer, dan sekunder dilebarkan di sana. (Sekunder ditambahkan 25 Desember 2026: di tikungan jepit dekat Bukittinggi, lajur dalamnya lebih sempit dari radius putar mobil.) Tambahannya per lajur `8² / 2R` meter, dari 0,4 sampai 2,5 m, untuk paling banyak dua lajur. Tepi dalam tetap di tempatnya dan garis tengah bergeser ke luar, sehingga radiusnya ikut membesar. Di tikungan Panorama 1, lebarnya menjadi 11,4 m dan radius garis tengahnya 11 m. Ini **perkiraan** dari ukuran truk umum, bukan pengukuran di tempat. Di dekat simpangan dan jembatan tidak ada pelebaran.
 
 Perkerasan yang lebar di tikungan menanjak terpuntir, dan segitiga tanah tidak mengikutinya dengan tepat. Tanah di bawahnya diturunkan sedikit lebih dalam sesuai besarnya puntiran.
 
@@ -554,3 +554,29 @@ Diminta pemilik proyek: satu truk lagi sekelas Fuso atau Hino, dengan gambar nye
 - Lukisan bak adalah bagian garasi biasa dan berlaku untuk ketiga truk. Tiap lukisan dibuat dalam dua bentuk, untuk bak tinggi dan bak rendah, dan menimpa gambar bawaan di shader. Mobil dan motor tidak menampilkan baris ini.
 - Truk lain di jalan memilih lukisannya acak.
 - Enam gambar dan kata-katanya buatan sendiri. Hasil pencarian tentang lukisan truk hanya dipakai untuk mengenal gayanya, dan tidak ada gambar yang diambil.
+
+## D72. Persimpangan rapat di dalam kota
+
+Peta kota di OSM hanya berisi garis dan sebagian besar tanpa lebar. Di simpangan yang rapat, aspal dari beberapa jalan saling menimpa dengan tinggi yang berbeda, dan mobil bisa tersangkut. Setelah tinggi semua jalan dihitung, `map-builder` sekarang merapikannya:
+
+- **Jalan yang bertumpuk mendapat ruang bersama** (`stack.rs`). Dulu tiap persilangan ditinggikan sendiri, lalu saling merusak.
+- **Jalan di samping rampa bergeser** (`spread.rs`), paling jauh 3,6 m, sampai aspalnya bersebelahan. Lebar jalan tidak diubah. Jadi di tempat itu letak jalan bisa beberapa meter dari garis OSM.
+- **Mulut simpangan yang saling menimpa** mendapat satu tinggi (`agree`), dan mengalah pada jalan lain yang lewat di sampingnya (`give_way`). Kalau jalan lain itu lebih tinggi, mulutnya naik perlahan ke sana.
+- **Jalan yang sangat pendek**, misalnya bukaan median, diletakkan di atas aspal jalan yang ditujunya (`rest_on_main`), lalu kembali ke tingginya sendiri dalam 15 m.
+- **Lajur bergeser perlahan** di tempat jumlah lajur berubah (`move_over`), 1,1 detik per meter geseran. Dulu geserannya terjadi sekaligus dalam beberapa meter.
+- **Celah yang dilewati lajur** ditutup aspal selebar mobil (`fill_gaps`).
+- **Jalur yang hanya ada di atas kertas**, yaitu yang berbalik di tempat di dalam gugus simpang, tidak dibuat kalau kedua ujungnya punya jalur lain (`drop_kinked`).
+- **Bundaran** dipatok 30 km/jam (`roundabout_kmh`).
+- **Terowongan menjadi galian terbuka.** Medan adalah satu tinggi per titik, jadi tidak bisa ada di atas jalan. Tanah malah menutup jalan di dalamnya. Hampir semua terowongan di data adalah underpass kota yang aslinya juga terbuka. Yang benar-benar menembus bukit hanya satu, di tol Cisumdawu (sekitar 500 m), dan di game ia berupa celah yang dalam.
+
+Tes peta asli sekarang juga memeriksa tanah yang menutup lajur (`lane buried`). Batas atas tiap jenis kesalahan diturunkan ke angka yang baru.
+
+## D73. Kabin mobil
+
+Diminta pemilik proyek: interior mobil lebih realistis.
+
+- Semua kabin dibuat ulang dengan `tools/assets/cabinkit.py`: dasbor dengan ventilasi dan laci, konsol tengah, tuas gigi, pedal, jok berjahit, sabuk, panel pintu, plafon, dan kaca spion dalam. Tiap mobil punya gaya sendiri (`modern`, `classic`, `sport`, `work`, `coach`), warna, bahan, dan jenis gigi di `tools/assets/cars/`.
+- Bahannya texture array berisi kulit, dua kain, karpet, kayu, dan logam (CC0), lewat `car_cabin.gdshader`. Pola bahan dihitung dari posisi, jadi model tidak perlu UV.
+- Layar, radio, dan tombol digambar sendiri di satu gambar (`cabin_print.py`), tanpa merek. Jam di layar mengikuti jam game. Peta di layar tengah hanya gambar. Peta yang sungguhan tetap minimap.
+- Kabin tidak membuat bayangan sendiri, karena bodinya sudah.
+- Array tekstur harus dimuat sebagai `TextureLayered`. Dengan `Texture2DArray` hasilnya kosong tanpa pesan, sehingga tekstur bak kayu truk dari D71 dulu tidak pernah tampil. Sekarang tampil.

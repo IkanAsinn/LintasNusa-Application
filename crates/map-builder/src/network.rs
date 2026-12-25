@@ -32,6 +32,10 @@ pub struct WayAttrs {
     pub profile_smoothing: f64,
     pub bridge: bool,
     pub tunnel: bool,
+    /// A tunnel under something that is not on this map, such as a railway or a
+    /// hill: open to the sky, but as deep as the tunnel. The ground is a field of
+    /// heights and cannot lie above a road.
+    pub cutting: bool,
     /// Traffic only in node order (1), only against it (-1), or both ways (0).
     pub oneway: i8,
     pub roundabout: bool,
@@ -330,7 +334,9 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
     }
     let speed = or_default(
         way.tag("maxspeed").and_then(|v| leading_number(v, "km/h")),
-        f64::from(if link {
+        f64::from(if way.tag("junction") == Some("roundabout") {
+            defaults.roundabout_kmh.min(base.speed_kmh)
+        } else if link {
             defaults.link.speed_kmh
         } else {
             base.speed_kmh
@@ -363,6 +369,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
             .unwrap_or(base.profile_smoothing_m),
         bridge,
         tunnel,
+        cutting: false,
         oneway,
         roundabout: way.tag("junction") == Some("roundabout"),
         link,
@@ -703,9 +710,6 @@ fn drop_islands(
     ways.retain(|_| kept.next().unwrap_or(false));
 }
 
-/// Tunnels up to this length are underpasses: the road above gets a bridge and
-/// the road below stays open to the sky.
-const UNDERPASS: f64 = 150.0;
 /// Bridges added for that reach this far past the edge of the road below.
 const ABUTMENT: f64 = 3.0;
 
@@ -778,17 +782,7 @@ fn separate_grades(net: &mut Network) {
             along,
         });
         let below = &net.attrs[attr(lower)];
-        let length_of = |attr: usize| -> f64 {
-            let chain = &net.chains[lower.0];
-            let spans = chain.spans.iter().enumerate().filter(|s| s.1.0 == attr);
-            spans
-                .map(|(i, _)| chain.points[i].distance(chain.points[i + 1]))
-                .sum()
-        };
         if below.tunnel {
-            if length_of(attr(lower)) > UNDERPASS {
-                continue;
-            }
             opened.insert(attr(lower));
         }
         if !net.attrs[attr(upper)].bridge {
@@ -803,6 +797,10 @@ fn separate_grades(net: &mut Network) {
     }
     for attr in opened {
         net.attrs[attr].tunnel = false;
+    }
+    for attr in net.attrs.iter_mut().filter(|a| a.tunnel) {
+        attr.tunnel = false;
+        attr.cutting = true;
     }
     let mut added = 0;
     for (c, mut list) in decks {
@@ -890,6 +888,37 @@ mod tests {
         let c = n.crossings[0];
         assert!(n.attrs[n.chains[c.upper].spans[0].0].bridge);
         assert!(c.at.distance(n.chains[c.lower].points[0]) > 50.0);
+    }
+
+    #[test]
+    fn a_tunnel_without_a_road_above_is_a_cutting() {
+        let n = net(
+            &[
+                (1, &[1, 2], &[("highway", "primary")]),
+                (2, &[2, 3], &[("highway", "primary"), ("tunnel", "yes")]),
+            ],
+            &[(1, 0.0, -1.0), (2, 0.0, 0.0), (3, 0.0, 0.5)],
+        );
+        let cutting: Vec<bool> = n.attrs.iter().map(|a| a.cutting).collect();
+        assert_eq!(cutting, [false, true]);
+        assert!(n.attrs.iter().all(|a| !a.tunnel));
+    }
+
+    #[test]
+    fn a_roundabout_without_a_limit_is_slow() {
+        let ring = ("junction", "roundabout");
+        let n = net(
+            &[
+                (1, &[1, 2, 3, 1], &[("highway", "primary"), ring]),
+                (2, &[1, 4], &[("highway", "primary")]),
+            ],
+            &[(1, 0.0, 0.0), (2, 0.1, 0.1), (3, 0.2, 0.0), (4, 0.0, -1.0)],
+        );
+        let speeds: Vec<f64> = n.attrs.iter().map(|a| a.speed_kmh.into()).collect();
+        assert!(
+            speeds.contains(&30.0) && speeds.iter().any(|s| *s > 30.0),
+            "{speeds:?}"
+        );
     }
 
     #[test]

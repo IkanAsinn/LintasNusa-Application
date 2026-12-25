@@ -55,12 +55,13 @@ fn check(name: &str, step: f64, known: &[(&str, usize)]) {
         let count = |k: usize, n: usize| {
             totals[k].fetch_add(n, Ordering::Relaxed);
         };
-        let checks: [(&str, &dyn Fn()); 10] = [
+        let checks: [(&str, &dyn Fn()); 11] = [
             ("neighbours", &|| count(0, check_neighbours(&r))),
             ("triangles", &|| check_triangles(&r)),
             ("joints", &|| count(1, check_joints(&r))),
             ("lane steps", &|| check_lane_steps(&r)),
             ("lane ground", &|| check_lane_ground(&r)),
+            ("lane buried", &|| check_lane_buried(&r)),
             ("lane walls", &|| check_lane_walls(&r)),
             ("lane bumps", &|| check_lane_bumps(&r)),
             ("clearance", &|| count(2, check_clearance(&r, step))),
@@ -116,22 +117,17 @@ macro_rules! checks {
 }
 
 // In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
-const BANDAR_LAMPUNG: [(&str, usize); 5] = [
-    ("clearance", 10),
-    ("lane bumps", 17),
-    ("lane ground", 4),
-    ("lane walls", 7),
-    ("village", 1),
-];
+const BANDAR_LAMPUNG: [(&str, usize); 3] = [("clearance", 5), ("lane bumps", 7), ("lane walls", 1)];
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
-const JAKARTA: [(&str, usize); 6] = [
-    ("clearance", 70),
-    ("lane bumps", 170),
-    ("lane ground", 95),
-    ("lane walls", 80),
-    ("roadside", 20),
-    ("village", 35),
+const JAKARTA: [(&str, usize); 7] = [
+    ("clearance", 57),
+    ("lane bumps", 78),
+    ("lane buried", 8),
+    ("lane ground", 35),
+    ("lane walls", 39),
+    ("roadside", 17),
+    ("village", 31),
 ];
 checks!(
     merak,

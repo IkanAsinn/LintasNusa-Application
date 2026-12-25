@@ -114,7 +114,7 @@ const UNEVEN: f64 = 0.2;
 
 fn find_overlaps(roads: &[Road], overpasses: &[Overpass]) -> Vec<Overlap> {
     const LEAST: f64 = 0.4;
-    /// Around its own end or a junction a road has a mouth instead.
+    /// Around the junction of both there is a mouth instead.
     const MOUTH: f64 = 25.0;
     let nearby = Nearby::new(roads);
     let at_junction = |r: usize, i: usize| {
@@ -143,7 +143,10 @@ fn find_overlaps(roads: &[Road], overpasses: &[Overpass]) -> Vec<Overlap> {
         }
         let s = &roads[c].stations[i];
         let mut best: BTreeMap<usize, crate::road::Nearest> = BTreeMap::new();
-        for (r, k) in nearby.around(s.pos).filter(|n| n.0 != c) {
+        for (r, k) in nearby
+            .around(s.pos)
+            .filter(|n| crate::road::is_other(c, i, n.0, n.1))
+        {
             let n = roads[r].nearest_on(k, s.pos);
             if n.distance < 20.0 && best.get(&r).is_none_or(|b| n.distance < b.distance) {
                 best.insert(r, n);
