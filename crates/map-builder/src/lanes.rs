@@ -1,5 +1,6 @@
 //! Lane graph for left-hand traffic.
 
+use crate::angle_between;
 use crate::network::{Network, WayAttrs};
 use crate::road::{Merge, Nearest, Road};
 use geo::{ChunkId, Island, WorldPos};
@@ -19,6 +20,8 @@ const LEAST_STRETCH: usize = 3;
 const TIGHTEST_TURN: f64 = 7.0;
 /// Nobody turns into a road that leads nearly back with a smaller radius.
 const TIGHTEST_BACK: f64 = 3.8;
+/// Rank of a way through a junction that is sharper than that.
+const SHARP: u8 = 2;
 /// The lanes of a ring end this many stations before and after its seam.
 const SEAM: usize = 2;
 
@@ -257,21 +260,22 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
         }
     }
     let inner = InnerRoads::new(net, roads, clusters);
+    let single = |l: &Lane, station: usize| {
+        let road = &roads[l.road];
+        let i = station.min(road.intervals.len() - 1);
+        direction(road, i, &net.attrs) != 0
+    };
     // Lanes that a connector leads to stay where they are.
     let mut reached: BTreeSet<usize> = BTreeSet::new();
     for (joint, groups) in joints {
         let at = |side: Option<(Joint, u8)>| side.filter(|s| s.0 == joint).map(|s| s.1);
         let mut connectors: Vec<(usize, Lane)> = Vec::new();
+        let mut choices: Vec<(&Group, Vec<(u8, &Group)>)> = Vec::new();
         for a in &groups {
             let Some(arm_in) = at(a.to) else { continue };
             let from = &lanes[a.lanes[0]];
-            let single = |l: &Lane, station: usize| {
-                let road = &roads[l.road];
-                let i = station.min(road.intervals.len() - 1);
-                direction(road, i, &net.attrs) != 0
-            };
             // From best to worst: 0 is a normal way on, 1 turns back along the
-            // other carriageway, 2 is against a one-way street.
+            // other carriageway, 2 is too sharp, 3 is against a one-way street.
             let rank = |b: &Group| {
                 let arm_out = at(b.from)?;
                 let to = &lanes[b.lanes[0]];
@@ -279,7 +283,7 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                     return None;
                 }
                 if matches!(joint, Joint::Junction(_)) && inner.way(from, to).is_none() {
-                    return Some(2);
+                    return Some(3);
                 }
                 let turn = heading(&from.points, true).dot(heading(&to.points, false));
                 let back =
@@ -292,13 +296,31 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                 match back {
                     true => (across > TIGHTEST_TURN).then_some(1),
                     // Between roads at a sharp angle nobody gets around in one go.
-                    false => Some(u8::from(turn < -0.6 && room < TIGHTEST_BACK)),
+                    false if turn < -0.6 && room < TIGHTEST_BACK => Some(SHARP),
+                    false => Some(0),
                 }
             };
-            let ranked: Vec<(u8, &Group)> =
-                groups.iter().filter_map(|&b| Some((rank(b)?, b))).collect();
-            let best = ranked.iter().map(|r| r.0).min();
-            let exits = ranked.into_iter().filter(|r| Some(r.0) == best);
+            choices.push((
+                a,
+                groups.iter().filter_map(|&b| Some((rank(b)?, b))).collect(),
+            ));
+        }
+        // What nobody gets into but around a sharp turn keeps that.
+        let best = |ranked: &[(u8, &Group)]| ranked.iter().map(|r| r.0).min();
+        let entered: BTreeSet<usize> = choices
+            .iter()
+            .flat_map(|(_, ranked)| {
+                let best = best(ranked);
+                let ways = ranked.iter().filter(move |r| Some(r.0) == best);
+                ways.map(|r| r.1.lanes[0])
+            })
+            .collect();
+        for (a, ranked) in choices {
+            let from = &lanes[a.lanes[0]];
+            let best = best(&ranked);
+            let exits = ranked.into_iter().filter(|r| {
+                Some(r.0) == best || (r.0 == SHARP && !entered.contains(&r.1.lanes[0]))
+            });
             let mut ways = Vec::new();
             let mut moves = Vec::new();
             for (_, b) in exits {
@@ -918,7 +940,7 @@ const ROUND_SHIFT: f64 = 1.8;
 fn round_off(points: Vec<WorldPos>) -> Vec<WorldPos> {
     let radius = |a: DVec2, b: DVec2, c: DVec2| {
         let (u, v) = (b - a, c - b);
-        (u.length() + v.length()) / 2.0 / u.angle_to(v).abs().max(1e-9)
+        (u.length() + v.length()) / 2.0 / angle_between(u, v).abs().max(1e-9)
     };
     let sharp = points
         .windows(3)

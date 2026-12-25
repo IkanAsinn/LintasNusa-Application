@@ -175,6 +175,9 @@ fn broken_and_unknown_files_are_refused() {
     let newer = writer::write(&map(), true, &["HistoricalInformation"]);
     assert!(error("newer", &newer).contains("HistoricalInformation"));
     assert!(error("xml", b"<?xml version=\"1.0\"?>").contains("not an .osm.pbf"));
+    let length = |at: usize| u32::from_be_bytes(good[at..at + 4].try_into().unwrap()) as usize;
+    assert!(length(0) < good.len());
+    assert!(error("empty", b"").contains("no map"));
     for cut in [2, 9, good.len() / 2, good.len() - 1] {
         error("cut", &good[..cut]);
     }

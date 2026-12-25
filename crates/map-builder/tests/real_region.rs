@@ -117,17 +117,23 @@ macro_rules! checks {
 }
 
 // In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
-const BANDAR_LAMPUNG: [(&str, usize); 3] = [("clearance", 5), ("lane bumps", 7), ("lane walls", 1)];
+const BANDAR_LAMPUNG: [(&str, usize); 5] = [
+    ("clearance", 5),
+    ("lane bumps", 8),
+    ("lane ground", 1),
+    ("lane walls", 2),
+    ("village", 1),
+];
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
 const JAKARTA: [(&str, usize); 7] = [
-    ("clearance", 57),
-    ("lane bumps", 78),
-    ("lane buried", 8),
-    ("lane ground", 35),
+    ("clearance", 53),
+    ("lane bumps", 73),
+    ("lane buried", 7),
+    ("lane ground", 36),
     ("lane walls", 39),
     ("roadside", 17),
-    ("village", 31),
+    ("village", 30),
 ];
 checks!(
     merak,

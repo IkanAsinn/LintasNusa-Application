@@ -1203,11 +1203,17 @@ fn solve_heights(
             walked += length[i];
         }
     }
-    let structure: Vec<bool> = road
+    let mut structure: Vec<bool> = road
         .intervals
         .iter()
-        .map(|&(a, _)| attrs[a].bridge || attrs[a].tunnel || attrs[a].cutting)
+        .map(|&(a, _)| attrs[a].bridge || attrs[a].tunnel)
         .collect();
+    let cuts: Vec<bool> = road
+        .intervals
+        .iter()
+        .map(|&(a, _)| attrs[a].cutting)
+        .collect();
+    cut_hills(&mut structure, &cuts, &ground, &length);
     let solved = |ends| {
         solve(&ProfileInput {
             ground: &ground,
@@ -1253,6 +1259,30 @@ fn solve_heights(
         }
     }
     (heights, profile.grade_excess)
+}
+
+/// Cuttings go straight through where there is a hill. In flat country they are
+/// underpasses, which may dip like any other road.
+fn cut_hills(structure: &mut [bool], cuts: &[bool], ground: &[f64], length: &[f64]) {
+    const HILL: f64 = 4.0;
+    let mut i = 0;
+    while i < cuts.len() {
+        let end = (i..cuts.len()).find(|&k| cuts[k] != cuts[i]);
+        let end = end.unwrap_or(cuts.len());
+        if cuts[i] {
+            let whole: f64 = length[i..end].iter().sum();
+            let mut along = 0.0;
+            let hill = (i..end).any(|k| {
+                let straight = ground[i] + (ground[end] - ground[i]) * along / whole;
+                along += length[k];
+                ground[k] - straight > HILL
+            });
+            if hill {
+                structure[i..end].fill(true);
+            }
+        }
+        i = end;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1467,6 +1497,19 @@ mod tests {
 
     /// A street with a flyover in its middle that starts 50 m from the crossing.
     /// The street itself goes on right below the flyover.
+    #[test]
+    fn a_cutting_is_straight_only_through_a_hill() {
+        let cuts = [false, true, true, true, false];
+        let length = [50.0; 5];
+        let through = |ground: [f64; 6]| {
+            let mut structure = vec![false; 5];
+            cut_hills(&mut structure, &cuts, &ground, &length);
+            structure
+        };
+        assert_eq!(through([5.0, 5.0, 20.0, 18.0, 6.0, 5.0]), cuts);
+        assert_eq!(through([5.0, 5.0, 6.0, 6.0, 6.0, 5.0]), [false; 5]);
+    }
+
     #[test]
     fn a_short_flyover_clears_the_street_without_lifting_it() {
         let mut osm = OsmData::default();

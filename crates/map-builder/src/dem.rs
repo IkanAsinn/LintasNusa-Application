@@ -393,6 +393,20 @@ impl HeightField {
         })
     }
 
+    /// Is there a sheet for this place? Without one it becomes sea.
+    pub fn is_covered(&self, p: DVec2) -> bool {
+        match &self.source {
+            Source::Sheets {
+                sheets, projection, ..
+            } => {
+                let at = projection.inverse(p);
+                sheets.iter().any(|s| s.sample(at).is_some())
+            }
+            #[cfg(test)]
+            Source::Function(_) => true,
+        }
+    }
+
     /// Heights as the source has them; not a number where it has none.
     fn raw(&self, window: Window) -> Vec<f64> {
         let mut out = Vec::with_capacity(window.columns * window.rows);

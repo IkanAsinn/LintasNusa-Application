@@ -20,7 +20,7 @@ const SMALLEST: f64 = 16.0;
 /// The smallest rectangle around a mapped building.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Footprint {
-    /// The way in OSM. Guesses about the building depend on it, and so stay
+    /// The way in OSM, or the relation, which is negative. Guesses about the building depend on it, and so stay
     /// the same whatever else is in the file.
     pub id: i64,
     pub at: DVec2,
@@ -66,10 +66,13 @@ impl Mapped {
         };
         // Large areas first: what is drawn in them lies on top.
         let by_id: BTreeMap<i64, &Way> = osm.ways.iter().map(|w| (w.id, w)).collect();
+        let mut courtyards = Vec::new();
         for relation in &osm.relations {
-            let Some(class) = land_of(&relation.tags) else {
+            let building = is_building(&relation.tags);
+            let class = land_of(&relation.tags).filter(|_| !building);
+            if !building && class.is_none() {
                 continue;
-            };
+            }
             let rings = |inner: bool| {
                 let members = relation.members.iter().filter(|m| m.1 == inner);
                 join_rings(members.map(|m| by_id.get(&m.0).map(|w| &w.nodes[..])))
@@ -83,10 +86,19 @@ impl Mapped {
             mapped.relations[0] += 1;
             let holes: Vec<Vec<DVec2>> = inner.iter().map(|r| line(&r[1..])).collect();
             for ring in outer {
-                mapped.add_area(class, line(&ring[1..]), holes.clone());
+                let outline = line(&ring[1..]);
+                match class {
+                    Some(class) => mapped.add_area(class, outline, holes.clone()),
+                    // Ids of ways and relations have nothing to do with each other.
+                    None => {
+                        let found = footprint(-relation.id, &relation.tags, &outline);
+                        courtyards.extend(found);
+                    }
+                }
             }
         }
         mapped.buildings = buildings;
+        mapped.buildings.extend(courtyards);
         for way in &osm.ways {
             if way.tag("barrier") == Some("guard_rail") {
                 mapped.guard_rails.push(line(&way.nodes));
@@ -97,8 +109,9 @@ impl Mapped {
                 continue;
             }
             let outline = || line(&way.nodes[1..]);
-            if is_building(way) {
-                mapped.buildings.extend(footprint(way, &outline()));
+            if is_building(&way.tags) {
+                let found = footprint(way.id, &way.tags, &outline());
+                mapped.buildings.extend(found);
             } else if let Some(class) = land_of(&way.tags) {
                 mapped.add_area(class, outline(), Vec::new());
             }
@@ -168,17 +181,17 @@ impl Mapped {
     }
 }
 
-fn is_building(way: &Way) -> bool {
-    way.tag("building")
-        .is_some_and(|b| !["no", "roof", "bridge", "construction"].contains(&b))
+fn is_building(tags: &Tags) -> bool {
+    tags.get("building")
+        .is_some_and(|b| !["no", "roof", "bridge", "construction"].contains(&b.as_str()))
 }
 
 /// `outline` has the corners in the plane, each once. Nothing for a building
 /// that is too small.
-fn footprint(way: &Way, outline: &[DVec2]) -> Option<Footprint> {
+fn footprint(id: i64, tags: &Tags, outline: &[DVec2]) -> Option<Footprint> {
     let mut f = smallest_rectangle(outline)?;
-    f.id = way.id;
-    f.levels = way.tag("building:levels").and_then(|l| l.parse().ok());
+    f.id = id;
+    f.levels = tags.get("building:levels").and_then(|l| l.parse().ok());
     (f.long * f.short >= SMALLEST).then_some(f)
 }
 
@@ -192,11 +205,11 @@ pub fn only_a_building(
 ) -> Option<Option<Footprint>> {
     const OTHER_USES: [&str; 5] = ["highway", "barrier", "amenity", "natural", "landuse"];
     let closed = way.nodes.len() > 3 && way.nodes.first() == way.nodes.last();
-    if !closed || !is_building(way) || OTHER_USES.iter().any(|k| way.tags.contains_key(k)) {
+    if !closed || !is_building(&way.tags) || OTHER_USES.iter().any(|k| way.tags.contains_key(k)) {
         return None;
     }
     let outline = places[1..].iter().map(|&p| projection.forward(p));
-    Some(footprint(way, &outline.collect::<Vec<_>>()))
+    Some(footprint(way.id, &way.tags, &outline.collect::<Vec<_>>()))
 }
 
 fn cell(p: DVec2, size: f64) -> (i32, i32) {

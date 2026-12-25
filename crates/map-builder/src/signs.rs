@@ -7,10 +7,10 @@ use crate::build::yaw_units;
 use crate::lanes::direction;
 use crate::network::Network;
 use crate::osm::{OsmData, Tags};
-use crate::road::{Road, near};
+use crate::road::{Road, STATION_SPACING, near};
 use crate::site::Forecourts;
 use crate::terrain::Ground;
-use crate::{Result, in_file};
+use crate::{Result, angle_between, in_file};
 use geo::{ChunkId, Island, WorldPos};
 use glam::DVec2;
 use map_format::{QPoint, RoadClass, RoadSign, SignKind, estimated};
@@ -502,7 +502,7 @@ impl Planner<'_> {
                     ramp.intervals.len() - 1
                 };
                 let into = if end == 0 { -1 } else { 1 };
-                let part = road.stations[m.joint].along + sense * STEP * m.parts as f64;
+                let part = road.stations[m.joint].along + sense * STATION_SPACING * m.parts as f64;
                 (direction(ramp, i, &self.net.attrs) == into).then_some(part)
             })
             .collect();
@@ -568,14 +568,14 @@ impl Planner<'_> {
             }
             let (from, to) = (i.saturating_sub(3), (i + 4).min(last));
             let (s, e) = (&road.stations[from], &road.stations[to]);
-            let turn = -s.right.angle_to(e.right) * sense;
+            let turn = -angle_between(s.right, e.right) * sense;
             let speed = f64::from(a.speed_kmh) / 3.6;
             if turn.abs() / (e.along - s.along) * speed * speed < rules.bend_push {
                 continue;
             }
             let here = road.stations[i].along;
             let (next, step) = (&road.stations[i + 1], &road.stations[i]);
-            let part = -step.right.angle_to(next.right) * sense;
+            let part = -angle_between(step.right, next.right) * sense;
             match bends.last_mut() {
                 Some(b) if (here - b.1).abs() < 30.0 && b.2 * turn > 0.0 => {
                     (b.1, b.2) = (here, b.2 + part);

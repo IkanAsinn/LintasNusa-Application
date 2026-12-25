@@ -223,6 +223,23 @@ fn lanes_that_fit(width: f64, oneway: bool) -> f64 {
     }
 }
 
+/// Is the road not open to cars? The most specific tag decides. A private road
+/// is one that somebody may drive on.
+fn is_closed(way: &Way) -> bool {
+    const KEYS: [&str; 4] = ["motorcar", "motor_vehicle", "vehicle", "access"];
+    const CLOSED: [&str; 7] = [
+        "no",
+        "bus",
+        "psv",
+        "bicycle",
+        "foot",
+        "emergency",
+        "military",
+    ];
+    let value = KEYS.iter().find_map(|key| way.tag(key));
+    value.is_some_and(|v| CLOSED.contains(&v))
+}
+
 fn is_set(way: &Way, key: &str) -> bool {
     way.tag(key).is_some_and(|v| v != "no")
 }
@@ -310,6 +327,13 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
     };
     let guess = known_width.unwrap_or(lanes * lane_width);
     let width = or_default(measured, guess, estimated::WIDTH).clamp(1.5, 60.0);
+    // On an undivided road both directions get the same, so that nobody drives on
+    // a line. Three narrow lanes are two wide ones.
+    let lanes = if oneway == 0 && lanes > 1.0 {
+        lanes - lanes % 2.0
+    } else {
+        lanes
+    };
     let shoulder = fix
         .and_then(|f| f.shoulder_m)
         .or_else(|| way.tag("shoulder:width").and_then(length))
@@ -415,6 +439,7 @@ pub fn build_network(
     let mut net = Network::default();
     let mut places: BTreeMap<i64, DVec2> = BTreeMap::new();
     let mut ways = Vec::new();
+    let mut closed = Vec::new();
     for way in &osm.ways {
         let Some(attrs) = way_attrs(way, defaults, overrides) else {
             continue;
@@ -424,6 +449,10 @@ pub fn build_network(
         let named = way.id < 0 || fix.is_some_and(|f| f.class.is_some());
         let wanted = |classes: &Vec<RoadClass>| named || classes.contains(&attrs.class);
         if !selection.classes.as_ref().is_none_or(wanted) {
+            continue;
+        }
+        if !named && is_closed(way) {
+            closed.push(way.id);
             continue;
         }
         let mut nodes = way.nodes.clone();
@@ -445,6 +474,12 @@ pub fn build_network(
             ways.extend(pieces.into_iter().map(|p| (p, net.attrs.len())));
             net.attrs.push(attrs);
         }
+    }
+    if !closed.is_empty() {
+        net.notes.push(format!(
+            "{} way tertutup untuk mobil menurut OSM dan tidak dibuat: {closed:?}",
+            closed.len()
+        ));
     }
     if selection.classes.is_some() {
         drop_islands(&mut ways, &places, &mut net.notes);
@@ -710,8 +745,19 @@ fn drop_islands(
     ways.retain(|_| kept.next().unwrap_or(false));
 }
 
+/// Tunnels up to this length are underpasses, open to the sky.
+const UNDERPASS: f64 = 150.0;
 /// Bridges added for that reach this far past the edge of the road below.
 const ABUTMENT: f64 = 3.0;
+
+/// Length of the tunnel around a stretch, which may be several ways.
+fn tunnel_length(attrs: &[WayAttrs], chain: &Chain, at: usize) -> f64 {
+    let inside = |i: &usize| attrs[chain.spans[*i].0].tunnel;
+    let before = (0..at).rev().take_while(inside);
+    let all = before.chain((at..chain.spans.len()).take_while(inside));
+    all.map(|i| chain.points[i].distance(chain.points[i + 1]))
+        .sum()
+}
 
 /// Finds all places where roads cross without a shared node and makes sure the
 /// upper one is a bridge there.
@@ -782,7 +828,8 @@ fn separate_grades(net: &mut Network) {
             along,
         });
         let below = &net.attrs[attr(lower)];
-        if below.tunnel {
+        // The road above a long tunnel may only cross the hill that it is for.
+        if below.tunnel && tunnel_length(&net.attrs, &net.chains[lower.0], lower.1) <= UNDERPASS {
             opened.insert(attr(lower));
         }
         if !net.attrs[attr(upper)].bridge {
@@ -902,6 +949,49 @@ mod tests {
         let cutting: Vec<bool> = n.attrs.iter().map(|a| a.cutting).collect();
         assert_eq!(cutting, [false, true]);
         assert!(n.attrs.iter().all(|a| !a.tunnel));
+    }
+
+    #[test]
+    fn a_road_over_the_hill_leaves_a_long_tunnel_a_cutting() {
+        let ways: [TestWay; 4] = [
+            (1, &[1, 2], &[("highway", "primary")]),
+            // One tunnel of 440 m, drawn as two ways. The road crosses the short one.
+            (
+                2,
+                &[2, 3],
+                &[("highway", "primary"), ("tunnel", "yes"), ("layer", "-1")],
+            ),
+            (
+                3,
+                &[3, 4],
+                &[("highway", "primary"), ("tunnel", "yes"), ("layer", "-1")],
+            ),
+            (4, &[5, 6], &[("highway", "tertiary")]),
+        ];
+        let nodes = |far: f64| {
+            [
+                (1, 0.0, -2.0),
+                (2, 0.0, 0.0),
+                (3, 0.0, 1.0),
+                (4, 0.0, far),
+                (5, -2.0, (1.0 + far) / 2.0),
+                (6, 2.0, (1.0 + far) / 2.0),
+            ]
+        };
+        let n = net(&ways, &nodes(1.9));
+        assert!(n.attrs.iter().filter(|a| a.way == 3).all(|a| a.cutting));
+        // An underpass on its own is open anyway.
+        let short: [TestWay; 3] = [ways[0], (2, &[2, 3], ways[1].2), (4, &[5, 6], ways[3].2)];
+        let nodes = [
+            (1, 0.0, -2.0),
+            (2, 0.0, 0.0),
+            (3, 0.0, 1.0),
+            (5, -2.0, 0.5),
+            (6, 2.0, 0.5),
+        ];
+        let n = net(&short, &nodes);
+        assert_eq!(n.crossings.len(), 1);
+        assert!(n.attrs.iter().all(|a| !a.cutting && !a.tunnel));
     }
 
     #[test]
@@ -1085,6 +1175,48 @@ mod tests {
             &Overrides::default(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn an_odd_lane_of_an_undivided_road_makes_the_others_wider() {
+        let road = attrs_of(&[("highway", "primary"), ("lanes", "3"), ("width", "10.5")]);
+        assert_eq!((road.lanes, road.half_width), (2, 5.25));
+        let tags = [("highway", "primary"), ("lanes", "3"), ("oneway", "yes")];
+        assert_eq!(attrs_of(&tags).lanes, 3);
+    }
+
+    #[test]
+    fn roads_closed_to_cars_are_left_out_and_noted() {
+        let n = net(
+            &[
+                (1, &[1, 2], &[("highway", "motorway"), ("access", "no")]),
+                (2, &[1, 3], &[("highway", "primary"), ("access", "bus")]),
+                (
+                    3,
+                    &[1, 4],
+                    &[
+                        ("highway", "primary"),
+                        ("access", "no"),
+                        ("motorcar", "yes"),
+                    ],
+                ),
+                (4, &[1, 5], &[("highway", "primary"), ("access", "private")]),
+            ],
+            &[
+                (1, 0.0, 0.0),
+                (2, 1.0, 0.0),
+                (3, -1.0, 0.0),
+                (4, 0.0, 1.0),
+                (5, 0.0, -1.0),
+            ],
+        );
+        let ways: Vec<i64> = n.attrs.iter().map(|a| a.way).collect();
+        assert_eq!(ways, [3, 4]);
+        assert!(
+            n.notes.iter().any(|n| n.contains("[1, 2]")),
+            "{:?}",
+            n.notes
+        );
     }
 
     #[test]

@@ -2,7 +2,6 @@
 //! drop. The second kind is an estimate, because few rails are mapped.
 
 use crate::build::yaw_units;
-use crate::in_parallel_near;
 use crate::junction::{EdgePoint, Mouth};
 use crate::network::Network;
 use crate::place::Index;
@@ -10,6 +9,7 @@ use crate::road::{Nearby, Road};
 use crate::scenery::Village;
 use crate::site::Forecourts;
 use crate::terrain::Ground;
+use crate::{angle_between, in_parallel_near};
 use geo::{ChunkId, Island, WorldPos};
 use glam::DVec2;
 use map_format::{QPoint, RailSpan, RoadClass, SHOULDER_DROP};
@@ -80,7 +80,7 @@ impl Rails {
                 return false;
             }
             let next = &road.stations[i + 1];
-            let bend = s.right.angle_to(next.right) / (next.along - s.along);
+            let bend = angle_between(s.right, next.right) / (next.along - s.along);
             // Clockwise is a turn to the right, whose outside is on the left.
             let outside = bend * sign > 1.0 / TURN_RADIUS;
             let drop = s.up - ground.height(p + s.right * sign * LOOK_BEHIND);

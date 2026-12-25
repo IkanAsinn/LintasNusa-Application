@@ -124,6 +124,8 @@ pub fn spread(roads: &[Road], net: &Network, at_port: &[[bool; 2]]) -> BTreeMap<
     };
     let mut pairs = Vec::new();
     let mut moving: BTreeMap<usize, Vec<DVec2>> = BTreeMap::new();
+    // Places that may move on each road, as metres along it and how far.
+    let mut places: BTreeMap<usize, Vec<(f64, f64)>> = BTreeMap::new();
     for &c in tight.keys() {
         for (i, list) in found[c].iter().enumerate() {
             for &(r, k, t) in list {
@@ -148,14 +150,21 @@ pub fn spread(roads: &[Road], net: &Network, at_port: &[[bool; 2]]) -> BTreeMap<
                     share,
                     allowed: if trouble { -GAP } else { over.max(-GAP) },
                 });
-                for road in [c, r] {
+                for (road, i) in [(c, i), (r, k), (r, k + 1)] {
                     let still = || vec![DVec2::ZERO; roads[road].stations.len()];
                     moving.entry(road).or_insert_with(still);
+                    let place = (roads[road].stations[i].along, FURTHEST);
+                    places.entry(road).or_default().push(place);
                 }
             }
         }
     }
 
+    follow(net, roads, &mut places);
+    for &c in places.keys() {
+        let still = || vec![DVec2::ZERO; roads[c].stations.len()];
+        moving.entry(c).or_insert_with(still);
+    }
     // Whoever ends on a road that moves goes with it.
     let mut joints = Vec::new();
     for (node, junction) in &net.junctions {
@@ -229,6 +238,43 @@ pub fn spread(roads: &[Road], net: &Network, at_port: &[[bool; 2]]) -> BTreeMap<
     }
     moving.retain(|_, moved| moved.iter().any(|m| m.length() > 0.02));
     moving
+}
+
+/// Adds the ends of roads that end on a road that may move, of those that end on
+/// these, and so on, until nothing moves there any more.
+fn follow(net: &Network, roads: &[Road], places: &mut BTreeMap<usize, Vec<(f64, f64)>>) {
+    const LEAST: f64 = 0.05;
+    let most = |places: &BTreeMap<usize, Vec<(f64, f64)>>, c: usize, along: f64| {
+        let there = places.get(&c).into_iter().flatten();
+        let there = there.map(|&(at, far)| far - FASTEST * (at - along).abs());
+        there.fold(0.0, f64::max)
+    };
+    loop {
+        let mut more = false;
+        for (node, junction) in &net.junctions {
+            let Some((main, _)) = junction.through.filter(|t| places.contains_key(&t.0)) else {
+                continue;
+            };
+            let by = most(
+                places,
+                main,
+                roads[main].stations[roads[main].passes[node]].along,
+            );
+            if by < LEAST {
+                continue;
+            }
+            for &(arm, end) in &junction.arms {
+                let along = end as f64 * roads[arm].length();
+                if most(places, arm, along) < by - 1e-6 {
+                    places.entry(arm).or_default().push((along, by));
+                    more = true;
+                }
+            }
+        }
+        if !more {
+            return;
+        }
+    }
 }
 
 /// Keeps a road from moving aside too suddenly, and rounds its new shape.
@@ -343,5 +389,60 @@ mod tests {
         let (a, b) = (middle(ramp), middle(street));
         let room = a.0.distance(b.0) - a.1 - b.1;
         assert!(room > 0.0, "they still cover each other by {:.2} m", -room);
+    }
+
+    /// C ends on A, and D on C close to that, but D's junction has the lowest id.
+    #[test]
+    fn a_road_follows_the_road_that_follows() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (100, 9.0, 0.0),
+            (200, 0.0, 0.0),
+            (301, 0.0, -300.0),
+            (302, 0.0, 300.0),
+            (303, 300.0, 0.0),
+            (304, 9.0, 300.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let ways: [(i64, &[i64], &str); 3] = [
+            (1, &[301, 200, 302], "primary"),
+            (2, &[200, 100, 303], "secondary"),
+            (3, &[100, 304], "tertiary"),
+        ];
+        for (id, nodes, class) in ways {
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: [("highway".to_string(), class.to_string())].into(),
+            });
+        }
+        let net = build_network(
+            &osm,
+            &projection,
+            &RoadDefaults::load(None).unwrap(),
+            &Overrides::default(),
+            &Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(600.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(5.0));
+        let (roads, _) = crate::road::build_roads(&net, &field, &[]);
+        let of = |way: i64| {
+            let is = |r: &Road| net.attrs[r.intervals[0].0].way == way;
+            roads.iter().position(is).unwrap()
+        };
+        let middle = roads[of(1)].length() / 2.0;
+        let mut places = BTreeMap::from([(of(1), vec![(middle, FURTHEST)])]);
+        follow(&net, &roads, &mut places);
+        let most = |way: i64| places[&of(way)].iter().map(|p| p.1).fold(0.0, f64::max);
+        assert!((most(2) - FURTHEST).abs() < 0.2, "{}", most(2));
+        assert!(
+            (most(3) - (FURTHEST - 9.0 * FASTEST)).abs() < 0.3,
+            "{}",
+            most(3)
+        );
     }
 }

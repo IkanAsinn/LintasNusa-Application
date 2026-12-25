@@ -95,6 +95,7 @@ pub fn plan_gates(osm: &OsmData, net: &mut Network, toll: &TollDefaults) {
             });
         }
     }
+    one_at_a_time(net, &mut found, 2.0 * toll.reach_m);
     let place = |f: &Found| net.chains[f.chain].points[f.node];
     let names: Vec<String> = found
         .iter()
@@ -162,6 +163,32 @@ pub fn plan_gates(osm: &OsmData, net: &mut Network, toll: &TollDefaults) {
         });
     }
     net.renumber_junctions();
+}
+
+/// Some gates are drawn twice on the same road. Of those that would stand in
+/// each other's way only one is built, best one with a name and many lanes.
+fn one_at_a_time(net: &mut Network, found: &mut Vec<Found>, apart: f64) {
+    let value = |f: &Found| (!f.name.is_empty(), f.lanes);
+    let along = |f: &Found| net.chains[f.chain].along(f.node);
+    let mut kept: Vec<Found> = Vec::new();
+    let mut left_out = Vec::new();
+    for f in found.drain(..) {
+        // They come in the order of the road.
+        let last = kept.last_mut();
+        match last.filter(|k| k.chain == f.chain && along(&f) - along(k) < apart) {
+            Some(before) if value(&f) > value(before) => {
+                left_out.push(std::mem::replace(before, f).id);
+            }
+            Some(_) => left_out.push(f.id),
+            None => kept.push(f),
+        }
+    }
+    *found = kept;
+    for id in left_out {
+        net.notes.push(format!(
+            "gerbang tol di node {id} terlalu dekat dengan gerbang lain di ruas yang sama, dilewati"
+        ));
+    }
 }
 
 /// Without the words for "toll gate", which are on the roof anyway.
@@ -533,6 +560,28 @@ mod tests {
             }
             assert_eq!(through, 2 * usize::from(expected));
         }
+    }
+
+    #[test]
+    fn of_two_gates_in_a_row_one_is_built() {
+        let (mut net, ..) = plaza(15.0, None);
+        let gate = |node, name: &str| Found {
+            chain: 0,
+            id: node as i64,
+            node,
+            name: name.into(),
+            lanes: 2,
+            dir: 1.0,
+            room: [100.0; 2],
+        };
+        let last = net.chains[0].points.len() - 1;
+        let length = net.chains[0].along(last);
+        let mut found = vec![gate(0, ""), gate(1, "Contoh"), gate(last, "")];
+        let near = net.chains[0].along(1) + 1.0;
+        assert!(length - near > near);
+        one_at_a_time(&mut net, &mut found, near);
+        assert_eq!(found.iter().map(|f| f.node).collect::<Vec<_>>(), [1, last]);
+        assert!(net.notes.last().unwrap().contains("node 0 terlalu dekat"));
     }
 
     #[test]

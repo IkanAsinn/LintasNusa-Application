@@ -40,6 +40,12 @@ pub mod tolls;
 /// Errors are for a person at a terminal, so plain text is enough.
 pub type Result<T> = std::result::Result<T, String>;
 
+/// Angle from one direction to another, counterclockwise. The same on every
+/// system, unlike what the standard library works out.
+pub(crate) fn angle_between(a: glam::DVec2, b: glam::DVec2) -> f64 {
+    libm::atan2(a.perp_dot(b), a.dot(b))
+}
+
 /// Adds the file name to an error message.
 pub fn in_file<T, E: std::fmt::Display>(
     result: std::result::Result<T, E>,

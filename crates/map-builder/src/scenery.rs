@@ -241,6 +241,8 @@ const REGIONAL_STRETCH: [f64; 2] = [0.72, 1.35];
 const BESIDE_THE_ROAD: f64 = 0.8;
 /// Foundations reach this far down.
 const FOUNDATION: f64 = 1.3;
+/// Mapped buildings stand on ground from this height above the sea.
+const LOWEST_MAPPED: f64 = 0.4;
 
 /// What became of a mapped building, as an index of [`Village::mapped`].
 #[derive(Clone, Copy)]
@@ -452,7 +454,7 @@ impl Village {
                 PoiKind::PrayerRoom => self.prayer_room(poi.at),
                 PoiKind::Toilet => ObjectKind::Restroom,
             };
-            let Some(up) = self.building_ground(poi.at, ground) else {
+            let Some(up) = self.building_ground(poi.at, ground, LOWEST_MAPPED) else {
                 continue;
             };
             let to_road = || {
@@ -506,7 +508,7 @@ impl Village {
                 let lot = choose_lot(random(2), ground.settled(s.pos));
                 let setback = lot.setback[0] + lot.setback[1] * random(3);
                 let at = s.offset(side * (s.outer(side) + setback));
-                let Some(up) = self.building_ground(at, ground) else {
+                let Some(up) = self.building_ground(at, ground, 2.5) else {
                     continue;
                 };
                 // The front looks at the road, never quite in line.
@@ -576,12 +578,12 @@ impl Village {
             if stretch.iter().any(|v| *v < limits[0] || *v > limits[1]) {
                 return None;
             }
-            let odd: f64 = stretch.iter().map(|v| v.ln().powi(2)).sum();
+            let odd: f64 = stretch.iter().map(|v| libm::log(*v).powi(2)).sum();
             let tall = f.levels.is_some_and(|l| l > 1)
                 && !matches!(s.kind, ObjectKind::Shophouse | ObjectKind::HouseModern);
             // Hardly anybody lives in a hall.
             let odd_one = tall || s.kind == ObjectKind::Hall && wide * deep < 300.0;
-            let share = s.share * (-9.0 * odd).exp() * if odd_one { 0.03 } else { 1.0 };
+            let share = s.share * libm::exp(-9.0 * odd) * if odd_one { 0.03 } else { 1.0 };
             Some((s, [row, rows], stretch, share / (row * rows).min(6.0)))
         });
         let fits: Vec<_> = fits.collect();
@@ -643,7 +645,7 @@ impl Village {
             let heights = around(middle, step, part).map(|c| ground.height(c));
             let low = heights.into_iter().fold(f64::INFINITY, f64::min);
             let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
-            if low < 0.4 || high - low > 2.0 * FOUNDATION {
+            if low < LOWEST_MAPPED || high - low > 2.0 * FOUNDATION {
                 return (Fate::Steep, room);
             }
             units.push((middle, y, high.min(low + FOUNDATION)));
@@ -853,7 +855,7 @@ impl Village {
     }
 
     /// Floor height, if the ground is dry, even and free enough for a house.
-    fn building_ground(&self, at: DVec2, ground: &Ground) -> Option<f64> {
+    fn building_ground(&self, at: DVec2, ground: &Ground, lowest: f64) -> Option<f64> {
         let class = ground.land_class(at, [0, 0]);
         if class == land::SAND || class == land::SEA_FLOOR || ground.road_distance(at) < 5.0 {
             return None;
@@ -874,7 +876,7 @@ impl Village {
         let heights = corners.map(|(x, y)| ground.height(at + DVec2::new(x, y)));
         let low = heights.into_iter().fold(f64::INFINITY, f64::min);
         let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
-        (low > 2.5 && high - low < 1.3).then_some(high)
+        (low > lowest && high - low < 1.3).then_some(high)
     }
 
     pub fn near_house(&self, p: DVec2, distance: f64) -> bool {

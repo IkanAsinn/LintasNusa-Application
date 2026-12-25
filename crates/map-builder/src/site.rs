@@ -4,7 +4,7 @@
 use crate::network::Network;
 use crate::osm::OsmData;
 use crate::place::Extents;
-use crate::road::Road;
+use crate::road::{Road, RoadStation};
 use geo::{LatLon, Mercator};
 use glam::DVec2;
 use map_format::*;
@@ -142,6 +142,22 @@ impl Forecourt {
             level,
             columns,
         }
+    }
+
+    /// Does another road lead over, under or through it?
+    fn is_crossed(&self, roads: &[Road]) -> bool {
+        const CLEAR: f64 = 1.0;
+        let others = roads.iter().enumerate().filter(|(r, _)| *r != self.road);
+        let crossing = |s: &RoadStation| {
+            let d = s.pos - self.base;
+            let beside = d.dot(self.along).abs() - HALF_WIDTH;
+            let v = d.dot(self.away);
+            v > 0.0 && beside.max(v - DEPTH) < s.half_width + CLEAR
+        };
+        { others }.any(|(_, road)| {
+            let near = |s: &&RoadStation| s.pos.distance(self.base) < 100.0;
+            road.stations.iter().filter(near).any(crossing)
+        })
     }
 
     /// Point `u` metres along the road and `v` metres away from its edge.
@@ -292,6 +308,9 @@ impl Forecourts {
                 continue;
             }
             let court = Forecourt::new(r, road, &n);
+            if court.is_crossed(roads) {
+                continue;
+            }
             if out
                 .list
                 .iter()

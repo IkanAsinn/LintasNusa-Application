@@ -1,5 +1,6 @@
 //! Ground heights adapted to the roads.
 
+use crate::angle_between;
 use crate::dem::HeightField;
 use crate::junction::Mouth;
 use crate::landmark::Landmarks;
@@ -79,7 +80,7 @@ fn turn_clearance(road: &Road, i: usize) -> f64 {
     let around = i.saturating_sub(1)..=(i + 1).min(last);
     let extra = around.map(|i| {
         let [a, b] = [&road.stations[i], &road.stations[i + 1]];
-        let turned = a.right.angle_to(b.right).abs();
+        let turned = angle_between(a.right, b.right).abs();
         let tightness = turned * a.half_width / (b.along - a.along).max(1.0);
         let left = (a.left_slope - b.left_slope).abs();
         let twist = left.max((a.right_slope - b.right_slope).abs()) * a.half_width;

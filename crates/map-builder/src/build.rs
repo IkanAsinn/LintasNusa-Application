@@ -934,6 +934,20 @@ fn write_report(
         gaps.filled_cells,
         gaps.sea_cells
     );
+    let points = || roads.iter().flat_map(|r| r.stations.iter().step_by(20));
+    if let Some(s) = points().find(|s| !field.is_covered(s.pos)) {
+        let without = points().filter(|s| !field.is_covered(s.pos)).count();
+        let at = source.island.projection().inverse(s.pos);
+        let warning = format!(
+            "PERINGATAN: {without} dari {} titik jalan tidak punya data ketinggian dan ada di laut, \
+             misalnya {:.5}, {:.5}. Periksa daftar `dem` di region.toml.",
+            points().count(),
+            at.lat,
+            at.lon
+        );
+        eprintln!("{warning}");
+        let _ = writeln!(out, "{warning}");
+    }
     for (r, road) in roads.iter().enumerate() {
         let _ = writeln!(out, "\nJalan {r}: {:.0} m", road.length());
         if road.grade_excess > 1.0 {
@@ -960,7 +974,7 @@ fn write_report(
                 .windows(3)
                 .map(|w| {
                     let (a, b) = (w[1].pos - w[0].pos, w[2].pos - w[1].pos);
-                    (a.length() + b.length()) / 2.0 / a.angle_to(b).abs().max(1e-9)
+                    (a.length() + b.length()) / 2.0 / crate::angle_between(a, b).abs().max(1e-9)
                 })
                 .fold(f64::INFINITY, f64::min);
             let earth = || (start..=end).map(|i| road.stations[i].up - road.ground[i]);

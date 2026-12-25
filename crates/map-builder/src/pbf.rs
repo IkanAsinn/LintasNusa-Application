@@ -169,6 +169,7 @@ fn blobs_of(file: usize, path: &Path) -> Result<Vec<Blob>> {
     let end = input.get_ref().metadata().map_err(|e| e.to_string())?.len();
     let mut out = Vec::new();
     let mut at = 0;
+    let mut has_header = false;
     while at < end {
         let mut length = [0; 4];
         input.read_exact(&mut length).map_err(|e| e.to_string())?;
@@ -197,6 +198,7 @@ fn blobs_of(file: usize, path: &Path) -> Result<Vec<Blob>> {
                 let mut bytes = vec![0; size];
                 input.read_exact(&mut bytes).map_err(|e| e.to_string())?;
                 check_header(&unpack(&bytes)?)?;
+                has_header = true;
                 continue;
             }
             b"OSMData" => out.push(blob),
@@ -206,6 +208,9 @@ fn blobs_of(file: usize, path: &Path) -> Result<Vec<Blob>> {
         input
             .seek_relative(size as i64)
             .map_err(|e| e.to_string())?;
+    }
+    if !has_header || out.is_empty() {
+        return Err("there is no map in this file".into());
     }
     Ok(out)
 }

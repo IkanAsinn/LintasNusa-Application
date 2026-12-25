@@ -82,22 +82,55 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
     mouths
 }
 
+/// Intervals of a road that is no longer than a gap in a median.
+const SHORT: usize = 12;
+
 /// A very short road, such as a gap in a median, cannot be cut back to the edge
 /// of the road it ends on. Lays what is left of it there on that pavement, also
 /// where only one side of it still is on that, and leads back to its own height.
+/// A gap in a median climbs evenly from one road to the other instead, and only
+/// then others are laid on it.
 fn rest_on_main(net: &Network, roads: &mut [Road]) {
+    let short: Vec<bool> = roads
+        .iter()
+        .map(|r| r.stations.len() <= SHORT + 1)
+        .collect();
+    let rested = rest(net, roads, &|arm| short[arm]);
+    for (arm, ends) in rested {
+        let [Some(first), Some(last)] = ends else {
+            continue;
+        };
+        let stations = &mut roads[arm].stations;
+        let (a, b) = (stations[first], stations[last]);
+        for s in &mut stations[(first + 1).min(last)..last] {
+            let t = (s.along - a.along) / (b.along - a.along);
+            let mix = |a: f64, b: f64| a + (b - a) * t;
+            s.up = mix(a.up, b.up);
+            s.left_slope = mix(a.left_slope, b.left_slope);
+            s.right_slope = mix(a.right_slope, b.right_slope);
+        }
+    }
+    rest(net, roads, &|arm| !short[arm]);
+}
+
+/// Does that for some of the roads, and tells the last station on the pavement
+/// at both of their ends.
+fn rest(
+    net: &Network,
+    roads: &mut [Road],
+    these: &dyn Fn(usize) -> bool,
+) -> BTreeMap<usize, [Option<usize>; 2]> {
     /// More than this apart is another level.
     const LEVEL: f64 = 2.0;
     /// Metres along the road on which it comes back to its own height.
     const BACK: f64 = 15.0;
-    /// Intervals of a road that is no longer than a gap in a median.
-    const SHORT: usize = 12;
+    let mut rested: BTreeMap<usize, [Option<usize>; 2]> = BTreeMap::new();
     for (node, junction) in &net.junctions {
         let Some((main, _)) = junction.through else {
             continue;
         };
         for &(arm, end) in &junction.arms {
-            if arm == main || roads[arm].merges[end].is_some() {
+            if arm == main || !these(arm) || roads[arm].merges[end].is_some() {
                 continue;
             }
             let joint = roads[main].passes[node];
@@ -129,6 +162,7 @@ fn rest_on_main(net: &Network, roads: &mut [Road]) {
                 [s.left_slope, s.right_slope] = slopes;
             }
             let Some((from, by)) = moved else { continue };
+            rested.entry(arm).or_default()[end] = Some(roads[arm].from_end(end, from));
             let along = |k: usize| roads[arm].stations[roads[arm].from_end(end, k)].along;
             // The other half belongs to the other end.
             let room = (along(last / 2) - along(from)).abs().min(BACK);
@@ -142,6 +176,7 @@ fn rest_on_main(net: &Network, roads: &mut [Road]) {
             }
         }
     }
+    rested
 }
 
 /// Moves the last station of `arm` on the pavement of the main road to the edge
@@ -377,14 +412,14 @@ pub fn fill_gaps(
     for (m, mouth) in mouths.iter().enumerate() {
         index.add(m, mouth.extent());
     }
+    let on_road = |p: DVec2, r: usize, k: usize| {
+        let n = roads[r].nearest_on(k, p);
+        (roads[r].is_drawn(k) && n.distance <= roads[r].half_width(&n) + 0.1)
+            .then(|| roads[r].surface(&n))
+    };
     let paved = |p: DVec2, up: f64| {
-        let on_road = nearby.around(p).any(|(r, k)| {
-            let n = roads[r].nearest_on(k, p);
-            roads[r].is_drawn(k)
-                && n.distance <= roads[r].half_width(&n) + 0.1
-                && (roads[r].surface(&n) - up).abs() < LEVEL
-        });
-        on_road
+        let mut of_roads = nearby.around(p).filter_map(|(r, k)| on_road(p, r, k));
+        of_roads.any(|h| (h - up).abs() < LEVEL)
             || index
                 .at(p)
                 .any(|m| mouths[m].distance(p) < 0.1 && (mouths[m].surface(p) - up).abs() < LEVEL)
@@ -416,16 +451,33 @@ pub fn fill_gaps(
                     && (roads[r].surface(&n) - up).abs() < LEVEL_BETWEEN
             })
         };
+        // A slab must not lie across a third road that is a little higher or
+        // lower: the way goes over the pavement of that.
+        let crossed: Vec<Option<f64>> = (0..=last)
+            .map(|i| {
+                let (p, up) = (points[i].plane(), points[i].up);
+                if i == 0 || i == last || paved(p, up) || aloft(p, up) {
+                    return None;
+                }
+                let others = nearby.around(p).filter(|(r, _)| !arms.contains(r));
+                let heights = others.filter_map(|(r, k)| on_road(p, r, k));
+                let near = heights.filter(|h| (h - up).abs() < LEVEL_BETWEEN);
+                near.min_by(|a, b| (a - up).abs().total_cmp(&(b - up).abs()))
+            })
+            .collect();
         let bare: Vec<bool> = (0..=last)
             .map(|i| {
                 let (p, up) = (points[i].plane(), points[i].up);
                 let covered = |t: f64| paved(p + across(i) * t, up);
                 i > 0
                     && i < last
+                    && crossed[i].is_none()
                     && (!covered(0.0) || (aloft(p, up) && !(covered(-WHEELS) && covered(WHEELS))))
             })
             .collect();
-        let mut heights: Vec<f64> = points.iter().map(|p| p.up).collect();
+        let mut heights: Vec<f64> = (0..=last)
+            .map(|i| crossed[i].unwrap_or(points[i].up))
+            .collect();
         let mut i = 0;
         while i <= last {
             let end = (i..=last).find(|&k| bare[k] != bare[i]).unwrap_or(last + 1);
@@ -1277,6 +1329,8 @@ mod tests {
                 }
             }
         }
+        let up: Vec<f64> = roads[gap].stations.iter().map(|s| s.up).collect();
+        assert!(up.windows(2).all(|w| (w[1] - w[0]).abs() < 0.5), "{up:?}");
         let along: Vec<f64> = roads[gap].stations.iter().map(|s| s.along).collect();
         assert!(along.windows(2).all(|w| w[1] > w[0] + 0.2), "{along:?}");
     }
