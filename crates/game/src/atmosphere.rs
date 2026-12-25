@@ -54,17 +54,20 @@ impl Weather {
         }
     }
 
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Clear => "clear",
+            Self::Cloudy => "cloudy",
+            Self::Overcast => "overcast",
+            Self::Drizzle => "drizzle",
+            Self::Rain => "rain",
+            Self::Storm => "storm",
+            Self::Mist => "mist",
+        }
+    }
+
     pub fn from_key(key: &str) -> Option<Self> {
-        Some(match key {
-            "clear" => Self::Clear,
-            "cloudy" => Self::Cloudy,
-            "overcast" => Self::Overcast,
-            "drizzle" => Self::Drizzle,
-            "rain" => Self::Rain,
-            "storm" => Self::Storm,
-            "mist" => Self::Mist,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|w| w.key() == key)
     }
 
     fn target(self) -> Sky {

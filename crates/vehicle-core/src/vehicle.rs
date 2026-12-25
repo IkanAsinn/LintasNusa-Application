@@ -158,6 +158,11 @@ impl Vehicle {
         added as f32
     }
 
+    /// So much is in the tank, as far as it goes in.
+    pub fn set_fuel(&mut self, litres: f32) {
+        self.fuel_l = f64::from(litres.clamp(0.0, self.params.fuel.tank_l));
+    }
+
     /// Forgets all motion. Call after placing the car somewhere else.
     pub fn reset(&mut self) {
         let (mode, fuel, ignition) = (self.powertrain.mode, self.fuel_l, self.ignition);

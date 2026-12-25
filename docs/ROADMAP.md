@@ -28,6 +28,7 @@ Diukur 25 Desember 2026.
 | Peta Sitinjau Lauik yang dibangun di Windows dan di Linux | Sama persis | SHA-256 kelima file kemasan |
 | Gagal mengunduh | Pemasangan dibatalkan dan folder dihapus bersih | Wine 9, server lokal dimatikan |
 | Mulai, kembali ke layar awal, pindah peta, dan keluar | Lolos | `start_test.tscn`, headless di Linux |
+| Perjalanan tersimpan sendiri dan dilanjutkan di tempat, arah, bensin, jam, dan cuaca yang sama | Lolos | `start_test.tscn`, headless di Linux |
 
 
 **Yang masih perlu:**

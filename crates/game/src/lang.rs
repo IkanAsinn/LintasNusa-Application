@@ -163,6 +163,19 @@ const WORDS: &[(&str, &str)] = &[
     ("Mode foto", "Photo mode"),
     ("Peta besar", "Big map"),
     ("Menu awal", "Start screen"),
+    ("Lanjutkan perjalanan", "Continue the journey"),
+    (
+        "{0}{1}  ·  hari ke-{2}, {3}  ·  {4}, {5} L di tangki",
+        "{0}{1}  ·  day {2}, {3}  ·  {4}, {5} L in the tank",
+    ),
+    (
+        "Perjalanan baru menggantikan yang tersimpan setelah berjalan 500 m.",
+        "A new journey replaces the saved one once it has gone 500 m.",
+    ),
+    (
+        "Perjalanan dilanjutkan. Hari ke-{}, pukul {}.",
+        "On with the journey. Day {}, {}.",
+    ),
     ("Peta", "Map"),
     ("Mulai dari", "Start at"),
     // The button names the language it switches to.

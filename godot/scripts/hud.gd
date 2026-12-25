@@ -41,6 +41,12 @@ var _machine := Kit.label("", 15, Kit.SOFT)
 var _made_up := Kit.label("", 15, Kit.GOLD)
 
 
+## The window is closed, by its button or by the system.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		world.save_journey()
+
+
 func _ready() -> void:
 	visible = false
 	shade.color.a = 0.0

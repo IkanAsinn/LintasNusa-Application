@@ -18,6 +18,9 @@ var _map_list := VBoxContainer.new()
 var _place_list := VBoxContainer.new()
 var _about := Kit.label("", 20, Kit.SOFT)
 var _foot := HBoxContainer.new()
+## The saved journey, empty without one.
+var _journey := {}
+var _continue: Button
 
 
 func _ready() -> void:
@@ -34,6 +37,7 @@ func _ready() -> void:
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	StartChoice.load_language()
+	_journey = StartChoice.journey()
 	_maps = JSON.parse_string(FileAccess.get_file_as_string(PLACES))
 	var last := StartChoice.last()
 	for i in _maps.size():
@@ -44,6 +48,8 @@ func _ready() -> void:
 		_chosen = again if again >= 0 else _chosen
 	_build()
 	_fill(last[1] if last.size() > 1 else "")
+	if _continue:
+		_continue.grab_focus()
 	if pick:
 		_pick.call_deferred(pick)
 
@@ -77,6 +83,8 @@ func _build() -> void:
 	page.add_child(Kit.label("LINTAS NUSA", 68, Kit.CREAM, Kit.bold(0.14)))
 	page.add_child(Kit.label(StartChoice.words("Jawa dan Sumatera, satu banding satu"), 24, Kit.GOLD, Kit.bold()))
 
+	if _journey:
+		page.add_child(_continue_button())
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 32)
 	page.add_child(cards)
@@ -134,10 +142,11 @@ func _button(text: String, does: Callable, wide := 0.0) -> Button:
 	made.add_theme_font_size_override("font_size", 23)
 	made.add_theme_font_override("font", Kit.bold())
 	var plain := _box(Color(Kit.CARD, 0.0 if wide == 0.0 else 0.9))
+	var over := _box(Kit.LIFTED)
 	var lit := _box(Kit.GOLD)
 	for state in ["normal", "disabled"]:
 		made.add_theme_stylebox_override(state, plain)
-	made.add_theme_stylebox_override("hover", _box(Kit.LIFTED))
+	made.add_theme_stylebox_override("hover", over)
 	made.add_theme_stylebox_override("pressed", lit)
 	# Godot draws the focus over the text, so the box behind it changes instead.
 	made.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -146,7 +155,7 @@ func _button(text: String, does: Callable, wide := 0.0) -> Button:
 			made.add_theme_stylebox_override(state, lit))
 	made.focus_exited.connect(func() -> void:
 		made.add_theme_stylebox_override("normal", plain)
-		made.add_theme_stylebox_override("hover", _box(Kit.LIFTED)))
+		made.add_theme_stylebox_override("hover", over))
 	for state in ["font_color", "font_hover_color"]:
 		made.add_theme_color_override(state, Kit.CREAM)
 	for state in ["font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
@@ -154,6 +163,37 @@ func _button(text: String, does: Callable, wide := 0.0) -> Button:
 	made.add_theme_color_override("font_disabled_color", Color(Kit.SOFT, 0.55))
 	made.pressed.connect(does)
 	return made
+
+
+func _continue_button() -> Button:
+	_continue = _button(StartChoice.words("Lanjutkan perjalanan"), _go_on, 1272.0)
+	_continue.custom_minimum_size.y = 92.0
+	# As wide as the two cards below it.
+	_continue.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		_continue.get_theme_stylebox(state).content_margin_bottom = 36.0
+	var where: String = _journey.map
+	for map: Dictionary in _maps:
+		if map.map == _journey.map:
+			where = StartChoice.words(map.name)
+	var road: String = ", " + _journey.road if _journey.road else ""
+	var words := StartChoice.words("{0}{1}  ·  hari ke-{2}, {3}  ·  {4}, {5} L di tangki")
+	var detail := Kit.label(words.format([where, road, _journey.day, _journey.clock, _journey.vehicle, _journey.litres]), 19, Kit.SOFT)
+	detail.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	detail.offset_left = 28.0
+	detail.offset_right = -28.0
+	detail.offset_top = -44.0
+	detail.offset_bottom = -12.0
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_continue.add_child(detail)
+	_continue.focus_entered.connect(func() -> void: detail.add_theme_color_override("font_color", Kit.INK))
+	_continue.focus_exited.connect(func() -> void: detail.add_theme_color_override("font_color", Kit.SOFT))
+	return _continue
+
+
+func _go_on() -> void:
+	StartChoice.resume()
+	get_tree().change_scene_to_file(DRIVE)
 
 
 func _box(color: Color) -> StyleBoxFlat:
@@ -188,6 +228,8 @@ func _fill(place := "") -> void:
 	_about.text = StartChoice.words(chosen.about)
 	if _maps.any(func(m: Dictionary) -> bool: return not m.installed):
 		_about.text += "\n" + StartChoice.words("Peta lain bisa ditambah dengan menjalankan installer lagi.")
+	if _journey:
+		_about.text += "\n" + StartChoice.words("Perjalanan baru menggantikan yang tersimpan setelah berjalan 500 m.")
 	var ready_place: Button
 	for entry: Array in chosen.places:
 		var button := _button(StartChoice.words(entry[0]), _go.bind(chosen.map, entry[1]))

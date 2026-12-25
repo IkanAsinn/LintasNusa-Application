@@ -621,10 +621,15 @@ pub enum Way {
     Nearest,
     /// One that leads where the car points, so maybe the other carriageway.
     Facing,
+    /// The one at this height that leads where the car points: the road where
+    /// it stood another day, and not the one above or below.
+    At(f64),
 }
 
 /// Room on every side of a car put on the road where the map ends.
 const ROOM_AT_THE_EDGE: f64 = 12.0;
+/// How much farther a metre too high or low is than one to the side.
+const HEIGHT_COUNTS: f64 = 10.0;
 
 /// Spot in the left lane of the nearest loaded road, facing the way the car
 /// already points: position, forward and surface normal.
@@ -636,18 +641,23 @@ pub fn nearest_road_spot(
 ) -> Option<(WorldPos, Vec3, Vec3)> {
     let facing = DVec2::new(f64::from(facing.x), -f64::from(facing.z));
     // Not where the map ends, with a wheel over nothing.
-    let has_room = |p: DVec2, s: &Station| {
+    let has_room = |at: &WorldPos, s: &Station| {
+        let p = at.plane();
         let ways = [s.forward_vec(), s.right_vec()].map(|d| d * ROOM_AT_THE_EDGE);
         let around = ways.iter().flat_map(|&d| [p + d, p - d]);
         around.into_iter().all(|p| streamer.has_map(p))
     };
-    let leads_there = |p: DVec2, s: &Station| {
+    let leads_there = |at: &WorldPos, s: &Station| {
         let along = s.forward_vec().dot(facing);
-        has_room(p, s) && (!s.has(station_flags::ONEWAY) || along > 0.0)
+        has_room(at, s) && (!s.has(station_flags::ONEWAY) || along > 0.0)
     };
     let (center, station, lanes) = match way {
         Way::Nearest => None,
         Way::Facing => streamer.nearest_station_where(near, leads_there),
+        Way::At(height) => streamer.best_station(|at, s| {
+            let high = (at.up - height) * HEIGHT_COUNTS;
+            leads_there(at, s).then(|| at.plane().distance_squared(near) + high * high)
+        }),
     }
     .or_else(|| streamer.nearest_station_where(near, has_room))?;
     let along = station.forward_vec();

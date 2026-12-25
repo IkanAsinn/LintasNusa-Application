@@ -653,3 +653,15 @@ Pemain mengunduh satu file, memasangnya, lalu bermain. Cara kerjanya ada di `doc
 - **Peta di samping game.** Di game yang terpasang, peta dibaca dari folder `maps` di sebelah `LintasNusa.exe`. Dari kode, tetap dari `data/build`.
 - **Sitinjau Lauik kini dari OSM Sumatera Barat**, bukan potongan BBBike, supaya semua bahan bisa diunduh `fetch`. Dua dari 184 chunk berubah.
 - **Installer belum ditandatangani.** Sertifikatnya berbayar, jadi itu keputusan pemilik proyek. Tanpa itu Windows SmartScreen memberi peringatan saat installer dibuka.
+
+## D80. Perjalanan tersimpan sendiri
+
+Pemain bertanya apakah bisa keluar lalu melanjutkan lagi nanti. Sekarang bisa, tanpa tombol simpan.
+
+- **Kapan disimpan:** tiap menit, setelah istirahat, sebelum kapal berangkat, saat keluar atau kembali ke layar awal, dan saat jendela ditutup. Kalau listrik padam, paling banyak satu menit yang hilang.
+- **Yang disimpan:** peta, letak dan arah mobil, tinggi jalannya, kendaraan, bensin, mode transmisi, hari, jam, dan cuaca. Tampilan mobil, bahasa, dan setelan lain sudah punya file sendiri sejak dulu. Lalu lintas tidak disimpan.
+- **Letaknya lintang dan bujur**, bukan koordinat peta. Jadi simpanan tetap berlaku setelah peta dibangun ulang. Mobil muncul diam di lajur terdekat yang searah. Beda tinggi 1 m dihitung sejauh 10 m, supaya mobil di jalan layang tidak muncul di jalan bawahnya.
+- **Di atas kapal** simpanan dari sebelum berangkat tidak ditimpa. Kalau pemain keluar di tengah laut, perjalanan dilanjutkan dari pelabuhan asal.
+- **Hanya satu simpanan.** Perjalanan baru menggantikannya setelah mobil berjarak 500 m dari tempat mulai, atau setelah menyeberang. Jadi mencoba tempat lain sebentar tidak menghapus perjalanan lama. Slot tambahan bisa menyusul kalau dibutuhkan.
+- **File teks** `journey.toml` di folder data pemain. Ditulis ke file lain dulu lalu diganti namanya, supaya simpanan lama tetap utuh kalau game mati saat menulis. File yang rusak dianggap tidak ada.
+- Autopilot dan game yang dibuka dengan `--map` atau `--start` tidak menyimpan apa pun.

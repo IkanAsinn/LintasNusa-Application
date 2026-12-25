@@ -675,7 +675,15 @@ impl Streamer {
     pub fn nearest_station_where(
         &self,
         p: DVec2,
-        fits: impl Fn(DVec2, &Station) -> bool,
+        fits: impl Fn(&WorldPos, &Station) -> bool,
+    ) -> Option<(WorldPos, Station, u8)> {
+        self.best_station(|at, s| fits(at, s).then(|| at.plane().distance_squared(p)))
+    }
+
+    /// The loaded cross-section with the lowest `rank`, of those that have one.
+    pub fn best_station(
+        &self,
+        rank: impl Fn(&WorldPos, &Station) -> Option<f64>,
     ) -> Option<(WorldPos, Station, u8)> {
         self.live
             .values()
@@ -688,11 +696,9 @@ impl Streamer {
                     .flat_map(|r| r.stations.iter().map(|s| (s, r.lanes)))
                     .map(move |(s, lanes)| (s.center.to_world(origin), *s, lanes))
             })
-            .filter(|(center, station, _)| fits(center.plane(), station))
-            .min_by(|a, b| {
-                let distance = |w: &WorldPos| w.plane().distance_squared(p);
-                distance(&a.0).total_cmp(&distance(&b.0))
-            })
+            .filter_map(|found| Some((rank(&found.0, &found.1)?, found)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, found)| found)
     }
 }
 

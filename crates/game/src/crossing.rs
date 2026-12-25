@@ -326,6 +326,7 @@ impl Drive {
         let Some(route) = self.route().filter(|_| self.can_cross()) else {
             return;
         };
+        self.save_before_crossing();
         let (Some(name), Some(h)) = (self.other_port(), &mut self.harbour) else {
             return;
         };

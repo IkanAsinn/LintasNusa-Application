@@ -6,7 +6,7 @@ Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
 ## Untuk pemain
 
-Unduh `LintasNusa-Setup-….exe` dari halaman [Releases](https://github.com/IkanAsinn/LintasNusa-Application/releases), lalu jalankan. Butuh Windows 10 atau 11 64-bit. Tidak perlu memasang program lain. Cara rilis dibuat ada di [docs/RELEASE.md](docs/RELEASE.md).
+Unduh `LintasNusa-Setup-….exe` dari halaman [Releases](https://github.com/IkanAsinn/LintasNusa-Application/releases), lalu jalankan. Butuh Windows 10 atau 11 64-bit. Tidak perlu memasang program lain. Perjalanan tersimpan sendiri, dan bisa diteruskan lewat **Lanjutkan perjalanan** di layar awal. Cara rilis dibuat ada di [docs/RELEASE.md](docs/RELEASE.md).
 
 Bagian di bawah ini untuk yang ingin membangun game dari kodenya.
 

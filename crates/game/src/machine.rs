@@ -32,6 +32,10 @@ impl Params {
         }
     }
 
+    pub fn name(&self) -> &str {
+        of!(self, name)
+    }
+
     /// "Raizan (real life: Pajero Sport, Fortuner)"
     pub fn title(&self) -> String {
         let (name, real) = (of!(self, name), of!(self, real_life));
@@ -167,6 +171,10 @@ impl Machine {
 
     pub fn refuel(&mut self, litres: f32) -> f32 {
         on!(self, v => v.refuel(litres))
+    }
+
+    pub fn set_fuel(&mut self, litres: f32) {
+        on!(self, v => v.set_fuel(litres));
     }
 
     pub fn reset(&mut self) {

@@ -16,6 +16,7 @@ use crate::garage::saved_look;
 use crate::graphics::{Quality, keep_out_of_bounce};
 use crate::interlude::{Interlude, Shot, Sleep};
 use crate::island::Island;
+use crate::journey::{Journey, Keeper};
 use crate::lang::{self, fill, is_english, tr};
 use crate::motion_blur::MotionBlur;
 use crate::outing::{Leaves, Outing, fuel_name, view_at};
@@ -26,6 +27,7 @@ use crate::scenery::NearScenery;
 use crate::signals::Signals;
 use crate::sound::Sound;
 use crate::start;
+use crate::stops::clock;
 use crate::storm::Storm;
 use crate::streamer::{self, Streamer, read_chunk};
 use crate::synth::Scene;
@@ -95,6 +97,10 @@ pub struct Drive {
     /// Only on maps with a port.
     pub harbour: Option<Harbour>,
     pub crossing: Crossing,
+    /// Only on a journey that is kept.
+    pub keeper: Option<Keeper>,
+    /// Height of the road where the journey goes on, until the car stands there.
+    resumes_at: Option<f64>,
     pub parent: Gd<Node3D>,
 }
 
@@ -528,6 +534,7 @@ impl INode3D for DriveWorld {
         let viewport = self.base().get_viewport();
         let Some(d) = &mut self.drive else { return };
         if let Some(leaves) = d.outing.leaves.take() {
+            d.save_journey();
             let mut tree = self.base().get_tree();
             match leaves {
                 Leaves::ForFirstScreen => {
@@ -544,6 +551,7 @@ impl INode3D for DriveWorld {
         let origin = d.origin.origin();
         let mut new_quality = None;
         if d.started && !still {
+            d.keep_journey(dt);
             if let Some(test) = &mut d.test {
                 test.frame();
             }
@@ -920,12 +928,19 @@ impl DriveWorld {
         // From here on it counts as driving, not loading.
         d.streamer.times = Default::default();
         d.started = true;
+        let resumes = d.resumes_at.take();
         // A test begins where its route does.
-        if d.test.is_none() {
+        if let Some(height) = resumes {
+            d.place_on_road(d.car.forward(), Way::At(height));
+            d.outing.say(fill(
+                "Perjalanan dilanjutkan. Hari ke-{}, pukul {}.",
+                &[&d.atmosphere.day, &clock(d.atmosphere.hour)],
+            ));
+        } else if d.test.is_none() {
             d.put_on_road();
             d.parked = true;
         }
-        if attended {
+        if attended && resumes.is_none() {
             d.ask_before_start();
         }
         // --menu shows the menu of the car and a message, for screenshots.
@@ -972,6 +987,14 @@ impl DriveWorld {
     }
 
     /// For clean screenshots.
+    /// Before the window closes.
+    #[func]
+    fn save_journey(&mut self) {
+        if let Some(d) = &mut self.drive {
+            d.save_journey();
+        }
+    }
+
     #[func]
     fn hides_hud(&self) -> bool {
         argument("no-hud").is_some()
@@ -1142,13 +1165,18 @@ impl DriveWorld {
                 &[&e],
             )
         };
+        let attended = !self.is_unattended();
+        let planned = argument("map").or_else(|| argument("start")).is_some();
+        let is_journey = attended && !planned && start::is_journey();
+        let journey = is_journey.then(start::resumed).flatten();
         // --start=LAT,LON begins on the lane nearest to a place.
         let place = argument("start").or_else(start::chosen_place);
         let wanted = place.and_then(|a| {
             let (lat, lon) = a.split_once(',')?;
             Some(geo::LatLon::new(lat.parse().ok()?, lon.parse().ok()?))
         });
-        let start_of = |m: &map_format::RegionManifest| match wanted {
+        let begins = wanted.or(journey.as_ref().map(Journey::place));
+        let start_of = |m: &map_format::RegionManifest| match begins {
             Some(place) => m.island.projection().forward(place),
             None => DVec2::new(m.spawn.east, m.spawn.north),
         };
@@ -1159,6 +1187,10 @@ impl DriveWorld {
         // --vehicle=ID, as the files in data/vehicles are named.
         let vehicle = match argument("vehicle") {
             Some(id) => vehicles::known(&id).ok_or(format!("no vehicle {id}"))?,
+            None if journey.is_some() => journey
+                .as_ref()
+                .and_then(|j| vehicles::known(&j.vehicle))
+                .unwrap_or(VEHICLES[0]),
             None => vehicles::saved_choice()
                 .filter(|_| !self.is_unattended())
                 .unwrap_or(VEHICLES[0]),
@@ -1216,6 +1248,9 @@ impl DriveWorld {
 
         let spawn = manifest.spawn;
         let (start, heading) = match (&test, place) {
+            _ if let Some(j) = &journey => {
+                (WorldPos::new(around.x, around.y, j.height), j.direction())
+            }
             (Some(t), _) => t.start(),
             (None, Some(place)) => place,
             (None, None) => {
@@ -1269,6 +1304,10 @@ impl DriveWorld {
         // A long vehicle put level on a climb would start halfway in the road.
         let normal = (Vec3::Y - forward * climb as f32).normalize();
         car.place(start, forward, normal, origin.origin());
+        if let Some(j) = &journey {
+            car.vehicle.set_fuel(j.fuel_l);
+            car.vehicle.set_mode(j.shift_mode());
+        }
         let effects = Effects::new(&mut parent, &mut car);
         keep_out_of_bounce(&car.node().clone().upcast());
         let mut camera = CameraRig::new(&mut parent);
@@ -1288,13 +1327,15 @@ impl DriveWorld {
         };
         let weather = argument("weather")
             .and_then(|w| Weather::from_key(&w))
+            .or(journey.as_ref().map(Journey::weather))
             .unwrap_or(Weather::Clear);
         let latitude = projection.inverse(start.plane()).lat;
-        let hour = number("hour", 7.5);
+        let hour = number("hour", journey.as_ref().map_or(7.5, |j| j.hour));
         let mut atmosphere =
             Atmosphere::new(self.sun.clone(), &self.environment, hour, weather, latitude)
                 .ok_or("scene has no environment")?;
         atmosphere.speed = number("time-speed", atmosphere.speed);
+        atmosphere.day = journey.as_ref().map_or(atmosphere.day, |j| j.day);
         let settings = ProjectSettings::singleton();
         let configured = settings
             .get_setting_ex("lintas_nusa/graphics/quality")
@@ -1344,6 +1385,8 @@ impl DriveWorld {
             outing: Outing::default(),
             harbour,
             crossing: Crossing::default(),
+            keeper: is_journey.then(|| Keeper::new(journey.is_some())),
+            resumes_at: journey.map(|j| j.height),
             parent,
         })
     }

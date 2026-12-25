@@ -12,7 +12,7 @@ Pemain mengunduh `LintasNusa-Setup-<versi>.exe` dari GitHub Releases dan menjala
 
 - Menjalankan installer lagi menambah peta yang belum ada. Pasang versi baru dengan cara yang sama. File peta yang sudah utuh tidak diunduh ulang.
 - Kalau unduhan gagal, installer menawarkan mencoba lagi. Kalau dibatalkan, pemasangan pertama dihapus bersih.
-- Pengaturan pemain ada di `%APPDATA%\Godot\app_userdata`, dan tidak ikut terhapus saat game dilepas.
+- Pengaturan dan perjalanan yang tersimpan ada di `%APPDATA%\Godot\app_userdata`, dan tidak ikut terhapus saat game dilepas.
 - Installer belum ditandatangani, jadi Windows bisa menampilkan "Windows protected your PC". Pemain harus memilih "More info", lalu "Run anyway".
 
 ## Membuat rilis

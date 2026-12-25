@@ -746,6 +746,7 @@ impl Drive {
                 &self.atmosphere.weather.name(),
             ],
         ));
+        self.save_journey();
     }
 
     fn finish(&mut self, what: Activity) {
