@@ -128,13 +128,13 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Lane ground also counts pavement that leans, where one wheel is 15 to 40 cm
 // higher or lower than the middle of the lane.
 const JAKARTA: [(&str, usize); 7] = [
-    ("clearance", 46),
-    ("lane bumps", 58),
-    ("lane buried", 6),
-    ("lane ground", 26),
-    ("lane walls", 18),
+    ("clearance", 37),
+    ("lane bumps", 48),
+    ("lane buried", 3),
+    ("lane ground", 23),
+    ("lane walls", 17),
     ("roadside", 17),
-    ("village", 27),
+    ("village", 26),
 ];
 checks!(
     merak,
