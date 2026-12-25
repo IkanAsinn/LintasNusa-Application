@@ -232,6 +232,7 @@ fn build(
     settle_connectors(&mut graph, &roads, &mouths);
     let fillings = fill_gaps(&network, &mut graph, &roads, &mouths);
     mouths.extend(fillings);
+    crate::rails::open_railings(&graph, &mut roads, &network.attrs);
     let controls = read_signs(&osm, &projection, &network, &clusters);
     let (lights, too_big) =
         control_junctions(&network, &mut roads, &mut graph, &controls, &clusters);
@@ -718,12 +719,11 @@ fn stored_station(road: &Road, i: usize, id: ChunkId, net: &Network) -> Station 
             station_flags::OPEN_LEFT
         };
     }
-    if oneway {
-        for (shared, flag) in road.shared[i]
-            .into_iter()
-            .zip([station_flags::OPEN_LEFT, station_flags::OPEN_RIGHT])
-        {
-            flags |= if shared { flag } else { 0 };
+    let sides = [station_flags::OPEN_LEFT, station_flags::OPEN_RIGHT];
+    let shared = oneway.then(|| road.shared[i]);
+    for open in shared.into_iter().chain(road.crossed.get(&i).copied()) {
+        for (open, flag) in open.into_iter().zip(sides) {
+            flags |= if open { flag } else { 0 };
         }
     }
     if road.stops.contains(&i) {

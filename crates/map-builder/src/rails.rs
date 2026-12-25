@@ -3,7 +3,8 @@
 
 use crate::build::yaw_units;
 use crate::junction::{EdgePoint, Mouth};
-use crate::network::Network;
+use crate::lanes::Lane;
+use crate::network::{Network, WayAttrs};
 use crate::place::Index;
 use crate::road::{Nearby, Road};
 use crate::scenery::Village;
@@ -234,6 +235,67 @@ impl Rails {
     }
 }
 
+/// Finds where lanes lead across the edge of a bridge, such as where a toll
+/// plaza gets wide on one, so that its railing leaves room for a car there.
+pub fn open_railings(lanes: &[Lane], roads: &mut [Road], attrs: &[WayAttrs]) {
+    /// Half a car and some room, and how far along the lane that counts.
+    const HALF: f64 = 1.3;
+    const AROUND: f64 = 16.0;
+    /// Further above or below, it is the railing of another bridge.
+    const LEVEL: f64 = 1.0;
+    let nearby = Nearby::new(roads);
+    let cross = |[a, b]: [DVec2; 2], [c, d]: [DVec2; 2]| {
+        let side = |a: DVec2, b: DVec2, p: DVec2| (b - a).perp_dot(p - a) > 0.0;
+        side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b)
+    };
+    let found = in_parallel_near(lanes, start_of, |lane| {
+        // Railings that the lane crosses between two of its points, or that a
+        // car there touches.
+        let between = |k: usize, reach: f64| -> Vec<(usize, usize, usize)> {
+            let [a, b] = [k, k + 1].map(|k| lane.points[k]);
+            let way = [a.plane(), b.plane()];
+            let bridge = |&(r, i): &(usize, usize)| roads[r].attrs(i, attrs).bridge;
+            let sides = nearby.around(way[0]).filter(bridge);
+            let sides = sides.flat_map(|(r, i)| [(r, i, 0), (r, i, 1)]);
+            sides
+                .filter(|&(r, i, k)| {
+                    let ends = [i, i + 1].map(|i| {
+                        let s = &roads[r].stations[i];
+                        s.offset(SIDES[k] * s.outer(SIDES[k]))
+                    });
+                    let close = |p: &DVec2| distance_to(&way, *p) < reach;
+                    (roads[r].stations[i].up - a.up).abs() < LEVEL
+                        && roads[r].is_drawn(i)
+                        && (cross(way, ends) || ends.iter().any(close))
+                })
+                .collect()
+        };
+        let steps = 0..lane.points.len().saturating_sub(1);
+        let mut open = Vec::new();
+        for at in steps.clone() {
+            for (r, i, side) in between(at, 0.0) {
+                open.push((r, i, side));
+                let here = lane.points[at].plane();
+                let near = |k: &usize| lane.points[*k].plane().distance(here) < AROUND;
+                for k in steps.clone().filter(near) {
+                    let beside = between(k, HALF).into_iter();
+                    open.extend(beside.filter(|b| b.0 == r && b.2 == side));
+                }
+            }
+        }
+        open
+    });
+    for (r, i, side) in found.into_iter().flatten() {
+        for i in [i, i + 1] {
+            roads[r].crossed.entry(i).or_default()[side] = true;
+        }
+    }
+}
+
+fn start_of(lane: &Lane) -> DVec2 {
+    lane.points[0].plane()
+}
+
 /// Roads further above or below than this do not touch.
 const ONE_LEVEL: f64 = 2.5;
 
@@ -251,4 +313,74 @@ fn distance_to(line: &[DVec2], p: DVec2) -> f64 {
         (w[0] + along * t.clamp(0.0, 1.0)).distance(p)
     });
     pairs.fold(f64::INFINITY, f64::min)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::osm::{OsmData, Way};
+    use map_format::LaneKind;
+
+    /// A lane leaves a bridge through its edge, and another one stays beside it.
+    #[test]
+    fn a_railing_opens_only_where_a_lane_leads_across() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        for (id, x) in [(1, -150.0), (2, 150.0)] {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, 0.0)));
+        }
+        let tags = [("highway", "primary"), ("oneway", "yes"), ("bridge", "yes")];
+        osm.ways.push(Way {
+            id: 1,
+            nodes: vec![1, 2],
+            tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+        });
+        let net = crate::network::build_network(
+            &osm,
+            &projection,
+            &crate::config::RoadDefaults::load(None).unwrap(),
+            &crate::config::Overrides::default(),
+            &crate::network::Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(400.0);
+        let field = crate::dem::HeightField::from_fn(-far, far, 0, |_| Some(5.0));
+        let (mut roads, _) = crate::road::build_roads(&net, &field, &[]);
+        let middle = roads[0].stations[roads[0].stations.len() / 2];
+        let edge = middle.outer(1.0);
+        let lane = |aside: [f64; 2]| {
+            let points = (0..=20).map(|k| {
+                let t = f64::from(k) / 20.0;
+                let p = middle.offset(aside[0] + (aside[1] - aside[0]) * t)
+                    + middle.right.perp() * (40.0 * (t - 0.5));
+                WorldPos::new(p.x, p.y, middle.up)
+            });
+            crate::lanes::Lane {
+                kind: LaneKind::Connector,
+                road: 0,
+                speed_kmh: 40,
+                width: 3.0,
+                points: points.collect(),
+                next: Vec::new(),
+                junction: None,
+                arm: 0,
+                stations: [0; 2],
+                control: map_format::LaneControl::Free,
+                passing: vec![false; 20],
+            }
+        };
+        open_railings(&[lane([edge - 0.6; 2])], &mut roads, &net.attrs);
+        assert!(roads[0].crossed.is_empty(), "{:?}", roads[0].crossed);
+        open_railings(&[lane([edge - 3.0, edge + 3.0])], &mut roads, &net.attrs);
+        let open = &roads[0].crossed;
+        let along = |i: &usize| roads[0].stations[*i].along - middle.along;
+        let reach = open
+            .keys()
+            .map(along)
+            .fold((0.0f64, 0.0f64), |r, a| (r.0.min(a), r.1.max(a)));
+        // 6 m to the side on 40 m, and half a car more on both sides.
+        assert!(reach.0 < -8.0 && reach.1 > 8.0, "{reach:?}");
+        assert!(reach.0 > -18.0 && reach.1 < 18.0, "{reach:?}");
+        assert!(open.values().all(|sides| *sides == [false, true]));
+    }
 }

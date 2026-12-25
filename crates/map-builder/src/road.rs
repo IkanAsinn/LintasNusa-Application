@@ -142,6 +142,8 @@ pub struct Road {
     /// Stations whose left or right edge lies on the deck of another road, which
     /// shares the bridge.
     pub shared: Vec<[bool; 2]>,
+    /// Stations of a bridge where a lane leads across the left or right edge.
+    pub crossed: BTreeMap<usize, [bool; 2]>,
     /// How this road joins another at its start and end, if at a small angle.
     pub merges: [Option<Merge>; 2],
     /// A ring: its end is its start.
@@ -1443,6 +1445,7 @@ fn cross_sections(
         mouths: Vec::new(),
         openings: Vec::new(),
         shared: Vec::new(),
+        crossed: BTreeMap::new(),
         merges: [None; 2],
         closed: chain.closed,
         grade_excess: 1.0,

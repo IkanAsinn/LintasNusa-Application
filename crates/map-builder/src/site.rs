@@ -147,15 +147,21 @@ impl Forecourt {
     /// Does another road lead over, under or through it?
     fn is_crossed(&self, roads: &[Road]) -> bool {
         const CLEAR: f64 = 1.0;
-        let others = roads.iter().enumerate().filter(|(r, _)| *r != self.road);
+        // Its own road counts too where it comes back in a hairpin.
+        let own = &roads[self.road];
+        let here = own.nearest_in(0..own.stations.len() - 1, self.base);
+        let middle = own.at(here.interval, here.t).along;
+        let beside = |r: usize, s: &RoadStation| {
+            r == self.road && (s.along - middle).abs() < HALF_WIDTH + 10.0
+        };
         let crossing = |s: &RoadStation| {
             let d = s.pos - self.base;
             let beside = d.dot(self.along).abs() - HALF_WIDTH;
             let v = d.dot(self.away);
             v > 0.0 && beside.max(v - DEPTH) < s.half_width + CLEAR
         };
-        { others }.any(|(_, road)| {
-            let near = |s: &&RoadStation| s.pos.distance(self.base) < 100.0;
+        roads.iter().enumerate().any(|(r, road)| {
+            let near = |s: &&RoadStation| s.pos.distance(self.base) < 100.0 && !beside(r, s);
             road.stations.iter().filter(near).any(crossing)
         })
     }
@@ -350,6 +356,49 @@ impl Forecourts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::osm::Way;
+    use geo::Island;
+
+    #[test]
+    fn no_forecourt_where_its_own_road_comes_back_behind_it() {
+        let projection = Island::Java.projection();
+        // A straight, and a hairpin that leads back `gap` metres beside it.
+        let crossed = |gap: f64| {
+            let mut osm = OsmData::default();
+            let way = [
+                (-150.0, 0.0),
+                (60.0, 0.0),
+                (80.0, gap / 2.0),
+                (60.0, gap),
+                (-150.0, gap),
+            ];
+            for (id, &(x, y)) in (1..).zip(&way) {
+                osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+            }
+            osm.ways.push(Way {
+                id: 1,
+                nodes: vec![1, 2, 3, 4, 5],
+                tags: [("highway".to_string(), "primary".to_string())].into(),
+            });
+            let net = crate::network::build_network(
+                &osm,
+                &projection,
+                &crate::config::RoadDefaults::load(None).unwrap(),
+                &crate::config::Overrides::default(),
+                &crate::network::Selection::default(),
+            )
+            .unwrap();
+            let far = DVec2::splat(400.0);
+            let field = crate::dem::HeightField::from_fn(-far, far, 0, |_| Some(5.0));
+            let (roads, _) = crate::road::build_roads(&net, &field, &[]);
+            let road = &roads[0];
+            let at = road.nearest_in(0..road.stations.len() - 1, DVec2::new(-40.0, 8.0));
+            assert!(at.distance > 5.0, "the station is beside the road");
+            Forecourt::new(0, road, &at).is_crossed(&roads)
+        };
+        assert!(crossed(28.0));
+        assert!(!crossed(70.0));
+    }
 
     #[test]
     fn qibla_matches_published_directions() {

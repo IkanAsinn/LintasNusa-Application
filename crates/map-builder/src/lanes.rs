@@ -435,11 +435,27 @@ fn lane_pairs(a: &Group, b: &Group, lanes: &[Lane]) -> Vec<(usize, usize)> {
             .map(|k| (a.lanes[k.min(na - 1)], b.lanes[k.min(nb - 1)]))
             .collect();
     }
-    if from.perp_dot(to) > 0.0 {
-        vec![(a.lanes[na - 1], b.lanes[nb - 1])]
-    } else {
-        vec![(a.lanes[0], b.lanes[0])]
+    let left = from.perp_dot(to) > 0.0;
+    let x = a.lanes[if left { na - 1 } else { 0 }];
+    let mut near = b.lanes.clone();
+    if left {
+        near.reverse();
     }
+    let mut y = near[0];
+    // Who turns back takes the first lane that leaves room enough for that.
+    if from.dot(to) < BACKWARD {
+        let end = lanes[x].points[lanes[x].points.len() - 1].plane();
+        let room = |&y: &usize| {
+            let across = lanes[y].points[0].plane() - end;
+            from.perp_dot(across).abs() / (1.0 - from.dot(to))
+        };
+        y = near
+            .iter()
+            .copied()
+            .find(|y| room(y) >= TURNING_RADIUS)
+            .unwrap_or(near[near.len() - 1]);
+    }
+    vec![(x, y)]
 }
 
 /// Where a road gets another lane, the others move aside. How far to the right
@@ -921,11 +937,46 @@ fn through(guides: &[(WorldPos, DVec2)], a: &Lane, b: &Lane) -> Vec<WorldPos> {
     let mut points = vec![start];
     let mut from = (start, heading(&a.points, true));
     let end = (b.points[0], heading(&b.points, false));
+    if guides.is_empty() && from.1.dot(end.1) < BACKWARD {
+        return swing(from, end);
+    }
     for &to in guides.iter().chain([&end]) {
         curve(from, to, &mut points);
         from = to;
     }
     points
+}
+
+/// Cosine of the angle from which on a turn leads back.
+const BACKWARD: f64 = -0.6;
+/// What a car can turn on, in metres.
+const TURNING_RADIUS: f64 = 4.5;
+
+/// The way around a corner so sharp that a driver first swings out into the road
+/// and then comes back to the lane. No wider than a car needs.
+fn swing(from: (WorldPos, DVec2), to: (WorldPos, DVec2)) -> Vec<WorldPos> {
+    /// At most how far it swings out, in metres.
+    const FURTHEST: f64 = 11.0;
+    let tightest = |line: &[WorldPos]| {
+        let bends = line.windows(3).map(|w| {
+            let (u, v) = (w[1].plane() - w[0].plane(), w[2].plane() - w[1].plane());
+            (u.length() + v.length()) / 2.0 / angle_between(u, v).abs().max(1e-9)
+        });
+        bends.fold(f64::INFINITY, f64::min)
+    };
+    let least = from.0.plane().distance(to.0.plane()) * HANDLE;
+    let mut best: Option<(f64, Vec<WorldPos>)> = None;
+    let mut handle = least;
+    while handle <= FURTHEST.max(least) {
+        let mut line = vec![from.0];
+        curve_with(from, to, handle, &mut line);
+        let radius = tightest(&line).min(TURNING_RADIUS);
+        if best.as_ref().is_none_or(|b| radius > b.0) {
+            best = Some((radius, line));
+        }
+        handle += 0.5;
+    }
+    best.expect("the first is always tried").1
 }
 
 /// Metres between the points of a line while it is made rounder.
@@ -999,16 +1050,24 @@ fn round_off(points: Vec<WorldPos>) -> Vec<WorldPos> {
         .collect()
 }
 
+/// How far a line keeps its direction at both ends, as a part of its length.
+const HANDLE: f64 = 0.4;
+
 /// Adds a smooth line between two places with a direction, without the first.
-fn curve(
+fn curve(from: (WorldPos, DVec2), to: (WorldPos, DVec2), points: &mut Vec<WorldPos>) {
+    let handle = from.0.plane().distance(to.0.plane()) * HANDLE;
+    curve_with(from, to, handle, points);
+}
+
+fn curve_with(
     (start, from): (WorldPos, DVec2),
     (stop, to): (WorldPos, DVec2),
+    handle: f64,
     points: &mut Vec<WorldPos>,
 ) {
     let (p0, p3) = (start.plane(), stop.plane());
-    let handle = p0.distance(p3) * 0.4;
     let (p1, p2) = (p0 + from * handle, p3 - to * handle);
-    let count = (p0.distance(p3) / 2.0).ceil().max(4.0) as usize;
+    let count = (p0.distance(p3) / 2.0).max(handle).ceil().max(4.0) as usize;
     points.extend((1..count).map(|i| {
         let t = i as f64 / count as f64;
         let s = 1.0 - t;
@@ -1155,6 +1214,59 @@ mod tests {
                 assert!(slant < 0.12, "{slant:.2} to the side near {:.0}", w[0].east);
             }
         }
+    }
+
+    /// A side road that meets a wide one-way road from ahead: who leaves it has
+    /// to turn back, and takes a lane that is far enough away.
+    #[test]
+    fn who_turns_back_takes_a_lane_with_room_for_it() {
+        let lane = |points: [(f64, f64); 2]| Lane {
+            kind: LaneKind::Drive,
+            road: 0,
+            speed_kmh: 40,
+            width: 3.0,
+            points: points.map(|(x, y)| WorldPos::new(x, y, 0.0)).to_vec(),
+            next: Vec::new(),
+            junction: None,
+            arm: 0,
+            stations: [0, 1],
+            control: LaneControl::Free,
+            passing: vec![false],
+        };
+        // Westward, the outer lane last.
+        let lanes = [
+            lane([(-40.0, -14.0), (0.0, 0.0)]),
+            lane([(0.0, 12.0), (-50.0, 12.0)]),
+            lane([(0.0, 8.0), (-50.0, 8.0)]),
+            lane([(0.0, 4.0), (-50.0, 4.0)]),
+        ];
+        let group = |lanes: &[usize]| Group {
+            lanes: lanes.to_vec(),
+            from: None,
+            to: None,
+        };
+        let pairs = lane_pairs(&group(&[0]), &group(&[1, 2, 3]), &lanes);
+        assert_eq!(pairs, [(0, 1)]);
+        // A normal turn to the left stays in the outer lane.
+        let side = lane([(-20.0, -40.0), (0.0, 0.0)]);
+        let lanes = [side, lanes[1].clone(), lanes[2].clone(), lanes[3].clone()];
+        let pairs = lane_pairs(&group(&[0]), &group(&[1, 2, 3]), &lanes);
+        assert_eq!(pairs, [(0, 3)]);
+
+        let from = (WorldPos::new(0.0, 0.0, 0.0), DVec2::new(0.94, 0.34));
+        let to = (WorldPos::new(0.0, 9.0, 0.0), DVec2::new(-1.0, 0.0));
+        let radius = |line: &[WorldPos]| {
+            let bends = line.windows(3).map(|w| {
+                let (u, v) = (w[1].plane() - w[0].plane(), w[2].plane() - w[1].plane());
+                (u.length() + v.length()) / 2.0 / angle_between(u, v).abs().max(1e-9)
+            });
+            bends.fold(f64::INFINITY, f64::min)
+        };
+        let mut plain = vec![from.0];
+        curve(from, to, &mut plain);
+        let wide = swing(from, to);
+        assert!(radius(&wide) > 3.3, "{:.1} m", radius(&wide));
+        assert!(radius(&wide) > radius(&plain) + 0.5);
     }
 
     #[test]

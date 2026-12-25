@@ -50,6 +50,11 @@ fn main() {
                     .triangles()
                     .for_each(|t| line(kind, world(t)));
             }
+            for strip in &chunk.roads {
+                bridge_sides_mesh(strip)
+                    .triangles()
+                    .for_each(|t| line("side", world(t)));
+            }
             for patch in &chunk.junctions {
                 junction_mesh(patch)
                     .triangles()

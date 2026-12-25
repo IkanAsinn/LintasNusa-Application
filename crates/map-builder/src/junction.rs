@@ -394,7 +394,8 @@ pub fn settle_connectors(lanes: &mut [Lane], roads: &[Road], mouths: &[Mouth]) {
 
 /// Where roads meet closely, the way of a connector may lead over a corner that
 /// no road and no mouth covers. On a bridge that would be a hole. Lays pavement
-/// there, as wide as a car, and evens out the way over it.
+/// there, as wide as a car, and evens out the way over it. The same where a wheel
+/// would drop off the edge of a tight corner.
 pub fn fill_gaps(
     net: &Network,
     lanes: &mut [Lane],
@@ -405,8 +406,17 @@ pub fn fill_gaps(
     /// up or down pavement still counts.
     const HALF: f64 = 1.5;
     const WHEELS: f64 = 1.0;
+    /// Square metres to divide by the radius of a bend, and at most how much
+    /// wider that makes the inside of it.
+    const CUT: f64 = 8.0;
+    const MOST_CUT: f64 = 1.2;
     const LEVEL: f64 = 0.14;
     const SUNK: f64 = 0.015;
+    /// Beside the way the pavement may be this much higher or lower, where it
+    /// leans to the side.
+    const LEAN: f64 = 0.4;
+    /// A slab has this many points across, the third of them on the way.
+    const ACROSS: usize = 5;
     let nearby = Nearby::new(roads);
     let mut index = Index::default();
     for (m, mouth) in mouths.iter().enumerate() {
@@ -417,13 +427,16 @@ pub fn fill_gaps(
         (roads[r].is_drawn(k) && n.distance <= roads[r].half_width(&n) + 0.1)
             .then(|| roads[r].surface(&n))
     };
-    let paved = |p: DVec2, up: f64| {
-        let mut of_roads = nearby.around(p).filter_map(|(r, k)| on_road(p, r, k));
-        of_roads.any(|h| (h - up).abs() < LEVEL)
-            || index
-                .at(p)
-                .any(|m| mouths[m].distance(p) < 0.1 && (mouths[m].surface(p) - up).abs() < LEVEL)
+    // Height of the pavement there that is nearest to `up`, if any is near.
+    let pavement = |p: DVec2, up: f64, level: f64| {
+        let of_roads = nearby.around(p).filter_map(|(r, k)| on_road(p, r, k));
+        let of_mouths = index.at(p).filter(|&m| mouths[m].distance(p) < 0.1);
+        of_roads
+            .chain(of_mouths.map(|m| mouths[m].surface(p)))
+            .filter(|h| (h - up).abs() < level)
+            .min_by(|a, b| (a - up).abs().total_cmp(&(b - up).abs()))
     };
+    let paved = |p: DVec2, up: f64| pavement(p, up, LEVEL).is_some();
     let before: BTreeMap<usize, usize> = lanes
         .iter()
         .enumerate()
@@ -440,6 +453,24 @@ pub fn fill_gaps(
             let along = points[(i + 1).min(last)].plane() - points[i.saturating_sub(1)].plane();
             let forward = along.normalize_or(DVec2::Y);
             DVec2::new(forward.y, -forward.x)
+        };
+        // The rear wheels cut the inside of a bend, the more the tighter it is.
+        let inside: Vec<f64> = (0..=last)
+            .map(|i| {
+                let [a, b, c] =
+                    [i.saturating_sub(2), i, (i + 2).min(last)].map(|k| points[k].plane());
+                let (u, v) = (b - a, c - b);
+                let bend = u.angle_to(v) / ((u.length() + v.length()) / 2.0).max(1.0);
+                if u == DVec2::ZERO || v == DVec2::ZERO {
+                    0.0
+                } else {
+                    bend
+                }
+            })
+            .collect();
+        let extra = |i: usize, side: f64| {
+            // Counter-clockwise is a bend to the left.
+            (-side * inside[i] * CUT).clamp(0.0, MOST_CUT)
         };
         let arms = [lanes[a].road, lanes[*c].road];
         let aloft = |p: DVec2, up: f64| {
@@ -465,45 +496,73 @@ pub fn fill_gaps(
                 near.min_by(|a, b| (a - up).abs().total_cmp(&(b - up).abs()))
             })
             .collect();
+        let inner = |i: usize| i > 0 && i < last && crossed[i].is_none();
         let bare: Vec<bool> = (0..=last)
             .map(|i| {
                 let (p, up) = (points[i].plane(), points[i].up);
                 let covered = |t: f64| paved(p + across(i) * t, up);
-                i > 0
-                    && i < last
-                    && crossed[i].is_none()
+                inner(i)
                     && (!covered(0.0) || (aloft(p, up) && !(covered(-WHEELS) && covered(WHEELS))))
+            })
+            .collect();
+        // Where only a wheel is beside the pavement, the way itself is right.
+        let narrow: Vec<bool> = (0..=last)
+            .map(|i| {
+                let (p, up) = (points[i].plane(), points[i].up);
+                let wheel = |side: f64| {
+                    let by = side * (WHEELS + extra(i, side));
+                    pavement(p + across(i) * by, up, LEAN).is_some()
+                };
+                bare[i] || (inner(i) && !(wheel(-1.0) && wheel(1.0)))
             })
             .collect();
         let mut heights: Vec<f64> = (0..=last)
             .map(|i| crossed[i].unwrap_or(points[i].up))
             .collect();
-        let mut i = 0;
-        while i <= last {
-            let end = (i..=last).find(|&k| bare[k] != bare[i]).unwrap_or(last + 1);
-            if !bare[i] {
-                i = end;
-                continue;
-            }
-            // One more on each side, where there is pavement.
-            let (low, high) = (i - 1, end.min(last));
-            i = end;
+        // One more on each side, where there is pavement.
+        let stretches = |of: &[bool]| -> Vec<(usize, usize)> {
+            let starts = (1..=last).filter(|&i| of[i] && !of[i - 1]);
+            starts
+                .map(|i| (i - 1, (i..=last).find(|&k| !of[k]).unwrap_or(last)))
+                .collect()
+        };
+        for (low, high) in stretches(&bare) {
             for k in low + 1..high {
                 let far = |k: usize| points[k].plane().distance(points[low].plane());
                 let t = far(k) / far(high).max(1e-9);
                 heights[k] = heights[low] + (heights[high] - heights[low]) * t.min(1.0);
             }
-            let at = |k: usize, side: f64| points[k].plane() + across(k) * (side * HALF);
+        }
+        for (low, high) in stretches(&narrow) {
+            // As wide as anywhere on it, so that the edge is smooth.
+            let wide = [-1.0, 1.0].map(|side| {
+                let most = (low..=high).map(|k| extra(k, side)).fold(0.0, f64::max);
+                HALF + most
+            });
+            let at = |k: usize, side: f64| {
+                points[k].plane() + across(k) * (side * wide[usize::from(side > 0.0)])
+            };
             let mut vertices = Vec::new();
             for k in low..=high {
-                for side in [-1.0, 1.0] {
-                    vertices.push((at(k, side), heights[k] - SUNK, PatchPart::Pavement));
-                }
+                // Outward from the way, with the pavement wherever there is some.
+                let half = |side: f64| {
+                    let mut up = heights[k];
+                    [0.5, 1.0].map(|t| {
+                        let p = at(k, side * t);
+                        up = pavement(p, up, LEAN).unwrap_or(up);
+                        (p, up)
+                    })
+                };
+                let ([a, b], [c, d]) = (half(-1.0), half(1.0));
+                let row = [b, a, (points[k].plane(), heights[k]), c, d];
+                vertices.extend(row.map(|(p, up)| (p, up - SUNK, PatchPart::Pavement)));
             }
             let mut indices: Vec<u16> = Vec::new();
+            let row = ACROSS as u16;
             for k in 0..(high - low) as u16 {
-                let [l, r] = [2 * k, 2 * k + 1];
-                indices.extend([l, r, r + 2, l, r + 2, l + 2]);
+                for l in (k * row..).take(ACROSS - 1) {
+                    indices.extend([l, l + 1, l + 1 + row, l, l + 1 + row, l + row]);
+                }
             }
             let left = (low..=high).map(|k| at(k, -1.0));
             let outline = left.chain((low..=high).rev().map(|k| at(k, 1.0))).collect();
@@ -991,7 +1050,9 @@ impl Mouth {
     fn pavement(&self, roads: &[Road], p: DVec2) -> Option<(u8, f64)> {
         let main = &roads[self.main];
         let n = main.nearest_in(self.main_intervals.clone(), p);
-        if n.distance <= main.at(n.interval, n.t).half_width {
+        // Where the main road ends on yet another one, its asphalt stops early.
+        let drawn = main.is_drawn(n.interval);
+        if drawn && n.distance <= main.at(n.interval, n.t).half_width {
             Some((0, main.surface(&n)))
         } else {
             (self.distance(p) < 0.3).then(|| (1, self.surface(p)))

@@ -190,6 +190,7 @@ mod tests {
             mouths: Vec::new(),
             openings: Vec::new(),
             shared: Vec::new(),
+            crossed: BTreeMap::new(),
             merges: [None; 2],
             closed: false,
             grade_excess: 1.0,
