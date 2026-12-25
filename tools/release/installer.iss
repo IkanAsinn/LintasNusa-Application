@@ -9,6 +9,9 @@
   #error Give /DVersion, /DGame, /DMaps and /DDownloads
 #endif
 
+; Has only #define and [Files], so it can stand here.
+#include Downloads
+
 [Setup]
 ; Never change this: it is how an update finds the installed game.
 AppId={{6B7C2D0E-4E0B-4C53-9B1C-2F6C4C1E5D7A}
@@ -29,6 +32,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 WizardStyle=modern dynamic
 SetupIconFile=..\..\godot\icon.ico
+WizardSmallImageFile=wizard.png
 UninstallDisplayIcon={app}\LintasNusa.exe
 UninstallDisplayName=Lintas Nusa
 OutputBaseFilename=LintasNusa-Setup-{#Version}
@@ -63,8 +67,9 @@ Name: "custom"; Description: "{cm:CustomType}"; Flags: iscustom
 
 [Components]
 Name: "game"; Description: "{cm:GamePart}"; Types: full small custom; Flags: fixed
-Name: "java"; Description: "{cm:JavaPart}"; Types: full
-Name: "sumatra"; Description: "{cm:SumatraPart}"; Types: full
+; Inno does not count files with a Check.
+Name: "java"; Description: "{cm:JavaPart}"; Types: full; ExtraDiskSpaceRequired: {#Size_java}
+Name: "sumatra"; Description: "{cm:SumatraPart}"; Types: full; ExtraDiskSpaceRequired: {#Size_sumatra}
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -74,8 +79,6 @@ Source: "{#Game}\*"; DestDir: "{app}"; Components: game; Flags: ignoreversion re
 ; Compressed already.
 Source: "{#Maps}\*"; DestDir: "{app}\maps"; Components: game; Flags: ignoreversion recursesubdirs nocompression
 Source: "..\..\ASSETS.md"; DestDir: "{app}"; Components: game; Flags: ignoreversion
-
-#include Downloads
 
 [Icons]
 Name: "{autoprograms}\Lintas Nusa"; Filename: "{app}\LintasNusa.exe"

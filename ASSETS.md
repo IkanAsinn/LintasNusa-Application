@@ -5,7 +5,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Nama | Lokasi | Sumber | Pembuat | Lisensi |
 |---|---|---|---|---|
 | Gambar layar loading, dua lapisan per adegan | `godot/assets/loading/` | Diambil dari game ini sendiri dengan `--layers`, dipotong dengan `tools/assets/loading_layers.py` | Proyek Lintas Nusa | CC0 |
-| Ikon game | `godot/icon.svg`, `godot/icon.ico` | Digambar untuk proyek ini | Proyek Lintas Nusa | CC0 |
+| Ikon game | `godot/icon.svg`, `godot/icon.ico`, `tools/release/wizard.png` | Digambar untuk proyek ini | Proyek Lintas Nusa | CC0 |
 | Terjemahan Indonesia untuk jendela installer | `tools/release/Indonesian.isl` | [Inno Setup 6.7.4, terjemahan tidak resmi](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/Indonesian.isl) | MozaikTM | [Lisensi Inno Setup](https://jrsoftware.org/files/is/license.txt) |
 | Data contoh "Pulau Contoh" | `data/sample/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |
 | Data contoh "Pulau Contoh Barat" | `data/sample_west/` | Dibuat oleh `map-builder sample`, bukan tempat asli | Proyek Lintas Nusa | CC0 |

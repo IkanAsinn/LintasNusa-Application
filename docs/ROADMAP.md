@@ -13,17 +13,28 @@ Status: Milestone 0 dan 1 selesai. Yang asli dan sudah bisa dikendarai: Bakauhen
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Jadi dan lolos tes otomatis: Bakauheni sampai Bandar Lampung dan Merak sampai Jakarta dengan jalan sampai kelas tertier, dan semua jalan tol serta jalan nasional di Jawa dan Sumatera (D69). Di persimpangan rapat dalam kota masih ada tempat yang salah, lihat batasan. Belum dicek manusia |
-| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Direncanakan, belum dikerjakan |
+| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Rilis pertama belum dibuat, dan belum dicoba manusia |
 
-## Rencana Milestone 7
+## Milestone 7: rilis
 
-Diminta pemilik proyek 25 Desember 2026: hasil rilis berupa installer, tanpa pemain perlu membangun apa pun.
+Diminta pemilik proyek 25 Desember 2026: hasil rilis berupa installer, tanpa pemain perlu membangun apa pun. Bentuknya di D79, cara merilis di `RELEASE.md`.
 
-1. Preset ekspor Godot dan ekstensi Rust versi release untuk Windows. Folder `godot/export_presets.cfg` dan `.github/` belum ada.
-2. Peta ikut dibawa. Sekarang game membaca `data/build` di samping proyek, jadi letaknya harus bisa di folder pemasangan. Peta Jawa 3,0 GB dan Sumatera 5,6 GB sebelum dikompres, jadi perlu diukur dulu: satu installer, atau installer kecil yang mengunduh peta saat dipasang.
-3. Peta dibangun di luar workflow atau di mesin yang cukup besar: seluruh Jawa butuh 34 menit dan sekitar 9 GB RAM, Sumatera 53 menit.
-4. Uji di Windows sungguhan: pasang, jalankan, hapus. Kesamaan hasil build antara Windows dan Linux juga belum dites.
-5. Sebelum rilis umum: nama mobil asli di teks "real life" ditinjau, dan lisensi semua aset di `ASSETS.md` diperiksa lagi.
+Diukur 25 Desember 2026.
+
+| Yang diperiksa | Hasil | Cara |
+|---|---|---|
+| Installer uji dibangun dari kode, dipasang, dimainkan, dipasang ulang, dan dilepas di Windows | Lolos, seluruhnya sekitar 7 menit. Autopilot dengan game yang terpasang menempuh 1,7 km dari layar awal, juga di peta yang tadi diunduh installer | Workflow **Installer** di mesin `windows-latest` GitHub, tanpa GPU, isinya peta Sitinjau Lauik saja |
+| Ukuran game tanpa peta | 457 MB terpasang, 288 MB installer uji | Sama |
+| Gagal mengunduh | Pemasangan dibatalkan dan folder dihapus bersih | Wine 9, server lokal dimatikan |
+| Mulai, kembali ke layar awal, pindah peta, dan keluar | Lolos | `start_test.tscn`, headless di Linux |
+
+
+**Yang masih perlu:**
+
+- Rilis pertama (`maps-1`, lalu `v0.1.0`) belum dibuat. Itu menerbitkan game ke umum, jadi menunggu pemilik proyek.
+- Coba installer di Windows sungguhan dengan GPU: jendela installer, ukuran unduhan, gambar, dan suara. Mesin GitHub tidak punya GPU, jadi di sana game hanya dijalankan tanpa layar.
+- Sebelum rilis umum: tinjau nama mobil asli di teks "real life", dan periksa lagi lisensi semua aset di `ASSETS.md`.
+- Tanda tangan digital installer, kalau peringatan Windows SmartScreen mau dihilangkan. Sertifikatnya berbayar.
 
 ## Rencana Milestone 0 dan 1
 

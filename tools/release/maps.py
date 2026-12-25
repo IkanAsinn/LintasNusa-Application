@@ -59,6 +59,8 @@ def script(out, url, lists):
         name = listed.stem
         # The manifest comes last: a map without it does not count as there.
         files = json.loads(listed.read_text())
+        size = sum(f["bytes"] for f in files)
+        lines.insert(0, f"#define Size_{name} {size}")
         for f in sorted(files, key=lambda f: f["name"] == "region.toml"):
             lines.append(
                 f'Source: "{url}/{f["asset"]}"; DestDir: "{{app}}\\maps\\{name}"; '

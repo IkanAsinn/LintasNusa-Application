@@ -117,6 +117,8 @@ jobs:
           target/release/map-builder fetch --source data/sitinjau
           target/release/map-builder build --source data/sitinjau --out data/build/sitinjau
           target/release/map-builder pack --map data/build/sitinjau --out out/maps/sitinjau
+          # To compare with a build on Linux.
+          (cd out/maps/sitinjau && sha256sum *)
           for map in java sumatra; do
             target/release/map-builder pack --map data/build/sitinjau --out "packed/$map"
             python tools/release/maps.py list "packed/$map" served
