@@ -13,7 +13,6 @@ import pathlib
 import pickle
 import subprocess
 import sys
-import tempfile
 import tomllib
 from dataclasses import dataclass, field
 
@@ -1017,7 +1016,8 @@ def make(name, only=None):
     cabin is new, and the other parts are those of the last time."""
     folder = ROOT / "assets/cars" / name
     folder.mkdir(parents=True, exist_ok=True)
-    kept = pathlib.Path(tempfile.gettempdir()) / "lintas-nusa-parts" / name
+    # Not in the shared temporary folder: unpickling runs what is in the file.
+    kept = ROOT.parent / "target/car-parts" / name
     kept.mkdir(parents=True, exist_ok=True)
     steps = [s for s in STEPS if only is None or (s == "mask") == (only == "mask")]
     files = [kept / s for s in steps]
