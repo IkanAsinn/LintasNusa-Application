@@ -163,6 +163,8 @@ const WORDS: &[(&str, &str)] = &[
     ("Mode foto", "Photo mode"),
     ("Peta besar", "Big map"),
     ("Lalu lintas: {}", "Traffic: {}"),
+    ("Blur gerak: {}", "Motion blur: {}"),
+    ("blur gerak", "motion blur"),
     ("Sepi", "Quiet"),
     ("Ramai", "Busy"),
     (

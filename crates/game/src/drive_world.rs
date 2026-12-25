@@ -17,6 +17,7 @@ use crate::graphics::{Quality, keep_out_of_bounce};
 use crate::interlude::{Interlude, Shot, Sleep};
 use crate::island::Island;
 use crate::lang::{self, fill, is_english, tr};
+use crate::motion_blur::MotionBlur;
 use crate::outing::{Outing, fuel_name, view_at};
 use crate::photo;
 use crate::road_signs::RoadSigns;
@@ -78,6 +79,7 @@ pub struct Drive {
     storm: Storm,
     pub sound: Sound,
     pub effects: Effects,
+    pub blur: MotionBlur,
     pub off_road: f32,
     pub last_view: WorldPos,
     pub filter: ControlFilter,
@@ -323,6 +325,7 @@ impl INode3D for DriveWorld {
             d.streamer.move_to_origin(d.origin.origin());
             d.scenery.move_to_origin(d.origin.origin());
             d.others.shift(by);
+            d.blur.shift(to_godot(by));
             d.signals.move_to_origin(d.origin.origin());
             d.tolls.move_to_origin(d.origin.origin());
             d.road_signs.move_to_origin(d.origin.origin());
@@ -561,6 +564,9 @@ impl INode3D for DriveWorld {
                     d.scenery.rebuild();
                     new_quality = Some(d.quality);
                 }
+                if d.inputs.pressed("motion_blur") {
+                    d.switch_blur();
+                }
             }
             if driving && !d.film() {
                 d.drive_buttons();
@@ -782,6 +788,7 @@ impl INode3D for DriveWorld {
             .as_ref()
             .map_or(photo::PLAIN, |p| p.grading());
         let started = d.started;
+        d.blur.update(d.outing.photo.is_some(), dt as f32);
         // Nobody sees the world until it is complete. From then on it is drawn
         // behind the loading picture, so shaders are ready before the start.
         let hidden = !started && d.streamer.progress(d.car.pose().position) < 1.0;
@@ -1314,6 +1321,7 @@ impl DriveWorld {
             storm: Storm::new(&mut parent),
             sound: Sound::new(&mut parent),
             effects,
+            blur: MotionBlur::new(&mut self.environment),
             off_road: 0.0,
             last_view: WorldPos::default(),
             filter: ControlFilter::default(),

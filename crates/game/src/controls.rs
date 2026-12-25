@@ -226,6 +226,7 @@ const BINDINGS: &[Binding] = {
         ),
         bind(World, "world_later", &[Key::T], Some(JoyButton::DPAD_RIGHT)),
         bind(World, "graphics_quality", &[Key::F4], None),
+        bind(World, "motion_blur", &[Key::F5], None),
         // In the car this button is taken by the wipers.
         bind(Foot, "foot_quality", &[], Some(JoyButton::DPAD_DOWN)),
         bind(World, "show_help", &[Key::F1], Some(JoyButton::START)),
@@ -283,6 +284,7 @@ const HELP_PHOTO: &[HelpLine] = &[
 const HELP_WORLD: &[HelpLine] = &[
     ("ganti cuaca", "V", "world_weather"),
     ("maju satu jam", "T", "world_later"),
+    ("blur gerak", "F5", "motion_blur"),
     ("bantuan", "F1", "show_help"),
 ];
 
@@ -679,11 +681,12 @@ mod tests {
         for b in BINDINGS {
             let pedal = PEDAL_AXES.iter().any(|p| p.0 == b.action);
             assert!(
-                // The map and photo mode are in the menu of the car, and the
-                // quality has a button on foot.
+                // The map, photo mode and the blur are in the menu of the car,
+                // and the quality has a button on foot.
                 b.button.is_some()
                     || pedal
-                    || ["map_big", "car_photo", "graphics_quality"].contains(&b.action)
+                    || ["map_big", "car_photo", "graphics_quality", "motion_blur"]
+                        .contains(&b.action)
                     || BY_STICK.contains(&b.action),
                 "{}",
                 b.action

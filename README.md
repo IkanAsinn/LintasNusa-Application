@@ -195,7 +195,9 @@ Jalan kaki:
 | N | D-pad atas | D-pad atas | Peta besar |
 | P | Y | △ | Mode foto |
 
-Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 mengganti kualitas grafis (di stik: D-pad bawah saat jalan kaki), F1 atau Start menampilkan bantuan.
+Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 mengganti kualitas grafis (di stik: D-pad bawah saat jalan kaki), F5 menyalakan atau mematikan blur gerak, F1 atau Start menampilkan bantuan.
+
+**Blur gerak.** Jalan, pinggir jalan, roda, dan kendaraan lain mengabur sesuai gerakannya saat mobil melaju atau kamera digerakkan. Mobil sendiri tetap tajam. Nyala dari awal, dimatikan dengan F5 atau lewat menu mobil, dan pilihannya tersimpan.
 
 **Bahasa.** Indonesia dan Inggris. Gantinya di menu awal atau menu mobil, dan pilihannya tersimpan.
 
@@ -291,4 +293,4 @@ Ukur fps dan hentakan di komputermu. Mobil jalan sendiri sekitar 3 menit dan men
 godot --path godot -- --drive-test --from=0.55 --to=0.75 --report=hasil.json
 ```
 
-Opsi lain: `--quality=low|medium|high|ultra`, `--hour=0..24`, `--weather=clear|cloudy|overcast|drizzle|rain|storm|mist`, `--wiper=slow|fast`, `--strike=DERAJAT,METER` (satu petir untuk gambar, dihitung dari arah pandang), `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--traffic=0..3` (kosong sampai ramai; tes tanpa opsi ini memakai 0), `--traffic-seed=ANGKA`, `--traffic-warm=DETIK` (lalu lintas berjalan dulu sebelum terlihat), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`. Untuk gambar di pelabuhan dan kapal, lihat penjelasan di awal fungsi `begin_in_port` di `crates/game/src/port_hooks.rs`.
+Opsi lain: `--quality=low|medium|high|ultra`, `--blur=on|off` (hanya untuk sekali jalan), `--hour=0..24`, `--weather=clear|cloudy|overcast|drizzle|rain|storm|mist`, `--wiper=slow|fast`, `--strike=DERAJAT,METER` (satu petir untuk gambar, dihitung dari arah pandang), `--time-speed=KALI`, `--clock=DETIK` (saat awal lampu lalu lintas), `--traffic=0..3` (kosong sampai ramai; tes tanpa opsi ini memakai 0), `--traffic-seed=ANGKA`, `--traffic-warm=DETIK` (lalu lintas berjalan dulu sebelum terlihat), `--no-hud`, `--map=FOLDER`, `--from=0..1`, `--to=0..1`, `--origin-distance=METER`, `--trace=FILE.csv`, `--screenshot=FILE.png`, `--camera=cabin|high`, `--language=id|en`, `--look=NAMA_PAKET` (spasi ditulis `_`), `--menu`, `--garage`, `--big-map`, `--photo`. Untuk gambar di pelabuhan dan kapal, lihat penjelasan di awal fungsi `begin_in_port` di `crates/game/src/port_hooks.rs`.

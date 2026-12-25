@@ -40,6 +40,7 @@ pub enum Choice {
     Photo,
     /// More or fewer other vehicles.
     Traffic,
+    MotionBlur,
     SleepTillMorning,
     Nap,
     CallForFuel,
@@ -222,6 +223,7 @@ impl Drive {
                 fill("Lalu lintas: {}", &[&tr(LEVELS[self.others.level()])]),
                 Choice::Traffic,
             ),
+            (self.blur_title(), Choice::MotionBlur),
             (
                 OTHER_LANGUAGE[usize::from(is_english())].to_owned(),
                 Choice::Language,
@@ -278,6 +280,26 @@ impl Drive {
         }
     }
 
+    fn blur_title(&self) -> String {
+        let state = if self.blur.on { "nyala" } else { "mati" };
+        fill("Blur gerak: {}", &[&tr(state)])
+    }
+
+    /// The same without the menu.
+    pub fn switch_blur(&mut self) {
+        self.blur.switch();
+        let state = self.blur_title();
+        self.outing.say(state);
+    }
+
+    /// The menu stays open after a setting, to try the next one.
+    fn reopen_at(&mut self, setting: fn(&Choice) -> bool) {
+        self.open_car_menu();
+        if let Some(menu) = &mut self.outing.menu {
+            menu.selected = menu.items.iter().position(|i| setting(&i.1)).unwrap_or(0);
+        }
+    }
+
     pub fn choose(&mut self, choice: Choice) {
         match choice {
             Choice::Nothing => {}
@@ -289,12 +311,11 @@ impl Drive {
                 let level = (self.others.level() + 1) % LEVELS.len();
                 self.others.set_level(level);
                 save_level(level);
-                // Stays open, to try the next one.
-                self.open_car_menu();
-                if let Some(menu) = &mut self.outing.menu {
-                    let here = |i: &(String, Choice)| matches!(i.1, Choice::Traffic);
-                    menu.selected = menu.items.iter().position(here).unwrap_or(0);
-                }
+                self.reopen_at(|c| matches!(c, Choice::Traffic));
+            }
+            Choice::MotionBlur => {
+                self.blur.switch();
+                self.reopen_at(|c| matches!(c, Choice::MotionBlur));
             }
             Choice::SleepTillMorning => {
                 let hours = (WAKE_AT - self.atmosphere.hour).rem_euclid(24.0);

@@ -27,6 +27,7 @@ mod landmark;
 mod lang;
 mod machine;
 mod minimap;
+mod motion_blur;
 mod outing;
 mod own_horn;
 mod photo;

@@ -606,3 +606,27 @@ Dulu setiap persilangan mendapat ruang dengan menaikkan jalan di atas, juga di u
 - Sekarang jalan di bawah yang turun, kalau jalan di atas berada di lapisan 0 atau lebih rendah, atau kalau yang di bawah terowongan pendek dan yang di atas bukan jembatan. Paling dalam 9 m. Kalau masih kurang, misalnya karena ada simpangan di dekatnya, jalan di atas ikut naik seperti dulu.
 - Tanah yang digali sampai di bawah muka laut tidak digenangi laut. Laut hanya ada di tempat yang ketinggian aslinya di bawah 0, atau di kolam pelabuhan.
 - Kesalahan di peta Merak-Jakarta turun dari 255 ke 232 tempat, dan rute uji Pondok Indah yang dulu berhenti di 1,2 km sekarang selesai (6,5 km). Diukur 25 Desember 2026 di container tanpa GPU.
+
+## D76. Blur gerak
+
+Pemain meminta blur saat mobil melaju dan kamera digerakkan, yang bisa dimatikan.
+
+- Dibuat sebagai `CompositorEffect` dengan compute shader (`godot/shaders/motion_blur.glsl`), bukan renderer sendiri. Godot 4.7 tidak punya blur gerak bawaan, tetapi menyediakan kecepatan tiap titik di layar.
+- Kecepatan itu dihitung per benda. Karena itu mobil sendiri tetap tajam, roda yang berputar mengabur, dan kendaraan di depan yang sama cepatnya juga tetap tajam. Cara yang hanya memakai gerak kamera akan mengaburkan semuanya. Langit tidak punya kecepatan, jadi dihitung dari putaran kamera.
+- Rana terbuka 1/30 detik, berapa pun fps-nya, jadi panjang blur sama di 30 dan 144 fps. Paling panjang 5% tinggi layar. Film memakai 1/48 detik, tetapi di gambar uji pada kecepatan desa itu hampir tidak terlihat.
+- Benda dekat yang lari juga mengabur melewati tepinya sendiri. Untuk itu layar dibagi kotak 32 piksel, dan tiap kotak mencari gerakan terpanjang di sekitarnya.
+- Ganti kamera dan pindah tempat (lebih dari 4 m atau 34 derajat dalam satu frame) tidak dianggap gerakan. Pergeseran titik asal dunia ikut dihitung.
+- Mati di mode foto, karena dunia berhenti. Tulisan di layar dan air di lensa tidak ikut kabur.
+- Kalau dimatikan, kecepatan tidak dihitung sama sekali, jadi tidak ada biayanya.
+- Butuh fitur `experimental-godot-api` dari crate `godot`, karena kelas `CompositorEffect` masih ditandai eksperimental oleh Godot. Tidak ada dependensi baru.
+
+## D77. Tempat mobil uji tersangkut di Jakarta, Lampung, Cisumdawu, dan Bukittinggi
+
+Empat rute uji gagal karena bentuk simpang, bukan karena cara menyetir. Yang diubah di `map-builder`:
+
+- **Tambalan celah mengikuti kemiringan aspal.** Pelat yang menutup celah di antara dua jalan kini punya lima titik melintang dan menempel di aspal yang sudah ada. Percobaan pertama dengan pelat datar menambah undakan di peta Merak-Jakarta dari 62 menjadi 142 tempat, jadi dibuang. Pelat juga melebar di sisi dalam tikungan, karena roda belakang memotong ke sana.
+- **Belokan balik memilih lajur yang cukup jauh.** Lajur yang hampir berbalik arah masuk ke lajur pertama yang memberi ruang radius 4,5 m, bukan ke lajur terdekat.
+- **Pagar jembatan dibuka hanya di tempat lajur melintasinya.** Dulu sebagian lajur sambungan menembus pagar yang menyatu dengan jembatan.
+- **Pelataran SPBU tidak dipasang di atas jalannya sendiri.** Pemeriksaan lama hanya melihat jalan lain, padahal jalan bisa memutar balik di belakang SPBU, seperti di Bukittinggi.
+
+Akibatnya di peta Merak-Jakarta: 232 tempat yang salah menjadi 216. Satu jenis naik dari 27 ke 35, yaitu lajur di atas aspal yang miring ke samping, dengan satu roda 15 sampai 40 cm lebih tinggi atau lebih rendah dari tengah lajur. Dulu di sana ada pelat datar dengan undakan di kedua sisinya.
