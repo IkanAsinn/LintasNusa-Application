@@ -137,7 +137,7 @@ Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat 
 | Isi | 66.013 chunk, 3,0 GB. 6.087.770 bangunan, 893 SPBU, 366 persimpangan berlampu, 16.170 rambu, 603 arah gerbang tol | `report.txt` |
 | Garis jalan terhadap OSM | 12.954,2 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,29 m, terbesar 24,97 m. Tidak dibuat: 0,6%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
 | Tempat yang salah | 196. Sebelum D72, D74, dan D75: 390 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 7 dari 7 rute selesai: Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 2,19 m, di rute Tegal | `--drive-test` headless, `--start` di tiap kota |
+| Autopilot | 7 dari 7 rute selesai: Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 1,31 m, di rute Tegal | `--drive-test` headless, `--start` di tiap kota |
 | Lama build | 34 menit, sebagian waktu bersamaan dengan tes lain | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
