@@ -504,6 +504,7 @@ impl INode3D for DriveWorld {
             .step(&world, &controls, d.origin.origin(), grip, dt as f32);
 
         let solid = d.streamer.is_solid_at(position);
+        let leaves_map = d.leaves_the_map(position, state.velocity);
         let Some(test) = &mut d.test else { return };
         let over = test.observe(
             &Observation {
@@ -515,6 +516,7 @@ impl INode3D for DriveWorld {
                 wheels: d.car.vehicle.wheels(),
                 solid,
                 shifted: shift.is_some(),
+                leaves_map,
             },
             dt,
         );

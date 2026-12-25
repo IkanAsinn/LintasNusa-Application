@@ -45,6 +45,8 @@ pub struct Observation<'a> {
     pub wheels: &'a [WheelState],
     pub solid: bool,
     pub shifted: bool,
+    /// In the game the car is turned around here.
+    pub leaves_map: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -93,6 +95,8 @@ pub struct DriveTest {
     last_frame: Option<Instant>,
     trace: Vec<String>,
     stuck: f64,
+    /// Where the game would have turned the car around.
+    edge_at: Option<f64>,
 }
 
 impl DriveTest {
@@ -141,6 +145,7 @@ impl DriveTest {
             last_frame: None,
             trace: Vec::new(),
             stuck: 0.0,
+            edge_at: None,
         }
     }
 
@@ -236,6 +241,10 @@ impl DriveTest {
 
     /// Records one physics step. Returns true when the test is over.
     pub fn observe(&mut self, o: &Observation, dt: f64) -> bool {
+        if o.leaves_map {
+            self.edge_at = Some(self.s);
+            return true;
+        }
         self.time += dt;
         self.steps += 1;
         self.bike = o.wheels.len() == 2;
@@ -318,7 +327,13 @@ impl DriveTest {
         } else {
             self.stuck = 0.0;
         }
-        self.s >= self.end() - 3.0 || self.stuck > 15.0
+        self.reached() || self.stuck > 15.0
+    }
+
+    /// A route may end with the map. Being turned around earlier is a fault.
+    fn reached(&self) -> bool {
+        let short = if self.edge_at.is_some() { 8.0 } else { 3.0 };
+        self.s >= self.end() - short
     }
 
     fn end(&self) -> f64 {
@@ -334,7 +349,7 @@ impl DriveTest {
     }
 
     pub fn finish(&mut self, times: crate::streamer::StepTimes, errors: &[String]) -> bool {
-        let reached = self.s >= self.end() - 3.0;
+        let reached = self.reached();
         // A small tolerance over what the road itself was doing just before.
         let shift_ok = self
             .shift_jumps
@@ -372,6 +387,7 @@ impl DriveTest {
         let report = json!({
             "passed": passed,
             "reached_end": reached,
+            "map_ended_at_m": self.edge_at.map(f64::round),
             "route_m": self.route.length().round(),
             "from_m": (self.route.length() * self.options.from).round(),
             "reached_m": self.s.round(),
