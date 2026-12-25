@@ -407,8 +407,10 @@ fn settle_roads(
                 // Most roads settle long before the last ones do.
                 let changed = solved[c].as_ref() != Some(&input);
                 changed.then(|| {
-                    let heights = solve_heights(&roads[c], &input, at_port(c), &net.attrs);
-                    (input, heights)
+                    let (mut heights, excess) =
+                        solve_heights(&roads[c], &input, at_port(c), &net.attrs);
+                    level_turn(&roads[c], &mut heights, &net.attrs);
+                    (input, (heights, excess))
                 })
             });
             for (&c, found) in level.iter().zip(found) {
@@ -562,6 +564,55 @@ fn narrow_shoulders(roads: &mut [Road]) {
                 *shoulder = shoulder.min(room.max(LEAST));
             }
         }
+    }
+}
+
+/// Where a carriageway turns back beside itself, both sides share one pavement
+/// before and in the turn. Gives them one height there. A hairpin on a slope is
+/// not a carriageway and keeps its heights.
+fn level_turn(road: &Road, heights: &mut [f64], attrs: &[WayAttrs]) {
+    /// Stations from one side to the other, around the turn.
+    const AROUND: std::ops::RangeInclusive<usize> = 5..=70;
+    /// Cosine of the angle between both directions.
+    const OPPOSITE: f64 = -0.5;
+    const GAP: f64 = 1.5;
+    /// Metres on which the road comes back to its own height.
+    const BACK: f64 = 60.0;
+    let count = road.intervals.len();
+    let oneway = |i: usize| road.attrs(i.min(count - 1), attrs).oneway != 0;
+    let to_other_side = |i: usize| {
+        let s = &road.stations[i];
+        let before = i.saturating_sub(*AROUND.end())..i.saturating_sub(*AROUND.start());
+        let after = i + AROUND.start()..(i + AROUND.end()).min(count);
+        before
+            .chain(after)
+            .filter(|&k| road.stations[k].forward().dot(s.forward()) < OPPOSITE && oneway(k))
+            .map(|k| (k, road.nearest_on(k, s.pos)))
+            .filter(|(k, n)| n.distance < s.half_width + road.stations[*k].half_width + GAP)
+            .min_by(|a, b| a.1.distance.total_cmp(&b.1.distance))
+            .map(|(k, n)| heights[k] + (heights[k + 1] - heights[k]) * n.t - heights[i])
+    };
+    let moves: Vec<(usize, f64)> = (0..road.stations.len())
+        .filter(|&i| oneway(i))
+        .filter_map(|i| Some((i, to_other_side(i)? / 2.0)))
+        .collect();
+    if moves.is_empty() {
+        return;
+    }
+    let along = |i: usize| road.stations[i].along;
+    for (i, height) in heights.iter_mut().enumerate() {
+        let next = moves.partition_point(|m| m.0 < i);
+        let away = |m: &(usize, f64)| (along(m.0) - along(i)).abs();
+        let share = |m: &(usize, f64)| m.1 * (1.0 - away(m) / BACK).max(0.0);
+        let (a, b) = (next.checked_sub(1).map(|k| &moves[k]), moves.get(next));
+        let shift = match (a, b) {
+            (Some(a), Some(b)) if away(a) + away(b) < 2.0 * BACK => {
+                (a.1 * away(b) + b.1 * away(a)) / (away(a) + away(b))
+            }
+            _ => a.map_or(0.0, share) + b.map_or(0.0, share),
+        };
+        let to_end = along(i).min(road.length() - along(i));
+        *height += shift * (to_end / BACK).min(1.0);
     }
 }
 
@@ -1630,6 +1681,53 @@ mod tests {
             let steepest = s.left_slope.abs().max(s.right_slope.abs());
             assert!(steepest < 0.025, "{steepest} at {}", s.pos);
         }
+    }
+
+    /// Two carriageways that meet at the end of a street on a slope: where they
+    /// lie on each other, a wheel must not hit an edge.
+    #[test]
+    fn both_sides_of_a_turn_have_one_height() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (1, -500.0, 3.0),
+            (2, -20.0, 3.0),
+            (3, 0.0, 0.0),
+            (4, -20.0, -3.0),
+            (5, -500.0, -3.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        for (id, nodes) in [(1, [1, 2, 3]), (2, [3, 4, 5])] {
+            let tags = [("highway", "secondary"), ("oneway", "yes"), ("lanes", "2")];
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let (none, all) = (Overrides::default(), Selection::default());
+        let net = build_network(&osm, &projection, &defaults, &none, &all).unwrap();
+        let far = DVec2::splat(900.0);
+        let field = HeightField::from_fn(-far, far, 0, |p| Some(40.0 + 0.1 * p.y - 0.03 * p.x));
+        let (roads, _) = build_roads(&net, &field, &[]);
+        let [road] = &roads[..] else {
+            panic!("{} roads", roads.len())
+        };
+        let middle = road.length() / 2.0;
+        let mut pairs = 0;
+        for s in road.stations.iter().filter(|s| s.along < middle - 25.0) {
+            let other = road.locate(middle).0..road.intervals.len();
+            let n = road.nearest_in(other, s.pos);
+            if n.distance < 2.0 * s.half_width && s.along > middle - 100.0 {
+                let gap = road.at(n.interval, n.t).up - s.up;
+                assert!(gap.abs() < 0.1, "{gap} at {}", s.pos);
+                pairs += 1;
+            }
+        }
+        assert!(pairs > 10, "{pairs}");
     }
 
     /// A street with a flyover in its middle that starts 50 m from the crossing.
