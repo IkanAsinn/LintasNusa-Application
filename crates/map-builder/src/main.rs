@@ -19,6 +19,9 @@ map-builder: turns OSM and elevation data into Lintas Nusa chunks
       replaces the built-in road defaults.
   map-builder fetch --source data/bakauheni
       Download the raw files of a region that are missing, with curl.
+  map-builder pack --map data/build/java --out FOLDER [--volume MEGABYTES]
+      Copy a built map for players: all chunks in a few files of at most that
+      many megabytes (512).
   map-builder export-glb [--map data/build/sample] --out FILE [--chunk X,Y [--radius N]]
       Export chunks as GLB. Without --chunk, the whole region.
 ";
@@ -87,6 +90,7 @@ fn run() -> Result<()> {
             let source = args.get("--source").ok_or("fetch needs --source FOLDER")?;
             map_builder::fetch::fetch(Path::new(source))?;
         }
+        "pack" => pack(&Args::parse(rest, &["--map", "--out", "--volume"])?)?,
         "export-glb" => export_glb(&Args::parse(
             rest,
             &["--map", "--out", "--chunk", "--radius"],
@@ -118,6 +122,21 @@ fn build(jobs: &[(PathBuf, PathBuf)], defaults: &RoadDefaults) -> Result<()> {
         let (report, chunks) = result?;
         println!("{report}\n{chunks} chunk ditulis ke {}\n", out.display());
     }
+    Ok(())
+}
+
+fn pack(args: &Args) -> Result<()> {
+    let map = PathBuf::from(args.get("--map").ok_or("pack needs --map FOLDER")?);
+    let out = PathBuf::from(args.get("--out").ok_or("pack needs --out FOLDER")?);
+    let megabytes: u32 = args
+        .get("--volume")
+        .unwrap_or("512")
+        .parse()
+        .ok()
+        .filter(|m| (1..=2000).contains(m))
+        .ok_or("--volume must be from 1 to 2000")?;
+    let volumes = map_builder::build::pack(&map, &out, megabytes << 20)?;
+    println!("Peta dikemas ke {} dalam {volumes} berkas", out.display());
     Ok(())
 }
 

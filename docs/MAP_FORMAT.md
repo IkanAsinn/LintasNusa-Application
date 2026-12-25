@@ -19,6 +19,17 @@ Tanpa pilihan, `map-builder build` membangun kedua region contoh sekaligus: `dat
 
 `region.toml` ditulis paling akhir, jadi build yang terputus tidak terlihat seperti build yang lengkap.
 
+### Peta yang dikemas
+
+`map-builder pack` menyatukan semua chunk ke beberapa file besar, supaya cepat dipasang di komputer pemain (D79). Folder `chunks/` diganti dengan:
+
+| File | Isi |
+|---|---|
+| `chunks-000.lnp`, `chunks-001.lnp`, … | File chunk apa adanya, berurutan tanpa jarak. Paling besar 512 MB per file (`--volume`) |
+| `chunks.lni` | Daftar isi. Kepala 16 byte: `LNIX`, versi format, jumlah chunk, CRC-32 isi. Lalu 20 byte per chunk: `x`, `y` (i32), nomor file, letak, dan ukuran (u32) |
+
+Game membaca kedua bentuk lewat `ChunkStore`. File lainnya sama.
+
 ## Koordinat
 
 - Proyeksi Mercator ellipsoidal WGS84 per pulau. Lintang skala-benar -7,3 (Jawa) dan 3,5 (Sumatera). Titik asal 7,3 LS 110 BT (Jawa) dan 0 LS 102 BT (Sumatera). Mengubah angka ini membuat semua chunk lama tidak berlaku.

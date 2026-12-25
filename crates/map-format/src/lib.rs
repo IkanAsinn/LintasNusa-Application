@@ -11,6 +11,7 @@ mod mesh;
 mod region;
 pub mod sea;
 mod signal;
+mod store;
 mod terrain;
 mod wire;
 
@@ -28,6 +29,7 @@ pub use region::{
     Landmark, LandmarkKind, MANIFEST_FILE, Port, RegionManifest, RegionText, Spawn, chunk_file_name,
 };
 pub use signal::Light;
+pub use store::{ChunkStore, PACK_INDEX_FILE, pack_chunks, pack_file_name};
 pub use terrain::{
     BASE_CELLS, BASE_SPACING, BASE_VERTS, FINE_PER_CELL, FINE_SPACING, FINE_VERTS, RefinedMask,
     TerrainPatch, TerrainTile, pack_normal, unpack_normal,

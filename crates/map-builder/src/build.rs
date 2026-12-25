@@ -1130,7 +1130,34 @@ pub fn read_manifest(dir: &Path) -> Result<RegionManifest> {
     Ok(manifest)
 }
 
+/// Copies a map into a folder where all chunks lie in a few large files, and
+/// makes sure that they read back the same. Returns how many files.
+pub fn pack(map: &Path, out: &Path, limit: u32) -> Result<u32> {
+    let manifest = read_manifest(map)?;
+    if out.exists() {
+        return Err(format!("{} already exists", out.display()));
+    }
+    in_file(std::fs::create_dir_all(out), out)?;
+    let source = ChunkStore::open(map)?;
+    let ids = || {
+        let chunks = manifest.chunks.iter();
+        chunks.map(|c| ChunkId::new(manifest.island, c[0], c[1]))
+    };
+    let volumes = pack_chunks(out, limit, ids().map(|id| (id, source.read(id))))?;
+    for name in [MANIFEST_FILE, ATLAS_FILE, &manifest.far_terrain] {
+        let (from, to) = (map.join(name), out.join(name));
+        in_file(std::fs::copy(&from, &to), &from)?;
+    }
+    let packed = ChunkStore::open(out)?;
+    for id in ids() {
+        if packed.read(id)? != source.read(id)? {
+            return Err(format!("chunk {id} changed while packing"));
+        }
+    }
+    Ok(volumes)
+}
+
 pub fn read_chunk(dir: &Path, id: ChunkId) -> Result<Chunk> {
     let path = dir.join(chunk_file_name(id));
-    in_file(decode_chunk(&in_file(std::fs::read(&path), &path)?), &path)
+    in_file(decode_chunk(&ChunkStore::open(dir)?.read(id)?), &path)
 }
