@@ -51,6 +51,10 @@ surface_noise={
 "type": "sampler2D",
 "value": "res://assets/textures/noise.png"
 }
+day_hour={
+"type": "float",
+"value": 7.5
+}
 wetness={
 "type": "float",
 "value": 0.0

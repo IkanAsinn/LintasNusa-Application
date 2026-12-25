@@ -191,8 +191,9 @@ PAINT_COLOR = (0.52, 0.055, 0.045)
 SACK = (0.60, 0.57, 0.48)
 
 
-def cabin(d, c):
+def cabin(d, k):
     """Raised floor over the wheels, hump of the engine, and the middle seat."""
+    c = k.part
     under = box((0, 0.88, -0.10), (0.90, 0.045, 0.72), 0.02)
     c.add(lambda p: np.maximum(under(p), d.body(p) + 0.035), (-0.95, 0.82, -0.60), (0.95, 0.95, 0.64), 0.03, 500, BLACK, 0.95)
     # A small fan on the dashboard, against the heat.
@@ -267,7 +268,8 @@ def design():
         badge=(0, 0.852, 0.085),
         mirror=(1.105, 1.700, -0.800), mirror_half=(0.088, 0.175, 0.062), mirror_arm=False,
         plates=(0.520, 0.765), plates_out=(0.012, 0.0),
-        seat=(0.420, 1.020, 0.030), rows=[], dash=1.345, dash_wide=1.05, dark_seats=True,
+        seat=(0.420, 1.020, 0.030), rows=[], dash=1.345, dash_wide=1.05,
+        cabin=dict(style="work", trim=(0.050, 0.050, 0.053), dark=(0.070, 0.072, 0.076), low=(0.150, 0.150, 0.150), sides=(0.050, 0.055, 0.072), middle=(0.075, 0.085, 0.115), cover="vinyl", inlay="weave", quilt="along", manual=True, wheel=0.200),
         rim={"truck": 6, "inch": 0.560}, twin=True,
         wipers=(0.66, 0.02), wiper_length=0.56,
         wing=(END - 0.15, SIDES + 0.03), roof_load=(-0.15, 0.4), body_triangles=20000,

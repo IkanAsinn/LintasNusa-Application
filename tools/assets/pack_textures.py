@@ -63,6 +63,19 @@ ARRAYS = {
             ("bark_brown_02", (0.9, 0.9, 0.9)),
         ],
     ),
+    # Inside the cars. The colour comes from the parts, so all but the wood are grey.
+    "cabin": (
+        3,
+        1024,
+        [
+            ("Leather037", 0.5),
+            ("Fabric061", 0.5),
+            ("Fabric030", 0.5),
+            ("Carpet016", 0.5),
+            ("Wood048", (0.85, 0.75, 0.66)),
+            ("Metal009", 0.5),
+        ],
+    ),
 }
 
 
@@ -95,7 +108,8 @@ def layer(name, tint, size):
         rough, ao = arm[..., 1], arm[..., 0]
     else:
         rough = load(name, "*_Roughness.jpg", size=size)
-        ao = load(name, "*_AmbientOcclusion.jpg", size=size)
+        found = any((RAW / name).glob("*_AmbientOcclusion.jpg"))
+        ao = load(name, "*_AmbientOcclusion.jpg", size=size) if found else np.ones_like(rough)
     first = np.dstack([np.clip(color, 0, 1), height])
     second = np.dstack([normal[..., 0], normal[..., 1], rough, ao])
     return first, second

@@ -82,5 +82,35 @@
  "pachira_aquatica_01": {
   "site": "polyhaven",
   "kind": "model"
+ },
+ "Leather037": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Fabric061": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Fabric030": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Carpet016": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Wood048": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Metal009": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
  }
 }

@@ -233,7 +233,8 @@ class Design:
     rows: list = field(default_factory=lambda: [1.0])
     dash: float = 1.05
     dash_wide: float = 1.0
-    dark_seats: bool = False
+    # Materials and style of the cabin, see STANDARD in cabinkit.py.
+    cabin: dict = field(default_factory=dict)
     wiper_length: float = 0.55
     wipers: tuple = (0.58, 0.02)
 
@@ -727,8 +728,8 @@ def make_outside(d):
         foot = d.flank(h - 0.06, z - 0.03) - 0.02
         arm = capsule((foot, h - 0.055, z - 0.04), (x - 0.05, h - 0.045, z - 0.03), 0.022)
         o.add(mirrored(arm), (-x, h - 0.1, z - 0.1), (x, h, z + 0.03), 0.010, 500, DARK, 0.5)
-    glass = box((x, h, z + deep - 0.039), (wide - 0.016, tall - 0.016, 0.004), 0.003)
-    o.add(mirrored(glass), (-x - wide - 0.012, h - tall - 0.004, z + deep - 0.055), (x + wide + 0.012, h + tall + 0.004, z + deep - 0.025), 0.005, 400, (0.34, 0.36, 0.37), 0.02, 1.0)
+    glass = box((x, h, z + deep - 0.032), (wide - 0.016, tall - 0.016, 0.004), 0.003)
+    o.add(mirrored(glass), (-x - wide - 0.012, h - tall - 0.004, z + deep - 0.050), (x + wide + 0.012, h + tall + 0.004, z + deep - 0.015), 0.005, 400, (0.34, 0.36, 0.37), 0.02, 1.0)
     if d.more_outside:
         d.more_outside(d, o)
     o.make()
@@ -874,91 +875,13 @@ def make_lamps(d):
 
 
 def make_cabin(d):
-    """The cabin of make_car.py, moved to this car's seats and cut to its walls."""
-    c = Part(d, "Cabin")
-    body = d.body
-    leather = (0.045, 0.044, 0.046) if d.dark_seats else LEATHER
-    # In make_car.py the driver sits at (0.37, 0.045, 0.27).
-    sx, sh, sz = d.seat
-    move, dash_move = d.seat_move, d.dash_move
+    """The cabin of cabinkit.py, and the dials."""
+    import cabinkit
 
-    def add(f, low, high, cell, count, *finish, by=move, wide=1.0, gap=0.035, cut=True):
-        def g(p):
-            q = p - by
-            q = np.stack([q[:, 0] / wide, q[:, 1], q[:, 2]], 1)
-            v = f(q)
-            return np.maximum(v, body(p) + gap) if cut else v
-
-        size = np.array([wide, 1, 1])
-        c.add(g, np.array(low) * size + by, np.array(high) * size + by, cell, count, *finish)
-
-    w = d.dash_wide
-    core = box((0, 0.300, -0.70), (0.80, 0.150, 0.20), 0.07)
-    shelf = box((0, 0.405, -0.86), (0.82, 0.045, 0.28), 0.035)
-    # Over the dials, which are not stretched with the rest.
-    hx = sx / w
-    hood = box((hx, 0.468, -0.625), (0.185, 0.050, 0.115), 0.045)
-    face = box((hx, 0.445, -0.505), (0.150, 0.058, 0.050), 0.012)
-    add(minus(union(core, shelf, hood, r=0.05), face, r=0.012), (-0.9, 0.08, -1.16), (0.9, 0.56, -0.42), 0.012, 5200, DARK, 0.85, by=dash_move, wide=w)
-    add(box((-0.18, 0.335, -0.495), (0.52, 0.020, 0.020), 0.010), (-0.75, 0.29, -0.54), (0.40, 0.38, -0.45), 0.008, 700, GREY if d.dark_seats else (0.30, 0.19, 0.115), 0.35, by=dash_move, wide=w)
-    add(box((-0.02, 0.465, -0.545), (0.130, 0.078, 0.010), 0.010, turn=-0.12), (-0.17, 0.37, -0.59), (0.13, 0.56, -0.50), 0.006, 600, (0.012, 0.013, 0.015), 0.12, by=dash_move)
-    vents = [minus(box((x, 0.385, -0.500), (0.062, 0.027, 0.020), 0.008), *[box((x, 0.385 + dy, -0.49), (0.054, 0.0045, 0.03), 0.002) for dy in (-0.014, 0, 0.014)], r=0.002) for x in (-0.62, -0.235, 0.62)]
-    add(union(*vents), (-0.70, 0.34, -0.54), (0.70, 0.43, -0.47), 0.005, 2600, BLACK, 0.5, by=dash_move, wide=w)
-    add(union(*[cylinder((x, 0.255, -0.485), 2, 0.024, 0.020) for x in (-0.12, -0.02, 0.08)]), (-0.16, 0.22, -0.52), (0.12, 0.29, -0.45), 0.006, 700, GREY, 0.4, 0.4, by=dash_move)
-    console = union(box((0, 0.06, -0.08), (0.105, 0.125, 0.52), 0.04), box((0, 0.205, 0.26), (0.095, 0.045, 0.17), 0.035), r=0.03)
-    add(console, (-0.14, -0.12, -0.65), (0.14, 0.27, 0.50), 0.012, 1600, SOFT, 0.7)
-    lever = union(capsule((0, 0.17, -0.20), (0, 0.285, -0.215), 0.011), box((0, 0.305, -0.215), (0.022, 0.030, 0.026), 0.018), r=0.01)
-    add(union(lever, capsule((0.055, 0.19, -0.02), (0.055, 0.235, 0.13), 0.013)), (-0.05, 0.14, -0.28), (0.09, 0.36, 0.17), 0.006, 900, BLACK, 0.35)
-
-    def seat(x, z, w=0.245):
-        lean = 0.30
-        base = box((x, 0.045, z), (w, 0.075, 0.255), 0.06, turn=0.08)
-        rest = box((x, 0.40, z + 0.335), (w - 0.015, 0.33, 0.065), 0.055, turn=lean)
-        wings = [box((x + s * (w - 0.03), 0.36, z + 0.275), (0.045, 0.22, 0.060), 0.040, turn=lean) for s in (-1, 1)]
-        sides = [box((x + s * (w - 0.03), 0.095, z), (0.045, 0.055, 0.22), 0.040) for s in (-1, 1)]
-        head = box((x, 0.815, z + 0.452), (0.125, 0.085, 0.045), 0.040, turn=0.12)
-        return union(union(base, rest, *wings, *sides, r=0.03), head)
-
-    add(union(seat(-sx, 0.27), seat(sx, 0.27)), (-sx - 0.28, -0.06, -0.05), (sx + 0.28, 0.93, 0.85), 0.018, 5200, leather, 0.62)
-    posts = [capsule((x + s * 0.05, 0.68, 0.69), (x + s * 0.05, 0.79, 0.72), 0.007) for x in (-sx, sx) for s in (-1, 1)]
-    add(union(*posts), (-sx - 0.18, 0.65, 0.65), (sx + 0.18, 0.82, 0.75), 0.006, 400, CHROME, 0.2, 1.0)
-    for row in d.rows:
-        z = 0.27 + row
-        add(union(seat(-0.42, z), seat(0.42, z), seat(0.0, z + 0.01, 0.19)), (-0.72, -0.06, z - 0.31), (0.72, 0.93, z + 0.60), 0.022, 4200, leather, 0.62, gap=0.05)
-    floor = max(d.floor + 0.12, sh - 0.27)
-    c.add(lambda p: np.maximum(np.abs(p[:, 1] - floor) - 0.04, body(p) + 0.04), (-d.half, floor - 0.08, d.nose + 0.75), (d.half, floor + 0.08, d.end), 0.04, 800, BLACK, 0.95)
-    walls = [d.flank(sh + 0.19, sz - 0.25 + row) - 0.09 for row in [0] + [r for r in d.rows if r < 1.2]]
-    rests = [box((x, sh + 0.19, sz - 0.25 + row), (0.055, 0.030, 0.23), 0.025) for x, row in zip(walls, [0] + [r for r in d.rows if r < 1.2])]
-    c.add(lambda p: np.maximum(mirrored(union(*rests))(p), body(p) + 0.03), (-d.half, sh + 0.13, sz - 0.52), (d.half, sh + 0.25, sz + max([0] + d.rows)), 0.012, 1100, SOFT, 0.7)
-
-    # Hanging from the roof: mirror and visors, behind the top of the screen.
-    head = d.top - 0.095
-    zs = np.linspace(d.nose + 0.4, d.middle, 60)
-    roof = d.surface(1, 1, np.zeros(60), zs)
-    front = float(zs[np.argmax(roof > head - 0.02)])
-    mirror = union(box((0, head - 0.09, front + 0.05), (0.115, 0.032, 0.012), 0.012), capsule((0, head - 0.06, front + 0.045), (0, head, front + 0.06), 0.010), r=0.006)
-    c.add(mirror, (-0.14, head - 0.14, front), (0.14, head + 0.02, front + 0.10), 0.007, 600, BLACK, 0.4)
-    c.add(box((0, head - 0.09, front + 0.064), (0.106, 0.025, 0.002), 0.001), (-0.12, head - 0.13, front + 0.055), (0.12, head - 0.05, front + 0.075), 0.004, 200, (0.34, 0.36, 0.37), 0.02, 1.0)
-    # The front edge of the lining, along the top of the windscreen.
-    top = [(x, h) for x, h in d.screen[0] if h > sum(h for _, h in d.screen[0]) / len(d.screen[0])]
-    side = max(top)
-    crown = lambda x: np.interp(abs(x), *zip(*sorted(top)))
-    xs = np.linspace(-side[0], side[0], 13)
-    hs = np.array([crown(x) for x in xs]) - 0.004
-    skin = np.stack([xs, hs, d.front(xs, hs)], 1)
-    edge = skin - gradient(body, skin) * 0.030
-    hs = edge[:, 1]
-    c.add(union(*[capsule(p, q, 0.017) for p, q in zip(edge, edge[1:])]), (-side[0] - 0.03, hs.min() - 0.03, min(z for *_, z in edge) - 0.03), (side[0] + 0.03, hs.max() + 0.03, max(z for *_, z in edge) + 0.03), 0.010, 1400, (0.24, 0.23, 0.22), 0.95)
-    visors = union(*[box((x, head - 0.005, front + 0.20), (0.170, 0.008, 0.070), 0.007, turn=-0.08) for x in (-0.36, 0.36)])
-    tucked = lambda p: np.maximum(visors(p), body(p) + 0.04)
-    if tucked(np.array([[-0.36, head - 0.005, front + 0.20]]))[0] < 0:
-        c.add(tucked, (-0.56, head - 0.05, front + 0.10), (0.56, head + 0.04, front + 0.30), 0.007, 700, LIGHT, 0.9)
-    column = union(capsule((sx, 0.395, -0.52), (sx, 0.425, -0.42), 0.042), capsule((sx, 0.425, -0.445), (sx - 0.145, 0.445, -0.440), 0.008), capsule((sx, 0.425, -0.445), (sx + 0.145, 0.445, -0.440), 0.008), r=0.01)
-    add(column, (sx - 0.17, 0.33, -0.58), (sx + 0.17, 0.49, -0.36), 0.008, 900, BLACK, 0.5, by=dash_move)
-    if d.more_cabin:
-        d.more_cabin(d, c)
-    c.make()
-
+    part = lambda name, own=False: Part(d, name, own=own)
+    cabinkit.make_cabin(d, part)
+    cabinkit.make_wheel(d, part)
+    sx, dash_move = d.seat[0], d.dash_move
     dials = Part(d, "Dials")
     w, h, y, z = 0.140, 0.048, 0.447, -0.535
     p = np.array([(sx - w, y - h, z + 0.012), (sx + w, y - h, z + 0.012), (sx + w, y + h, z - 0.012), (sx - w, y + h, z - 0.012)]) + dash_move
@@ -1070,7 +993,6 @@ def make_cargo(d):
 
 def make_inside(d):
     make_cabin(d)
-    old.steering_wheel(lambda name: Part(d, name, own=True))
     old.wiper(d.wiper_length, lambda name: Part(d, name, own=True))
 
 
@@ -1091,16 +1013,20 @@ def work(name, step, out):
 
 
 def make(name, only=None):
+    """Runs the steps side by side, then writes one file. With "cabin" only the
+    cabin is new, and the other parts are those of the last time."""
     folder = ROOT / "assets/cars" / name
     folder.mkdir(parents=True, exist_ok=True)
+    kept = pathlib.Path(tempfile.gettempdir()) / "lintas-nusa-parts" / name
+    kept.mkdir(parents=True, exist_ok=True)
     steps = [s for s in STEPS if only is None or (s == "mask") == (only == "mask")]
+    files = [kept / s for s in steps]
+    todo = [(s, f) for s, f in zip(steps, files) if only != "cabin" or s == "inside" or not f.exists()]
     script = str(pathlib.Path(__file__).with_name("make_cars.py"))
-    with tempfile.TemporaryDirectory() as temporary:
-        files = [pathlib.Path(temporary) / s for s in steps]
-        jobs = [subprocess.Popen([sys.executable, script, name, "step", s, str(f)]) for s, f in zip(steps, files)]
-        if any([job.wait() for job in jobs]):
-            sys.exit(f"{name}: a step failed")
-        done = [pickle.loads(f.read_bytes()) for f in files]
+    jobs = [subprocess.Popen([sys.executable, script, name, "step", s, str(f)]) for s, f in todo]
+    if any([job.wait() for job in jobs]):
+        sys.exit(f"{name}: a step failed")
+    done = [pickle.loads(f.read_bytes()) for f in files]
     if only == "mask":
         return
     bpy.ops.wm.read_factory_settings(use_empty=True)

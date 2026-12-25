@@ -304,6 +304,7 @@ impl Atmosphere {
 
         let mut server = RenderingServer::singleton();
         server.global_shader_parameter_set("wetness", &self.wetness.to_variant());
+        server.global_shader_parameter_set("day_hour", &(self.hour as f32).to_variant());
         server.global_shader_parameter_set("night", &night.to_variant());
         let wind = 0.3 + 0.35 * self.now.dark + 0.4 * self.now.rain;
         server.global_shader_parameter_set("wind", &wind.to_variant());

@@ -1,5 +1,6 @@
 //! One vehicle on a floor under an open sky, to check models without the map.
 //! `res://scenes/showroom.tscn -- --vehicle=ID --out=/abs/prefix`
+//! `--inside` looks around the cabin instead of the outside.
 
 use crate::camera::View;
 use crate::car::Model;
@@ -23,6 +24,16 @@ const VIEWS: [View; 6] = [
     View::Around(35.0, 1.1, 1.35),
     View::Around(0.0, 0.6, 1.25),
     View::Cabin,
+];
+
+/// Where to look with `--inside`: from the eyes of the driver in metres, and
+/// the direction.
+const INSIDE: [([f32; 3], [f32; 3]); 5] = [
+    ([0.0, 0.0, 0.0], [-0.30, -0.30, -1.0]),
+    ([0.0, 0.0, 0.0], [-0.42, -0.85, -0.62]),
+    ([0.0, 0.0, 0.0], [0.75, -0.75, -0.55]),
+    ([0.0, 0.0, 0.0], [-1.0, -0.45, -0.10]),
+    ([-0.35, 0.02, -0.35], [0.12, -0.45, 1.0]),
 ];
 
 #[derive(GodotClass)]
@@ -89,10 +100,13 @@ impl INode3D for Showroom {
             return;
         };
         let shot = (self.frame / SETTLE) as usize;
-        let Some(view) = VIEWS.get(shot) else {
+        let inside = argument("inside").is_some();
+        let views = if inside { INSIDE.len() } else { VIEWS.len() };
+        if shot >= views {
             self.base().get_tree().quit();
             return;
-        };
+        }
+        let view = if inside { &View::Cabin } else { &VIEWS[shot] };
         if let Model::Bike(bike) = model {
             bike.first_person(!matches!(view, View::Around(..)));
         }
@@ -107,6 +121,11 @@ impl INode3D for Showroom {
                     middle,
                     42.0,
                 )
+            }
+            _ if inside => {
+                let (from, to) = INSIDE[shot];
+                let eye = fit.eyes + Vec3::from(from);
+                (eye, eye + Vec3::from(to), 68.0)
             }
             _ if fit.eyes.x < 0.1 => (fit.eyes, fit.eyes + Vec3::new(0.0, -0.40, -1.0), 82.0),
             _ => (fit.eyes, fit.eyes + Vec3::new(-0.25, -0.16, -1.0), 82.0),

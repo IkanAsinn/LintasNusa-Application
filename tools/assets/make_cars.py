@@ -1,6 +1,6 @@
 """Makes the cars of tools/assets/cars into godot/assets/cars/NAME.
 
-    python tools/assets/make_cars.py NAME [mask|model]
+    python tools/assets/make_cars.py NAME [mask|model|cabin]
     python tools/assets/make_cars.py all
 
 Needs Blender as a Python module (bpy), numpy, scipy, scikit-image and Pillow.

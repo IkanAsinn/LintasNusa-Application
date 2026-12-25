@@ -25,8 +25,9 @@ def outside(d, o):
     o.add(union(*bars), (-0.66, 0.66, z - 0.03), (0.66, 1.04, z + 0.04), 0.009, 2200, DARK, 0.5)
 
 
-def cabin(d, c):
+def cabin(d, k):
     """Rows of high-backed seats on a raised floor."""
+    c = k.part
     cloth = (0.035, 0.055, 0.110)
     for z in np.arange(-0.10, 8.9, 0.86):
         seats = []
@@ -104,7 +105,8 @@ def design():
         badge=(0, 1.200, 0.160),
         mirror=(1.200, 2.540, -2.46),
         plates=(0.480, 0.600), exhaust=[(-0.90, 0.440, 0.050)],
-        seat=(0.72, 1.130, -1.05), rows=[], dash=1.500, dash_wide=1.30, dark_seats=True,
+        seat=(0.72, 1.130, -1.05), rows=[], dash=1.500, dash_wide=1.30,
+        cabin=dict(style="coach", trim=(0.045, 0.045, 0.048), low=(0.130, 0.130, 0.132), sides=(0.035, 0.040, 0.055), middle=(0.035, 0.055, 0.110), cover="weave", inlay="weave", quilt="across", manual=True, wheel=0.215),
         rim={"steel": True, "inch": 0.60}, twin=True,
         wipers=(0.98, 0.04), wiper_length=0.86,
         wing=(8.95, 3.500), roof_load=(1.40, 2.8), body_triangles=26000,

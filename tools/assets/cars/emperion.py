@@ -82,6 +82,7 @@ def design():
         mirror=(1.095, 1.265, 0.72), fin=(3.45,),
         plates=(0.730, 0.880), exhaust=[(0.66, 0.445, 0.035), (-0.66, 0.445, 0.035)],
         seat=(0.42, 0.80, 1.54), rows=[1.05], dash=1.165, dash_wide=1.10,
+        cabin=dict(style="modern", trim="wood", dark=(0.030, 0.024, 0.021), low=(0.340, 0.270, 0.195), sides=(0.400, 0.320, 0.235), middle=(0.400, 0.320, 0.235), cover="leather", inlay="leather", quilt="across", thread=(0.30, 0.19, 0.11), carpet=(0.110, 0.085, 0.062)),
         rim={"spokes": 7, "fork": 0.034, "wide": 0.013, "dish": 0.030, "inch": 0.74},
         wipers=(0.64, 0.02), wiper_length=0.60,
         wing=(3.88, 1.800), roof_load=(2.20, 3.55), body_triangles=28000,

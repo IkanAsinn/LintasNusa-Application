@@ -11,7 +11,7 @@ use godot::classes::image::Format;
 use godot::classes::{
     BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, MeshInstance3D,
     OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
-    StandardMaterial3D, Texture2D, Texture2DArray,
+    StandardMaterial3D, Texture2D, TextureLayered,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -73,6 +73,8 @@ pub struct CarModel {
     pub tandem: f32,
     steering_rim: Gd<Node3D>,
     dials: Gd<MeshInstance3D>,
+    /// Symbols on the switches light up with the lamps.
+    inside: Gd<ShaderMaterial>,
     glass: Gd<MeshInstance3D>,
     wipers: [Gd<Node3D>; 2],
     /// Where the wipers sit, how long they are, and what they wipe.
@@ -398,9 +400,21 @@ impl CarModel {
         lining.set_shader_parameter("lining", &true.to_variant());
         place("Lining", &lining);
         let parts = material("car_part");
-        for name in ["Outside", "Housings", "Cabin"] {
+        for name in ["Outside", "Housings"] {
             place(name, &parts);
         }
+        let inside = textured("car_cabin", "print", "cabin");
+        for (name, file) in [
+            ("cloth_color", "cabin_color"),
+            ("cloth_detail", "cabin_detail"),
+        ] {
+            let cloths = load::<TextureLayered>(&format!("res://assets/textures/{file}.webp"));
+            inside
+                .clone()
+                .set_shader_parameter(name, &cloths.to_variant());
+        }
+        // Its own shadow would be mostly dots: the map is too coarse for it.
+        place("Cabin", &inside).set_cast_shadows_setting(ShadowCastingSetting::OFF);
         // The body behind the cab of a truck.
         let cargo = scene.has_node("Cargo").then(|| {
             let mut m = material("car_cargo");
@@ -410,7 +424,7 @@ impl CarModel {
                 ("wood_color", "building_color"),
                 ("wood_detail", "building_detail"),
             ] {
-                let boards = load::<Texture2DArray>(&format!("res://assets/textures/{file}.webp"));
+                let boards = load::<TextureLayered>(&format!("res://assets/textures/{file}.webp"));
                 m.set_shader_parameter(name, &boards.to_variant());
             }
             m.set_shader_parameter("ground", &fit.ground.to_variant());
@@ -473,7 +487,9 @@ impl CarModel {
         let mut steering_wheel = Node3D::new_alloc();
         steering_wheel.set_position(crate::convert::to_godot(fit.steering_wheel));
         steering_wheel.set_rotation(Vector3::new(-0.42, 0.0, 0.0));
-        let steering_rim = under(&mut steering_wheel, "SteeringWheel").upcast();
+        let mut steering_rim = under(&mut steering_wheel, "SteeringWheel");
+        steering_rim.set_material_override(&inside.clone().upcast::<Material>());
+        let steering_rim = steering_rim.upcast();
         root.add_child(&steering_wheel);
 
         let rims = material("car_part");
@@ -631,6 +647,7 @@ impl CarModel {
             tandem: fit.tandem,
             steering_rim,
             dials,
+            inside,
             glass,
             wipers,
             wiper_at: fit.wipers,
@@ -739,6 +756,8 @@ impl CarModel {
 
     pub fn set_dials(&mut self, speed_kmh: f32, rpm: f32, lit: bool) {
         show_dials(&mut self.dials, speed_kmh, rpm, lit);
+        self.inside
+            .set_shader_parameter("lit", &f32::from(u8::from(lit)).to_variant());
     }
 
     pub fn set_lights(&mut self, lights: Lights, daylight: bool) {

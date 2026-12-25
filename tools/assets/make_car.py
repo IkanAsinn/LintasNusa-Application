@@ -13,6 +13,7 @@ side, front, back and top, and cut out by the shader.
 
 import pathlib
 import sys
+import types
 
 import bpy
 import numpy as np
@@ -546,56 +547,25 @@ DASH_TOP = 0.475
 
 
 def cabin():
-    c = Part("Cabin")
-    # Dashboard with a hood over the instruments and a screen in the middle.
-    core = box((0, 0.300, -0.70), (0.74, 0.150, 0.20), 0.07)
-    shelf = box((0, 0.405, -0.80), (0.76, 0.045, 0.22), 0.035)
-    hood = box((0.37, 0.468, -0.625), (0.185, 0.050, 0.115), 0.045)
-    face = box((0.37, 0.445, -0.505), (0.150, 0.058, 0.050), 0.012)
-    dash = minus(union(core, shelf, hood, r=0.05), face, r=0.012)
-    inside = lambda f, gap=0.05: (lambda p: np.maximum(f(p), body(p) + gap))
-    c.add(inside(dash), (-0.85, 0.08, -1.05), (0.85, 0.56, -0.42), 0.012, 5200, DARK, 0.85)
-    trim = box((-0.18, 0.335, -0.495), (0.52, 0.020, 0.020), 0.010)
-    c.add(trim, (-0.75, 0.29, -0.54), (0.40, 0.38, -0.45), 0.008, 700, (0.30, 0.19, 0.115), 0.35)
-    screen = box((-0.02, 0.465, -0.545), (0.130, 0.078, 0.010), 0.010, turn=-0.12)
-    c.add(screen, (-0.17, 0.37, -0.59), (0.13, 0.56, -0.50), 0.006, 600, (0.012, 0.013, 0.015), 0.12)
-    vents = [minus(box((x, 0.385, -0.500), (0.062, 0.027, 0.020), 0.008), *[box((x, 0.385 + dy, -0.49), (0.054, 0.0045, 0.03), 0.002) for dy in (-0.014, 0, 0.014)], r=0.002) for x in (-0.62, -0.235, 0.62)]
-    c.add(union(*vents), (-0.70, 0.34, -0.54), (0.70, 0.43, -0.47), 0.005, 2600, BLACK, 0.5)
-    knobs = [cylinder((x, 0.255, -0.485), 2, 0.024, 0.020) for x in (-0.12, -0.02, 0.08)]
-    c.add(union(*knobs), (-0.16, 0.22, -0.52), (0.12, 0.29, -0.45), 0.006, 700, GREY, 0.4, 0.4)
-    # Console with a gear lever and handbrake.
-    console = union(box((0, 0.06, -0.08), (0.105, 0.125, 0.52), 0.04), box((0, 0.205, 0.26), (0.095, 0.045, 0.17), 0.035), r=0.03)
-    c.add(console, (-0.14, -0.12, -0.65), (0.14, 0.27, 0.50), 0.012, 1600, SOFT, 0.7)
-    lever = union(capsule((0, 0.17, -0.20), (0, 0.285, -0.215), 0.011), box((0, 0.305, -0.215), (0.022, 0.030, 0.026), 0.018), r=0.01)
-    c.add(union(lever, capsule((0.055, 0.19, -0.02), (0.055, 0.235, 0.13), 0.013)), (-0.05, 0.14, -0.28), (0.09, 0.36, 0.17), 0.006, 900, BLACK, 0.35)
-    # Seats.
-    def seat(x, z, w=0.245):
-        lean = 0.30
-        base = box((x, 0.045, z), (w, 0.075, 0.255), 0.06, turn=0.08)
-        rest = box((x, 0.40, z + 0.335), (w - 0.015, 0.33, 0.065), 0.055, turn=lean)
-        wings = [box((x + s * (w - 0.03), 0.36, z + 0.275), (0.045, 0.22, 0.060), 0.040, turn=lean) for s in (-1, 1)]
-        sides = [box((x + s * (w - 0.03), 0.095, z), (0.045, 0.055, 0.22), 0.040) for s in (-1, 1)]
-        head = box((x, 0.815, z + 0.452), (0.125, 0.085, 0.045), 0.040, turn=0.12)
-        return union(union(base, rest, *wings, *sides, r=0.03), head)
-    c.add(union(seat(-0.37, 0.27), seat(0.37, 0.27)), (-0.65, -0.06, -0.05), (0.65, 0.93, 0.85), 0.018, 5200, LEATHER, 0.62)
-    c.add(union(seat(-0.42, 1.06), seat(0.42, 1.06), seat(0.0, 1.07, 0.19)), (-0.72, -0.06, 0.75), (0.72, 0.93, 1.65), 0.022, 4200, LEATHER, 0.62)
-    posts = [capsule((x + s * 0.05, 0.68, z + 0.42), (x + s * 0.05, 0.79, z + 0.45), 0.007) for x, z in ((-0.37, 0.27), (0.37, 0.27)) for s in (-1, 1)]
-    c.add(union(*posts), (-0.45, 0.65, 0.65), (0.45, 0.82, 0.75), 0.006, 400, CHROME, 0.2, 1.0)
-    # Floor.
-    c.add(inside(box((0, -0.16, 0.55), (0.80, 0.06, 1.55), 0.02), 0.04), (-0.85, -0.25, -1.05), (0.85, -0.08, 2.15), 0.04, 700, BLACK, 0.95)
-    # Door panels: armrest and a handle.
-    rests = [box((0.775, 0.235, z), (0.055, 0.030, 0.23), 0.025) for z in (0.02, 0.88)]
-    c.add(inside(mirrored(union(*rests)), 0.03), (-0.88, 0.18, -0.25), (0.88, 0.29, 1.15), 0.012, 1100, SOFT, 0.7)
-    # Mirror, sun visors, pillar grip.
-    mirror = union(box((0, 0.905, -0.300), (0.115, 0.032, 0.012), 0.012), capsule((0, 0.93, -0.31), (0, 0.985, -0.285), 0.010), r=0.006)
-    c.add(mirror, (-0.14, 0.85, -0.35), (0.14, 1.0, -0.26), 0.007, 600, BLACK, 0.4)
-    c.add(box((0, 0.905, -0.286), (0.106, 0.025, 0.002), 0.001), (-0.12, 0.87, -0.295), (0.12, 0.94, -0.28), 0.004, 200, (0.34, 0.36, 0.37), 0.02, 1.0)
-    visors = [box((x, 0.985, -0.110), (0.170, 0.008, 0.070), 0.007, turn=-0.08) for x in (-0.36, 0.36)]
-    c.add(union(*visors), (-0.56, 0.95, -0.2), (0.56, 1.02, 0.0), 0.007, 700, LIGHT, 0.9)
-    # Column and stalks.
-    column = union(capsule((0.37, 0.395, -0.52), (0.37, 0.425, -0.42), 0.042), capsule((0.37, 0.425, -0.445), (0.225, 0.445, -0.440), 0.008), capsule((0.37, 0.425, -0.445), (0.515, 0.445, -0.440), 0.008), r=0.01)
-    c.add(column, (0.20, 0.33, -0.58), (0.54, 0.49, -0.36), 0.008, 900, BLACK, 0.5)
-    c.make()
+    """The cabin of cabinkit.py in the axes of this car."""
+    import cabinkit
+
+    def along(axis, sign, a, b):
+        a, b = np.broadcast_arrays(np.asarray(a, float), np.asarray(b, float))
+        out = np.reshape([surface(axis, sign, u, v) for u, v in zip(a.ravel(), b.ravel())], a.shape)
+        return out if out.shape else float(out)
+
+    car = types.SimpleNamespace(
+        body=body, surface=along, flank=lambda h, z: along(0, 1, h, z), front=lambda x, h: along(2, -1, x, h),
+        half=0.92, nose=-2.32, end=2.26, middle=0.3, floor=-0.36, belt=0.45, top=1.10,
+        screen=([(0.0, 0.42), (0.70, 0.42), (0.58, 0.955), (0.0, 0.975)],),
+        axles=(FRONT, REAR), arch=ARCH, track=1.56, wheel_r=HUB, wheel_w=0.25,
+        seat=(0.37, 0.045, 0.27), rows=[0.79], seat_move=(0, 0, 0), dash_move=(0, 0, 0), dash_wide=1.0, more_cabin=None,
+        cabin=dict(style="modern", trim="wood", dark=(0.050, 0.047, 0.044), low=(0.085, 0.074, 0.062), sides=(0.115, 0.078, 0.052), middle=(0.125, 0.086, 0.058), cover="leather", inlay="leather", thread=(0.55, 0.42, 0.28)),
+    )
+    part = lambda name, own=False: Part(name)
+    cabinkit.make_cabin(car, part)
+    cabinkit.make_wheel(car, part)
 
     # The dial plate is drawn by the shader: u and v run over its face.
     dials = Part("Dials")
@@ -604,20 +574,7 @@ def cabin():
     dials.raw(p, [(0, 1, 2), (0, 2, 3)], np.tile((0, 0.24, 0.97), (4, 1)), uv=[(0, 0), (1, 0), (1, 1), (0, 1)])
     dials.make()
 
-    steering_wheel()
     wiper()
-
-
-def steering_wheel(part=Part):
-    wheel = part("SteeringWheel")
-    ring = torus((0, 0, 0), 2, 0.182, 0.0155)
-    spokes = union(box((0, -0.004, 0.0), (0.175, 0.016, 0.009), 0.007), box((0, -0.09, 0.0), (0.020, 0.085, 0.009), 0.007), r=0.02)
-    pad = box((0, -0.010, 0.012), (0.075, 0.058, 0.026), 0.022)
-    size = ((-0.21, -0.21, -0.04), (0.21, 0.21, 0.05))
-    wheel.add(ring, *size, 0.006, 2600, (0.040, 0.038, 0.036), 0.55)
-    wheel.add(spokes, *size, 0.006, 1100, (0.30, 0.30, 0.31), 0.35, 0.8)
-    wheel.add(pad, *size, 0.006, 900, DARK, 0.7)
-    wheel.make()
 
 
 def wiper(length=0.55, new=Part):

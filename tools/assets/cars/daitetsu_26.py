@@ -219,8 +219,9 @@ def cargo(d, c):
     shade(c)
 
 
-def cabin(d, c):
+def cabin(d, k):
     """Raised floor over the wheels, a bunk behind the seats, and its curtain."""
+    c = k.part
     under = box((0, 1.265, -0.05), (1.15, 0.050, 0.86), 0.02)
     c.add(lambda p: np.maximum(under(p), d.body(p) + 0.035), (-1.2, 1.2, -0.70), (1.2, 1.34, 0.76), 0.035, 500, BLACK, 0.95)
     bunk = union(box((0, 1.56, 0.605), (1.02, 0.045, 0.110), 0.04), box((0, 1.43, 0.610), (1.02, 0.09, 0.10), 0.02))
@@ -298,7 +299,8 @@ def design():
         badge=(0, 1.215, 0.150),
         mirror=(1.385, 2.190, -0.985), mirror_half=(0.105, 0.225, 0.070), mirror_arm=False,
         plates=(0.690, 1.030), plates_out=(0.014, 0.0),
-        seat=(0.560, 1.420, -0.030), rows=[], dash=1.745, dash_wide=1.22, dark_seats=True,
+        seat=(0.560, 1.420, -0.030), rows=[], dash=1.745, dash_wide=1.22,
+        cabin=dict(style="work", trim=(0.050, 0.050, 0.053), dark=(0.060, 0.062, 0.066), low=(0.165, 0.160, 0.150), sides=(0.045, 0.045, 0.048), middle=(0.060, 0.080, 0.120), cover="vinyl", inlay="weave", quilt="across", manual=True, wheel=0.215),
         rim={"truck": 10, "inch": 0.530}, twin=True,
         wipers=(0.84, 0.02), wiper_length=0.70,
         wing=(END - 0.15, TOP), roof_load=(-0.05, 0.4), body_triangles=20000,

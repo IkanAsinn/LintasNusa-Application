@@ -86,6 +86,7 @@ def design():
         plates=(0.470, 0.750),
         exhaust=[(0.55, 0.285, 0.022)],
         seat=(0.36, 0.59, 1.40), rows=[0.82, 1.55], dash=1.000, dash_wide=0.92,
+        cabin=dict(style="modern", trim="brushed", sides=(0.050, 0.050, 0.054), middle=(0.120, 0.122, 0.130), cover="weave", inlay="weave", quilt="along", low=(0.080, 0.078, 0.074)),
         rim={"spokes": 8, "fork": 0.0, "wide": 0.013, "dish": 0.035, "inch": 0.68},
         wipers=(0.54, 0.02), wiper_length=0.52,
         wing=(3.18, 1.625), roof_load=(1.95, 2.95),

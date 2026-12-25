@@ -13,6 +13,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Enam lukisan bak truk | `godot/assets/cars/tailgates/` | Dilukis untuk proyek ini dengan `tools/assets/tailgates.py`. Gambar dan kata-katanya buatan sendiri | Proyek Lintas Nusa | CC0 |
 | Lukisan dan tulisan di bak truk | `art.webp` di kedua folder itu | Digambar kode, `tools/assets/truckart.py`. Hurufnya DejaVu Serif Bold dan DejaVu Sans Bold | Proyek Lintas Nusa; font: lisensi Bitstream Vera/DejaVu | CC0 untuk gambarnya |
 | Motor Suzume 125, Raiko 250RR, Ryujin 1000RR, dan pengendaranya | `godot/assets/cars/` | Dibuat untuk proyek ini dengan `tools/assets/make_bikes.py`, `bikekit.py`, dan `bikes/` | Proyek Lintas Nusa | CC0 |
+| Kabin semua mobil, bus, dan truk; layar, radio, tombol, dan tulisan di dalamnya | `godot/assets/cars/`, `godot/assets/car/cabin.webp` | Dibuat untuk proyek ini dengan `tools/assets/cabinkit.py` dan `cabin_print.py` | Proyek Lintas Nusa | CC0 |
 | Instrumen, jarum, sorot lampu, plat nomor (nomor karangan, kode LN) | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Sayap, knalpot, isi atap, bemper, dan hiasan garasi | `godot/assets/car/parts.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_parts.py` | Proyek Lintas Nusa | CC0 |
 | Rumah, ruko, aula, bengkel, kios, warung, pos ronda, pagar, bangku, lampu jalan, tiang listrik, papan nama dan spanduk fiktif | `godot/assets/buildings/buildings.glb`, `prints.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
@@ -56,7 +57,7 @@ Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyata
 
 ## Bahan dari luar
 
-Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di repo sudah diolah: diperkecil, disatukan ke texture array, dan warnanya disesuaikan. Bahan mentahnya ada di `data/raw/assets` (tidak masuk Git) dan bisa diunduh lagi dengan `tools/assets/fetch.py`.
+Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026, bahan kabin pada 25 Desember 2026. File di repo sudah diolah: diperkecil, disatukan ke texture array, dan warnanya disesuaikan. Bahan mentahnya ada di `data/raw/assets` (tidak masuk Git) dan bisa diunduh lagi dengan `tools/assets/fetch.py`.
 
 | Nama | Dipakai di | Sumber | Pembuat | Lisensi |
 |---|---|---|---|---|
@@ -81,6 +82,12 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026. File di 
 | bark_brown_02 | `godot/assets/textures/bark_*.webp` | [polyhaven.com/a/bark_brown_02](https://polyhaven.com/a/bark_brown_02) | Rob Tuytel | CC0 |
 | shrub_04 | `godot/assets/plants/foliage_*.webp` | [polyhaven.com/a/shrub_04](https://polyhaven.com/a/shrub_04) | Rico Cilliers | CC0 |
 | pachira_aquatica_01 | `godot/assets/plants/foliage_*.webp` | [polyhaven.com/a/pachira_aquatica_01](https://polyhaven.com/a/pachira_aquatica_01) | Rob Tuytel, Rico Cilliers | CC0 |
+| Leather037 | `godot/assets/textures/cabin_*.webp` | [ambientcg.com/a/Leather037](https://ambientcg.com/a/Leather037) | ambientCG (Lennart Demes) | CC0 |
+| Fabric061 | `godot/assets/textures/cabin_*.webp` | [ambientcg.com/a/Fabric061](https://ambientcg.com/a/Fabric061) | ambientCG (Lennart Demes) | CC0 |
+| Fabric030 | `godot/assets/textures/cabin_*.webp` | [ambientcg.com/a/Fabric030](https://ambientcg.com/a/Fabric030) | ambientCG (Lennart Demes) | CC0 |
+| Carpet016 | `godot/assets/textures/cabin_*.webp` | [ambientcg.com/a/Carpet016](https://ambientcg.com/a/Carpet016) | ambientCG (Lennart Demes) | CC0 |
+| Wood048 | `godot/assets/textures/cabin_*.webp` | [ambientcg.com/a/Wood048](https://ambientcg.com/a/Wood048) | ambientCG (Lennart Demes) | CC0 |
+| Metal009 | `godot/assets/textures/cabin_*.webp` | [ambientcg.com/a/Metal009](https://ambientcg.com/a/Metal009) | ambientCG (Lennart Demes) | CC0 |
 
 ## Catatan
 

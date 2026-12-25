@@ -80,7 +80,8 @@ def design():
         badge=(0, 0.655, 0.065),
         mirror=(0.960, 1.010, 0.66), fin=(2.62,),
         plates=(0.350, 0.632), exhaust=[(0.60, 0.270, 0.036), (-0.60, 0.270, 0.036)],
-        seat=(0.37, 0.415, 1.62), rows=[0.88], dash=0.905, dash_wide=0.96, dark_seats=True,
+        seat=(0.37, 0.415, 1.62), rows=[0.88], dash=0.905, dash_wide=0.96,
+        cabin=dict(style="sport", trim="gloss", sides=(0.036, 0.036, 0.038), middle=(0.030, 0.030, 0.032), cover="leather", inlay="weave", quilt="along", thread=(0.55, 0.015, 0.012), manual=True),
         rim={"spokes": 5, "fork": 0.040, "wide": 0.014, "dish": 0.030, "inch": 0.74},
         wing=(3.42, 1.030), roof_load=(1.95, 2.35),
     )

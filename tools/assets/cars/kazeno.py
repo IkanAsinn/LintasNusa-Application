@@ -83,7 +83,8 @@ def design():
         rails=(0.575, 1.35, 2.85),
         mirror=(1.005, 1.165, 0.68), fin=(2.90,),
         plates=(0.560, 0.835), exhaust=[(0.56, 0.385, 0.030), (-0.56, 0.385, 0.030)],
-        seat=(0.375, 0.70, 1.48), rows=[0.90], dash=1.075, dark_seats=True,
+        seat=(0.375, 0.70, 1.48), rows=[0.90], dash=1.075,
+        cabin=dict(style="modern", trim="gloss", sides=(0.040, 0.038, 0.038), middle=(0.046, 0.043, 0.042), cover="leather", inlay="leather", quilt="across", thread=(0.36, 0.15, 0.05), low=(0.050, 0.046, 0.044)),
         rim={"spokes": 5, "fork": 0.052, "wide": 0.015, "dish": 0.040, "inch": 0.71},
         wing=(3.12, 1.590), roof_load=(2.05, 2.95),
     )
