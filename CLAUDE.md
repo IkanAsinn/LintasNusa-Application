@@ -16,6 +16,7 @@ godot --path godot                            # main
 # Ruas asli. `fetch --source data/X` mengunduh bahannya ke data/raw. --start=LAT,LON memilih titik mulai.
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
 cargo run --release -p map-builder -- build --source data/merak --out data/build/merak   # Merak sampai Jakarta, ujung feri di Jawa
+cargo run --release -p map-builder -- build --source data/java --out data/build/java   # semua tol dan jalan nasional, 30 menit, RAM 9 GB. Sama untuk data/sumatra, 55 menit
 cargo test --release -p map-builder --test real_region -- --ignored   # memeriksa peta jadi di data/build, jadi bangun ulang dulu
 godot --path godot -- --map=../data/build/bakauheni
 # Tes di engine, masing-masing sekitar 20 detik. Boleh dijalankan bersamaan.

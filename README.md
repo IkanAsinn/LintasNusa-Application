@@ -110,7 +110,7 @@ godot --path godot -- --map=../data/build/merak --start=-6.201728,106.499775
 
 Dua peta ini berisi semua jalan tol dan jalan nasional di masing-masing pulau: Trans Jawa, Pantura, jalur selatan, Lintas Sumatera, dan tol Trans Sumatera yang sudah ada di OpenStreetMap. Jalan yang lebih kecil hanya ada di peta di atas. Keduanya terhubung lewat feri Merak-Bakauheni. Kamu bisa membangun salah satu saja, tetapi feri butuh dua-duanya.
 
-Siapkan RAM 16 GB dan ruang disk kira-kira 10 GB. Jawa butuh sekitar 30 menit di 4 inti. Unduh dan bangun Jawa:
+Siapkan RAM 16 GB dan ruang disk kira-kira 10 GB. Jawa butuh sekitar 30 menit di 4 inti, Sumatera sekitar 55 menit. Tutup program besar lain dulu. Unduh dan bangun Jawa:
 
 ```bash
 cargo run --release -p map-builder -- fetch --source data/java

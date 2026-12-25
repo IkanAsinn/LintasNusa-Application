@@ -163,6 +163,30 @@ checks!(
     0.03,
     JAVA
 );
+const SUMATRA: [(&str, usize); 6] = [
+    ("clearance", 91),
+    ("lane bumps", 35),
+    ("lane ground", 6),
+    ("lane walls", 7),
+    ("roadside", 3),
+    ("village", 2),
+];
+checks!(
+    sumatra,
+    [
+        "lampung.osm.pbf",
+        "south_sumatra.osm.pbf",
+        "bengkulu.osm.pbf",
+        "jambi.osm.pbf",
+        "west_sumatra.osm.pbf",
+        "riau.osm.pbf",
+        "north_sumatra.osm.pbf",
+        "aceh.osm.pbf"
+    ],
+    3.0,
+    0.03,
+    SUMATRA
+);
 checks!(sitinjau, ["sitinjau-lauik.osm.gz"], 3.0, 0.05, []);
 
 /// Both ferry ports, with the land some kilometres around them.
