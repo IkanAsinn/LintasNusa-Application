@@ -665,3 +665,12 @@ Pemain bertanya apakah bisa keluar lalu melanjutkan lagi nanti. Sekarang bisa, t
 - **Hanya satu simpanan.** Perjalanan baru menggantikannya setelah mobil berjarak 500 m dari tempat mulai, atau setelah menyeberang. Jadi mencoba tempat lain sebentar tidak menghapus perjalanan lama. Slot tambahan bisa menyusul kalau dibutuhkan.
 - **File teks** `journey.toml` di folder data pemain. Ditulis ke file lain dulu lalu diganti namanya, supaya simpanan lama tetap utuh kalau game mati saat menulis. File yang rusak dianggap tidak ada.
 - Autopilot dan game yang dibuka dengan `--map` atau `--start` tidak menyimpan apa pun.
+
+## D81. Pesisir selatan Jawa disambung dengan jalan provinsi
+
+Peta seluruh pulau hanya mengambil jalan tol dan jalan nasional (D69). Bagian yang tidak tersambung ke jaringan terbesar tidak dibuat. Di Jawa itu membuang 265 km, dan laporan build hanya menyebut jumlahnya.
+
+- **Laporan kini menyebut letaknya.** Ternyata 262 km di antaranya adalah tiga penggal Jalan Lintas Selatan: Kebumen sampai Parangtritis, Tulungagung sampai Blitar, dan Malang selatan.
+- **Penyambungnya didaftar di `data/java/overrides.toml`**, dengan `class = "secondary"`. Dipilih dari jalan terpendek di OSM antara tiap penggal dan jaringan utama. Mengambil semua jalan provinsi akan jauh memperbesar peta.
+- **Di Sumatera** yang terlepas adalah jalan di Nias, Simeulue, dan Mentawai. Itu memang pulau lain, jadi tetap tidak dibuat.
+- **Sisa lubang di jembatan Depok.** Aturan "ujung lurus" dari D78 hanya berlaku untuk potongan jalan paling ujung. Jalan yang lebih lebar daripada panjang potongannya masih dianggap ada di belakang ujungnya lewat potongan kedua, jadi lubang di situ dikira beraspal. Sekarang tiap potongan berakhir lurus.

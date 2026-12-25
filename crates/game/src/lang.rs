@@ -210,6 +210,10 @@ const WORDS: &[(&str, &str)] = &[
     ("Pelabuhan Bakauheni", "Port of Bakauheni"),
     ("Tol Cisumdawu", "Cisumdawu toll road"),
     ("Kutoarjo, jalur selatan", "Kutoarjo, southern route"),
+    (
+        "Parangtritis, pesisir selatan",
+        "Parangtritis, southern coast",
+    ),
     ("Tegal, Pantura", "Tegal, north coast road"),
     ("Keluar dari game", "Quit the game"),
     ("Lalu lintas: {}", "Traffic: {}"),
