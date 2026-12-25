@@ -1,7 +1,7 @@
 //! The car as it is drawn. Models come from `tools/assets/make_car.py` and
 //! `tools/assets/carkit.py`.
 
-use crate::custom::{Look, Slot};
+use crate::custom::{Look, Slot, TAILGATES};
 use crate::vehicles::{self, Extras, Fit, Screen};
 use glam::{Vec2, Vec3};
 use godot::classes::base_material_3d::{CullMode, ShadingMode};
@@ -225,6 +225,19 @@ pub fn head_beam() -> Gd<SpotLight3D> {
     beam
 }
 
+/// A tailgate wider than this many times its height gets the low picture.
+const LOW_GATE: f32 = 2.5;
+
+fn tailgate(name: &str, shape: &str) -> Option<Gd<Texture2D>> {
+    load::<Texture2D>(&format!("res://assets/cars/tailgates/{name}_{shape}.webp"))
+}
+
+/// All pictures of the garage. Who keeps them spares others the reading.
+pub fn tailgates() -> Vec<Gd<Texture2D>> {
+    let shapes = |name: &'static str| ["high", "low"].map(|shape| tailgate(name, shape));
+    TAILGATES.into_iter().flat_map(shapes).flatten().collect()
+}
+
 /// The paint of the garage on one material.
 pub fn coat_look(m: &mut Gd<ShaderMaterial>, look: &Look) {
     let number = |slot: Slot| (look.get(slot) as i64).to_variant();
@@ -232,6 +245,18 @@ pub fn coat_look(m: &mut Gd<ShaderMaterial>, look: &Look) {
     m.set_shader_parameter("accent", &rgb(look, Slot::Accent));
     m.set_shader_parameter("finish", &number(Slot::Finish));
     m.set_shader_parameter("pattern", &number(Slot::Pattern));
+    // Only the body behind the cab of a truck has a tailgate.
+    if let Ok(part) = m.get_shader_parameter("gate").try_to::<Vector2>() {
+        let shape = if part.x > part.y * LOW_GATE {
+            "low"
+        } else {
+            "high"
+        };
+        let name = look.get(Slot::Tailgate).checked_sub(1);
+        let picture = name.and_then(|i| tailgate(TAILGATES[i], shape));
+        m.set_shader_parameter("repainted", &picture.is_some().to_variant());
+        m.set_shader_parameter("tailgate", &picture.to_variant());
+    }
 }
 
 pub fn rim_look(m: &mut Gd<ShaderMaterial>, look: &Look) {
@@ -389,6 +414,8 @@ impl CarModel {
                 m.set_shader_parameter(name, &boards.to_variant());
             }
             m.set_shader_parameter("ground", &fit.ground.to_variant());
+            let [wide, high] = fit.gate;
+            m.set_shader_parameter("gate", &Vector2::new(wide, high).to_variant());
             place("Cargo", &m);
             m
         });

@@ -23,9 +23,12 @@ const DONE: usize = RANDOM + 1;
 const ROWS: usize = DONE + 1;
 
 /// Whether a row can change anything on this vehicle.
-fn fits(row: usize, bike: bool) -> bool {
+fn fits(row: usize, params: &Params, id: &str) -> bool {
     let slot = row.checked_sub(FIRST_SLOT).and_then(|i| SLOTS.get(i));
-    !bike
+    if slot.is_some_and(|s| s.0 == Slot::Tailgate) {
+        return vehicles::has_pictures(id);
+    }
+    !params.is_bike()
         || slot.is_none_or(|(slot, ..)| {
             matches!(
                 slot,
@@ -95,7 +98,13 @@ impl Garage {
     }
 
     /// Lines for the HUD and the chosen one.
-    pub fn rows(&self, params: &Params, look: &Look, own_horn: OwnHorn) -> (Vec<String>, usize) {
+    pub fn rows(
+        &self,
+        id: &str,
+        params: &Params,
+        look: &Look,
+        own_horn: OwnHorn,
+    ) -> (Vec<String>, usize) {
         let pair = |title, value| format!("{}:  ‹ {} ›", tr(title), tr(value));
         let car = format!("{}:  ‹ {} ›", tr("Kendaraan"), params.title());
         let mut rows = vec![
@@ -115,7 +124,7 @@ impl Garage {
         );
         rows.push(tr("Acak semuanya").into());
         rows.push(tr("Selesai, siap jalan").into());
-        let shown = |row: &usize| fits(*row, params.is_bike());
+        let shown = |row: &usize| fits(*row, params, id);
         let selected = (0..self.row).filter(shown).count();
         let rows = rows.into_iter().enumerate();
         (
@@ -125,7 +134,7 @@ impl Garage {
     }
 
     /// Colour beside each line; transparent where the choice is no colour.
-    pub fn swatches(&self, look: &Look, bike: bool) -> PackedColorArray {
+    pub fn swatches(&self, id: &str, params: &Params, look: &Look) -> PackedColorArray {
         let none = Color::from_rgba(0.0, 0.0, 0.0, 0.0);
         let mut colors = vec![none; ROWS];
         for (i, (slot, ..)) in SLOTS.iter().enumerate() {
@@ -136,7 +145,7 @@ impl Garage {
         }
         let colors = colors.into_iter().enumerate();
         colors
-            .filter(|(i, _)| fits(*i, bike))
+            .filter(|(i, _)| fits(*i, params, id))
             .map(|(_, c)| c)
             .collect()
     }
@@ -177,7 +186,7 @@ impl Drive {
         for (action, step) in [("menu_up", ROWS - 1), ("menu_down", 1)] {
             if pressed(action) {
                 g.row = (g.row + step) % ROWS;
-                while !fits(g.row, self.car.is_bike()) {
+                while !fits(g.row, &self.car.params, self.car.id) {
                     g.row = (g.row + step) % ROWS;
                 }
             }

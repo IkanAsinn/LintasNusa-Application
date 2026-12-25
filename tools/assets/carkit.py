@@ -255,6 +255,8 @@ class Design:
     art: object = None
     # Metres between the two axles of a tandem; the data file has one in the middle.
     tandem: float = 0.0
+    # Pixels of art.webp with the picture on the tailgate, from its upper left corner.
+    gate: tuple = None
 
     def __post_init__(self):
         d = tomllib.loads((ROOT / f"data/vehicles/{self.name}.toml").read_text())
@@ -1033,6 +1035,8 @@ def fit(d):
     }
     if d.tandem:
         data["tandem"] = d.tandem
+    if d.gate:
+        data["gate"] = [round(v / 2048, 6) for v in d.gate[2:]]
     return data
 
 

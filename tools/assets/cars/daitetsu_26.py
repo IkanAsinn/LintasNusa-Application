@@ -302,6 +302,6 @@ def design():
         rim={"truck": 10, "inch": 0.530}, twin=True,
         wipers=(0.84, 0.02), wiper_length=0.70,
         wing=(END - 0.15, TOP), roof_load=(-0.05, 0.4), body_triangles=20000,
-        cargo=cargo, behind=Behind(END, TOP, HALF, DECK, 2.450), art=art, tandem=TANDEM,
+        cargo=cargo, behind=Behind(END, TOP, HALF, DECK, 2.450), art=art, gate=PICTURE, tandem=TANDEM,
         loose_lamps=loose_lamps, more_outside=outside, more_cabin=cabin,
     )

@@ -271,7 +271,7 @@ def design():
         rim={"truck": 6, "inch": 0.560}, twin=True,
         wipers=(0.66, 0.02), wiper_length=0.56,
         wing=(END - 0.15, SIDES + 0.03), roof_load=(-0.15, 0.4), body_triangles=20000,
-        cargo=cargo, behind=Behind(END, HEAD, HALF, DECK, 2.320), art=art,
+        cargo=cargo, behind=Behind(END, HEAD, HALF, DECK, 2.320), art=art, gate=TAIL,
         loose_lamps=loose_lamps,
         more_outside=outside, more_cabin=cabin,
     )

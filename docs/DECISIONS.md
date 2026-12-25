@@ -545,3 +545,12 @@ Dataran jauh dulu satu grid untuk seluruh region, dan game membuat semua mesh-ny
 - Rute untuk `--start` dan `--drive-test` hanya dicari dalam 60 km dari titik mulai.
 
 Di `map-builder`, jalan yang kelasnya tidak dipilih tidak lagi disimpan setelah dibaca, dan daftar titik serta bangunan tidak lagi ada dua. Alokator diganti dengan `mimalloc` (dependensi baru, lisensi MIT): alokator bawaan Linux menahan sekitar 3 GB yang sudah dilepas. Bakauheni dan Sitinjau tetap sama byte demi byte, kecuali format `far.lnf`.
+
+## D71. Truk Goriki 16 dan lukisan bak
+
+Diminta pemilik proyek: satu truk lagi sekelas Fuso atau Hino, dengan gambar nyeleneh di belakang bak yang bisa dipilih.
+
+- Goriki 16 memakai kabin Daitetsu dengan muka lain dan bak kayu tinggi seperti Goriki 6. Dua truk itu sudah mewakili kelas ringan dan tiga sumbu, jadi yang baru truk besar dua sumbu.
+- Lukisan bak adalah bagian garasi biasa dan berlaku untuk ketiga truk. Tiap lukisan dibuat dalam dua bentuk, untuk bak tinggi dan bak rendah, dan menimpa gambar bawaan di shader. Mobil dan motor tidak menampilkan baris ini.
+- Truk lain di jalan memilih lukisannya acak.
+- Enam gambar dan kata-katanya buatan sendiri. Hasil pencarian tentang lukisan truk hanya dipakai untuk mengenal gayanya, dan tidak ada gambar yang diambil.

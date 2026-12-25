@@ -3,12 +3,13 @@
 
 use crate::machine::Params;
 use glam::Vec3;
-use godot::classes::FileAccess;
 use godot::classes::file_access::ModeFlags;
+use godot::classes::{FileAccess, ResourceLoader};
+use godot::obj::Singleton;
 use serde::Deserialize;
 
 /// In the order of the garage.
-pub const VEHICLES: [&str; 15] = [
+pub const VEHICLES: [&str; 16] = [
     "raizan",
     "kazeno",
     "emperion",
@@ -19,6 +20,7 @@ pub const VEHICLES: [&str; 15] = [
     "tanuki_1500",
     "hakobi",
     "goriki_6",
+    "goriki_16",
     "daitetsu_26",
     "tenryu_liner",
     "suzume_125",
@@ -98,6 +100,10 @@ pub struct Fit {
     /// Metres between the two rear axles of a tandem.
     #[serde(default)]
     pub tandem: f32,
+    /// Width and height, as shares of `art.webp`, of the picture on the tailgate.
+    /// It lies in the corner of the sheet.
+    #[serde(default)]
+    pub gate: [f32; 2],
     pub screen: Screen,
     pub sticker: Sticker,
     pub tubes: Tubes,
@@ -161,6 +167,11 @@ pub struct Extras {
 
 pub fn folder(id: &str) -> String {
     format!("res://assets/cars/{id}")
+}
+
+/// Whether it has a cargo body with pictures.
+pub fn has_pictures(id: &str) -> bool {
+    ResourceLoader::singleton().exists(&format!("{}/art.webp", folder(id)))
 }
 
 fn read<T>(path: &str, parse: impl Fn(&str) -> Result<T, String>) -> Result<T, String> {
@@ -236,7 +247,7 @@ mod tests {
 
     #[test]
     fn every_vehicle_is_complete() {
-        assert_eq!(cars().count(), 12);
+        assert_eq!(cars().count(), 13);
         assert_eq!(bikes().count(), 3);
         for id in VEHICLES {
             let file = |name: &str| godot(&format!("assets/cars/{id}/{name}")).is_file();

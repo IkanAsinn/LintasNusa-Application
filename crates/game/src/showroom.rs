@@ -4,7 +4,7 @@
 use crate::camera::View;
 use crate::car::Model;
 use crate::car_model::Lights;
-use crate::custom::Look;
+use crate::custom::{Look, Slot};
 use crate::drive_world::argument;
 use crate::vehicles::{self, VEHICLES};
 use glam::Vec3;
@@ -50,7 +50,12 @@ impl INode3D for Showroom {
             }
         };
         let look = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
-        model.set_look(&look.unwrap_or_else(Look::stock));
+        let mut look = look.unwrap_or_else(Look::stock);
+        // --tailgate=NAME, as in the garage.
+        if let Some(name) = argument("tailgate") {
+            look.choose(Slot::Tailgate, &name.replace('_', " "));
+        }
+        model.set_look(&look);
         let on = argument("lights").is_some();
         let lights = Lights {
             head: on,

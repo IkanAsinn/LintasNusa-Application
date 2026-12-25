@@ -8,7 +8,7 @@ Status: Milestone 0 dan 1 selesai. Yang asli dan sudah bisa dikendarai: Bakauhen
 | 1. Mobil di jalan contoh | Map buatan 5 x 5 km, streaming chunk, SUV, kamera, HUD, loading | Selesai, menunggu cek manusia |
 | 2. Bakauheni-Kalianda | Ruas asli pertama dari OSM dan Copernicus (D38), divalidasi terhadap sumber | Jadi dan lolos tes otomatis. Rasa menyetir dan fps belum dicek manusia |
 | 3. Suasana | Vegetasi, bangunan, siang dan malam, hujan, suara, jalan kaki, tempat singgah, tidur di mobil, garasi, peta, mode foto, Menara Siger | Sebagian besar selesai. Menara Siger berdiri di Bakauheni, dan rumah khas Lampung, Banten, dan Sumatera Barat ada di antara rumah biasa |
-| 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil, dua truk, dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
+| 3b. Kendaraan lain | MPV, SUV, sedan, jip, mobil jadul, minibus, bus, motor. Daftar dan angka di `VEHICLES.md` | Sepuluh mobil, tiga truk, dan tiga motor bisa dikendarai. Rasa menyetir belum dicek manusia |
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |

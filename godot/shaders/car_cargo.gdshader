@@ -10,6 +10,11 @@ shader_type spatial;
 global uniform float wetness;
 global uniform sampler2D surface_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+// A picture of the garage over the one on the tailgate, which takes this share
+// of `art` from its upper left corner.
+uniform sampler2D tailgate : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec2 gate = vec2(1.0);
+uniform bool repainted = false;
 uniform sampler2DArray wood_color : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray wood_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 // Layer of the boards in building_color.webp.
@@ -63,10 +68,14 @@ void fragment() {
 			slope *= 0.5 + 0.5 * worn;
 		}
 	} else if (kind == 1) {
-		vec4 picture = texture(art, uv);
+		vec3 picture = texture(art, uv).rgb;
+		vec3 other = texture(tailgate, uv / gate).rgb;
+		if (repainted && uv.x < gate.x && uv.y < gate.y) {
+			picture = other;
+		}
 		// Scratches and faded spots, never across the whole picture.
 		float worn = smoothstep(0.700, 0.735, fine.r * 0.62 + spots.g * 0.38);
-		color = mix(picture.rgb * (0.92 + 0.16 * spots.r), vec3(0.17, 0.15, 0.13), worn * 0.55);
+		color = mix(picture * (0.92 + 0.16 * spots.r), vec3(0.17, 0.15, 0.13), worn * 0.55);
 		rough = mix(0.42, 0.8, worn);
 	} else if (kind == 4) {
 		// Woven strips.

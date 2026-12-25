@@ -14,6 +14,7 @@ Nama, logo, dan bentuk tetap fiktif. Kendaraan asli di bawah hanya acuan kelas: 
 | **Hakobi**, minibus | HiAce Commuter 3.0 | 5380 x 1880 x 2285 | 3110 | 2175 (versi Australia) | 134-136 hp | 300 | 195 R15C | 7, 24, 25 |
 | **Tenryu Liner**, bus besar, mesin belakang | Mercedes-Benz OH 1626 dengan bodi karoseri | 12000 x 2500 x 3710 (dengan bodi) | 5950 | sasis 5950, total 16000 | 256 HP (sumber lain 262 PS) | 900 (sumber lain 950) | 11.00 R22.5 | 9, 26, 27 |
 | **Goriki 6**, truk ringan enam roda | Colt Diesel Canter FE 74 HD (angka utama), Isuzu Elf, Hino Dutro | 5960 x 1970 x 2245 (sasis dan kabin) | 3350 (Elf NMR 3345) | sasis 2170-2380 (Elf), total 8250 | 136 PS | 422 (sumber lain 412) | 7.50-16, ganda di belakang | 39, 40, 41 |
+| **Goriki 16**, truk besar dua sumbu | Hino 500 FG 235, Fuso Fighter | 7600 x 2490 x 2755 (sasis dan kabin) | 4330 | belum ada | belum ada | belum ada | belum ada | 44 |
 | **Daitetsu 26**, truk besar tiga sumbu | Fuso Fighter X FN 62 F HD (angka utama), Hino 500 | 8475 x 2482 x 2712 (sasis dan kabin) | 5460 (ke tengah dua sumbu belakang) | sasis 7270-7375, total 26000 | 199 kW | 880 | 11.00-20, ganda di belakang | 42 |
 | **Akatsuki RS**, sedan | Civic RS | 4677 x 1802 x 1415 | 2735 | 1348 | 131 kW | 240 | 235/40 R18 | 10 |
 | **Ryusei GT**, coupe sport | GR Supra 3.0 | 4379 x 1854 x 1292 | 2470 | 1495 | 340 PS | 500 | 255/35 R19, 275/35 R19 | 28 |
@@ -31,6 +32,7 @@ Rasio gigi:
 | Hakobi | 4,313 2,330 1,436 1 0,838 | 4,220 | 3,727 (hanya disebut untuk versi otomatis) | 24, 37 |
 | Tenryu Liner | gigi 1 6,70, gigi 6 0,73; sisanya belum ada | belum ada | 5,22 | 26 |
 | Goriki 6 | gigi 1 5,38, gigi 5 0,722; sisanya perkiraan | belum ada | 6,333 | 39, 43 |
+| Goriki 16 | belum ada, semuanya perkiraan | belum ada | belum ada | 44 |
 | Daitetsu 26 | belum ada (girboks aslinya 9 gigi). Perkiraan dari angka tanjakan dan kecepatan puncak brosur, lihat di bawah | belum ada | 7,400 | 42 |
 | Ryusei GT | 5,25 3,36 2,172 1,72 1,316 1 0,822 0,64 | 3,712 | 3,15 | 28 |
 | Tanuki 1500 | 3,789 2,220 1,435 1 0,865 (girboks K50, belum pasti dipakai mobil ini; sumber lain berbeda) | 4,316 (dari daftar lain) | belum ada | 38 |
@@ -53,6 +55,7 @@ Mesin (`cylinders`, `litres`, dan `turbo` di file data, dipakai untuk suara):
 | Hakobi | 4 | 2982 | ya | 24 |
 | Tenryu Liner | 6 | 6374 | ya | 26 |
 | Goriki 6 | 4 | 3907 | ya | 39 |
+| Goriki 16 | 6 (perkiraan) | 7700 (perkiraan) | ya (perkiraan) | 44 |
 | Daitetsu 26 | 6 | 7545 | ya | 42 |
 | Ryusei GT | 6 | 2998 | ya | 28 |
 | Tanuki 1500 | 4 | 1,5 liter | tidak (karburator) | 30 |
@@ -60,7 +63,7 @@ Mesin (`cylinders`, `litres`, dan `turbo` di file data, dipakai untuk suara):
 | Raiko 250RR | 4 | 249 | tidak | 33 |
 | Ryujin 1000RR | 4 | 999 | tidak | 34 |
 
-**Dua truk.** Brosur Fighter X menyebut kecepatan puncak 76-77 km/jam dan tanjakan 58 persen pada berat penuh. Dari situ diperkirakan gigi terendah sekitar 11,4 dan tertinggi 0,83, dengan jarak yang hampir rata di antaranya. Dua gigi merangkak (sekitar 11,4 dan 8,2) tidak dimasukkan ke file data: sopir melewatinya, sedangkan girboks otomatis di game tidak bisa melompat. Ukuran dengan bak (Goriki 6,05 x 2,04 x 2,78 m; Daitetsu 8,66 x 2,49 x 3,62 m), berat dengan muatan (5.400 dan 15.500 kg), dan jarak dua sumbu belakang Daitetsu (1,30 m) adalah perkiraan.
+**Truk.** Untuk Goriki 16 hanya panjang, lebar, tinggi, dan jarak sumbu yang punya sumber (44), dan itu dibaca dari cuplikan hasil pencarian karena situsnya menolak dibuka otomatis. Mesin, girboks, ban, dan beratnya (10.500 kg dengan muatan sayur) perkiraan untuk truk sekelasnya. Brosur Fighter X menyebut kecepatan puncak 76-77 km/jam dan tanjakan 58 persen pada berat penuh. Dari situ diperkirakan gigi terendah sekitar 11,4 dan tertinggi 0,83, dengan jarak yang hampir rata di antaranya. Dua gigi merangkak (sekitar 11,4 dan 8,2) tidak dimasukkan ke file data: sopir melewatinya, sedangkan girboks otomatis di game tidak bisa melompat. Ukuran dengan bak (Goriki 6,05 x 2,04 x 2,78 m; Daitetsu 8,66 x 2,49 x 3,62 m), berat dengan muatan (5.400 dan 15.500 kg), dan jarak dua sumbu belakang Daitetsu (1,30 m) adalah perkiraan.
 
 Fisika tetap memakai empat roda. Roda belakang ganda dihitung sebagai satu roda. Untuk Daitetsu, roda belakang fisika berada di tengah kedua sumbu dan menahan beban keduanya. Model menggambar dua sumbu, masing-masing `tandem / 2` di depan dan di belakang titik itu (`tandem` di `fit.toml`). Akibatnya, kedua sumbu selalu naik turun bersama dan tidak mengikuti gundukan sendiri-sendiri.
 
@@ -94,9 +97,10 @@ Angka ini **diukur di simulasi repo ini, bukan data kendaraan asli**: benda tega
 | `emperion` | 6,3 | 236 | 42,4 | 0,82 | 3,7 |
 | `tenryu_liner` | 30,4 (0-80) | 116 | 36,9 (80-0) | 0,67 | 3,0 |
 | `goriki_6` | 24,9 (0-80) | 91 | 35,9 (80-0) | 0,68 | 3,0 |
+| `goriki_16` | 31,0 (0-80) | 101 | 39,2 (80-0) | 0,62 | 2,5 |
 | `daitetsu_26` | 19,7 (0-60) | 81 | 22,6 (60-0) | 0,60 | 2,9 |
 
-Kedua truk juga menempuh rute uji 12,4 km di Jolt ke dua arah (`--drive-test --vehicle=ID`, `--other-way`, 23 Desember 2026, tanpa layar, 60 langkah per detik tetap). Keduanya melewati tanjakan 18,1 persen, berhenti di sana 12 detik tanpa bergeser, dan sampai di ujung. Penyimpangan terbesar dari tengah lajur: Goriki 6 1,17 m, Daitetsu 26 1,31 m. Bus Tenryu Liner di rute yang sama 1,44 m.
+Kedua truk juga menempuh rute uji 12,4 km di Jolt ke dua arah (`--drive-test --vehicle=ID`, `--other-way`, 23 Desember 2026, tanpa layar, 60 langkah per detik tetap). Keduanya melewati tanjakan 18,1 persen, berhenti di sana 12 detik tanpa bergeser, dan sampai di ujung. Penyimpangan terbesar dari tengah lajur: Goriki 6 1,17 m, Daitetsu 26 1,31 m. Bus Tenryu Liner di rute yang sama 1,44 m. Goriki 16 diuji dengan cara yang sama pada 25 Desember 2026, di rute yang kini 13,7 km: sampai di ujung ke dua arah, penyimpangan terbesar 1,26 m.
 
 | File motor | 0-60 (detik) | 0-100 (detik) | Kecepatan puncak (km/jam) | 60-0 km/jam (m) | Miring terbesar (derajat) | Bensin di 60 km/jam (l/100 km) |
 |---|---|---|---|---|---|---|
@@ -151,6 +155,7 @@ Sumber:
 41. https://fuso.com.ph/wp-content/uploads/2019/06/Canter-Light-Duty-web.pdf (brosur pabrik, pasar Filipina: jarak sumbu)
 42. https://srikandi.com/assets/upload/Fighter%20X%20FN%2062%20F%20HD%20%20R/073b593c1b058f92d1656d5eab9dce2a.pdf (brosur pabrik, Maret 2022)
 43. https://dtsa.daimlertruck.com/media/shipxyzg/canter_fg6-136_td_dwa_2021.pdf (lembar data pabrik Canter FG6-136: gigi 1 dan gigi tertinggi girboks M035S5)
+44. https://www.oto.com/en/bandingkan-truk/hino-ranger-dump-fg-235-jj-and-mitsubishi-fighter-fn-62-f-hd (cuplikan hasil pencarian, 25 Desember 2026)
 
 ## Yang belum
 

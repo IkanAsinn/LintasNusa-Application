@@ -141,6 +141,11 @@ class = "truck"
 share = 9.0
 
 [[kinds]]
+id = "goriki_16"
+class = "truck"
+share = 5.0
+
+[[kinds]]
 id = "daitetsu_26"
 class = "truck"
 share = 4.0

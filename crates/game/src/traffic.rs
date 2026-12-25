@@ -3,7 +3,7 @@
 
 use crate::car_model::head_beam;
 use crate::convert::{quat_to_glam, quat_to_godot, to_glam, to_godot};
-use crate::custom::{COLORS, Look, Slot};
+use crate::custom::{COLORS, Look, SLOTS, Slot};
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use crate::synth::{PASSING, Passing};
 use crate::traffic_model::{Design, Shared, Shell, Signals};
@@ -277,6 +277,13 @@ fn everyday_look(class: Class, seed: u64) -> Look {
     if !loud {
         look.choose(Slot::Finish, ["Metalik", "Kilap"][below(2) as usize]);
         look.choose(Slot::Rims, "Perak");
+    }
+    if class == Class::Truck {
+        let (_, _, pictures) = SLOTS[Slot::Tailgate as usize];
+        look.choose(
+            Slot::Tailgate,
+            pictures[below(pictures.len() as u64) as usize],
+        );
     }
     if class == Class::Bus {
         look.choose(Slot::Pattern, "Garis samping");

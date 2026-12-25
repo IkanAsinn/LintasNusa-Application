@@ -889,15 +889,19 @@ impl Drive {
         };
         let (title, items, selected) = match &o.garage {
             Some(g) => {
-                let (rows, selected) =
-                    g.rows(&self.car.params, &self.car.look, self.sound.own_horn);
+                let (rows, selected) = g.rows(
+                    self.car.id,
+                    &self.car.params,
+                    &self.car.look,
+                    self.sound.own_horn,
+                );
                 let rows = rows.iter().map(GString::from).collect();
                 (tr("Garasi"), rows, selected as i64)
             }
             None => (title, items, selected),
         };
         let swatches = o.garage.as_ref().map_or_else(PackedColorArray::new, |g| {
-            g.swatches(&self.car.look, self.car.is_bike())
+            g.swatches(self.car.id, &self.car.params, &self.car.look)
         });
         set("menu_swatches", swatches.to_variant());
         let hints = menu_hints(self.inputs.device(), o.garage.is_some());

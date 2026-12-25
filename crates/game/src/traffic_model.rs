@@ -2,7 +2,9 @@
 //! player can drive, without the cabin, and joins its parts into one mesh.
 
 use crate::car::Model;
-use crate::car_model::{CAR_PART, LAMPS, coat_look, ground_shade, material, rim_look, textured};
+use crate::car_model::{
+    CAR_PART, LAMPS, coat_look, ground_shade, material, rim_look, tailgates, textured,
+};
 use crate::convert::{to_glam, to_godot};
 use crate::custom::{Look, Slot};
 use crate::machine::Params;
@@ -11,6 +13,7 @@ use glam::Vec3;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
     ArrayMesh, Decal, ImporterMesh, Label3D, Material, Mesh, MeshInstance3D, ShaderMaterial,
+    Texture2D,
 };
 use godot::prelude::*;
 
@@ -243,6 +246,8 @@ pub struct Shared {
     lamps: Gd<ShaderMaterial>,
     flares: Gd<ShaderMaterial>,
     plates: Gd<ShaderMaterial>,
+    /// Kept so that a truck that turns up reads none from the disk.
+    _tailgates: Vec<Gd<Texture2D>>,
 }
 
 impl Shared {
@@ -257,6 +262,7 @@ impl Shared {
             lamps,
             flares: material("traffic_flare"),
             plates: textured("car_plate", "print", "plates"),
+            _tailgates: tailgates(),
         }
     }
 

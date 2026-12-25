@@ -55,12 +55,13 @@ pub enum Slot {
     Glow,
     Sticker,
     Horn,
+    Tailgate,
 }
 
 /// Read from a file of the player, see `own_horn`.
 pub const OWN_HORN: &str = "Klakson sendiri";
 
-pub const SLOTS: [(Slot, &str, &[&str]); 15] = [
+pub const SLOTS: [(Slot, &str, &[&str]); 16] = [
     (Slot::Paint, "Warna cat", &COLOR_NAMES),
     (Slot::Accent, "Warna kedua", &COLOR_NAMES),
     (
@@ -165,7 +166,24 @@ pub const SLOTS: [(Slot, &str, &[&str]); 15] = [
             OWN_HORN,
         ],
     ),
+    (
+        Slot::Tailgate,
+        "Lukisan bak",
+        // In the order of [`TAILGATES`], after the one the truck came with.
+        &[
+            "Bawaan",
+            "Kucing bos",
+            "Jago subuh",
+            "Astronot mudik",
+            "Lele terbang",
+            "Kerbau naik motor",
+            "Mantan terindah",
+        ],
+    ),
 ];
+
+/// Files in `assets/cars/tailgates`, each in two shapes.
+pub const TAILGATES: [&str; 6] = ["kucing", "jago", "astronot", "lele", "kerbau", "mantan"];
 
 /// Chosen option of every slot, in the order of [`SLOTS`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -273,6 +291,7 @@ pub const PRESETS: [Preset; 10] = [
             (Slot::Glow, "Disko"),
             (Slot::Sticker, "PULANG MALU, TAK PULANG RINDU"),
             (Slot::Horn, "Telolet"),
+            (Slot::Tailgate, "Kerbau naik motor"),
         ],
     ),
     (
@@ -441,6 +460,22 @@ mod tests {
         for (i, (slot, _, options)) in SLOTS.iter().enumerate() {
             assert_eq!(*slot as usize, i);
             assert!(!options.is_empty());
+        }
+    }
+
+    #[test]
+    fn every_tailgate_has_its_two_pictures() {
+        let (_, _, options) = SLOTS.iter().find(|s| s.0 == Slot::Tailgate).unwrap();
+        assert_eq!(options.len(), TAILGATES.len() + 1);
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../godot/assets/cars/tailgates"
+        );
+        for name in TAILGATES {
+            for shape in ["high", "low"] {
+                let file = format!("{folder}/{name}_{shape}.webp");
+                assert!(std::path::Path::new(&file).exists(), "{file}");
+            }
         }
     }
 
