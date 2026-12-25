@@ -129,9 +129,9 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // higher or lower than the middle of the lane.
 const JAKARTA: [(&str, usize); 7] = [
     ("clearance", 46),
-    ("lane bumps", 59),
-    ("lane buried", 7),
-    ("lane ground", 35),
+    ("lane bumps", 58),
+    ("lane buried", 6),
+    ("lane ground", 26),
     ("lane walls", 18),
     ("roadside", 17),
     ("village", 27),
