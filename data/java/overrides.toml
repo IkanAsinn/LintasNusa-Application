@@ -72,3 +72,167 @@ points = [
     4231273938,
 ]
 note = "Dari pelataran ke jalan keluar"
+
+# Jalan Lintas Selatan terputus-putus kalau hanya jalan nasional yang diambil.
+# Jalan provinsi dan kabupaten di bawah ini menyambungnya lagi ke jaringan
+# utama. Dipilih dengan mencari jalan terpendek dari tiap bagian yang terlepas.
+
+[ways."25006102"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."701222372"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."701222373"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."705063131"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."24814273"]
+class = "secondary"
+note = "Penyambung Jalan Lintas Selatan di Parangtritis"
+
+[ways."449162863"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."1022825820"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."1022825819"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."449162870"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."449162868"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."683866293"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."159265159"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."270788993"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."270789010"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."1271180943"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."705323483"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."97209514"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."97209589"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."719680785"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."730996036"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."719680784"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."731245304"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."798289204"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."731245303"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."97753290"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."681054357"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."681054356"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732821781"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1015076547"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1015076548"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732821778"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732821780"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732837548"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732837549"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1155708445"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."514742805"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1108935935"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1123494147"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1108935937"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."514742802"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"

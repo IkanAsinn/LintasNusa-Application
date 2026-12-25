@@ -484,7 +484,7 @@ pub fn build_network(
         ));
     }
     if selection.classes.is_some() {
-        drop_islands(&mut ways, &places, &mut net.notes);
+        drop_islands(&mut ways, &places, projection, &mut net.notes);
     }
 
     // Number of road segments touching each node.
@@ -702,6 +702,7 @@ fn clip(
 fn drop_islands(
     ways: &mut Vec<(Vec<i64>, usize)>,
     places: &BTreeMap<i64, DVec2>,
+    projection: &Mercator,
     notes: &mut Vec<String>,
 ) {
     let mut at: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
@@ -742,6 +743,16 @@ fn drop_islands(
             parts.len() - 1,
             lost / 1000.0
         ));
+        for (length, part) in &parts[1..] {
+            let nodes = &ways[part[0]].0;
+            let at = projection.inverse(places[&nodes[nodes.len() / 2]]);
+            notes.push(format!(
+                "Tidak tersambung: {:.1} km di {:.4}, {:.4}",
+                length / 1000.0,
+                at.lat,
+                at.lon
+            ));
+        }
     }
     let mut kept = keep.into_iter();
     ways.retain(|_| kept.next().unwrap_or(false));
@@ -1103,7 +1114,7 @@ mod tests {
         let none = Overrides::default();
         let n = build_network(&osm, &projection, &defaults, &none, &selection).unwrap();
         assert_eq!(n.chains.len(), 1, "way 3 cannot be reached");
-        assert_eq!(n.notes.len(), 1);
+        assert_eq!(n.notes.len(), 2, "and is noted, with its place");
         let x: Vec<f64> = n.chains[0].points.iter().map(|p| p.x.round()).collect();
         assert_eq!(x, [-100.0, 50.0, 100.0]);
 
