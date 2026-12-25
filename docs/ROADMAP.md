@@ -119,7 +119,7 @@ Diukur 25 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini meng
 | Garis jalan jadi terhadap OSM | 5.329 km. Selisih mendatar: median 0,06 m, 95% di bawah 0,94 m, 99% di bawah 4,77 m, terbesar 25,0 m. 0,1% tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Persilangan dengan ruang di bawah 6 m | 0. Sebelum D59: 235 di antara jalan tol sampai primer | `report.txt` |
 | Tempat yang masih salah | 216 setelah D72, D74, D75, dan D77. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
-| Autopilot | 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Di jalan kota Jakarta dua dari empat rute melenceng 1,8 dan 2,5 m dari lajur (batas 1,5 m) | `--drive-test --start` headless |
+| Autopilot | 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Setelah D77: dari Tanjung Priok 9,1 km lulus (melenceng paling jauh 1,17 m). Dari Kota 78,0 km sampai di ujung (1,55 m, di tikungan 12 km/jam), tetapi dinilai gagal karena di 3 m terakhir roda depan jatuh di ujung jalan yang terpotong batas timur peta | `--drive-test --start` headless |
 | Pindah pulau | 3,5 ms, frame terpanjang di sekitarnya 12,8 ms, sambil peta lain dibangun di mesin yang sama | `ferry_test --part=short` |
 | Lama build | 338 detik, RAM puncak 3,1 GB | Build release, 4 inti |
 

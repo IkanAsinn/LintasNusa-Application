@@ -791,7 +791,11 @@ impl INode3D for DriveWorld {
         d.blur.update(d.outing.photo.is_some(), dt as f32);
         // Nobody sees the world until it is complete. From then on it is drawn
         // behind the loading picture, so shaders are ready before the start.
-        let hidden = !started && d.streamer.progress(d.car.pose().position) < 1.0;
+        let unready = !started && d.streamer.progress(d.car.pose().position) < 1.0;
+        // --drawn=N draws only the last frames of a long way to a screenshot.
+        let drawn = number("drawn", f64::INFINITY);
+        let hidden =
+            unready || (self.screenshot.as_ref()).is_some_and(|s| f64::from(s.frames_left) > drawn);
         if let Some(mut viewport) = self.base().get_viewport()
             && viewport.is_3d_disabled() != hidden
         {
@@ -1412,9 +1416,10 @@ impl DriveWorld {
             return;
         }
         self.screenshot = None;
+        let speed = (self.drive.as_ref()).map_or(0.0, |d| d.car.vehicle.telemetry().speed * 3.6);
         let performance = Performance::singleton();
         godot_print!(
-            "screenshot {path}: {saved} on {}, {} draw calls, {} primitives",
+            "screenshot {path}: {saved} on {}, {speed:.0} km/h, {} draw calls, {} primitives",
             DisplayServer::singleton().get_name(),
             performance.get_monitor(Monitor::RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
             performance.get_monitor(Monitor::RENDER_TOTAL_PRIMITIVES_IN_FRAME),

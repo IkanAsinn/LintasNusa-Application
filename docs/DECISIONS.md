@@ -613,11 +613,12 @@ Pemain meminta blur saat mobil melaju dan kamera digerakkan, yang bisa dimatikan
 
 - Dibuat sebagai `CompositorEffect` dengan compute shader (`godot/shaders/motion_blur.glsl`), bukan renderer sendiri. Godot 4.7 tidak punya blur gerak bawaan, tetapi menyediakan kecepatan tiap titik di layar.
 - Kecepatan itu dihitung per benda. Karena itu mobil sendiri tetap tajam, roda yang berputar mengabur, dan kendaraan di depan yang sama cepatnya juga tetap tajam. Cara yang hanya memakai gerak kamera akan mengaburkan semuanya. Langit tidak punya kecepatan, jadi dihitung dari putaran kamera.
-- Rana terbuka 1/30 detik, berapa pun fps-nya, jadi panjang blur sama di 30 dan 144 fps. Paling panjang 5% tinggi layar. Film memakai 1/48 detik, tetapi di gambar uji pada kecepatan desa itu hampir tidak terlihat.
+- Rana terbuka 1/48 detik seperti di film, berapa pun fps-nya, jadi panjang blur sama di 30 dan 144 fps. Paling panjang 5% tinggi layar.
 - Benda dekat yang lari juga mengabur melewati tepinya sendiri. Untuk itu layar dibagi kotak 32 piksel, dan tiap kotak mencari gerakan terpanjang di sekitarnya.
 - Ganti kamera dan pindah tempat (lebih dari 4 m atau 34 derajat dalam satu frame) tidak dianggap gerakan. Pergeseran titik asal dunia ikut dihitung.
 - Mati di mode foto, karena dunia berhenti. Tulisan di layar dan air di lensa tidak ikut kabur.
 - Kalau dimatikan, kecepatan tidak dihitung sama sekali, jadi tidak ada biayanya.
+- Kartu yang tidak mendukung MSAA 2x, seperti lavapipe di container (hanya 1x dan 4x), membaca kedalaman nol di kualitas low. Semua titik lalu dianggap langit dan blurnya hilang saat jalan lurus. Gambar uji pertama salah karena ini. Gambar yang dipakai untuk menilai dibuat dengan MSAA 4x.
 - Butuh fitur `experimental-godot-api` dari crate `godot`, karena kelas `CompositorEffect` masih ditandai eksperimental oleh Godot. Tidak ada dependensi baru.
 
 ## D77. Tempat mobil uji tersangkut di Jakarta, Lampung, Cisumdawu, dan Bukittinggi

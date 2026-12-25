@@ -16,9 +16,8 @@ use godot::classes::{
 use godot::prelude::*;
 
 const CHOICE: &str = "user://motion_blur.txt";
-/// The shutter is open this long, whatever the frame rate. Films have 1/48,
-/// which is hard to see at 50 km/h.
-const EXPOSURE_S: f32 = 1.0 / 30.0;
+/// The shutter is open this long, as in films, whatever the frame rate.
+const EXPOSURE_S: f32 = 1.0 / 48.0;
 /// In heights of the picture.
 const LONGEST: f32 = 0.05;
 /// Pixels, same as in the shader.
