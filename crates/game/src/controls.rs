@@ -407,6 +407,10 @@ impl Inputs {
     pub fn new() -> Self {
         let mut map = InputMap::singleton();
         for b in BINDINGS {
+            // They are still there from the last drive.
+            if map.has_action(b.action) {
+                map.erase_action(b.action);
+            }
             map.add_action(b.action);
             for &key in b.keys {
                 let mut event = InputEventKey::new_gd();

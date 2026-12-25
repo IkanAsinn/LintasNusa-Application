@@ -28,6 +28,7 @@ godot --headless --path godot --fixed-fps 60 -- --reset-test
 godot --headless --path godot --fixed-fps 60 -- --edge-test --map=../data/build/bakauheni --start=-5.494831,105.327227
 godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
 godot --headless --path godot --fixed-fps 60 res://scenes/garage_test.tscn
+godot --headless --path godot --fixed-fps 60 res://scenes/start_test.tscn   # layar awal, butuh data/build/sitinjau dan bakauheni
 godot --headless --path godot --fixed-fps 60 res://scenes/walk_test.tscn -- --hour=12.5 --park=FuelStation:-3:7.7
 godot --headless --path godot --fixed-fps 60 res://scenes/traffic_test.tscn -- --traffic=3
 # --part: queue, short, real, skip, atau travel
