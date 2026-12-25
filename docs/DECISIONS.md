@@ -674,3 +674,10 @@ Peta seluruh pulau hanya mengambil jalan tol dan jalan nasional (D69). Bagian ya
 - **Penyambungnya didaftar di `data/java/overrides.toml`**, dengan `class = "secondary"`. Dipilih dari jalan terpendek di OSM antara tiap penggal dan jaringan utama. Mengambil semua jalan provinsi akan jauh memperbesar peta.
 - **Di Sumatera** yang terlepas adalah jalan di Nias, Simeulue, dan Mentawai. Itu memang pulau lain, jadi tetap tidak dibuat.
 - **Sisa lubang di jembatan Depok.** Aturan "ujung lurus" dari D78 hanya berlaku untuk potongan jalan paling ujung. Jalan yang lebih lebar daripada panjang potongannya masih dianggap ada di belakang ujungnya lewat potongan kedua, jadi lubang di situ dikira beraspal. Sekarang tiap potongan berakhir lurus.
+
+## D82. Ujung lancip di antara dua jalur simpang susun dibulatkan
+
+Di simpang susun, jalur keluar dan jalur masuk sering bertemu di jalan kecil yang tidak ada di peta seluruh pulau. Keduanya lalu menyambung menjadi satu jalan dengan belokan patah, misalnya 125° dalam 3 m di Yogyakarta. Mobil autopilot keluar lajur 3,2 m di sana. Di peta Jawa ada 57 tempat yang berbelok lebih dari 60° di satu titik.
+
+- **Belokan patah diganti lengkung** dengan jari-jari sekitar 7 m, kalau jalannya cukup panjang. Puncaknya mundur beberapa meter dari titik di OSM, ke tempat kedua jalur sudah terpisah.
+- **Tidak berlaku** di simpangan yang punya jalan lain, dan tidak mengubah tikungan jepit asli. Peta Sitinjau Lauik tetap sama persis.

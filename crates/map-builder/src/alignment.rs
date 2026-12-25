@@ -76,6 +76,13 @@ pub fn smooth_plan(
         }
     }
 
+    let mut stops: Vec<usize> = (0..=last).filter(|&n| fixed[n]).collect();
+    stops.extend([0, last]);
+    round_corners(
+        &mut line,
+        &stops.iter().map(|&n| node_index[n]).collect::<Vec<_>>(),
+    );
+
     let mut plan = Plan {
         points: vec![line[0]],
         interval_span: Vec::new(),
@@ -95,6 +102,77 @@ pub fn smooth_plan(
         from = n;
     }
     plan
+}
+
+/// Two ramps may meet in a sharp point on a street that is not built, with no
+/// other way to go. Nobody can drive that, so the point becomes a bend, further
+/// back where the ramps are apart. `line` keeps its number of points, about 1 m
+/// apart, and nothing moves at `stops`.
+fn round_corners(line: &mut [DVec2], stops: &[usize]) {
+    /// Metres before and after a place, and the turn between them that is a
+    /// corner. The hairpins of mountain roads are wider.
+    const NEAR: usize = 2;
+    const SHARP: f64 = 0.87;
+    /// Wide enough for a car, and how far from the corner the bend may begin.
+    const RADIUS: f64 = 7.0;
+    const FARTHEST: usize = 30;
+    let turn_at = |line: &[DVec2], i: usize| {
+        let (a, b) = (line[i] - line[i - NEAR], line[i + NEAR] - line[i]);
+        a.angle_to(b).abs()
+    };
+    let tightest = |curve: &[DVec2]| {
+        let radius = |w: &[DVec2]| {
+            let (a, b) = (w[1] - w[0], w[2] - w[1]);
+            (a.length() + b.length()) / 2.0 / a.angle_to(b).abs().max(1e-6)
+        };
+        curve.windows(3).map(radius).fold(f64::INFINITY, f64::min)
+    };
+    let mut from = 0;
+    while let Some(i) = (from + NEAR..line.len().saturating_sub(NEAR)).find(|&i| {
+        // The middle of the corner, where it turns most.
+        turn_at(line, i) > SHARP
+            && (i + 1 + NEAR >= line.len() || turn_at(line, i + 1) <= turn_at(line, i))
+    }) {
+        let low = stops.iter().filter(|&&k| k <= i).max().map_or(0, |&k| k);
+        let high = stops.iter().filter(|&&k| k >= i).min();
+        let high = high.map_or(line.len() - 1, |&k| k);
+        let room = (i - low.max(from)).min(high - i).saturating_sub(1);
+        let mut best: Option<(f64, usize, Vec<DVec2>)> = None;
+        for reach in NEAR + 1..=room.min(FARTHEST) {
+            let (first, last) = (i - reach, i + reach);
+            let (p, q) = (line[first], line[last]);
+            let u = (p - line[first - 1]).normalize_or_zero();
+            let v = (line[last + 1] - q).normalize_or_zero();
+            let turn = u.angle_to(v).abs().max(1e-3);
+            // The handles that make a circle where both sides are alike.
+            let handle = p.distance(q) * (2.0 / 3.0) * (turn / 4.0).tan() / (turn / 2.0).sin();
+            let (a, b) = (p + u * handle, q - v * handle);
+            let curve: Vec<DVec2> = (0..=2 * reach)
+                .map(|k| {
+                    let t = k as f64 / (2 * reach) as f64;
+                    let r = 1.0 - t;
+                    p * (r * r * r)
+                        + a * (3.0 * r * r * t)
+                        + b * (3.0 * r * t * t)
+                        + q * (t * t * t)
+                })
+                .collect();
+            let radius = tightest(&curve);
+            if best.as_ref().is_none_or(|b| radius > b.0) {
+                best = Some((radius, first, curve));
+            }
+            if radius >= RADIUS {
+                break;
+            }
+        }
+        from = i + 1;
+        if let Some((radius, first, curve)) = best
+            && radius > tightest(&line[i - NEAR..=i + NEAR])
+        {
+            from = first + curve.len() - 1;
+            line[first..first + curve.len()].copy_from_slice(&curve);
+        }
+    }
 }
 
 /// A straight has only the nodes at its ends, however long it is, and a curve
@@ -239,6 +317,39 @@ mod tests {
         let far = |p: &DVec2| distance_to_line(*p, &nodes);
         let most = plan.points.iter().map(far).fold(0.0, f64::max);
         assert!(most < 4.0, "{most} m from the road");
+    }
+
+    /// An exit to a street that is not built, and the way back up from there.
+    #[test]
+    fn a_sharp_point_between_two_ramps_becomes_a_bend() {
+        let side = |sense: f64| DVec2::new(sense * 0.42, -0.91);
+        let mut nodes: Vec<DVec2> = (0..=8)
+            .map(|i| side(-1.0) * (64.0 - 8.0 * f64::from(i)))
+            .collect();
+        nodes.extend((1..=8).map(|i| side(1.0) * (8.0 * f64::from(i))));
+        let tightest = |plan: &Plan| {
+            let turns = plan.points.windows(3).map(|w| {
+                let (a, b) = (w[1] - w[0], w[2] - w[1]);
+                a.length() / a.angle_to(b).abs().max(1e-6)
+            });
+            turns.fold(f64::INFINITY, f64::min)
+        };
+        let rule = SpanRule {
+            smoothing: 5.0,
+            max_shift: 2.0,
+        };
+        let plan = |fixed: &[usize]| {
+            let is = |i: usize| i == 0 || i == nodes.len() - 1 || fixed.contains(&i);
+            let fixed: Vec<bool> = (0..nodes.len()).map(is).collect();
+            let key: Vec<bool> = (0..nodes.len()).map(|i| i == 8 || fixed[i]).collect();
+            smooth_plan(&nodes, &[rule; 16], &fixed, &key, 3.0)
+        };
+        let bend = plan(&[]);
+        assert!(tightest(&bend) > 5.5, "{}", tightest(&bend));
+        assert!(bend.points.iter().all(|p| p.y < -2.0));
+        // Where another road joins, the point stays.
+        let joined = plan(&[8]);
+        assert_eq!(joined.points[joined.node_point[8].unwrap()], nodes[8]);
     }
 
     fn distance_to_line(p: DVec2, line: &[DVec2]) -> f64 {
