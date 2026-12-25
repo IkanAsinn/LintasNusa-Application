@@ -688,3 +688,4 @@ Aspal dimiringkan di tikungan sesuai batas kecepatan. Kemiringan itu dulu mulai 
 
 - **Kemiringan dirata-ratakan dua kali** di sepanjang jalan, masing-masing 12 m ke depan dan ke belakang. Di Sitinjau Lauik kenaikan terbesar kini 31 cm, dan tempat yang naik lebih dari 4% turun dari 263 ke 102.
 - **Tikungan pendek jadi lebih datar.** Yang panjang tetap miring sepenuhnya.
+- **Di simpangan, jalan selain tol hampir datar** (paling miring 2%) sampai 20 m sebelum dan sesudahnya. Dua jalur searah yang berdampingan dulu sama-sama miring, sehingga di celah mediannya beda tinggi 75 cm harus ditutup jalan penghubung sepanjang 11 m. Di Bandar Lampung tempat dengan undakan turun dari 8 ke 5.

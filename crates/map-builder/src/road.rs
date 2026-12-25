@@ -1028,6 +1028,9 @@ fn lay_out(
     road
 }
 
+/// So far before and after a junction a road stays nearly level.
+const LEVEL_AT_JOINT: f64 = 20.0;
+
 /// A road is never cut into fewer pieces than this.
 const FEWEST_INTERVALS: f64 = 6.0;
 
@@ -1401,10 +1404,19 @@ fn cross_sections(
 
     // A third of what would balance the turn at the speed limit. It comes and
     // goes over some length: a road that leans within one step is a hump.
+    // Where streets meet, a road stays nearly level, or the others would have to
+    // climb to its edge. Only toll roads lean there too.
+    let meets = |i: usize| {
+        let toll = attrs[intervals[i.min(n - 2)].0].class == RoadClass::Motorway;
+        !toll
+            && passes
+                .values()
+                .any(|&k| (along[k] - along[i]).abs() < LEVEL_AT_JOINT)
+    };
     let lean: Vec<f64> = (0..n)
         .map(|i| {
-            (speed[i] * speed[i] * bend[i] / (3.0 * 9.81))
-                .clamp(-MAX_SUPERELEVATION, MAX_SUPERELEVATION)
+            let most = if meets(i) { CROWN } else { MAX_SUPERELEVATION };
+            (speed[i] * speed[i] * bend[i] / (3.0 * 9.81)).clamp(-most, most)
         })
         .collect();
     let lean = average(&average(&lean, &along, 12.0), &along, 12.0);
@@ -1564,10 +1576,8 @@ mod tests {
     use crate::osm::{OsmData, Way};
     use geo::{Island, LatLon};
 
-    /// A toll road with a slight corner where a ramp leaves it. The ramp keeps
-    /// the corner in place, so nothing rounds it.
-    #[test]
-    fn a_road_begins_to_lean_gently() {
+    /// A road with a slight corner where another leaves it, and stays in place.
+    fn corner_with_a_side_road(class: &str) -> Vec<RoadStation> {
         let projection = Island::Java.projection();
         let mut osm = OsmData::default();
         let nodes = [
@@ -1579,8 +1589,8 @@ mod tests {
         for (id, x, y) in nodes {
             osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
         }
-        let ways: [(i64, &[i64], &str); 2] =
-            [(1, &[1, 2, 3], "motorway"), (2, &[2, 4], "motorway_link")];
+        let link = format!("{class}_link");
+        let ways: [(i64, &[i64], &str); 2] = [(1, &[1, 2, 3], class), (2, &[2, 4], &link)];
         for (id, nodes, class) in ways {
             let tags = [("highway", class), ("oneway", "yes"), ("maxspeed", "100")];
             osm.ways.push(Way {
@@ -1595,10 +1605,13 @@ mod tests {
         let far = DVec2::splat(900.0);
         let field = HeightField::from_fn(-far, far, 0, |_| Some(5.0));
         let (roads, _) = build_roads(&net, &field, &[]);
-        let main = roads
-            .iter()
-            .max_by(|a, b| a.length().total_cmp(&b.length()));
-        let stations = &main.unwrap().stations;
+        let longest = |a: &Road, b: &Road| a.length().total_cmp(&b.length());
+        roads.into_iter().max_by(longest).unwrap().stations
+    }
+
+    #[test]
+    fn a_road_begins_to_lean_gently() {
+        let stations = corner_with_a_side_road("motorway");
         let leans = |s: &RoadStation| s.left_slope.max(s.right_slope) > 0.01;
         assert!(stations.iter().any(leans));
         for w in stations.windows(2) {
@@ -1606,6 +1619,16 @@ mod tests {
             let change = (w[1].left_slope - w[0].left_slope).abs();
             let climb = change * w[0].half_width / step;
             assert!(climb < 0.02, "{climb} at {}", w[0].pos);
+        }
+    }
+
+    /// Others have to get across a street there, and across its median.
+    #[test]
+    fn a_street_is_nearly_level_at_a_junction() {
+        let stations = corner_with_a_side_road("primary");
+        for s in stations.iter().filter(|s| s.pos.length() < 10.0) {
+            let steepest = s.left_slope.abs().max(s.right_slope.abs());
+            assert!(steepest < 0.025, "{steepest} at {}", s.pos);
         }
     }
 
