@@ -83,6 +83,8 @@ impl Route {
                 .next
                 .iter()
                 .copied()
+                // The chunks given may be a part of the map, and end somewhere.
+                .filter(|n| pieces.contains_key(n))
                 .filter(|n| n.lane == at.lane || leads_to_new(&pieces, *n, &driven))
                 .collect();
             if other_way {

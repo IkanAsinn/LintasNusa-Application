@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauheni-Panjang, Merak-Jakarta, dan Sitinjau Lauik. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
+Status: Milestone 0 dan 1 selesai. Yang asli dan sudah bisa dikendarai: Bakauheni sampai Bandar Lampung, Merak sampai Jakarta, Sitinjau Lauik, dan semua jalan tol serta jalan nasional di Jawa. Merak dan Bakauheni dihubungkan feri. Isi Milestone 3 dan 4 dikerjakan di area contoh dan dipakai juga di ruas asli. Rasa menyetir, jalan kaki, suara, lalu lintas, penyeberangan, dan fps di RTX 2060 belum dicek manusia.
 
 | Milestone | Isi | Status |
 |---|---|---|
@@ -12,7 +12,7 @@ Status: Milestone 0 dan 1 selesai. Tiga ruas asli sudah bisa dikendarai: Bakauhe
 | 3c. Sitinjau Lauik | Tanjakan Padang-Solok, jalan lama sebelum jalan layang | Jadi dan lolos tes otomatis. Rasa menyetir, lebar jalan, dan fps belum dicek manusia |
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
-| 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Mulai. Dua tahap jadi dan lolos tes otomatis: Bakauheni sampai tepi Bandar Lampung, dan Merak sampai Jakarta dengan jalan sampai kelas tertier. Peta semua jalan tol dan jalan nasional di kedua pulau (D69) sedang diuji. Belum dicek manusia |
+| 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Jadi dan lolos tes otomatis: Bakauheni sampai Bandar Lampung dan Merak sampai Jakarta dengan jalan sampai kelas tertier, dan semua jalan tol serta jalan nasional di Jawa (D69). Sumatera sedang diuji. Di persimpangan rapat dalam kota masih ada tempat yang salah, lihat batasan. Belum dicek manusia |
 
 ## Rencana Milestone 0 dan 1
 
@@ -116,6 +116,33 @@ Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan te
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
 
+## Hasil ukur Milestone 6, Bandar Lampung
+
+Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini mencakup kota Bandar Lampung.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Isi | 6.874 chunk, 212.401 bangunan | `report.txt` |
+| Garis jalan terhadap OSM | 1.446,2 km. Selisih mendatar: median 0,08 m, 95% di bawah 0,81 m, 99% di bawah 2,48 m, terbesar 10,11 m. Tidak dibuat: 0,1% | Tes `real_region` |
+| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39 | Sama. Jumlah ini jadi batas atas tes |
+| Autopilot di dalam kota | 1 dari 5 rute selesai (21,9 km). Satu sampai di ujung setelah 21,6 km, tetapi bodi menyentuh jalan. Tiga lainnya tersangkut atau berhenti di tengah | `--drive-test` headless |
+| Lama build | 87 detik, RAM puncak 1.334 MB | Build release |
+
+## Hasil ukur Milestone 6, seluruh Jawa
+
+Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Diukur 24 dan 25 Desember 2026 di container 4 inti tanpa GPU.
+
+| Yang diukur | Hasil | Cara |
+|---|---|---|
+| Isi | 66.355 chunk, 3,0 GB. 6.092.735 bangunan, 891 SPBU, 364 persimpangan berlampu, 16.294 rambu, 617 arah gerbang tol | `report.txt` |
+| Garis jalan terhadap OSM | 13.020,9 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,07 m, 95% di bawah 0,76 m, 99% di bawah 2,94 m, terbesar 24,95 m. Tidak dibuat: 0,1% | Tes `real_region` |
+| Tempat yang salah | 390, di 344 lokasi. 204 di antaranya di dalam dan sekitar Jakarta | Sama. Jumlah ini jadi batas atas tes |
+| Autopilot | 7 dari 7 rute selesai: Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 2,19 m, di rute Tegal | `--drive-test` headless, `--start` di tiap kota |
+| Lama build | 29 menit, RAM puncak 8.673 MB | Build release |
+| RAM game saat memuat | Puncak 961 MB | Headless |
+
+**Belum diukur:** fps pada GPU sungguhan. Kota lain dan simpang susun di dalam Jakarta tidak dicoba satu per satu.
+
 ## Hasil ukur Sitinjau Lauik
 
 Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**.
@@ -198,7 +225,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Terowongan belum memotong lereng di mulutnya.
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Kota Bandar Lampung belum masuk. Peta percobaannya bisa dibangun, tetapi autopilot masih gagal di persimpangan yang sangat rapat, dan beberapa tempat tertutup tanah.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 39 tempat dan di peta Jawa 344, kebanyakan di sekitar Jakarta. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
 - Di luar batas area Sitinjau Lauik tidak ada data, jadi kota Padang di kejauhan tampak sebagai laut.

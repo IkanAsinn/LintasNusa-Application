@@ -76,11 +76,6 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         Some(file) => read_toml(&source_dir.join(file))?,
         None => Overrides::default(),
     };
-    let sheets = source
-        .dem
-        .iter()
-        .map(|f| DemSheet::read(&source_dir.join(f)))
-        .collect::<Result<Vec<_>>>()?;
 
     let island = source.island;
     let projection = island.projection();
@@ -94,6 +89,12 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
     clock::mark("OSM read");
     overrides.add_links(&mut osm)?;
     let coast = Coast::read(&osm, &projection);
+    // Only now: reading the map takes the most memory of all.
+    let sheets = source
+        .dem
+        .iter()
+        .map(|f| DemSheet::read(&source_dir.join(f)))
+        .collect::<Result<Vec<_>>>()?;
     let holes = source.max_hole_cells;
     let field = HeightField::from_sheets(sheets, &coast, &projection, min, max, holes);
     let selection = Selection {

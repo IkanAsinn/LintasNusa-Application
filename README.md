@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Panjang** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak-Jakarta** (tol dan jalan sampai kelas tertier di Banten utara, Tangerang, dan Jakarta) yang dihubungkan feri, **semua jalan tol dan jalan nasional di Jawa dan Sumatera** sebagai dua peta sepulau penuh, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
+Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas asli **Bakauheni-Bandar Lampung** di Lampung (jalan tol, Trans Sumatera lama, dan Kalianda) dan **Merak-Jakarta** (tol dan jalan sampai kelas tertier di Banten utara, Tangerang, dan Jakarta) yang dihubungkan feri, **semua jalan tol dan jalan nasional di Jawa dan Sumatera** sebagai dua peta sepulau penuh, ruas asli **Sitinjau Lauik** di Sumatera Barat, dan dua pulau contoh **buatan** (bukan tempat asli) yang dihubungkan feri.
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
@@ -38,7 +38,7 @@ Main:
 godot --path godot
 ```
 
-### Ruas asli Bakauheni-Panjang dan Merak-Jakarta
+### Ruas asli Bakauheni-Bandar Lampung dan Merak-Jakarta
 
 Bahannya tidak ada di Git. Unduh sekali dengan dua perintah ini, sekitar 300 MB. File yang sudah ada dilewati:
 
@@ -104,6 +104,36 @@ Main, mulai di jalan tol di Balaraja:
 
 ```bash
 godot --path godot -- --map=../data/build/merak --start=-6.201728,106.499775
+```
+
+### Seluruh Jawa dan Sumatera
+
+Dua peta ini berisi semua jalan tol dan jalan nasional di masing-masing pulau: Trans Jawa, Pantura, jalur selatan, Lintas Sumatera, dan tol Trans Sumatera yang sudah ada di OpenStreetMap. Jalan yang lebih kecil hanya ada di peta di atas. Keduanya terhubung lewat feri Merak-Bakauheni. Kamu bisa membangun salah satu saja, tetapi feri butuh dua-duanya.
+
+Siapkan RAM 16 GB dan ruang disk kira-kira 10 GB. Jawa butuh sekitar 30 menit di 4 inti. Unduh dan bangun Jawa:
+
+```bash
+cargo run --release -p map-builder -- fetch --source data/java
+```
+
+```bash
+cargo run --release -p map-builder -- build --source data/java --out data/build/java
+```
+
+Lalu Sumatera:
+
+```bash
+cargo run --release -p map-builder -- fetch --source data/sumatra
+```
+
+```bash
+cargo run --release -p map-builder -- build --source data/sumatra --out data/build/sumatra
+```
+
+Main, mulai di tol Trans Jawa dekat Nganjuk. Koordinat lain di dekat jalan nasional juga bisa:
+
+```bash
+godot --path godot -- --map=../data/build/java --start=-7.5570,111.9000
 ```
 
 ### Ruas asli Sitinjau Lauik

@@ -10,6 +10,7 @@ use common::*;
 use geo::ChunkId;
 use glam::DVec2;
 use map_builder::build::{read_chunk, read_manifest};
+use map_builder::config::{RegionSource, read_toml};
 use map_builder::{in_parallel, osm, pbf};
 use map_format::LaneRef;
 use map_format::sea::{Quay, ferry_course};
@@ -138,6 +139,29 @@ checks!(
     3.0,
     0.03,
     JAKARTA
+);
+// Six in ten of them are in and around Jakarta, on 13,000 km of roads.
+const JAVA: [(&str, usize); 6] = [
+    ("clearance", 103),
+    ("lane bumps", 113),
+    ("lane ground", 43),
+    ("lane walls", 51),
+    ("roadside", 43),
+    ("village", 37),
+];
+checks!(
+    java,
+    [
+        "banten.osm.pbf",
+        "jakarta.osm.pbf",
+        "west_java.osm.pbf",
+        "central_java.osm.pbf",
+        "yogyakarta.osm.pbf",
+        "east_java.osm.pbf"
+    ],
+    3.0,
+    0.03,
+    JAVA
 );
 checks!(sitinjau, ["sitinjau-lauik.osm.gz"], 3.0, 0.05, []);
 
@@ -299,15 +323,25 @@ fn the_ferry_keeps_clear_of_land() {
     }
 }
 
-const ROADS: [&str; 5] = ["motorway", "trunk", "primary", "secondary", "tertiary"];
+/// Classes of the roads that a region has.
+fn classes_of(name: &str) -> Vec<String> {
+    let file = source_dir(name).join("region.toml");
+    let source: RegionSource = read_toml(&file).unwrap();
+    source.roads.expect("a real region names its classes")
+}
 
-fn is_road(tags: &osm::Tags) -> bool {
+fn is_road(classes: &[String], tags: &osm::Tags) -> bool {
     let class = tags.get("highway").map_or("", String::as_str);
-    ROADS.contains(&class.trim_end_matches("_link"))
+    classes.iter().any(|c| c == class.trim_end_matches("_link"))
 }
 
 /// The roads of the source itself, without what the build adds to them.
-fn roads_around(island: geo::Island, ids: &BTreeSet<ChunkId>, paths: &[PathBuf]) -> osm::OsmData {
+fn roads_around(
+    island: geo::Island,
+    ids: &BTreeSet<ChunkId>,
+    paths: &[PathBuf],
+    classes: &[String],
+) -> osm::OsmData {
     if let [path] = paths
         && path.extension().is_none_or(|e| e != "pbf")
     {
@@ -321,11 +355,11 @@ fn roads_around(island: geo::Island, ids: &BTreeSet<ChunkId>, paths: &[PathBuf])
     let wanted = pbf::Wanted {
         area: osm::Area([low, high].map(|p| projection.inverse(p))),
         along: Some(pbf::Along {
-            is_road: &|_, tags| is_road(tags),
+            is_road: &|_, tags| is_road(classes, tags),
             is_left_out: &|_, _| false,
             reach_m: 1.0,
         }),
-        shorten: Some(&|way, _| (!is_road(&way.tags)).then_some(None)),
+        shorten: Some(&|way, _| (!is_road(classes, &way.tags)).then_some(None)),
         nodes: Vec::new(),
     };
     pbf::read(paths, &wanted).unwrap()
@@ -342,7 +376,8 @@ fn check_against_source(name: &str, osm: &[&str], cut_off: f64) {
         format!("{:.6}, {:.6}", at.lat, at.lon)
     };
     let paths: Vec<_> = osm.iter().map(|f| source_dir("raw/osm").join(f)).collect();
-    let osm = roads_around(island, &ids, &paths);
+    let classes = classes_of(name);
+    let osm = roads_around(island, &ids, &paths, &classes);
     let all: Vec<ChunkId> = ids.iter().copied().collect();
     let lines = in_parallel(&all, |&id| {
         let chunk = read_chunk(&dir, id).unwrap();
@@ -354,7 +389,7 @@ fn check_against_source(name: &str, osm: &[&str], cut_off: f64) {
     let stations: HashMap<ChunkId, Vec<[DVec2; 2]>> = lines.into_iter().collect();
     let (mut offsets, mut missing, mut length) = (Vec::new(), Vec::new(), 0.0);
     for way in &osm.ways {
-        if !is_road(&way.tags) {
+        if !is_road(&classes, &way.tags) {
             continue;
         }
         let nodes = way.nodes.iter().filter_map(|n| osm.nodes.get(n));

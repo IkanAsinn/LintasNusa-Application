@@ -535,3 +535,13 @@ Region `java` dan `sumatra` berisi semua jalan tol dan jalan nasional (kelas `mo
 - Kedua peta besar saling terhubung lewat feri Merak-Bakauheni, sama seperti kedua peta kecil.
 - Rumah khas daerah dibatasi kotak wilayah (`only_in`), supaya rumah gadang tidak berdiri di Aceh.
 - `map-builder fetch` mengunduh bahan mentah sebuah region dengan `curl`. Dependensi baru untuk mengunduh tidak perlu, karena `curl` sudah ada di Windows, macOS, dan kebanyakan Linux.
+
+## D70. Dataran jauh per blok, dan memori untuk satu pulau
+
+Dataran jauh dulu satu grid untuk seluruh region, dan game membuat semua mesh-nya saat peta dibuka. Untuk Jawa itu 77 juta titik, untuk Sumatera hampir 400 juta. Sekarang:
+
+- `far.lnf` berisi blok 4 x 4 km yang tetap terkompresi sampai dibutuhkan. Blok yang seluruhnya laut dalam, atau terlalu jauh dari jalan mana pun untuk bisa terlihat, tidak disimpan.
+- Game hanya membuat blok dalam jarak pandang 32 km, paling banyak satu per frame setelah layar loading, dan melepas yang sudah jauh.
+- Rute untuk `--start` dan `--drive-test` hanya dicari dalam 60 km dari titik mulai.
+
+Di `map-builder`, jalan yang kelasnya tidak dipilih tidak lagi disimpan setelah dibaca, dan daftar titik serta bangunan tidak lagi ada dua. Alokator diganti dengan `mimalloc` (dependensi baru, lisensi MIT): alokator bawaan Linux menahan sekitar 3 GB yang sudah dilepas. Bakauheni dan Sitinjau tetap sama byte demi byte, kecuali format `far.lnf`.
