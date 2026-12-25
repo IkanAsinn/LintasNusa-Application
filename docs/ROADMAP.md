@@ -131,7 +131,7 @@ Diukur 25 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini meng
 |---|---|---|
 | Garis jalan jadi terhadap OSM | 5.329 km. Selisih mendatar: median 0,06 m, 95% di bawah 1,10 m, 99% di bawah 4,94 m, terbesar 25,0 m. 0,1% tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Persilangan dengan ruang di bawah 6 m | 0. Sebelum D59: 235 di antara jalan tol sampai primer | `report.txt` |
-| Tempat yang masih salah | 171 setelah D83, dan 216 setelah D77. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
+| Tempat yang masih salah | 169 setelah D84, 171 setelah D83, dan 216 setelah D77. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
 | Autopilot | 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Setelah D77: dari Tanjung Priok 9,1 km lulus (melenceng paling jauh 1,17 m). Setelah D83: dari Kota 78,0 km lulus sampai batas timur peta, tempat game memutar balik mobil (1,54 m, di tikungan 12 km/jam) | `--drive-test --start` headless |
 | Pindah pulau | 3,5 ms, frame terpanjang di sekitarnya 12,8 ms, sambil peta lain dibangun di mesin yang sama | `ferry_test --part=short` |
 | Lama build | 338 detik, RAM puncak 3,1 GB | Build release, 4 inti |
@@ -265,7 +265,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 10 tempat, di peta Merak-Jakarta 171, di peta Jawa 145, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 10 tempat, di peta Merak-Jakarta 169, di peta Jawa 145, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.

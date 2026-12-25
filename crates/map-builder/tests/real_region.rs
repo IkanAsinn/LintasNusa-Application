@@ -126,12 +126,13 @@ const BANDAR_LAMPUNG: [(&str, usize); 4] = [
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
 // Lane ground also counts pavement that leans, where one wheel is 15 to 40 cm
-// higher or lower than the middle of the lane.
+// higher or lower than the middle of the lane, and where a ramp leaves the road
+// it forks from at another height: -6.1980, 106.8559 is the steepest.
 const JAKARTA: [(&str, usize); 7] = [
-    ("clearance", 37),
-    ("lane bumps", 48),
+    ("clearance", 36),
+    ("lane bumps", 45),
     ("lane buried", 3),
-    ("lane ground", 23),
+    ("lane ground", 25),
     ("lane walls", 17),
     ("roadside", 17),
     ("village", 26),
