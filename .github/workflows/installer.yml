@@ -71,7 +71,7 @@ jobs:
           rm templates.tpz
           ls "$to"
           MSYS2_ARG_CONV_EXCL='*' ./inno.exe /VERYSILENT /SUPPRESSMSGBOXES /ALLUSERS \
-            "/DIR=$(cygpath -w "$PWD/inno")" "/LOG=$(cygpath -w "$PWD/inno.log")" || { tail -40 inno.log; exit 1; }
+            "/DIR=$(cygpath -w "$PWD/inno-setup")" "/LOG=$(cygpath -w "$PWD/inno.log")" || { tail -40 inno.log; exit 1; }
 
       - name: Library of the game
         run: |
@@ -125,7 +125,7 @@ jobs:
 
       - name: Installer
         run: |
-          MSYS2_ARG_CONV_EXCL='*' tools-bin/inno/ISCC.exe /Qp "/DVersion=$VERSION" \
+          MSYS2_ARG_CONV_EXCL='*' tools-bin/inno-setup/ISCC.exe /Qp "/DVersion=$VERSION" \
             "/DGame=$(cygpath -w "$PWD/out/game")" "/DMaps=$(cygpath -w "$PWD/out/maps")" \
             "/DDownloads=$(cygpath -w "$PWD/out/downloads.iss")" "/O$(cygpath -w "$PWD/out")" \
             "$(cygpath -w "$PWD/tools/release/installer.iss")"
