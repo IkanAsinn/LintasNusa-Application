@@ -25,6 +25,7 @@ Diukur 25 Desember 2026.
 |---|---|---|
 | Installer uji dibangun dari kode, dipasang, dimainkan, dipasang ulang, dan dilepas di Windows | Lolos, seluruhnya sekitar 7 menit. Autopilot dengan game yang terpasang menempuh 1,7 km dari layar awal, juga di peta yang tadi diunduh installer | Workflow **Installer** di mesin `windows-latest` GitHub, tanpa GPU, isinya peta Sitinjau Lauik saja |
 | Ukuran game tanpa peta | 457 MB terpasang, 288 MB installer uji | Sama |
+| Peta Sitinjau Lauik yang dibangun di Windows dan di Linux | Sama persis | SHA-256 kelima file kemasan |
 | Gagal mengunduh | Pemasangan dibatalkan dan folder dihapus bersih | Wine 9, server lokal dimatikan |
 | Mulai, kembali ke layar awal, pindah peta, dan keluar | Lolos | `start_test.tscn`, headless di Linux |
 
@@ -283,5 +284,5 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di malam hari, cahaya lampu di langit-langit dek atas kapal tampak putus di antara dua lampu, karena disimpan per sudut model.
 - Controller Xbox dan PlayStation hanya dites dengan event tiruan.
 - Peralihan di tepi override bisa sedikit melewati batas tanjakan kelas jalan (13,5% dari batas 12% di contoh).
-- Kesamaan hasil build antara Windows dan Linux belum dites.
+- Kesamaan hasil build antara Windows dan Linux baru dites di peta Sitinjau Lauik. Di sana kelima file kemasannya sama persis.
 - Jolt kadang menulis "job system exceeded the maximum number of jobs" saat tes berjalan jauh lebih cepat dari waktu nyata. Hasil tes tidak berubah. Peringatan itu tidak muncul pada satu kali jalan waktu nyata selama 74 detik.
