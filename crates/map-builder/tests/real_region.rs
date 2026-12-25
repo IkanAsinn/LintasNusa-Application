@@ -168,12 +168,12 @@ checks!(
     JAVA
 );
 const SUMATRA: [(&str, usize); 6] = [
-    ("clearance", 91),
-    ("lane bumps", 35),
-    ("lane ground", 6),
-    ("lane walls", 7),
+    ("clearance", 42),
+    ("lane bumps", 14),
+    ("lane buried", 1),
+    ("lane ground", 1),
+    ("lane walls", 1),
     ("roadside", 3),
-    ("village", 2),
 ];
 checks!(
     sumatra,

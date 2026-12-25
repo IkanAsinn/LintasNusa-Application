@@ -173,11 +173,11 @@ Region `sumatra`: jalan tol dan jalan nasional dari Bakauheni sampai Banda Aceh,
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Isi | 112.012 chunk, 5,6 GB. 2.047.210 bangunan dari peta, 597 SPBU, 59 persimpangan berlampu, 30.612 rambu, 154 arah gerbang tol. 12 titik gerbang tol tidak muat dan tidak dibuat | `report.txt` |
-| Garis jalan terhadap OSM | 15.569,3 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,10 m, 95% di bawah 0,87 m, 99% di bawah 2,09 m, terbesar 24,96 m di Palembang. Tidak dibuat: di bawah 0,05% | Tes `real_region` |
+| Isi | 112.012 chunk, 5,6 GB. 2.046.948 bangunan dari peta, 591 SPBU, 59 persimpangan berlampu, 30.600 rambu, 154 arah gerbang tol. 12 titik gerbang tol tidak muat dan tidak dibuat | `report.txt` |
+| Garis jalan terhadap OSM | 15.548,6 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,10 m, 95% di bawah 0,88 m, 99% di bawah 2,15 m, terbesar 24,96 m di Palembang. Tidak dibuat: 0,1%. Delapan bagian jalan yang tidak tersambung ke jaringan utama (321,5 km) juga tidak dibuat dan tidak masuk hitungan ini | Tes `real_region` |
 | Tempat yang salah | 62. Sebelum D72, D74, dan D75: 144 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 6 dari 8 rute selesai: Bireuen 69,6 km, Mesuji 57,3 km (tol), Langsa 49,3 km, Medan 8,5 km, Jambi 2,3 km, dan Bengkulu 0,25 km (jalan buntu). Rute Palembang 26,4 km sampai di ujung, tetapi keluar lajur 3,1 m di satu simpangan. Rute Bukittinggi tersangkut setelah 434 m, di pagar yang masuk ke lajur di sebuah tikungan jepit | `--drive-test` headless, `--start` di tiap kota |
-| Lama build | 53 menit, RAM puncak 9.064 MB | Build release, sebagian waktu bersamaan dengan tes lain |
+| Autopilot | 10 dari 10 rute selesai setelah D77 dan D78: Bukittinggi 86,1 km di kedua arah, Palembang 6,5 dan 25,2 km, Bireuen 69,6 km, Mesuji 57,3 km (tol), Langsa 49,3 km, Medan 8,5 km, Jambi 2,3 km, dan Bengkulu 0,25 km (jalan buntu). Penyimpangan terbesar dari tengah lajur 1,42 m, di Bukittinggi. Sebelumnya 6 dari 8 | `--drive-test` headless, `--start` di tiap kota |
+| Lama build | 71 menit, RAM puncak 9.042 MB. Build sebelumnya 53 menit | Build release, bersamaan dengan banyak tes lain |
 | Feri antara region `java` dan `sumatra` | Pindah pulau 11,3 ms ke Sumatera dan 3,4 ms ke Jawa. Frame terpanjang di sekitarnya 15,8 dan 7,1 ms | `--part=short`, headless |
 
 **Belum diukur:** fps pada GPU sungguhan.
