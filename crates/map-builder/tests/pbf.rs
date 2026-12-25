@@ -8,6 +8,7 @@ use map_builder::build::build_into;
 use map_builder::config::RoadDefaults;
 use map_builder::osm::{Area, OsmData, Relation, Tags, Way};
 use map_builder::pbf::{Along, Wanted, read};
+use map_format::FarTerrain;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -202,29 +203,31 @@ fn collect(root: &Path, folder: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
     }
 }
 
-/// Builds the region from its XML file and from the same data as PBF.
-fn check_same_map(name: &str) {
+/// Builds the region from an XML file and from the same data as PBF.
+fn check_same_map(name: &str, xml: &str) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../data")
         .join(name);
-    let copy = folder(&format!("same_{name}")).join("source");
-    std::fs::create_dir_all(&copy).unwrap();
+    let raw = source.parent().unwrap().join("raw").canonicalize().unwrap();
+    let raw = raw.to_str().unwrap();
+    let xml = format!("{raw}/osm/{xml}");
     let text = std::fs::read_to_string(source.join("region.toml")).unwrap();
     let line = text.lines().find(|l| l.starts_with("osm = ")).unwrap();
-    let osm = source.join(line.split('"').nth(1).unwrap());
-    let data = map_builder::osm::read(&osm).unwrap();
-    std::fs::write(copy.join("map.osm.pbf"), writer::write(&data, true, &NEEDS)).unwrap();
-    let raw = source.parent().unwrap().join("raw").canonicalize().unwrap();
-    let text = text
-        .replace(line, "osm = [\"map.osm.pbf\"]")
-        .replace("../raw", raw.to_str().unwrap());
-    std::fs::write(copy.join("region.toml"), text).unwrap();
-    std::fs::copy(source.join("overrides.toml"), copy.join("overrides.toml")).unwrap();
+    let to = folder(&format!("same_{name}"));
+    let data = map_builder::osm::read(Path::new(&xml)).unwrap();
+    std::fs::write(to.join("map.osm.pbf"), writer::write(&data, true, &NEEDS)).unwrap();
 
     let defaults = RoadDefaults::load(None).unwrap();
-    let maps = [&source, &copy].map(|from| {
-        let to = copy.with_file_name(if from == &copy { "pbf" } else { "xml" });
-        build_into(from, &defaults, &to).unwrap();
+    let maps = [("xml", xml.as_str()), ("pbf", "../map.osm.pbf")].map(|(kind, osm)| {
+        let from = to.join(format!("from_{kind}"));
+        std::fs::create_dir_all(&from).unwrap();
+        let text = text
+            .replace(line, &format!("osm = [\"{osm}\"]"))
+            .replace("../raw", raw);
+        std::fs::write(from.join("region.toml"), text).unwrap();
+        std::fs::copy(source.join("overrides.toml"), from.join("overrides.toml")).unwrap();
+        let to = to.join(kind);
+        build_into(&from, &defaults, &to).unwrap();
         let mut files = BTreeMap::new();
         collect(&to, &to, &mut files);
         // It counts everything in the source, and PBF leaves out what lies far
@@ -234,9 +237,18 @@ fn check_same_map(name: &str) {
     });
     let [xml, pbf] = &maps;
     assert!(xml.len() > 100 && xml.keys().eq(pbf.keys()));
+    // Land far outside the region is not read from PBF, so on the horizon it is
+    // guessed from the height there. The heights are the same.
+    let far = Path::new("far.lnf");
+    let [a, b] = [xml, pbf].map(|m| FarTerrain::decode(&m[far]).unwrap());
+    assert!(a.blocks().eq(b.blocks()));
+    for at in a.blocks() {
+        let [a, b] = [&a, &b].map(|far| far.block(at).unwrap().unwrap().heights);
+        assert_eq!(a, b);
+    }
     let differ: Vec<_> = xml
         .iter()
-        .filter(|(k, v)| pbf[*k] != **v)
+        .filter(|(k, v)| pbf[*k] != **v && *k != far)
         .map(|f| f.0)
         .collect();
     assert!(
@@ -250,11 +262,11 @@ fn check_same_map(name: &str) {
 #[test]
 #[ignore = "needs the raw data"]
 fn merak_is_the_same_from_pbf() {
-    check_same_map("merak");
+    check_same_map("merak", "selat-sunda.osm.gz");
 }
 
 #[test]
 #[ignore = "needs the raw data"]
 fn sitinjau_is_the_same_from_pbf() {
-    check_same_map("sitinjau");
+    check_same_map("sitinjau", "sitinjau-lauik.osm.gz");
 }

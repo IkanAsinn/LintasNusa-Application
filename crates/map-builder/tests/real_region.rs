@@ -191,7 +191,7 @@ checks!(
     0.03,
     SUMATRA
 );
-checks!(sitinjau, ["sitinjau-lauik.osm.gz"], 3.0, 0.05, []);
+checks!(sitinjau, ["west_sumatra.osm.pbf"], 3.0, 0.05, []);
 
 /// Both ferry ports, with the land some kilometres around them.
 fn harbours() -> [Region; 2] {
