@@ -136,7 +136,7 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 | Isi | 6.874 chunk, 212.401 bangunan | `report.txt` |
 | Garis jalan terhadap OSM | 1.446,2 km. Selisih mendatar: median 0,08 m, 95% di bawah 0,81 m, 99% di bawah 2,48 m, terbesar 10,11 m. Tidak dibuat: 0,1% | Tes `real_region` |
 | Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16, diukur 25 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot di dalam kota | 1 dari 5 rute selesai (21,9 km). Satu sampai di ujung setelah 21,6 km, tetapi bodi menyentuh jalan. Tiga lainnya tersangkut atau berhenti di tengah | `--drive-test` headless |
+| Autopilot di dalam kota | 4 dari 4 rute selesai setelah D77: 10,9, 21,6, 30,2, dan 34,9 km. Penyimpangan terbesar dari tengah lajur 1,68 m. Sebelumnya 1 dari 5 rute selesai. Diukur 25 Desember 2026 | `--drive-test` headless |
 | Lama build | 87 detik, RAM puncak 1.334 MB | Build release |
 
 ## Hasil ukur Milestone 6, seluruh Jawa
@@ -254,9 +254,6 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
 - Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 16 tempat, di peta Merak-Jakarta 216, di peta Jawa 196, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
-- Bandar Lampung, simpang di dekat 362364, -598484 (meter peta): belokan kiri ke jembatan terlalu dekat dengan pagar, jadi mobil uji naik ke pagar dan miring 45 derajat, lalu jalan terus.
-- Jakarta, simpang di dekat -343628, 126973 (meter peta): aspal mulut simpang menonjol sampai 0,3 m di atas jalan, dan mobil uji terguling di sana pada 39 km/jam.
-- Jakarta, di dekat -348442, 129444, dan gerbang tol di ruas Cisumdawu, di dekat -248145, 39516 (meter peta): jalur menekuk terlalu tajam untuk kecepatannya. Mobil uji keluar 2,5 m dan 3,6 m dari tengah lajur, lalu jalan terus. Di gerbang itu tujuh gardu dicapai dari satu lajur dalam 43 m.
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
 - Lebar dan jumlah lajur di OSM sering kosong. Nilai pengganti ditandai "perkiraan" di `report.txt`.
