@@ -598,3 +598,11 @@ Diminta pemilik proyek. Empat peninjau menemukan 36 hal. Yang mengubah perilaku:
 - **Mode foto menghentikan server fisika**, jadi kendaraan lain juga diam.
 
 Larangan belok (`type=restriction`) di OSM belum dibaca. Itu perlu cara baru untuk menghapus jalur di simpangan, dan dicatat sebagai keterbatasan.
+
+## D75. Underpass digali
+
+Dulu setiap persilangan mendapat ruang dengan menaikkan jalan di atas, juga di underpass. Di Pondok Indah jalan di atasnya jadi naik sekitar 8 m dan jalan sampingnya menanjak 24%.
+
+- Sekarang jalan di bawah yang turun, kalau jalan di atas berada di lapisan 0 atau lebih rendah, atau kalau yang di bawah terowongan pendek dan yang di atas bukan jembatan. Paling dalam 9 m. Kalau masih kurang, misalnya karena ada simpangan di dekatnya, jalan di atas ikut naik seperti dulu.
+- Tanah yang digali sampai di bawah muka laut tidak digenangi laut. Laut hanya ada di tempat yang ketinggian aslinya di bawah 0, atau di kolam pelabuhan.
+- Kesalahan di peta Merak-Jakarta turun dari 255 ke 232 tempat, dan rute uji Pondok Indah yang dulu berhenti di 1,2 km sekarang selesai (6,5 km). Diukur 25 Desember 2026 di container tanpa GPU.

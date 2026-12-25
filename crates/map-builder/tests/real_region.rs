@@ -127,13 +127,13 @@ const BANDAR_LAMPUNG: [(&str, usize); 5] = [
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
 const JAKARTA: [(&str, usize); 7] = [
-    ("clearance", 53),
-    ("lane bumps", 73),
-    ("lane buried", 7),
-    ("lane ground", 36),
-    ("lane walls", 39),
+    ("clearance", 52),
+    ("lane bumps", 62),
+    ("lane buried", 8),
+    ("lane ground", 27),
+    ("lane walls", 37),
     ("roadside", 17),
-    ("village", 30),
+    ("village", 29),
 ];
 checks!(
     merak,

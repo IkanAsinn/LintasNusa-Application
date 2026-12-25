@@ -241,7 +241,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 17 tempat, di peta Merak-Jakarta 255, di peta Jawa 344, kebanyakan di sekitar Jakarta, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 17 tempat, di peta Merak-Jakarta 232, di peta Jawa 344, kebanyakan di sekitar Jakarta, dan di peta Sumatera 144. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Bandar Lampung, simpang di -5,4188, 105,2694: lima jalan bertemu dengan selisih tinggi sampai 0,75 m, dan kolong mobil menyentuh aspal di sana.
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
