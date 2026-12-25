@@ -70,7 +70,8 @@ jobs:
           7z e -y templates.tpz "-o$(cygpath -w "$to")" 'templates/windows_release_x86_64*' templates/version.txt > /dev/null
           rm templates.tpz
           ls "$to"
-          MSYS2_ARG_CONV_EXCL='*' ./inno.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER "/DIR=$(cygpath -w "$PWD/inno")"
+          MSYS2_ARG_CONV_EXCL='*' ./inno.exe /VERYSILENT /SUPPRESSMSGBOXES /ALLUSERS \
+            "/DIR=$(cygpath -w "$PWD/inno")" "/LOG=$(cygpath -w "$PWD/inno.log")" || { tail -40 inno.log; exit 1; }
 
       - name: Library of the game
         run: |
