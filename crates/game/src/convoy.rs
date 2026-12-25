@@ -472,12 +472,14 @@ impl Convoy {
             .chain(&player.walker)
             .map(of)
             .collect();
-        // The next one goes once the one before is well on its way.
+        // The next one goes once the one before is well on its way. Whoever
+        // still comes to the queue is none of their business.
         if let Some(&next) = self.order.last() {
             let clear = self
                 .riders
                 .iter()
                 .filter(|r| r.doing == Doing::Drives)
+                .filter(|r| matches!(r.bound, Bound::Ship | Bound::Road))
                 .all(|r| r.s - self.riders[next].s.min(24.0) > r.size[2] + 16.0);
             if clear {
                 self.riders[next].doing = Doing::Drives;
