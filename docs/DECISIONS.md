@@ -681,3 +681,10 @@ Di simpang susun, jalur keluar dan jalur masuk sering bertemu di jalan kecil yan
 
 - **Belokan patah diganti lengkung** dengan jari-jari sekitar 7 m, kalau jalannya cukup panjang. Puncaknya mundur beberapa meter dari titik di OSM, ke tempat kedua jalur sudah terpisah.
 - **Tidak berlaku** di simpangan yang punya jalan lain, dan tidak mengubah tikungan jepit asli. Peta Sitinjau Lauik tetap sama persis.
+
+## D83. Jalan miring perlahan sebelum tikungan
+
+Aspal dimiringkan di tikungan sesuai batas kecepatan. Kemiringan itu dulu mulai dan berhenti dalam satu langkah 3 m. Di jembatan layang Jakarta, satu titik belok 2,5° di OSM membuat gundukan 27 cm di jalan 100 km/jam, dan mobil autopilot keluar lajur 1,54 m. Di Sitinjau Lauik tepi aspal naik sampai 94 cm dalam 3 m.
+
+- **Kemiringan dirata-ratakan dua kali** di sepanjang jalan, masing-masing 12 m ke depan dan ke belakang. Di Sitinjau Lauik kenaikan terbesar kini 31 cm, dan tempat yang naik lebih dari 4% turun dari 263 ke 102.
+- **Tikungan pendek jadi lebih datar.** Yang panjang tetap miring sepenuhnya.

@@ -1399,11 +1399,19 @@ fn cross_sections(
     let paved = per_side(&|a| a.paved);
     let speed = per_station(&|a| f64::from(a.speed_kmh) / 3.6);
 
+    // A third of what would balance the turn at the speed limit. It comes and
+    // goes over some length: a road that leans within one step is a hump.
+    let lean: Vec<f64> = (0..n)
+        .map(|i| {
+            (speed[i] * speed[i] * bend[i] / (3.0 * 9.81))
+                .clamp(-MAX_SUPERELEVATION, MAX_SUPERELEVATION)
+        })
+        .collect();
+    let lean = average(&average(&lean, &along, 12.0), &along, 12.0);
+
     let stations = (0..n)
         .map(|i| {
-            // A third of what would balance the turn at the speed limit.
-            let mut bank = (speed[i] * speed[i] * bend[i] / (3.0 * 9.81))
-                .clamp(-MAX_SUPERELEVATION, MAX_SUPERELEVATION);
+            let mut bank = lean[i];
             for (end, at) in [(0, along[i]), (1, along[n - 1] - along[i])] {
                 if ends[end].is_some() || at_port[end] {
                     bank *= ((at - LANDING_LENGTH) / 20.0).clamp(0.0, 1.0);
@@ -1555,6 +1563,51 @@ mod tests {
     use crate::network::{Selection, build_network};
     use crate::osm::{OsmData, Way};
     use geo::{Island, LatLon};
+
+    /// A toll road with a slight corner where a ramp leaves it. The ramp keeps
+    /// the corner in place, so nothing rounds it.
+    #[test]
+    fn a_road_begins_to_lean_gently() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (1, -600.0, 0.0),
+            (2, 0.0, 0.0),
+            (3, 600.0, 200.0),
+            (4, 300.0, -200.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let ways: [(i64, &[i64], &str); 2] =
+            [(1, &[1, 2, 3], "motorway"), (2, &[2, 4], "motorway_link")];
+        for (id, nodes, class) in ways {
+            let tags = [("highway", class), ("oneway", "yes"), ("maxspeed", "100")];
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let (none, all) = (Overrides::default(), Selection::default());
+        let net = build_network(&osm, &projection, &defaults, &none, &all).unwrap();
+        let far = DVec2::splat(900.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(5.0));
+        let (roads, _) = build_roads(&net, &field, &[]);
+        let main = roads
+            .iter()
+            .max_by(|a, b| a.length().total_cmp(&b.length()));
+        let stations = &main.unwrap().stations;
+        let leans = |s: &RoadStation| s.left_slope.max(s.right_slope) > 0.01;
+        assert!(stations.iter().any(leans));
+        for w in stations.windows(2) {
+            let step = w[1].along - w[0].along;
+            let change = (w[1].left_slope - w[0].left_slope).abs();
+            let climb = change * w[0].half_width / step;
+            assert!(climb < 0.02, "{climb} at {}", w[0].pos);
+        }
+    }
 
     /// A street with a flyover in its middle that starts 50 m from the crossing.
     /// The street itself goes on right below the flyover.
