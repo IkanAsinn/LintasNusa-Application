@@ -1,6 +1,6 @@
 # Lintas Nusa
 
-Game simulator mengemudi santai, Jawa dan Sumatera skala 1:1. Godot 4.7.2 dan Rust (crate `godot` 0.5.6). Baca `docs/ROADMAP.md` untuk cakupan milestone dan `docs/DECISIONS.md` sebelum mengubah arsitektur.
+Game simulator mengemudi santai, Jawa dan Sumatera skala 1:1. Godot 4.7.2 dan Rust (crate `godot` 0.5.6). Baca `docs/ROADMAP.md` untuk cakupan milestone, `docs/RELEASE.md` untuk installer, dan `docs/DECISIONS.md` sebelum mengubah arsitektur.
 
 ## Perintah
 
@@ -17,8 +17,10 @@ godot --path godot                            # main
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
 cargo run --release -p map-builder -- build --source data/merak --out data/build/merak   # Merak sampai Jakarta, ujung feri di Jawa
 cargo run --release -p map-builder -- build --source data/java --out data/build/java   # semua tol dan jalan nasional, 30 menit, RAM 9 GB. Sama untuk data/sumatra, 55 menit
+cargo run --release -p map-builder -- pack --map data/build/sitinjau --out FOLDER   # chunk jadi beberapa file besar, untuk installer
 cargo test --release -p map-builder --test real_region -- --ignored   # memeriksa peta jadi di data/build, jadi bangun ulang dulu
 godot --path godot -- --map=../data/build/bakauheni
+godot --headless --path godot --fixed-fps 60 -- --pick=sitinjau --drive-test   # lewat layar awal, seperti pemain
 # Tes di engine, masing-masing sekitar 20 detik. Boleh dijalankan bersamaan.
 godot --headless --path godot --fixed-fps 60 -- --drive-test
 godot --headless --path godot --fixed-fps 60 -- --drive-test --other-way

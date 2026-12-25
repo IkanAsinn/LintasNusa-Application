@@ -640,3 +640,16 @@ Setelah peta Jawa dibangun ulang, dua dari tiga rute uji Jakarta masih gagal, da
 - **Lajur di simpang menjauh dari jembatan di sebelahnya** (`clear.rs`). Kalau tepi jembatan lain berada setinggi badan mobil, lajur sambungan bergeser paling jauh 1,2 m, pelan-pelan, sampai tengahnya 1,5 m dari tepi itu. Ujung lajur tidak bergeser, dan lajur hanya bergeser kalau di sana ada aspal.
 - **Pagar juga dibuka kalau lajur terlalu dekat**, yaitu kurang dari 1,15 m dari tengah lajur. Dulu hanya kalau lajur melintasinya, jadi ujung pagar bisa berdiri di depan bemper.
 - **Ujung aspal dihitung lurus, bukan setengah lingkaran.** Pencari celah dulu menganggap ada aspal sampai setengah lebar jalan di depan ujungnya. Karena itu lubang di Depok tidak ditambal.
+
+## D79. Installer: Inno Setup, peta dikemas, seluruh pulau diunduh saat memasang
+
+Pemain mengunduh satu file, memasangnya, lalu bermain. Cara kerjanya ada di `docs/RELEASE.md`.
+
+- **Inno Setup 6.7.** Gratis juga untuk proyek komersial, bisa bahasa Indonesia, tidak butuh hak administrator, dan bisa mengunduh file dengan pemeriksaan SHA-256 tanpa program tambahan. NSIS dan WiX butuh plugin atau lebih banyak kode untuk itu.
+- **Peta Jawa dan Sumatera tidak di dalam installer.** Keduanya sekitar 8 GB, dan GitHub membatasi satu file rilis 2 GB. Installer berisi game dan tiga peta kecil, jadi versi ringkas bisa dipakai tanpa unduhan lain. Dua peta besar diunduh installer dari GitHub Releases. File yang sudah ada dan utuh tidak diunduh lagi.
+- **Chunk dikemas** menjadi file 512 MB. Jawa punya 66 ribu file kecil dan Sumatera 112 ribu, yang lambat dipasang dan dihapus. Tidak dikompres lagi, karena chunk sudah dikompres. Percobaan dengan xz pada 700 chunk hanya menghemat 20%.
+- **Peta punya rilis sendiri** (`maps-1`), terpisah dari game (`v0.1.0`). Versi game baru tidak memaksa pemain mengunduh peta lagi.
+- **Layar awal** untuk memilih peta dan tempat mulai, karena pemain tidak memakai baris perintah. Daftarnya di `godot/data/places.json`. Tempat yang jauh dari jalan digeser ke jalan terdekat sampai 3 km.
+- **Peta di samping game.** Di game yang terpasang, peta dibaca dari folder `maps` di sebelah `LintasNusa.exe`. Dari kode, tetap dari `data/build`.
+- **Sitinjau Lauik kini dari OSM Sumatera Barat**, bukan potongan BBBike, supaya semua bahan bisa diunduh `fetch`. Dua dari 184 chunk berubah.
+- **Installer belum ditandatangani.** Sertifikatnya berbayar, jadi itu keputusan pemilik proyek. Tanpa itu Windows SmartScreen memberi peringatan saat installer dibuka.

@@ -1,0 +1,152 @@
+# Builds the installer for Windows, installs it, drives with the installed game,
+# and removes it again. See docs/RELEASE.md.
+#
+# A tag like v0.1.0 publishes the installer as a release, with the maps of the
+# release named in tools/release/MAPS. On a branch it is only tried out, with
+# the small map of Sitinjau Lauik, whenever something about the release changes.
+name: Installer
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - ".github/workflows/installer.yml"
+      - "tools/release/**"
+      - "godot/export_presets.cfg"
+      - "godot/project.godot"
+      - "godot/data/places.json"
+      - "crates/game/src/start.rs"
+      - "crates/map-format/src/store.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT: "4.7.2"
+  INNO: "6.7.4"
+  INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version is not like 1.2.3"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Tools
+        run: |
+          mkdir -p tools-bin && cd tools-bin
+          base="https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable"
+          curl -fsSL --retry 3 -o godot.zip "${base}_win64.exe.zip"
+          curl -fsSL --retry 3 -o templates.tpz "${base}_export_templates.tpz"
+          curl -fsSL --retry 3 -o inno.exe "https://github.com/jrsoftware/issrc/releases/download/is-${INNO//./_}/innosetup-$INNO.exe"
+          echo "$INNO_SHA256  inno.exe" | sha256sum -c
+          7z x -y godot.zip > /dev/null
+          mv "Godot_v$GODOT-stable_win64_console.exe" godot_console.exe
+          mv "Godot_v$GODOT-stable_win64.exe" godot.exe
+          to="$(cygpath "$APPDATA")/Godot/export_templates/$GODOT.stable"
+          mkdir -p "$to"
+          7z e -y templates.tpz "-o$(cygpath -w "$to")" 'templates/windows_release_x86_64*' templates/version.txt > /dev/null
+          rm templates.tpz
+          ls "$to"
+          MSYS2_ARG_CONV_EXCL='*' ./inno.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER "/DIR=$(cygpath -w "$PWD/inno")"
+
+      - name: Library of the game
+        run: |
+          cargo build --release -p game
+          # The editor loads the debug one to export.
+          mkdir -p target/debug
+          cp target/release/lintas_nusa.dll target/debug/
+
+      - name: Export the game
+        run: |
+          mkdir -p out/game
+          tools-bin/godot_console.exe --headless --path godot --import
+          tools-bin/godot_console.exe --headless --path godot --export-release Windows "$(cygpath -m "$PWD/out/game/LintasNusa.exe")" 2>&1 | tee export.log
+          if grep -E '^(SCRIPT )?ERROR' export.log; then exit 1; fi
+          ls -l out/game
+          test -s out/game/LintasNusa.pck && test -s out/game/lintas_nusa.dll
+
+      - name: Maps of the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          maps=$(tr -d '[:space:]' < tools/release/MAPS)
+          mkdir -p maps
+          for map in merak bakauheni sitinjau; do
+            gh release download "$maps" --dir maps --pattern "$map.json" --pattern "$map--*"
+            python tools/release/maps.py unlist "maps/$map.json" out/maps
+          done
+          gh release download "$maps" --dir maps --pattern java.json --pattern sumatra.json
+          python tools/release/maps.py script out/downloads.iss \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$maps" maps/java.json maps/sumatra.json
+          # Players must be able to download what the installer asks for.
+          python -c 'import json, sys; [print(f["asset"]) for p in sys.argv[1:] for f in json.load(open(p))]' \
+            maps/java.json maps/sumatra.json | tr -d '\r' | while read -r asset; do
+            curl -fsSIL --retry 3 -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/download/$maps/$asset"
+          done
+
+      # The same map three times: in the installer, and as both downloads.
+      - name: Maps to try it out
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          cargo build --release -p map-builder
+          target/release/map-builder fetch --source data/sitinjau
+          target/release/map-builder build --source data/sitinjau --out data/build/sitinjau
+          target/release/map-builder pack --map data/build/sitinjau --out out/maps/sitinjau
+          for map in java sumatra; do
+            target/release/map-builder pack --map data/build/sitinjau --out "packed/$map"
+            python tools/release/maps.py list "packed/$map" served
+          done
+          python tools/release/maps.py script out/downloads.iss http://127.0.0.1:8099 served/java.json served/sumatra.json
+
+      - name: Installer
+        run: |
+          MSYS2_ARG_CONV_EXCL='*' tools-bin/inno/ISCC.exe /Qp "/DVersion=$VERSION" \
+            "/DGame=$(cygpath -w "$PWD/out/game")" "/DMaps=$(cygpath -w "$PWD/out/maps")" \
+            "/DDownloads=$(cygpath -w "$PWD/out/downloads.iss")" "/O$(cygpath -w "$PWD/out")" \
+            "$(cygpath -w "$PWD/tools/release/installer.iss")"
+          ls -l out/*.exe
+
+      - name: Install it, drive, and remove it
+        shell: pwsh
+        timeout-minutes: 30
+        run: tools/release/try-installer.ps1 -Setup "out/LintasNusa-Setup-$env:VERSION.exe" -Served $(if (Test-Path served) { 'served' } else { '' })
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: installer
+          path: out/LintasNusa-Setup-*.exe
+          retention-days: 5
+          compression-level: 0
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "out/LintasNusa-Setup-$VERSION.exe" --draft \
+            --title "Lintas Nusa $VERSION" --notes-file tools/release/notes.md

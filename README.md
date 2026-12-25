@@ -4,6 +4,12 @@ Game menyetir santai di Jawa dan Sumatera dengan skala 1:1. Yang sudah ada: ruas
 
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini.
 
+## Untuk pemain
+
+Unduh `LintasNusa-Setup-….exe` dari halaman [Releases](https://github.com/IkanAsinn/LintasNusa-Application/releases), lalu jalankan. Butuh Windows 10 atau 11 64-bit. Tidak perlu memasang program lain. Cara rilis dibuat ada di [docs/RELEASE.md](docs/RELEASE.md).
+
+Bagian di bawah ini untuk yang ingin membangun game dari kodenya.
+
 ## Yang dibutuhkan
 
 - Godot 4.7.2 stable (edisi standar, bukan .NET)
@@ -138,12 +144,11 @@ godot --path godot -- --map=../data/build/java --start=-7.5570,111.9000
 
 ### Ruas asli Sitinjau Lauik
 
-Butuh dua file, di folder yang sama:
+Butuh OSM Sumatera Barat (39 MB) dan satu petak Copernicus (42 MB). Unduh ke `data/raw`:
 
-| File | Dari mana |
-|---|---|
-| `data/raw/osm/sitinjau-lauik.osm.gz` | [BBBike Extract](https://extract.bbbike.org/), format "OSM XML gzip'd", area yang memuat 0,99 sampai 0,91 LS dan 100,46 sampai 100,57 BT |
-| `data/raw/dem/Copernicus_DSM_COG_10_S01_00_E100_00_DEM.tif` (42 MB) | [Copernicus DEM](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S01_00_E100_00_DEM/Copernicus_DSM_COG_10_S01_00_E100_00_DEM.tif) |
+```bash
+cargo run --release -p map-builder -- fetch --source data/sitinjau
+```
 
 Bangun:
 
