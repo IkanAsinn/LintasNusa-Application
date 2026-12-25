@@ -631,3 +631,12 @@ Empat rute uji gagal karena bentuk simpang, bukan karena cara menyetir. Yang diu
 - **Pelataran SPBU tidak dipasang di atas jalannya sendiri.** Pemeriksaan lama hanya melihat jalan lain, padahal jalan bisa memutar balik di belakang SPBU, seperti di Bukittinggi.
 
 Akibatnya di peta Merak-Jakarta: 232 tempat yang salah menjadi 216. Satu jenis naik dari 27 ke 35, yaitu lajur di atas aspal yang miring ke samping, dengan satu roda 15 sampai 40 cm lebih tinggi atau lebih rendah dari tengah lajur. Dulu di sana ada pelat datar dengan undakan di kedua sisinya.
+
+## D78. Jembatan yang bertumpuk rapat di Jakarta dan Depok
+
+Setelah peta Jawa dibangun ulang, dua dari tiga rute uji Jakarta masih gagal, dan di Depok ada lubang di jembatan. Yang diubah di `map-builder`:
+
+- **Bahu jembatan tidak menjorok rendah di atas jalan lain.** Aturan yang membagi bahu di antara dua jalan yang berdampingan dulu hanya berlaku sampai beda tinggi 2,5 m. Sekarang sampai 5,5 m, karena di bawah itu mobil tidak muat di bawah jembatan. Di Jakarta Utara dulu ada bahu yang menjorok 2 sampai 3 m di atas lajur dengan celah hanya 1,5 m.
+- **Lajur di simpang menjauh dari jembatan di sebelahnya** (`clear.rs`). Kalau tepi jembatan lain berada setinggi badan mobil, lajur sambungan bergeser paling jauh 1,2 m, pelan-pelan, sampai tengahnya 1,5 m dari tepi itu. Ujung lajur tidak bergeser, dan lajur hanya bergeser kalau di sana ada aspal.
+- **Pagar juga dibuka kalau lajur terlalu dekat**, yaitu kurang dari 1,15 m dari tengah lajur. Dulu hanya kalau lajur melintasinya, jadi ujung pagar bisa berdiri di depan bemper.
+- **Ujung aspal dihitung lurus, bukan setengah lingkaran.** Pencari celah dulu menganggap ada aspal sampai setengah lebar jalan di depan ujungnya. Karena itu lubang di Depok tidak ditambal.

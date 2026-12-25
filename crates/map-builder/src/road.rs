@@ -523,11 +523,11 @@ fn in_levels(roads: &[Road]) -> Vec<Vec<usize>> {
 
 /// Where two roads at slightly different heights run closely beside each other,
 /// their shoulders share the gap. Otherwise the shoulder of the higher one
-/// would be a kerb on the pavement of the other.
+/// would be a kerb on the pavement of the other, or a bridge too low above it.
 fn narrow_shoulders(roads: &mut [Road]) {
     const LEAST: f64 = 0.15;
-    /// Less than this is no kerb, more is another level.
-    const KERB: std::ops::Range<f64> = 0.2..2.5;
+    /// Less than this is no kerb, more leaves room below.
+    const KERB: std::ops::Range<f64> = 0.2..5.5;
     /// Roads that meet at a junction are not beside each other.
     const PARALLEL: f64 = 0.94;
     let nearby = Nearby::new(roads);
@@ -1569,6 +1569,25 @@ mod tests {
         };
         assert_eq!(through([5.0, 5.0, 20.0, 18.0, 6.0, 5.0]), cuts);
         assert_eq!(through([5.0, 5.0, 6.0, 6.0, 6.0, 5.0]), [false; 5]);
+    }
+
+    #[test]
+    fn a_bridge_does_not_reach_low_over_the_road_beside_it() {
+        // How far the shoulder of the upper bridge reaches over the lower one.
+        let over = |above: f64| {
+            let (_, mut roads) = crate::clear::tests::two_bridges(9.0, above);
+            let middle = roads[1].stations.len() / 2;
+            for road in &mut roads {
+                for s in &mut road.stations {
+                    s.shoulders = [3.5; 2];
+                }
+            }
+            narrow_shoulders(&mut roads);
+            let [low, high] = [&roads[0].stations[middle], &roads[1].stations[middle]];
+            low.pos.y + low.half_width - (high.pos.y - high.outer(1.0))
+        };
+        assert!(over(2.6) <= 0.0, "{:.2} m with 1.5 m below it", over(2.6));
+        assert!(over(6.5) > 0.5, "{:.2} m with room below", over(6.5));
     }
 
     /// A main road below a street with a junction 60 m from the crossing.

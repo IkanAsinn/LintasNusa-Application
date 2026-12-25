@@ -424,8 +424,17 @@ pub fn fill_gaps(
     }
     let on_road = |p: DVec2, r: usize, k: usize| {
         let n = roads[r].nearest_on(k, p);
-        (roads[r].is_drawn(k) && n.distance <= roads[r].half_width(&n) + 0.1)
-            .then(|| roads[r].surface(&n))
+        let road = &roads[r];
+        // The pavement ends straight across, not round.
+        let beyond = |station: usize, sense: f64| {
+            let s = &road.stations[station];
+            (p - s.pos).dot(s.forward()) * sense > 0.1
+        };
+        let last = k + 2 == road.stations.len() || !road.is_drawn(k + 1);
+        let first = k == 0 || !road.is_drawn(k - 1);
+        let past = (first && beyond(k, -1.0)) || (last && beyond(k + 1, 1.0));
+        (road.is_drawn(k) && !past && n.distance <= road.half_width(&n) + 0.1)
+            .then(|| road.surface(&n))
     };
     // Height of the pavement there that is nearest to `up`, if any is near.
     let pavement = |p: DVec2, up: f64, level: f64| {
@@ -1227,6 +1236,26 @@ mod tests {
             arm_intervals: 0..0,
             filling: None,
             evened: false,
+        }
+    }
+
+    /// The pavement of a bridge ends in the middle of a way that goes on.
+    #[test]
+    fn a_way_is_paved_where_a_road_ends_on_a_bridge() {
+        let (net, mut roads) = crate::clear::tests::two_bridges(60.0, 0.0);
+        let half = roads[0].stations.len() / 2;
+        roads[0].drawn[1] = half;
+        let end = roads[0].stations[half];
+        let [from, to] = [-10.0, 20.0].map(|x| end.pos + end.forward() * x);
+        let way = crate::clear::tests::connector(from, to, end.up);
+        let mut lanes = [way.clone(), way];
+        lanes[0].kind = LaneKind::Drive;
+        lanes[0].next = vec![1];
+        let slabs = fill_gaps(&net, &mut lanes, &roads, &[]);
+        for x in [0.3, 1.0, 4.0, 8.0, 14.0] {
+            let p = end.pos + end.forward() * x;
+            let paved = slabs.iter().any(|s| s.distance(p) < 0.01);
+            assert!(paved, "a hole {x} m after the end");
         }
     }
 

@@ -236,10 +236,13 @@ impl Rails {
 }
 
 /// Finds where lanes lead across the edge of a bridge, such as where a toll
-/// plaza gets wide on one, so that its railing leaves room for a car there.
+/// plaza gets wide on one, or so close along it that a car cannot pass, so that
+/// its railing leaves room there.
 pub fn open_railings(lanes: &[Lane], roads: &mut [Road], attrs: &[WayAttrs]) {
     /// Half a car and some room, and how far along the lane that counts.
     const HALF: f64 = 1.3;
+    /// Nothing passes a railing closer than this.
+    const TOUCHING: f64 = 1.15;
     const AROUND: f64 = 16.0;
     /// Further above or below, it is the railing of another bridge.
     const LEVEL: f64 = 1.0;
@@ -273,7 +276,7 @@ pub fn open_railings(lanes: &[Lane], roads: &mut [Road], attrs: &[WayAttrs]) {
         let steps = 0..lane.points.len().saturating_sub(1);
         let mut open = Vec::new();
         for at in steps.clone() {
-            for (r, i, side) in between(at, 0.0) {
+            for (r, i, side) in between(at, TOUCHING) {
                 open.push((r, i, side));
                 let here = lane.points[at].plane();
                 let near = |k: &usize| lane.points[*k].plane().distance(here) < AROUND;
@@ -321,7 +324,7 @@ mod tests {
     use crate::osm::{OsmData, Way};
     use map_format::LaneKind;
 
-    /// A lane leaves a bridge through its edge, and another one stays beside it.
+    /// A lane leaves a bridge through its edge, another one stays beside it.
     #[test]
     fn a_railing_opens_only_where_a_lane_leads_across() {
         let projection = Island::Java.projection();
@@ -369,8 +372,13 @@ mod tests {
                 passing: vec![false; 20],
             }
         };
-        open_railings(&[lane([edge - 0.6; 2])], &mut roads, &net.attrs);
+        open_railings(&[lane([edge - 1.25; 2])], &mut roads, &net.attrs);
         assert!(roads[0].crossed.is_empty(), "{:?}", roads[0].crossed);
+        // A car there would hang over the edge, or stand at the end of the
+        // railing where the bridge gets wider.
+        let mut along = roads.clone();
+        open_railings(&[lane([edge - 0.4; 2])], &mut along, &net.attrs);
+        assert!(!along[0].crossed.is_empty());
         open_railings(&[lane([edge - 3.0, edge + 3.0])], &mut roads, &net.attrs);
         let open = &roads[0].crossed;
         let along = |i: &usize| roads[0].stations[*i].along - middle.along;

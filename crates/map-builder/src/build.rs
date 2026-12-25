@@ -229,6 +229,7 @@ fn build(
     clock::mark("junctions");
     let clusters = cluster_junctions(&network, &roads);
     let mut graph = build_lanes(&network, &roads, &clusters);
+    crate::clear::keep_clear(&mut graph, &roads, &network.attrs);
     settle_connectors(&mut graph, &roads, &mouths);
     let fillings = fill_gaps(&network, &mut graph, &roads, &mouths);
     mouths.extend(fillings);

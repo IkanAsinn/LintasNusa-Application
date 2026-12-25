@@ -7,6 +7,7 @@
 
 pub mod alignment;
 pub mod build;
+mod clear;
 pub mod clock;
 mod coast;
 pub mod config;
