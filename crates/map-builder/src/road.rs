@@ -9,7 +9,7 @@ use crate::tolls::Plaza;
 use crate::{clock, in_parallel, in_parallel_near};
 use glam::DVec2;
 use map_format::RoadClass;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Distance between cross-sections.
 pub const STATION_SPACING: f64 = 3.0;
@@ -44,6 +44,14 @@ const CLEARANCE: f64 = 5.1 + 1.1 + 0.3;
 /// A bridge that needs more than this starts too close to a junction. Without a
 /// limit, bridge and junction would lift each other for ever.
 const HIGHEST_LIFT: f64 = 14.0;
+/// A viaduct longer than this follows the country below it, as high as `VIADUCT`,
+/// and is higher only `HUMP` far on both sides of a crossing that needs it.
+/// Straight from end to end, the highest crossing would lift kilometres of it,
+/// with every other road that crosses above.
+const LONG_DECK: f64 = 1000.0;
+const VIADUCT: f64 = 7.0;
+const HUMP: f64 = 150.0;
+const PILLARS: f64 = 200.0;
 /// An underpass is dug this deep at most. If that is not enough, because of
 /// a junction close by, the road above rises as well.
 const DEEPEST: f64 = 9.0;
@@ -378,7 +386,14 @@ fn settle_roads(
                     if let Some(&height) = mounds.get(node) {
                         let grade =
                             roads[c].attrs(at.min(roads[c].intervals.len() - 1), &net.attrs);
-                        raise(&roads[c], &mut ground, [at; 2], height, grade.max_grade);
+                        raise(
+                            &roads[c],
+                            &roads[c].ground,
+                            &mut ground,
+                            [at; 2],
+                            height,
+                            grade.max_grade,
+                        );
                     }
                 }
                 let own = || {
@@ -390,8 +405,7 @@ fn settle_roads(
                 };
                 let mut steeper = vec![1.0f64; roads[c].intervals.len()];
                 own().for_each(|o| o.steepen(&roads[c], &mut steeper));
-                let supports: Vec<usize> =
-                    own().filter(|o| o.arched).map(|o| o.station[0]).collect();
+                let supports: BTreeSet<usize> = own().flat_map(|o| o.supports(&roads[c])).collect();
                 let beside = if round == 0 {
                     [Vec::new(), Vec::new()]
                 } else {
@@ -475,8 +489,10 @@ fn settle_roads(
         }
         for (c, list) in companions.iter().enumerate() {
             for (pull, s) in pulled[c].iter_mut().zip(list) {
-                let gap = s.height(&roads) - roads[c].stations[s.station].up;
-                *pull = (*pull + s.pull * gap).clamp(-FURTHEST_PULL, FURTHEST_PULL);
+                let up = roads[c].stations[s.station].up;
+                let gap = s.height(&roads) - up;
+                let followed = up - roads[c].ground[s.station];
+                *pull = pull_on(*pull + s.pull * gap, followed);
             }
         }
         if moved < 1e-3 && round >= LEAST_ROUNDS {
@@ -621,6 +637,17 @@ const LEAST_ROUNDS: usize = 25;
 
 /// Roads beside each other are not moved further than this from the ground.
 const FURTHEST_PULL: f64 = 15.0;
+
+/// How much further a road may be pulled than it has moved. Where something else
+/// holds it, pulling on makes waves, in which both roads end up further apart.
+const FUTILE_PULL: f64 = 3.0;
+
+/// How far a road is pulled up that has `followed` the pull so far.
+fn pull_on(wanted: f64, followed: f64) -> f64 {
+    let low = (followed.min(0.0) - FUTILE_PULL).max(-FURTHEST_PULL);
+    let high = (followed.max(0.0) + FUTILE_PULL).min(FURTHEST_PULL);
+    wanted.clamp(low, high)
+}
 
 /// Where a road runs closely beside another one that it should not tower over.
 #[derive(Clone, Copy)]
@@ -930,9 +957,15 @@ struct Lift {
 
 impl Lift {
     fn new(c: &Crossing, roads: &[Road], attrs: &[WayAttrs]) -> Self {
+        // A loop crosses its own road: not to look for both at the same place.
+        let apart = if c.upper == c.lower {
+            (c.along[0] - c.along[1]).abs() / 2.0
+        } else {
+            f64::INFINITY
+        };
         let station = [(c.upper, c.along[0]), (c.lower, c.along[1])].map(|(r, along)| {
             // Smoothing changes the length a little.
-            let slack = 20.0 + 0.02 * along;
+            let slack = (20.0 + 0.02 * along).min(apart);
             let window = roads[r].locate(along - slack).0..roads[r].locate(along + slack).0 + 1;
             let n = roads[r].nearest_in(window, c.at);
             n.interval + usize::from(n.t > 0.5)
@@ -972,14 +1005,48 @@ impl Lift {
             - roads[self.lower].stations[self.station[1]].up
     }
 
+    fn is_long(&self, road: &Road) -> bool {
+        let [first, last] = self.deck.map(|i| road.stations[i].along);
+        last - first > LONG_DECK
+    }
+
+    /// Where the bridge is held up at its height above the ground.
+    fn supports(&self, road: &Road) -> Vec<usize> {
+        if self.lift == 0.0 {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        if self.is_long(road) {
+            let [first, last] = self.deck.map(|i| road.stations[i].along);
+            let pillars = (1..).map(|k| first + PILLARS * f64::from(k));
+            let pillars = pillars.take_while(|a| *a < last);
+            found.extend(pillars.map(|a| road.locate(a).0));
+        }
+        if self.arched {
+            found.push(self.station[0]);
+        }
+        found
+    }
+
     fn raise(&self, road: &Road, ground: &mut [f64]) {
         if self.lift > 0.0 {
+            let long = self.is_long(road);
+            let mut natural = road.ground.clone();
+            if long {
+                let deck = self.deck[0]..=self.deck[1];
+                natural[deck.clone()].copy_from_slice(&even_ground(road)[deck]);
+                raise(road, &natural, ground, self.deck, VIADUCT, self.slope);
+            }
             let top = if self.arched {
                 [self.station[0]; 2]
+            } else if long {
+                let at = road.stations[self.station[0]].along;
+                let near = [at - HUMP, at + HUMP].map(|a| road.locate(a).0);
+                [self.deck[0].max(near[0]), self.deck[1].min(near[1] + 1)]
             } else {
                 self.deck
             };
-            raise(road, ground, top, self.lift, self.slope);
+            raise(road, &natural, ground, top, self.lift, self.slope);
         }
     }
 
@@ -1008,8 +1075,36 @@ impl Lift {
     }
 }
 
+/// The ground without its small bumps, so that two viaducts side by side are
+/// equally high.
+fn even_ground(road: &Road) -> Vec<f64> {
+    let stations = &road.stations;
+    let mut sums = vec![0.0];
+    for h in &road.ground {
+        sums.push(sums[sums.len() - 1] + h);
+    }
+    let (mut from, mut to) = (0, 0);
+    let around = stations.iter().map(|s| {
+        while stations[from].along < s.along - 1.5 * PILLARS {
+            from += 1;
+        }
+        while to < stations.len() && stations[to].along <= s.along + 1.5 * PILLARS {
+            to += 1;
+        }
+        (sums[to] - sums[from]) / (to - from) as f64
+    });
+    around.collect()
+}
+
 /// Raises the ground between two stations, with ramps on both sides.
-fn raise(road: &Road, ground: &mut [f64], top: [usize; 2], height: f64, slope: f64) {
+fn raise(
+    road: &Road,
+    natural: &[f64],
+    ground: &mut [f64],
+    top: [usize; 2],
+    height: f64,
+    slope: f64,
+) {
     let along = |i: usize| road.stations[i].along;
     let ramp = height * std::f64::consts::FRAC_PI_2 / slope;
     for i in 0..ground.len() {
@@ -1019,7 +1114,7 @@ fn raise(road: &Road, ground: &mut [f64], top: [usize; 2], height: f64, slope: f
         if away < ramp {
             let share = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * away / ramp);
             // Two bridges in a row share the ground between them.
-            ground[i] = ground[i].max(road.ground[i] + height * share);
+            ground[i] = ground[i].max(natural[i] + height * share);
         }
     }
 }
@@ -1259,7 +1354,7 @@ struct HeightInput {
     /// Per interval, how far the grade limit may be exceeded.
     steeper: Vec<f64>,
     /// See [`ProfileInput::supports`].
-    supports: Vec<usize>,
+    supports: BTreeSet<usize>,
 }
 
 /// The heights of all stations, and [`Road::grade_excess`].
@@ -1728,6 +1823,116 @@ mod tests {
             }
         }
         assert!(pairs > 10, "{pairs}");
+    }
+
+    #[test]
+    fn a_road_that_does_not_follow_is_not_pulled_further() {
+        // It comes along, and may be pulled all the way.
+        let mut pull = 0.0;
+        for _ in 0..60 {
+            pull = pull_on(pull + 1.0, pull);
+        }
+        assert_eq!(pull, FURTHEST_PULL);
+        // It is held, or goes the other way.
+        for followed in [0.0, -4.0] {
+            assert_eq!(pull_on(9.0, followed), FUTILE_PULL);
+            assert_eq!(pull_on(-9.0, -followed), -FUTILE_PULL);
+        }
+    }
+
+    /// A viaduct of 6 km that crosses a flyover at one end, which crosses a street.
+    #[test]
+    fn a_long_viaduct_is_high_only_where_it_has_to_be() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let ways = [
+            (1, [(-900.0, 0.0), (-500.0, 0.0)], "0"),
+            (2, [(-500.0, 0.0), (5500.0, 0.0)], "2"),
+            (3, [(5500.0, 0.0), (5900.0, 0.0)], "0"),
+            (4, [(0.0, -900.0), (0.0, -150.0)], "0"),
+            (5, [(0.0, -150.0), (0.0, 150.0)], "1"),
+            (6, [(0.0, 150.0), (0.0, 900.0)], "0"),
+            (7, [(-300.0, 60.0), (300.0, 60.0)], "0"),
+        ];
+        let mut ids: BTreeMap<[i64; 2], i64> = BTreeMap::new();
+        for (id, line, layer) in ways {
+            let nodes = line.map(|(x, y)| {
+                let next = ids.len() as i64 + 1;
+                let node = *ids.entry([x as i64, y as i64]).or_insert(next);
+                osm.nodes.insert(node, projection.inverse(DVec2::new(x, y)));
+                node
+            });
+            let bridge = if layer == "0" { "no" } else { "yes" };
+            let tags = [("highway", "trunk"), ("bridge", bridge), ("layer", layer)];
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let (none, all) = (Overrides::default(), Selection::default());
+        let net = build_network(&osm, &projection, &defaults, &none, &all).unwrap();
+        let far = DVec2::new(6000.0, 1000.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(20.0));
+        let (roads, overpasses) = build_roads(&net, &field, &[]);
+        assert_eq!(overpasses.len(), 2);
+        for o in &overpasses {
+            assert!(o.clearance > 6.0, "{} at {}", o.clearance, o.at);
+        }
+        let viaduct = roads
+            .iter()
+            .max_by(|a, b| a.length().total_cmp(&b.length()));
+        let height = |x: f64| {
+            let stations = &viaduct.unwrap().stations;
+            let near = |s: &&RoadStation| (s.pos.x - x).abs();
+            let s = stations.iter().min_by(|a, b| near(a).total_cmp(&near(b)));
+            s.unwrap().up - 20.0
+        };
+        assert!(height(0.0) > 12.0, "{}", height(0.0));
+        for x in [1500.0, 3000.0, 4500.0] {
+            assert!((height(x) - VIADUCT).abs() < 0.5, "{} at {x}", height(x));
+        }
+    }
+
+    /// A long road that turns three times to the right and then crosses itself.
+    #[test]
+    fn a_loop_clears_its_own_road() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (1, -40_000.0, 0.0),
+            (2, 100.0, 0.0),
+            (3, 200.0, -100.0),
+            (4, 100.0, -200.0),
+            (5, 0.0, -100.0),
+            (6, 0.0, 600.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let bridge = [("bridge", "yes"), ("layer", "1")];
+        for (id, nodes, more) in [(1, &[1, 2, 3, 4, 5][..], &[][..]), (2, &[5, 6], &bridge)] {
+            let tags = [("highway", "motorway_link"), ("oneway", "yes")];
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags
+                    .iter()
+                    .chain(more)
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let (none, all) = (Overrides::default(), Selection::default());
+        let net = build_network(&osm, &projection, &defaults, &none, &all).unwrap();
+        let far = DVec2::new(41_000.0, 1500.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(20.0));
+        let (roads, overpasses) = build_roads(&net, &field, &[]);
+        assert_eq!((roads.len(), overpasses.len()), (1, 1));
+        assert_eq!(overpasses[0].upper, overpasses[0].lower);
+        assert!(overpasses[0].clearance > 6.0, "{}", overpasses[0].clearance);
     }
 
     /// A street with a flyover in its middle that starts 50 m from the crossing.

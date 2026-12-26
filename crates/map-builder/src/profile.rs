@@ -1,6 +1,8 @@
 //! Heights along a road: smooth, no steeper than allowed, and independent of
 //! the ground under bridges and above tunnels.
 
+use std::collections::BTreeSet;
+
 /// Input per station (`ground`) and per interval between stations (the rest).
 pub struct ProfileInput<'a> {
     /// Natural ground at each station.
@@ -10,7 +12,7 @@ pub struct ProfileInput<'a> {
     pub structure: &'a [bool],
     /// Stations where a bridge is not a straight line between its ends: its
     /// height is that of the ground there.
-    pub supports: &'a [usize],
+    pub supports: &'a BTreeSet<usize>,
     pub max_grade: &'a [f64],
     /// Standard deviation of the height smoothing, in metres.
     pub smoothing: &'a [f64],
@@ -71,7 +73,7 @@ pub fn solve(input: &ProfileInput) -> Profile {
 
 /// Straight line in height across every run of structure intervals, from
 /// support to support.
-fn span_structures(h: &mut [f64], along: &[f64], structure: &[bool], supports: &[usize]) {
+fn span_structures(h: &mut [f64], along: &[f64], structure: &[bool], supports: &BTreeSet<usize>) {
     let mut i = 0;
     while i < structure.len() {
         if !structure[i] {
@@ -208,7 +210,7 @@ mod tests {
                 ground: &self.ground,
                 length: &vec![3.0; n],
                 structure: &self.structure,
-                supports: &[],
+                supports: &BTreeSet::new(),
                 max_grade: &self.max_grade,
                 smoothing: &vec![25.0; n],
                 ends: self.ends,
