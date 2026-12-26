@@ -33,7 +33,7 @@ Diukur 25 Desember 2026.
 
 **Yang masih perlu:**
 
-- Rilis pertama (`maps-1`, lalu `v0.1.0`) belum dibuat. Itu menerbitkan game ke umum, jadi menunggu pemilik proyek.
+- Rilis pertama: `maps-1` dan draf `v0.1.0` disetujui pemilik proyek 26 Desember 2026. Drafnya diterbitkan pemilik proyek setelah mencobanya.
 - Coba installer di Windows sungguhan dengan GPU: jendela installer, ukuran unduhan, gambar, dan suara. Mesin GitHub tidak punya GPU, jadi di sana game hanya dijalankan tanpa layar.
 - Sebelum rilis umum: tinjau nama mobil asli di teks "real life".
 - Tanda tangan digital installer, kalau peringatan Windows SmartScreen mau dihilangkan. Sertifikatnya berbayar.
@@ -136,7 +136,7 @@ Dibangun ulang dan diukur 26 Desember 2026 setelah D91, di mesin cloud yang sama
 | Pindah pulau | 3,5 ms, frame terpanjang di sekitarnya 12,8 ms, sambil peta lain dibangun di mesin yang sama | `ferry_test --part=short` |
 | Lama build | 407 detik. RAM puncak 3,3 GB | Build release, 4 inti |
 
-Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan diperiksa dengan tes yang sama: 12 dan 0 tempat yang salah.
+Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan diperiksa dengan tes yang sama: 11 dan 0 tempat yang salah.
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
 
@@ -148,8 +148,8 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 |---|---|---|
 | Isi | 6.874 chunk, 212.401 bangunan | `report.txt` |
 | Garis jalan terhadap OSM | 1.446,2 km. Selisih mendatar: median 0,09 m, 95% di bawah 0,85 m, 99% di bawah 2,60 m, terbesar 24,75 m di samping jalan yang tidak dibuat. Tidak dibuat: 0,2% | Tes `real_region` |
-| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16. Setelah D86: 14. Setelah D87: 12, diukur 26 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot di dalam kota | 9 dari 9 rute di region ini selesai setelah D87, 283 km: 2,7, 5,9, 10,9, 21,6, 30,2, 34,9, 41,4, 65,7, dan 70,2 km. Penyimpangan terbesar dari tengah lajur 1,86 m, di tikungan 11 km/jam. Sebelum D77 hanya 1 dari 5 rute selesai. Diukur 26 Desember 2026 | `--drive-test` headless |
+| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16. Setelah D86: 14. Setelah D87: 12. Setelah D91: 11, diukur 26 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
+| Autopilot di dalam kota | 10 dari 10 rute di region ini selesai setelah D91, 385 km, melenceng paling jauh 1,81 m. Setelah D87 9 dari 9, 283 km: 2,7, 5,9, 10,9, 21,6, 30,2, 34,9, 41,4, 65,7, dan 70,2 km. Penyimpangan terbesar dari tengah lajur 1,86 m, di tikungan 11 km/jam. Sebelum D77 hanya 1 dari 5 rute selesai. Diukur 26 Desember 2026 | `--drive-test` headless |
 | Lama build | 87 detik, RAM puncak 1.334 MB | Build release |
 
 ## Hasil ukur Milestone 6, seluruh Jawa
@@ -161,7 +161,7 @@ Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat 
 | Isi | 68.466 chunk, 3,1 GB. 6.155.013 bangunan dari peta, 900 SPBU, 366 persimpangan berlampu, 16.837 rambu, 603 arah gerbang tol | `report.txt` |
 | Garis jalan terhadap OSM | 13.208,3 km (tiap arah dihitung sendiri bila terpisah di OSM), termasuk pesisir selatan (D81). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,28 m, terbesar 24,97 m. Tidak dibuat: 0,5%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
 | Tempat yang salah | 110 setelah D91. 132 setelah D86. 157 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 145 setelah D83, 188 setelah D77, dan 390 sebelum D72, D74, dan D75. 5 di antaranya dihitung sebagai tanah di bawah lajur, karena aspal miring atau berundak di simpang | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 24 dari 24 rute selesai, 1.682 km, di peta setelah D86: Cawang 285,0 dan 38,3 km, Depok 278,6 dan 37,8 km, Tegal 112,7 km, Kulon Progo 96,0 dan 59,1 km, Tulungagung 94,7 dan 113,7 km, Bantul 90,4 km, Karawang 78,6 km, Semarang 76,5 km, Nganjuk 66,9 km, Cisumdawu 65,7 dan 23,8 km, Probolinggo 45,9 km, Jakarta 15,4, 20,0, dan 34,2 km, Malang selatan 22,5 km dua kali dengan pilihan cabang berbeda, Porong 3,3 km, dan dua rute pendek di Gombong. Penyimpangan terbesar dari tengah lajur 1,68 m, di Kulon Progo pada 13 km/jam. Sebelumnya 9 dari 10 | `--drive-test` headless, `--start` di tiap tempat |
+| Autopilot | 24 dari 24 rute selesai, 1.881 km, di peta setelah D91: Cawang 285,0 dan 38,3 km, Depok 278,6 dan 54,2 km, Tulungagung 94,7 dan 113,7 km, Malang selatan 114,2 dan 30,2 km, Tegal 112,7 km, Kulon Progo 96,0 dan 59,1 km, Bantul 90,4 km, Karawang 78,6 km, Semarang 76,5 km, Nganjuk 66,9 km, Cisumdawu 65,7 dan 23,8 km, Kebumen 61,7 dan 22,1 km, Probolinggo 45,9 km, Jakarta 15,4, 20,0, dan 34,2 km, dan Porong 3,3 km. Sebagian ruasnya tumpang tindih. Penyimpangan terbesar dari tengah lajur 1,68 m, di Kulon Progo pada 13 km/jam. Mobil miring paling jauh 28° di Tol Lingkar Dalam. Uji 500 m di setiap lajur menuju 46 tempat: 379 dari 406 lulus di peta setelah D90, dan yang bermasalah diulang di peta ini (lihat batasan) | `--drive-test` headless, `--start` di tiap tempat |
 | Lama build | 45 menit 45 detik. RAM puncak 7,69 GB. Dua mesin menghasilkan file yang sama persis | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
@@ -176,7 +176,7 @@ Region `sumatra`: jalan tol dan jalan nasional dari Bakauheni sampai Banda Aceh,
 | Isi | 112.013 chunk, 5,6 GB. 2.047.020 bangunan dari peta, 591 SPBU, 59 persimpangan berlampu, 30.599 rambu, 154 arah gerbang tol. 12 titik gerbang tol tidak muat dan tidak dibuat | `report.txt` |
 | Garis jalan terhadap OSM | 15.548,6 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,10 m, 95% di bawah 0,88 m, 99% di bawah 2,15 m, terbesar 24,96 m di Palembang. Tidak dibuat: 0,1%. Delapan bagian jalan yang tidak tersambung ke jaringan utama (321,5 km) juga tidak dibuat dan tidak masuk hitungan ini | Tes `real_region` |
 | Tempat yang salah | 42 setelah D91. 46 setelah D86. 62 setelah D77, dan 144 sebelum D72, D74, dan D75. 35 di antaranya tepi aspal yang menggantung 3 m atau lebih di atas tanah | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 10 dari 10 rute selesai setelah D77 dan D78: Bukittinggi 86,1 km di kedua arah, Palembang 6,5 dan 25,2 km, Bireuen 69,6 km, Mesuji 57,3 km (tol), Langsa 49,3 km, Medan 8,5 km, Jambi 2,3 km, dan Bengkulu 0,25 km (jalan buntu). Penyimpangan terbesar dari tengah lajur 1,42 m, di Bukittinggi. Sebelumnya 6 dari 8 | `--drive-test` headless, `--start` di tiap kota |
+| Autopilot | 20 dari 20 rute selesai, 1.204 km, di peta setelah D91: Bengkulu 125,9 dan 121,5 km, Bukittinggi 86,1 km (tiga kali, dengan pilihan cabang atau lajur mulai berbeda), Aceh Barat 83,2 km, Pekanbaru 80,3 km, Langsa 77,1 dan 71,6 km, Bireuen 69,6 km, Idi 69,4 km, Jambi 62,1 dan 0,7 km, Mesuji 57,3 km (tol), Bandar Lampung 43,5 dan 5,8 km, Medan 37,9 dan 7,8 km, dan Palembang 25,2 dan 6,5 km. Sebagian ruasnya tumpang tindih. Penyimpangan terbesar dari tengah lajur 1,71 m, di Medan pada 12 km/jam. Uji 500 m di setiap lajur menuju 40 tempat rawan: 288 dari 292 lulus. Empat sisanya melebar 2,4 m di satu tikungan dekat Jambi dan tetap sampai | `--drive-test` headless, `--start` di tiap kota |
 | Lama build | 70 menit. RAM puncak 9.064 MB. Build paling cepat 53 menit | Build release |
 | Feri antara region `java` dan `sumatra` | Pindah pulau 11,3 ms ke Sumatera dan 3,4 ms ke Jawa. Frame terpanjang di sekitarnya 15,8 dan 7,1 ms | `--part=short`, headless |
 
@@ -266,7 +266,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
 - Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 11 tempat, di peta Merak-Jakarta 97, di peta Jawa 110, dan di peta Sumatera 42. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
-- Di tempat-tempat ini mobil autopilot macet, terhentak keras, atau keluar lajur, di jalan penghubung atau di satu dari beberapa lajur. Letaknya kira-kira. Jakarta dan sekitarnya: Bintara, Bekasi (-6.243, 106.955), Cawang (-6.247, 106.879), Matraman (-6.198, 106.854), Slipi (-6.202, 106.800), Pondok Indah (-6.262, 106.784, dan satu dari dua lajur Jalan Sultan Iskandar Muda di -6.264, 106.784), Pasar Minggu (-6.286, 106.844), lajur kiri Tol Lingkar Dalam di peta Jawa (-6.237, 106.878), dan Jalan Raya Bogor dekat Cisalak (-6.381, 106.867). Jawa: jalan penghubung di Karangkamulyan (way 801503715), dan satu jalur simpangan di Jalan Raya Sukabumi dekat Ciawi (-6.660, 106.845). Bandar Lampung: satu dari dua lajur di lintas bawah Rajabasa (-5.371, 105.239) dan di Jalan Layang Sultan Agung (-5.380, 105.259).
+- Di tempat-tempat ini mobil autopilot macet, terhentak keras, atau keluar lajur, di jalan penghubung atau di satu dari beberapa lajur. Letaknya kira-kira. Jakarta dan sekitarnya: Bintara, Bekasi (-6.243, 106.955), Cawang (-6.247, 106.879), Matraman (-6.198, 106.854), Slipi (-6.202, 106.800), Pondok Indah (-6.262, 106.784, dan satu dari dua lajur Jalan Sultan Iskandar Muda di -6.264, 106.784), Pasar Minggu (-6.286, 106.844), lajur kiri Tol Lingkar Dalam di peta Jawa (-6.237, 106.878), dan Jalan Raya Bogor dekat Cisalak (-6.381, 106.867). Jawa: jalan penghubung di Karangkamulyan (way 801503715), dan satu jalur simpangan di Jalan Raya Sukabumi dekat Ciawi (-6.660, 106.845). Bandar Lampung: satu dari dua lajur di lintas bawah Rajabasa (-5.371, 105.239, hanya di peta Bakauheni) dan di Jalan Layang Sultan Agung (-5.380, 105.259), dan satu belokan di jalan kota (-5.406, 105.241).
 - Empat jalan pendek dari OSM ditinggalkan karena menutup jalan yang lebih penting: tanjakan dari Jalan Yos Sudarso di Kelapa Gading, putaran balik di Jalan Daan Mogot, Tangerang, penyeberangan ke Jalan Gubernur Bastari, Palembang, dan potongan buntu dekat Yogyakarta (D90, D91). Alasannya tertulis di `overrides.toml` tiap peta. Jalan penghubung yang terlalu curam juga tidak dibuat, dan tercatat di `report.txt`.
 - Di peta seluruh pulau beberapa jalan nasional berakhir sebelum jalan nasional berikutnya, karena sambungannya jalan provinsi atau kota. Di sana mobil diputar balik. Contohnya jalan lintas selatan di Malang dan di Kebumen. Di Sumatera delapan bagian, 321,5 km, tidak tersambung sama sekali dan tidak dibuat.
 - Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
