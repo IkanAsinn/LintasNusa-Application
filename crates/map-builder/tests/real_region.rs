@@ -121,7 +121,7 @@ const BANDAR_LAMPUNG: [(&str, usize); 4] = [
     ("clearance", 4),
     ("lane bumps", 4),
     ("lane ground", 1),
-    ("lane walls", 1),
+    ("lane walls", 4),
 ];
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
@@ -131,12 +131,13 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Lane walls are ramps that leave a viaduct while still beside it. There are more
 // since long viaducts follow the country below them, which frees the interchange
 // at -6.1112, 106.9927, where ramps ran below the road that they should cross.
+// They were 22 when only railings in the middle of a lane counted.
 const JAKARTA: [(&str, usize); 7] = [
     ("clearance", 37),
     ("lane bumps", 44),
     ("lane buried", 2),
     ("lane ground", 23),
-    ("lane walls", 22),
+    ("lane walls", 44),
     ("roadside", 14),
     ("village", 30),
 ];

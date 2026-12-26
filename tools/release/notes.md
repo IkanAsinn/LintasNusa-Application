@@ -5,4 +5,9 @@ Unduh `LintasNusa-Setup-….exe`, jalankan, lalu pilih:
 
 Butuh Windows 10 atau 11 64-bit dan kartu grafis dengan Vulkan. Installer belum ditandatangani, jadi Windows bisa memberi peringatan. Pilih "More info", lalu "Run anyway".
 
+Yang belum rapi di versi ini:
+
+- Di beberapa simpang susun yang rapat, terutama di Jakarta, ada undakan atau dinding di lajur. Kalau mobil tersangkut, tekan **R** (View di Xbox, Create/Share di PlayStation) untuk kembali ke jalan.
+- Di peta Lengkap hanya ada jalan tol dan jalan nasional. Jalan provinsi dan jalan kota sebagian besar belum ada.
+
 Game ini bukan alat latihan keselamatan dan bukan sumber kondisi jalan terkini. Data jalan dan bangunan © kontributor OpenStreetMap (ODbL). Ketinggian: Copernicus DEM GLO-30. Aset lain tercatat di `ASSETS.md`, yang ikut dipasang.
