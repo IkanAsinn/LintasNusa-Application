@@ -297,7 +297,12 @@ fn give_way(mouths: &mut [Mouth], roads: &[Road]) {
                 (beside, n.distance, roads[r].surface(&n) - BELOW)
             };
             let others = nearby.around(v.0);
-            let others = others.filter(|&(r, k)| r != mouth.arm && roads[r].is_drawn(k));
+            // At a small angle a mouth also reaches back over its own side road,
+            // past where that begins.
+            let behind = (v.0 - mouth.stop).dot(mouth.out) > EDGE;
+            let others = others.filter(|&(r, k)| {
+                (r != mouth.arm || (behind && !mouth.merge)) && roads[r].is_drawn(k)
+            });
             let near = others.map(|n| (n.0, place(n)));
             let near: Vec<(usize, (f64, f64, f64))> = near.filter(|n| n.1.0 < RISE).collect();
             let on = near.iter().filter(|n| n.1.0 < -EDGE);
@@ -316,7 +321,10 @@ fn give_way(mouths: &mut [Mouth], roads: &[Road]) {
             let from_main = from_main.distance - main.half_width(&from_main);
             let from_stop = (mouth.stop - v.0).dot(mouth.out);
             let own = (from_main.min(from_stop) / OWN).clamp(0.0, 1.0);
-            let rise = near.iter().filter(|n| n.0 != mouth.main).map(|n| {
+            let rise = near
+                .iter()
+                .filter(|n| n.0 != mouth.main && n.0 != mouth.arm);
+            let rise = rise.map(|n| {
                 let (beside, _, up) = n.1;
                 let step = up - v.1;
                 if (0.05..HIGHEST_KERB).contains(&step) {
@@ -1538,6 +1546,15 @@ mod tests {
             } else if n.distance > edge {
                 assert!((v.1 - up - 0.6).abs() < 1e-6, "changed too far away");
             }
+        }
+        // The same on its own side road, but only past where that begins.
+        for (stop, lowered) in [(-40.0, true), (40.0, false)] {
+            let mut own = mouth(up + 0.6);
+            (own.main, own.arm) = (1 - street, street);
+            (own.stop, own.out) = (DVec2::new(stop, 0.0), DVec2::X);
+            let mut own = [own];
+            give_way(&mut own, &roads);
+            assert_eq!(own[0].evened, lowered);
         }
         // One that the street covers rises to it instead, a little at a time.
         let far = |v: &&(DVec2, f64, PatchPart)| {

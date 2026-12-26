@@ -741,4 +741,5 @@ Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan l
   - Dua jalan yang aspalnya masih bertumpuk tetap setinggi, juga kalau hanya satu yang ditandai jembatan, selama tidak ada persilangan dalam 200 m sesudahnya.
   - Pagar jembatan dibuka di lajur kalau bagian mana pun setinggi mobil. Dulu hanya kalau bedanya kurang dari 1 m.
   - Dinding samping simpangan dipendekkan kalau ujung bawahnya kurang dari 4,5 m di atas jalan lain. Dulu ada batas atas 5,5 m, dan di Terowongan Karanglo, Malang, dindingnya menutup lajur terowongan.
+  - Permukaan simpang yang serong menjulur sampai ke atas jalan cabangnya sendiri. Di sana sekarang ia turun ke aspal itu. Di jalan nasional di Banjar, Jawa Barat, undakannya 0,4 m dan menggulingkan mobil.
 - Di Jakarta, dari 41 rute pendek yang macet atau keluar lajur tinggal 24. Yang tersisa ada di 8 tempat, dan di sana mobil bisa macet atau terguling. Sebagian besar jalan penghubung atau satu dari beberapa lajur.
