@@ -789,3 +789,13 @@ Rute 285 km di Jawa jatuh di Cawang, Jakarta. Lajur kiri menuju jalan layang Jal
 ## D92. Installer menyertakan teks lisensi
 
 Lisensi Godot (MIT) dan pustaka Rust (MIT, Apache-2.0, Zlib, MPL-2.0, dan sejenisnya) meminta teksnya ikut dibagikan. `tools/release/godot_notices.gd` mengambil teks milik Godot dari engine-nya sendiri, dan `tools/release/notices.py` menambahkan setiap pustaka yang benar-benar tertaut ke game. Hasilnya `LICENSES.txt` di folder game, di samping `ASSETS.md`. Workflow berhenti kalau ada pustaka tanpa lisensi. Lisensi semua aset di `ASSETS.md` juga ditinjau ulang 26 Desember 2026: semuanya CC0, kecuali satu rekaman CC BY 4.0 yang pembuatnya disebut, terjemahan installer, font, dan data peta dengan pernyataan sumbernya.
+
+## D93. Jalan lurus di antara pulau gerbang tol
+
+Pulau gardu lurus dan panjangnya 21,5 m, tetapi jalan tol masuk dan keluar sering menikung di gerbangnya. Ujung pulau jadi berdiri di dalam lajur. Di peta Jawa, kedua lajur ramp Cikupa tertutup karena itu, dan masing-masing satu lajur di gerbang Tangerang dan Cikarang Timur.
+
+- Jalan diluruskan di antara pulau, lalu kembali ke tikungannya di ujung pelataran gerbang. Bergeser paling banyak 2,5 m.
+- Kalau masih kurang ruang, gerbang bergeser di sepanjang jalan, sampai 24 m, dalam langkah 4 m.
+- Pulau yang tetap menghalangi, kurang dari 1,95 m dari garis lajur ke tengah pulau, ditinggalkan. Lajurnya terbuka tanpa gardu. Kalau lebih dari sepertiga pulaunya begitu, gerbangnya tidak dibuat.
+- **Cara menemukannya:** uji pendek di setiap lajur menuju setiap gardu. Contoh `gates` mencetak tempat gardu di peta jadi, untuk `approaches`. Tes peta jadi sekarang juga mencetak tempat setiap pulau yang terlalu dekat dengan lajur.
+- **Diukur:** potongan peta di ketiga gerbang itu, 72 dari 72 uji di semua lajur lulus.

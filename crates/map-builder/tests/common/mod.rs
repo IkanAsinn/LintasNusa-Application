@@ -740,7 +740,7 @@ pub fn check_village(r: &Region) -> usize {
 }
 
 /// Between the islands of toll gates there is a lane for every booth and room
-/// for a bus, and signs stand beside the road, on the left of those who read them.
+/// for a car, and signs stand beside the road, on the left of those who read them.
 pub fn check_roadside(r: &Region) {
     let direction = |yaw: u16| {
         let turn = f64::from(yaw) / 65536.0 * std::f64::consts::TAU;
@@ -762,6 +762,7 @@ pub fn check_roadside(r: &Region) {
     };
 
     let (mut booths, mut narrowest) = (0, f64::INFINITY);
+    let mut wrong = Vec::new();
     for (id, chunk) in &r.chunks {
         for gate in &chunk.tolls {
             let islands: Vec<(DVec2, DVec2)> = gate
@@ -771,11 +772,16 @@ pub fn check_roadside(r: &Region) {
                 .collect();
             for ((at, ahead), island) in islands.iter().zip(&gate.islands) {
                 // Lanes beside the kerb, which is 2 m wide and 21.5 m long.
+                let mut gap = f64::INFINITY;
                 for [a, b] in near(*id, *at, 40.0) {
                     let middle = (*a + *b) / 2.0 - *at;
                     if middle.dot(*ahead).abs() < 11.0 {
-                        narrowest = narrowest.min(middle.perp_dot(*ahead).abs() - 1.0);
+                        gap = gap.min(middle.perp_dot(*ahead).abs() - 1.0);
                     }
+                }
+                narrowest = narrowest.min(gap);
+                if gap < 1.0 {
+                    wrong.push(format!("{gap:.2} m at {}", r.describe(*at)));
                 }
                 if island.booth {
                     booths += 1;
@@ -787,13 +793,15 @@ pub fn check_roadside(r: &Region) {
                             && (*a + d * t).distance(*at + left) < 0.35
                             && d.normalize_or_zero().dot(*ahead) > 0.95
                     });
-                    assert!(own, "no lane at the booth at {}", r.describe(*at));
+                    if !own {
+                        wrong.push(format!("no lane 0 m at {}", r.describe(*at)));
+                    }
                 }
             }
         }
     }
     println!("{booths} booths, lanes pass the islands with {narrowest:.2} m on each side");
-    assert!(narrowest > 1.35);
+    assert!(wrong.is_empty(), "islands in a lane: {wrong:#?}");
 
     let mut roads: BTreeMap<ChunkId, Vec<([DVec2; 2], f64, f64)>> = BTreeMap::new();
     for (id, chunk) in r.all() {

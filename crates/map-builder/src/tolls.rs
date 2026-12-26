@@ -21,14 +21,23 @@ const SAME_PLAZA: f64 = 45.0;
 const ISLAND_REACH: f64 = 13.0;
 /// Half an island, half a car, and a little room.
 const BESIDE: f64 = 2.3;
+/// From the middle of an island to every lane: room for a bus, or else at
+/// least for a car. Islands are straight, so in a bend they reach into a lane.
+const ROOMY: f64 = 2.4;
+const NARROW: f64 = 1.95;
 /// A gate moves this far along the road, forward, if ways across a junction end
-/// between its islands. If nothing helps, there is no gate.
-const SHIFTS: [f64; 7] = [0.0, 8.0, -8.0, 16.0, -16.0, 24.0, -24.0];
+/// between its islands or its lanes do not lead straight through. If nothing
+/// helps, islands are left out, and if that is a third of them, the gate.
+const SHIFTS: [f64; 13] = [
+    0.0, 4.0, -4.0, 8.0, -8.0, 12.0, -12.0, 16.0, -16.0, 20.0, -20.0, 24.0, -24.0,
+];
 /// From the edge of the plaza to the pavement of a road without a gate.
 const CLEAR: f64 = 1.5;
 /// Least length of the gate lanes on one side, and of the flare behind them.
 const LEAST_REACH: f64 = 34.0;
 const LEAST_FLARE: f64 = 20.0;
+/// A road in a bend moves by at most this much to lead straight through a gate.
+const MOST_STRAIGHTENED: f64 = 2.5;
 /// Earth beside the outer islands.
 const VERGE: f64 = 0.8;
 /// The roof covers this much beyond the middle of the outer islands.
@@ -344,6 +353,7 @@ impl Plaza {
                 let forward = (before[b] - before[a]).normalize_or_zero();
                 points[i] = before[i] + DVec2::new(forward.y, -forward.x) * shift * share;
             }
+            straighten(points, (along[first] + along[last]) / 2.0, along[last]);
         }
         plazas
     }
@@ -356,6 +366,36 @@ impl Plaza {
             // Gone long before the gate, so that it does not look like a lane.
             s.paved[k] *= (1.0 - 2.0 * t).max(0.0);
         }
+    }
+}
+
+/// Makes a road straight between the islands, which are, `middle` metres along
+/// it. Follows its bend again `end` metres along it, and as far before.
+fn straighten(points: &mut [DVec2], middle: f64, end: f64) {
+    let along = crate::road::lengths(points);
+    let at = |s: f64| {
+        let i = along.partition_point(|&a| a < s).clamp(1, along.len() - 1);
+        let t = (s - along[i - 1]) / (along[i] - along[i - 1]).max(1e-9);
+        points[i - 1].lerp(points[i], t.clamp(0.0, 1.0))
+    };
+    let half = ISLAND_REACH + 2.0;
+    let (a, b) = (at(middle - half), at(middle + half));
+    let ahead = (b - a).normalize_or_zero();
+    // Between the chord and the middle of the bend.
+    let origin = ((a + b) / 2.0 + at(middle)) / 2.0;
+    let moves: Vec<DVec2> = points
+        .iter()
+        .zip(&along)
+        .map(|(p, s)| {
+            let t = ((end - middle - (s - middle).abs()) / (end - middle - half)).clamp(0.0, 1.0);
+            let line = origin + ahead * (*p - origin).dot(ahead);
+            (line - *p) * (t * t * (3.0 - 2.0 * t))
+        })
+        .collect();
+    let most = moves.iter().map(|m| m.length()).fold(0.0, f64::max);
+    let share = (MOST_STRAIGHTENED / most.max(1e-9)).min(1.0);
+    for (p, m) in points.iter_mut().zip(moves) {
+        *p += m * share;
     }
 }
 
@@ -407,24 +447,45 @@ fn stand_in_a_row(gates: &[&Gate], roads: &[Road], center: DVec2) -> Vec<Place> 
     islands
 }
 
-/// Ways across a junction that come near a gate. They do not lead between the
-/// islands, unlike the lanes of the road itself.
-fn across(lanes: &[Lane], center: DVec2) -> Vec<&Lane> {
-    let far = |l: &&Lane| {
+/// Lanes that come near a gate: ways across a junction, which do not lead
+/// between the islands, and the others.
+fn around<'a>(lanes: &'a [Lane], gates: &[&Gate], center: DVec2) -> [Vec<&'a Lane>; 2] {
+    let near = |l: &&Lane| {
         let ends = [l.points.first(), l.points.last()].into_iter().flatten();
         ends.map(|p| p.plane().distance(center))
-            .fold(f64::INFINITY, f64::min)
+            .any(|away| away < 150.0)
     };
-    let connectors = lanes.iter().filter(|l| l.kind == LaneKind::Connector);
-    connectors.filter(|l| far(l) < 150.0).collect()
+    let own = |l: &&Lane| gates.iter().any(|g| g.chain == l.road);
+    lanes
+        .iter()
+        .filter(|l| near(l) || (l.kind != LaneKind::Connector && own(l)))
+        .partition::<Vec<_>, _>(|l| l.kind == LaneKind::Connector)
+        .into()
 }
 
-fn stands_in(island: &WorldPos, forward: DVec2, crossing: &[&Lane]) -> bool {
-    let points = crossing.iter().flat_map(|l| &l.points);
-    points.filter(|p| (p.up - island.up).abs() < 3.0).any(|p| {
-        let off = p.plane() - island.plane();
-        off.dot(forward).abs() < ISLAND_REACH && off.perp_dot(forward).abs() < BESIDE
-    })
+/// From the middle line of the islands to the nearest of these lanes.
+fn free_beside(islands: &[Place], lanes: &[&Lane]) -> f64 {
+    let beside = islands.iter().flat_map(|i| offsets(i, lanes));
+    beside.map(f64::abs).fold(f64::INFINITY, f64::min)
+}
+
+/// Whether an island leaves room for the lanes beside it, and the one of its
+/// booth, on the left, is there.
+fn is_of_use(island: &Place, lanes: &[&Lane], pitch: f64) -> bool {
+    let own = |o: f64| (-pitch..0.0).contains(&o);
+    offsets(island, lanes).all(|o| o.abs() > NARROW)
+        && (!island.3 || offsets(island, lanes).any(own))
+}
+
+/// How far to the right of the middle line of an island lanes pass it.
+fn offsets<'a>(island: &'a Place, lanes: &'a [&Lane]) -> impl Iterator<Item = f64> + 'a {
+    let (at, forward, ..) = island;
+    let points = lanes.iter().flat_map(|l| &l.points);
+    let points = points.filter(|p| (p.up - at.up).abs() < 3.0);
+    let points = points.map(|p| p.plane() - at.plane());
+    points
+        .filter(|off| off.dot(*forward).abs() < ISLAND_REACH)
+        .map(|off| off.perp_dot(*forward))
 }
 
 /// The gates as they are stored, with one roof over both directions.
@@ -460,14 +521,30 @@ pub fn place_gates(
         let right = DVec2::new(forward.y, -forward.x);
         let mapped = near.iter().map(|&k| gates[k].1.pos).sum::<DVec2>() / count;
         let near: Vec<&Gate> = near.iter().map(|&k| gates[k].0).collect();
-        let crossing = across(lanes, mapped);
-        let row = SHIFTS.iter().find_map(|shift| {
-            let center = mapped + forward * *shift;
-            let islands = stand_in_a_row(&near, roads, center);
-            let free = islands.iter().all(|i| !stands_in(&i.0, i.1, &crossing));
-            free.then_some((center, islands))
-        });
-        let Some((center, islands)) = row else {
+        let [crossing, along] = around(lanes, &near, mapped);
+        let mut row: Option<(usize, f64, DVec2, Vec<Place>)> = None;
+        for shift in SHIFTS {
+            let center = mapped + forward * shift;
+            let mut islands = stand_in_a_row(&near, roads, center);
+            if free_beside(&islands, &crossing) < BESIDE {
+                continue;
+            }
+            // One that is in the way is left out, and its lane has no booth.
+            let all = islands.len();
+            islands.retain(|i| is_of_use(i, &along, toll.pitch_m));
+            let gone = all - islands.len();
+            let free = free_beside(&islands, &along).min(ROOMY);
+            let better = row
+                .as_ref()
+                .is_none_or(|r| gone < r.0 || (gone == r.0 && free > r.1));
+            if gone * 3 <= all && better {
+                row = Some((gone, free, center, islands));
+            }
+            if gone == 0 && free >= ROOMY {
+                break;
+            }
+        }
+        let Some((.., center, islands)) = row else {
             continue;
         };
         let top = islands.iter().map(|i| i.0.up);
@@ -631,6 +708,42 @@ mod tests {
         let moved = gate(0.0).unwrap();
         assert!((13.0..30.0).contains(&moved), "{moved}");
         assert_eq!(gate(90.0), None);
+    }
+
+    #[test]
+    fn islands_do_not_stand_in_a_lane_that_bends() {
+        let (net, roads, defaults) = plaza(15.0, None);
+        let straight = build_lanes(&net, &roads, &cluster_junctions(&net, &roads));
+        // The lanes turn to the north from this far east on, `bend` metres over
+        // the first 10 m. They lead west in the south and east in the north.
+        let islands = |from: f64, bend: f64| {
+            let mut lanes = straight.clone();
+            for lane in &mut lanes {
+                for p in &mut lane.points {
+                    let past = (p.east - from).max(0.0) / 10.0;
+                    p.north += bend * past * past;
+                }
+            }
+            let stored = place_gates(&net, &roads, &lanes, &defaults.toll, Island::Java);
+            let gates = stored.iter().flat_map(|(id, l)| l.iter().zip([id]));
+            let mut east = Vec::new();
+            for (gate, id) in gates {
+                for island in &gate.islands {
+                    let at = island.position.to_world(id.origin()).plane();
+                    let steps = lanes.iter().flat_map(|l| &l.points);
+                    for p in steps.filter(|p| (p.east - at.x).abs() < 10.75) {
+                        assert!((p.north - at.y).abs() > 2.0, "{at} {p:?}");
+                    }
+                    east.push(at.x);
+                }
+            }
+            east.first().copied()
+        };
+        let usual = islands(100.0, 1.0).unwrap();
+        assert!((usual - 2.0).abs() < 4.0, "{usual}");
+        let moved = islands(0.0, 1.0).unwrap();
+        assert!((-20.0..-2.0).contains(&moved), "{moved}");
+        assert_eq!(islands(-60.0, 1.0), None);
     }
 
     #[test]
