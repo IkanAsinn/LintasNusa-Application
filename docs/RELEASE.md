@@ -32,11 +32,11 @@ Workflow **Maps** mengunduh OSM dan Copernicus terbaru, membangun kelima peta di
 Peta ini bukan peta yang sudah diuji di mesin pengembang, karena datanya lebih baru. Jadi sebelum membuat tag game, unduh peta rilis dan jalankan rute panjang autopilot di peta itu:
 
 ```bash
-gh release download maps-1 --dir data/release
+gh release download maps-1 --dir data/build/maps-1
 ```
 
 ```bash
-python3 tools/release/maps.py unlist data/release/java.json data/build/release
+python3 tools/release/maps.py unlist data/build/maps-1/java.json data/build/release
 ```
 
 Kalau ada yang gagal, perbaiki datanya, naikkan nomor di `tools/release/MAPS`, dan buat tag peta yang baru.
