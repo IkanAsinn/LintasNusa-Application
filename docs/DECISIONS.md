@@ -798,4 +798,4 @@ Pulau gardu lurus dan panjangnya 21,5 m, tetapi jalan tol masuk dan keluar serin
 - Kalau masih kurang ruang, gerbang bergeser di sepanjang jalan, sampai 24 m, dalam langkah 4 m.
 - Pulau yang tetap menghalangi, kurang dari 1,95 m dari garis lajur ke tengah pulau, ditinggalkan. Lajurnya terbuka tanpa gardu. Kalau lebih dari sepertiga pulaunya begitu, gerbangnya tidak dibuat.
 - **Cara menemukannya:** uji pendek di setiap lajur menuju setiap gardu. Contoh `gates` mencetak tempat gardu di peta jadi, untuk `approaches`. Tes peta jadi sekarang juga mencetak tempat setiap pulau yang terlalu dekat dengan lajur.
-- **Diukur:** potongan peta di ketiga gerbang itu, 72 dari 72 uji di semua lajur lulus.
+- **Diukur:** potongan peta di ketiga gerbang itu, 72 dari 72 uji mobil di semua lajur lulus, dan 36 dari 36 dengan bus Tenryu Liner. Peta Bakauheni penuh: 62 dari 62 uji mobil ke semua gardu lulus, dan jumlah gardunya tetap 28.
