@@ -128,18 +128,14 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Lane ground also counts pavement that leans, where one wheel is 15 to 40 cm
 // higher or lower than the middle of the lane, and where a ramp leaves the road
 // it forks from at another height: -6.1980, 106.8559 is the steepest.
-// Lane walls are ramps that leave a viaduct while still beside it. There are more
-// since long viaducts follow the country below them, which frees the interchange
-// at -6.1112, 106.9927, where ramps ran below the road that they should cross.
-// They were 22 when only railings in the middle of a lane counted.
-const JAKARTA: [(&str, usize); 7] = [
-    ("clearance", 37),
-    ("lane bumps", 35),
-    ("lane buried", 1),
-    ("lane ground", 16),
-    ("lane walls", 28),
-    ("roadside", 14),
-    ("village", 15),
+// Lane walls are ramps that leave a viaduct while still beside it.
+const JAKARTA: [(&str, usize); 6] = [
+    ("clearance", 34),
+    ("lane bumps", 19),
+    ("lane ground", 11),
+    ("lane walls", 12),
+    ("roadside", 13),
+    ("village", 18),
 ];
 checks!(
     merak,
@@ -152,12 +148,12 @@ checks!(
 // On 13,000 km of roads. Lane ground is leaning or stepped pavement too. Most of
 // the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
 const JAVA: [(&str, usize); 6] = [
-    ("clearance", 33),
-    ("lane bumps", 21),
-    ("lane ground", 9),
-    ("lane walls", 16),
+    ("clearance", 35),
+    ("lane bumps", 15),
+    ("lane ground", 8),
+    ("lane walls", 8),
     ("roadside", 39),
-    ("village", 14),
+    ("village", 15),
 ];
 checks!(
     java,
