@@ -6,18 +6,24 @@
 
 use crate::build::yaw_units;
 use crate::config::{TollDefaults, parse_surface};
+use crate::lanes::Lane;
 use crate::network::{Chain, Network};
 use crate::osm::OsmData;
 use crate::road::{Road, RoadStation};
 use geo::{ChunkId, Island, WorldPos};
 use glam::DVec2;
-use map_format::{QPoint, RoadClass, TollGate, TollIsland, estimated};
+use map_format::{LaneKind, QPoint, RoadClass, TollGate, TollIsland, estimated};
 use std::collections::BTreeMap;
 
 /// Gates on roads this close to each other are one plaza.
 const SAME_PLAZA: f64 = 45.0;
 /// Half the length of an island, where nothing may be in the way.
 const ISLAND_REACH: f64 = 13.0;
+/// Half an island, half a car, and a little room.
+const BESIDE: f64 = 2.3;
+/// A gate moves this far along the road, forward, if ways across a junction end
+/// between its islands. If nothing helps, there is no gate.
+const SHIFTS: [f64; 7] = [0.0, 8.0, -8.0, 16.0, -16.0, 24.0, -24.0];
 /// From the edge of the plaza to the pavement of a road without a gate.
 const CLEAR: f64 = 1.5;
 /// Least length of the gate lanes on one side, and of the flare behind them.
@@ -369,10 +375,63 @@ impl Gate {
     }
 }
 
+/// Middle of an island, driving direction, rise of the road, and whether it has
+/// a booth.
+type Place = (WorldPos, DVec2, f64, bool);
+
+/// Everything stands in one row across all roads.
+fn stand_in_a_row(gates: &[&Gate], roads: &[Road], center: DVec2) -> Vec<Place> {
+    let mut islands = Vec::new();
+    for gate in gates {
+        let road = &roads[gate.chain];
+        let n = road.nearest_in(0..road.intervals.len(), center);
+        let row = road.at(n.interval, n.t);
+        let ahead = road.locate(row.along + 6.0);
+        let ahead = road.at(ahead.0, ahead.1);
+        let grade = (ahead.up - row.up) / (ahead.along - row.along).max(1.0) * gate.dir;
+        for lane in 0..=gate.lanes {
+            // From the right of the driver to the left.
+            let lateral = row.half_width * (1.0 - 2.0 * f64::from(lane) / f64::from(gate.lanes));
+            let t = lateral * gate.dir;
+            let slope = if t < 0.0 {
+                row.left_slope
+            } else {
+                row.right_slope
+            };
+            let p = row.offset(t);
+            let place = WorldPos::new(p.x, p.y, row.up + slope * t.abs());
+            // Nobody drives on the left of the last one.
+            islands.push((place, row.forward() * gate.dir, grade, lane < gate.lanes));
+        }
+    }
+    islands
+}
+
+/// Ways across a junction that come near a gate. They do not lead between the
+/// islands, unlike the lanes of the road itself.
+fn across(lanes: &[Lane], center: DVec2) -> Vec<&Lane> {
+    let far = |l: &&Lane| {
+        let ends = [l.points.first(), l.points.last()].into_iter().flatten();
+        ends.map(|p| p.plane().distance(center))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let connectors = lanes.iter().filter(|l| l.kind == LaneKind::Connector);
+    connectors.filter(|l| far(l) < 150.0).collect()
+}
+
+fn stands_in(island: &WorldPos, forward: DVec2, crossing: &[&Lane]) -> bool {
+    let points = crossing.iter().flat_map(|l| &l.points);
+    points.filter(|p| (p.up - island.up).abs() < 3.0).any(|p| {
+        let off = p.plane() - island.plane();
+        off.dot(forward).abs() < ISLAND_REACH && off.perp_dot(forward).abs() < BESIDE
+    })
+}
+
 /// The gates as they are stored, with one roof over both directions.
 pub fn place_gates(
     net: &Network,
     roads: &[Road],
+    lanes: &[Lane],
     toll: &TollDefaults,
     island: Island,
 ) -> BTreeMap<ChunkId, Vec<TollGate>> {
@@ -399,37 +458,20 @@ pub fn place_gates(
         let count = near.len() as f64;
         let forward = gates[i].1.forward() * gates[i].0.dir;
         let right = DVec2::new(forward.y, -forward.x);
-        let center = near.iter().map(|&k| gates[k].1.pos).sum::<DVec2>() / count;
-        let mut islands: Vec<(WorldPos, DVec2, f64, bool)> = Vec::new();
-        let mut top = f64::NEG_INFINITY;
-        for &k in &near {
-            let (gate, _) = gates[k];
-            let road = &roads[gate.chain];
-            // Everything stands in one row across all roads.
-            let n = road.nearest_in(0..road.intervals.len(), center);
-            let row = road.at(n.interval, n.t);
-            let ahead = road.locate(row.along + 6.0);
-            let ahead = road.at(ahead.0, ahead.1);
-            let grade = (ahead.up - row.up) / (ahead.along - row.along).max(1.0) * gate.dir;
-            for lane in 0..=gate.lanes {
-                // From the right of the driver to the left.
-                let lateral =
-                    row.half_width * (1.0 - 2.0 * f64::from(lane) / f64::from(gate.lanes));
-                let t = lateral * gate.dir;
-                let slope = if t < 0.0 {
-                    row.left_slope
-                } else {
-                    row.right_slope
-                };
-                let up = row.up + slope * t.abs();
-                top = top.max(up);
-                let p = row.offset(t);
-                let heading = row.forward() * gate.dir;
-                let place = WorldPos::new(p.x, p.y, up);
-                // Nobody drives on the left of the last one.
-                islands.push((place, heading, grade, lane < gate.lanes));
-            }
-        }
+        let mapped = near.iter().map(|&k| gates[k].1.pos).sum::<DVec2>() / count;
+        let near: Vec<&Gate> = near.iter().map(|&k| gates[k].0).collect();
+        let crossing = across(lanes, mapped);
+        let row = SHIFTS.iter().find_map(|shift| {
+            let center = mapped + forward * *shift;
+            let islands = stand_in_a_row(&near, roads, center);
+            let free = islands.iter().all(|i| !stands_in(&i.0, i.1, &crossing));
+            free.then_some((center, islands))
+        });
+        let Some((center, islands)) = row else {
+            continue;
+        };
+        let top = islands.iter().map(|i| i.0.up);
+        let top = top.fold(f64::NEG_INFINITY, f64::max);
         let reach = |sign: f64| {
             let beside = islands
                 .iter()
@@ -521,7 +563,8 @@ mod tests {
             let (net, roads, defaults) = plaza(apart, tag);
             assert_eq!(net.gates.len(), 2, "{:?}", net.notes);
             assert!(net.gates.iter().all(|g| g.lanes == expected));
-            let stored = place_gates(&net, &roads, &defaults.toll, Island::Java);
+            let lanes = build_lanes(&net, &roads, &cluster_junctions(&net, &roads));
+            let stored = place_gates(&net, &roads, &lanes, &defaults.toll, Island::Java);
             let gates: Vec<_> = stored
                 .iter()
                 .flat_map(|(id, list)| list.iter().map(move |g| (id.origin(), g)))
@@ -543,7 +586,6 @@ mod tests {
                     assert!(gap > -0.1, "{gap}");
                 }
             }
-            let lanes = build_lanes(&net, &roads, &cluster_junctions(&net, &roads));
             let mut through = 0;
             for lane in &lanes {
                 for w in lane.points.windows(2) {
@@ -560,6 +602,35 @@ mod tests {
             }
             assert_eq!(through, 2 * usize::from(expected));
         }
+    }
+
+    #[test]
+    fn a_gate_makes_way_for_a_junction() {
+        let (net, roads, defaults) = plaza(15.0, None);
+        let graph = build_lanes(&net, &roads, &cluster_junctions(&net, &roads));
+        // Ways across a junction that end this far to the east, over all lanes.
+        let gate = |until: f64| {
+            let mut lanes = graph.clone();
+            for y in [-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 13.0, 15.0, 17.0] {
+                let mut way = graph[0].clone();
+                way.kind = LaneKind::Connector;
+                let points = (0..200).map(|i| until - f64::from(i));
+                way.points = points.map(|x| WorldPos::new(x, y, 10.0)).collect();
+                lanes.push(way);
+            }
+            let stored = place_gates(&net, &roads, &lanes, &defaults.toll, Island::Java);
+            let mut gates = stored.iter().flat_map(|(id, list)| list.iter().zip([id]));
+            let found = gates
+                .next()
+                .map(|(g, id)| g.position.to_world(id.origin()).east);
+            assert!(gates.next().is_none());
+            found
+        };
+        let usual = gate(-100.0).unwrap();
+        assert!((usual - 2.0).abs() < 4.0, "{usual}");
+        let moved = gate(0.0).unwrap();
+        assert!((13.0..30.0).contains(&moved), "{moved}");
+        assert_eq!(gate(90.0), None);
     }
 
     #[test]

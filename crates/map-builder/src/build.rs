@@ -270,7 +270,7 @@ fn build(
     let boards = plan_signs(&osm, &network, &roads, &ground, &courts, &rules);
     let names = road_names(osm, &network);
     let mut signs = store_signs(&boards, island);
-    let mut tolls = place_gates(&network, &roads, &defaults.toll, island);
+    let mut tolls = place_gates(&network, &roads, &graph, &defaults.toll, island);
     let feet = boards.iter().map(|b| b.at.plane());
     let occupied: Vec<DVec2> = poles.iter().map(|p| p.at.plane()).chain(feet).collect();
 
