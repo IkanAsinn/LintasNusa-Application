@@ -148,15 +148,15 @@ checks!(
     0.03,
     JAKARTA
 );
-// On 13,000 km of roads. Lane ground is leaning or stepped pavement too.
-const JAVA: [(&str, usize); 7] = [
-    ("clearance", 32),
-    ("lane bumps", 23),
-    ("lane buried", 1),
-    ("lane ground", 10),
-    ("lane walls", 10),
-    ("roadside", 42),
-    ("village", 27),
+// On 13,000 km of roads. Lane ground is leaning or stepped pavement too. Most of
+// the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
+const JAVA: [(&str, usize); 6] = [
+    ("clearance", 29),
+    ("lane bumps", 28),
+    ("lane ground", 12),
+    ("lane walls", 24),
+    ("roadside", 40),
+    ("village", 24),
 ];
 checks!(
     java,

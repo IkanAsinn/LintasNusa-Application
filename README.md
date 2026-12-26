@@ -265,7 +265,7 @@ godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
 Ujung peta, mulai dekat batasnya. Mobil harus diputar balik ke jalan:
 
 ```bash
-godot --headless --path godot --fixed-fps 60 -- --edge-test --map=../data/build/bakauheni --start=-5.494831,105.327227
+godot --headless --path godot --fixed-fps 60 -- --edge-test --map=../data/build/bakauheni --start=-5.290315,105.681712
 ```
 
 Jalan kaki, isi solar, toilet, wudu, sholat, dan tidur:

@@ -25,7 +25,7 @@ godot --headless --path godot --fixed-fps 60 -- --pick=sitinjau --drive-test   #
 godot --headless --path godot --fixed-fps 60 -- --drive-test
 godot --headless --path godot --fixed-fps 60 -- --drive-test --other-way
 godot --headless --path godot --fixed-fps 60 -- --reset-test
-godot --headless --path godot --fixed-fps 60 -- --edge-test --map=../data/build/bakauheni --start=-5.494831,105.327227
+godot --headless --path godot --fixed-fps 60 -- --edge-test --map=../data/build/bakauheni --start=-5.290315,105.681712
 godot --headless --path godot --fixed-fps 60 res://scenes/input_test.tscn
 godot --headless --path godot --fixed-fps 60 res://scenes/garage_test.tscn
 godot --headless --path godot --fixed-fps 60 res://scenes/start_test.tscn   # layar awal, butuh data/build/sitinjau dan bakauheni
