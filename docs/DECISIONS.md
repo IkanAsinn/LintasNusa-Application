@@ -646,7 +646,7 @@ Setelah peta Jawa dibangun ulang, dua dari tiga rute uji Jakarta masih gagal, da
 Pemain mengunduh satu file, memasangnya, lalu bermain. Cara kerjanya ada di `docs/RELEASE.md`.
 
 - **Inno Setup 6.7.** Gratis juga untuk proyek komersial, bisa bahasa Indonesia, tidak butuh hak administrator, dan bisa mengunduh file dengan pemeriksaan SHA-256 tanpa program tambahan. NSIS dan WiX butuh plugin atau lebih banyak kode untuk itu.
-- **Peta Jawa dan Sumatera tidak di dalam installer.** Keduanya sekitar 8 GB, dan GitHub membatasi satu file rilis 2 GB. Installer berisi game dan tiga peta kecil, jadi versi ringkas bisa dipakai tanpa unduhan lain. Dua peta besar diunduh installer dari GitHub Releases. File yang sudah ada dan utuh tidak diunduh lagi.
+- **Peta Jawa dan Sumatera tidak di dalam installer.** Keduanya sekitar 9 GB, dan GitHub membatasi satu file rilis 2 GB. Installer berisi game dan tiga peta kecil, jadi versi ringkas bisa dipakai tanpa unduhan lain. Dua peta besar diunduh installer dari GitHub Releases. File yang sudah ada dan utuh tidak diunduh lagi.
 - **Chunk dikemas** menjadi file 512 MB. Jawa punya 66 ribu file kecil dan Sumatera 112 ribu, yang lambat dipasang dan dihapus. Tidak dikompres lagi, karena chunk sudah dikompres. Percobaan dengan xz pada 700 chunk hanya menghemat 20%.
 - **Peta punya rilis sendiri** (`maps-1`), terpisah dari game (`v0.1.0`). Versi game baru tidak memaksa pemain mengunduh peta lagi.
 - **Layar awal** untuk memilih peta dan tempat mulai, karena pemain tidak memakai baris perintah. Daftarnya di `godot/data/places.json`. Tempat yang jauh dari jalan digeser ke jalan terdekat sampai 3 km.

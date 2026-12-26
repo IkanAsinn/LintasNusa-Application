@@ -6,7 +6,7 @@ Pemain mengunduh `LintasNusa-Setup-<versi>.exe` dari GitHub Releases dan menjala
 
 | Pilihan | Isi | Unduhan tambahan |
 |---|---|---|
-| Lengkap | Game, Merak-Jakarta, Bakauheni-Bandar Lampung, Sitinjau Lauik, seluruh Jawa, seluruh Sumatera | Sekitar 8 GB, dilakukan installer |
+| Lengkap | Game, Merak-Jakarta, Bakauheni-Bandar Lampung, Sitinjau Lauik, seluruh Jawa, seluruh Sumatera | Sekitar 9 GB, dilakukan installer |
 | Ringkas | Sama, tanpa kedua pulau penuh | Tidak ada |
 | Pilih sendiri | Jawa dan Sumatera bisa dipilih satu-satu | Sesuai pilihan |
 
