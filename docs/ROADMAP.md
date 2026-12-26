@@ -125,18 +125,18 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini meng
 
 ## Hasil ukur Milestone 6, tahap Merak-Jakarta
 
-Dibangun ulang dan diukur 26 Desember 2026 setelah D86, di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Merak-Balaraja.
+Dibangun ulang dan diukur 26 Desember 2026 setelah D87, di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Merak-Balaraja.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
 | Garis jalan jadi terhadap OSM | 5.329 km. Selisih mendatar: median 0,06 m, 95% di bawah 1,09 m, 99% di bawah 4,94 m, terbesar 25,0 m. 0,1% tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Persilangan dengan ruang di bawah 6 m | Tidak ada dari 2.265, yang terkecil 6,4 m. Sebelum D86 satu setinggi 5,9 m, dan sebelum D59 235 di antara jalan tol sampai primer | `report.txt` |
-| Tempat yang masih salah | 146 setelah D86. 194 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 172 setelah D85, 169 setelah D84, 171 setelah D83, dan 216 setelah D77. D85 membetulkan simpang susun Cilincing, tetapi menambah lima dinding rendah di jalan masuk dan keluar tol layang. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
-| Autopilot | 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Setelah D77: dari Tanjung Priok 9,1 km lulus (melenceng paling jauh 1,17 m). Setelah D83: dari Kota 78,0 km lulus sampai batas timur peta, tempat game memutar balik mobil (1,54 m, di tikungan 12 km/jam). Setelah D86: 15 dari 15 rute di Jakarta lulus, 296 km, termasuk tol layang Cawang-Priok di kedua arah, simpang susun Cilincing, dan terowongan Matraman. Melenceng paling jauh 1,69 m, di tikungan 12 km/jam | `--drive-test --start` headless |
+| Tempat yang masih salah | 104 setelah D87. 146 setelah D86. 194 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 172 setelah D85, 169 setelah D84, 171 setelah D83, dan 216 setelah D77. D85 membetulkan simpang susun Cilincing, tetapi menambah lima dinding rendah di jalan masuk dan keluar tol layang. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
+| Autopilot | Setelah D87: 17 dari 17 rute lulus, 311 km, melenceng paling jauh 1,68 m di tikungan 12 km/jam. Rute pendek 250 m di setiap lajur yang melewati tempat salah: 23 dari 136 macet dan 10 keluar lajur, di 9 tempat (lihat batasan). Sebelumnya: 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Setelah D77: dari Tanjung Priok 9,1 km lulus (melenceng paling jauh 1,17 m). Setelah D83: dari Kota 78,0 km lulus sampai batas timur peta, tempat game memutar balik mobil (1,54 m, di tikungan 12 km/jam). Setelah D86: 15 dari 15 rute di Jakarta lulus, 296 km, termasuk tol layang Cawang-Priok di kedua arah, simpang susun Cilincing, dan terowongan Matraman. Melenceng paling jauh 1,69 m, di tikungan 12 km/jam | `--drive-test --start` headless |
 | Pindah pulau | 3,5 ms, frame terpanjang di sekitarnya 12,8 ms, sambil peta lain dibangun di mesin yang sama | `ferry_test --part=short` |
-| Lama build | 477 detik, sambil tes dan build lain berjalan. RAM puncak 3,4 GB | Build release, 4 inti |
+| Lama build | 690 detik, sambil build Sumatera berjalan. Paling cepat 477 detik. RAM puncak 3,4 GB | Build release, 4 inti |
 
-Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan tetap tanpa satu pun tempat yang salah.
+Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan diperiksa dengan tes yang sama: 12 dan 0 tempat yang salah.
 
 **Belum diukur:** fps dan hentakan pada GPU sungguhan.
 
@@ -148,8 +148,8 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 |---|---|---|
 | Isi | 6.874 chunk, 212.401 bangunan | `report.txt` |
 | Garis jalan terhadap OSM | 1.446,2 km. Selisih mendatar: median 0,08 m, 95% di bawah 0,81 m, 99% di bawah 2,48 m, terbesar 10,11 m. Tidak dibuat: 0,1% | Tes `real_region` |
-| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16. Setelah D86: 14, diukur 26 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot di dalam kota | 9 dari 9 rute di region ini selesai setelah D86, 283 km: 2,7, 5,9, 10,9, 21,6, 30,2, 34,9, 41,4, 65,7, dan 70,2 km. Penyimpangan terbesar dari tengah lajur 1,87 m, di tikungan 11 km/jam. Sebelum D77 hanya 1 dari 5 rute selesai. Diukur 26 Desember 2026 | `--drive-test` headless |
+| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16. Setelah D86: 14. Setelah D87: 12, diukur 26 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
+| Autopilot di dalam kota | 9 dari 9 rute di region ini selesai setelah D87, 283 km: 2,7, 5,9, 10,9, 21,6, 30,2, 34,9, 41,4, 65,7, dan 70,2 km. Penyimpangan terbesar dari tengah lajur 1,86 m, di tikungan 11 km/jam. Sebelum D77 hanya 1 dari 5 rute selesai. Diukur 26 Desember 2026 | `--drive-test` headless |
 | Lama build | 87 detik, RAM puncak 1.334 MB | Build release |
 
 ## Hasil ukur Milestone 6, seluruh Jawa
@@ -265,7 +265,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 14 tempat, di peta Merak-Jakarta 146, di peta Jawa 132, dan di peta Sumatera 46. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 12 tempat, di peta Merak-Jakarta 104, di peta Jawa 132, dan di peta Sumatera 46. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Di tempat-tempat ini mobil autopilot macet, terguling, atau keluar lajur, semuanya di jalan penghubung atau di satu dari beberapa lajur (D87). Letaknya kira-kira. Jakarta: Bintara, Bekasi (-6.243, 106.955), Jalan Yos Sudarso di Kelapa Gading (-6.146, 106.890), Cawang (-6.247, 106.879, dan -6.245, 106.875), Matraman (-6.198, 106.854), Slipi (-6.202, 106.800), Pondok Indah (-6.262, 106.784), Pasar Minggu (-6.286, 106.844), dan Tangerang (-6.175, 106.630). Bandar Lampung: satu dari dua lajur di lintas bawah Rajabasa (-5.371, 105.239) dan di Jalan Layang Sultan Agung (-5.380, 105.259).
 - Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
