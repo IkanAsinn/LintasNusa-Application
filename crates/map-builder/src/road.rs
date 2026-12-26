@@ -1396,6 +1396,28 @@ struct HeightInput {
     supports: BTreeSet<usize>,
 }
 
+/// A short link runs beside one road at its start and beside another at its end.
+/// Where those are too far apart in height for what is left between them, it
+/// leaves the higher one earlier. It would drop down a step otherwise, and its
+/// side would stand in the lanes of the lower one.
+fn leave_early(road: &Road, beside: &mut [Vec<f64>; 2]) {
+    const STEEPEST: f64 = 0.12;
+    loop {
+        let [Some(first), Some(last)] = [0, 1].map(|end| {
+            let k = beside[end].len().checked_sub(1)?;
+            Some((beside[end][k], road.stations[road.from_end(end, k)].along))
+        }) else {
+            return;
+        };
+        let higher = usize::from(last.0 > first.0);
+        let fits = (last.0 - first.0).abs() <= STEEPEST * (last.1 - first.1);
+        if fits || beside[higher].len() < 2 {
+            return;
+        }
+        beside[higher].pop();
+    }
+}
+
 /// The heights of all stations, and [`Road::grade_excess`].
 fn solve_heights(
     road: &Road,
@@ -1406,11 +1428,12 @@ fn solve_heights(
     let HeightInput {
         mut ground,
         mut ends,
-        beside,
+        mut beside,
         steeper,
         supports,
     } = input.clone();
     let last = road.stations.len() - 1;
+    leave_early(road, &mut beside);
     for (height, _) in ends.iter_mut().zip(at_port).filter(|e| e.1) {
         *height = Some(port::LEVEL);
     }
@@ -1792,6 +1815,31 @@ mod tests {
         let (roads, _) = build_roads(&net, &field, &[]);
         let longest = |a: &Road, b: &Road| a.length().total_cmp(&b.length());
         roads.into_iter().max_by(longest).unwrap().stations
+    }
+
+    #[test]
+    fn a_link_leaves_the_higher_road_early_enough() {
+        let (_, roads) = crate::clear::tests::two_bridges(60.0, 0.0);
+        let mut road = roads[0].clone();
+        road.stations.truncate(19);
+        road.intervals.truncate(18);
+        let along = |i: usize| road.stations[i].along;
+        // Nine stations beside a road that climbs, then nine beside a level one.
+        let climbing: Vec<f64> = (0..9).map(|k| 22.0 + 0.2 * f64::from(k)).collect();
+        let mut beside = [climbing.clone(), vec![20.0; 9]];
+        leave_early(&road, &mut beside);
+        assert_eq!(beside[1].len(), 9);
+        let k = beside[0].len() - 1;
+        assert!(k < 8);
+        assert!(beside[0][k] - 20.0 <= 0.12 * (along(10) - along(k)));
+        // The same from the other end, and nothing where both are level.
+        let mut beside = [vec![20.0; 9], climbing];
+        leave_early(&road, &mut beside);
+        assert_eq!(beside[0].len(), 9);
+        assert!(beside[1].len() < 9);
+        let mut beside = [vec![20.0; 9], vec![20.2; 9]];
+        leave_early(&road, &mut beside);
+        assert_eq!(beside.map(|b| b.len()), [9, 9]);
     }
 
     #[test]

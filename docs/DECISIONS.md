@@ -720,6 +720,10 @@ Autopilot ke arah utara di tol layang Cawang-Priok tertahan setelah 115 m: jalan
 - **Jembatan yang lebih tinggi dari perlunya turun lagi**, di putaran 12, 22, dan 32 dari perhitungan tinggi. Angkatannya ditambah di putaran awal, saat jalan di bawahnya masih tinggi, dan dulu tidak pernah dikurangi. Di selatan Cawang jalan cabang karena itu 4 m di atas tol di sebelahnya, lalu turun memotong lajur luar tol dengan tanjakan 24%. Putaran paling sedikit sekarang 45, dulu 25.
 - **Persilangan semu dilewati.** Kalau dua jalan bertemu di satu simpangan kurang dari 30 m dari tempat garisnya bersilangan, tidak ada yang lewat di atas. Di Flyover Pulo Brayan, Medan, jalan samping terangkat 15 m karenanya, dan sisanya hanya 0,6 m.
 - Dicoba dan dibuang: menghapus syarat jarak antartingkat di dekat titik gabung (`stack.rs`). Tingginya tidak berubah.
-- Dicoba dan dibuang: memendekkan dinding samping simpangan di atas jalan lain. Hanya satu dinding yang hilang.
+- **Dinding samping simpangan dipendekkan jadi 1,1 m**, bukan 3,5 m, kalau 2 sampai 5,5 m di bawahnya ada lajur jalan lain. Di tol hampir tidak terasa. Di dalam kota dindingnya berdiri di lajur, antara lain di ujung terowongan Matraman.
+- **Jalan penghubung pendek melepas jalan yang lebih tinggi lebih awal.** Penghubung menyatu dengan dua jalan di kedua ujungnya. Kalau bagian yang menyatu memakan hampir seluruh panjangnya, sisa jaraknya harus dituruni dalam satu langkah (72% di bawah Cawang). Sekarang jarak yang tersisa cukup untuk 12%.
+- **Celah median dan penghubung sangat pendek mulai menanjak di atas aspal jalan utama** kalau ruang di antara kedua jalan tidak cukup untuk 20%.
 
 Jumlah cacat di potongan peta, dengan tes yang sama (26 Desember 2026): Cawang-Priok 47 menjadi 27, Tanjung Priok 21 menjadi 9, Kota 9 menjadi 5, Medan 3 menjadi 1, Rajabasa 4 menjadi 3. Delapan potongan lain tidak berubah.
+
+Tiga aturan terakhir baru terasa di dalam kota. Di potongan Cawang-Matraman dengan semua kelas jalan, dinding di lajur turun dari 17 menjadi 12. Jumlah cacat enam potongan lain yang dihitung ulang tidak berubah.

@@ -3,7 +3,7 @@
 use crate::lanes::Lane;
 use crate::network::{Network, WayAttrs};
 use crate::place::Index;
-use crate::road::{Merge, Nearby, Opening, Road, near};
+use crate::road::{Merge, Nearby, Opening, Road, RoadStation, near};
 use glam::DVec2;
 use map_format::{LaneKind, PatchPart, SHOULDER_DROP};
 use std::collections::BTreeMap;
@@ -13,6 +13,10 @@ const COLUMNS: usize = 8;
 /// The patch reaches under the main road by this much, so no gap can open.
 const OVERLAP: f64 = 0.4;
 const SKIRT: f64 = 3.5;
+/// Beside a road that lies this much lower or more, the side is only as deep
+/// as that of a bridge. A longer one would stand in the lanes there.
+const HANGS_OVER: f64 = 2.0;
+const SHORT_SKIRT: f64 = 1.1;
 /// Corners are at least this round, even where there is little room.
 const LEAST_CORNER: f64 = 0.8;
 /// Stations past the joint of a merge over which lanes still shift.
@@ -79,7 +83,33 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
     }
     agree(&mut mouths);
     give_way(&mut mouths, roads);
+    let nearby = Nearby::new(roads);
     mouths
+        .iter_mut()
+        .for_each(|m| clear_below(m, roads, &nearby));
+    mouths
+}
+
+/// Shortens the sides of a mouth where another road passes below them.
+fn clear_below(mouth: &mut Mouth, roads: &[Road], nearby: &Nearby) {
+    /// Half a car next to the outer lane, and some room.
+    const BESIDE: f64 = 1.5;
+    for i in 1..mouth.vertices.len() {
+        let [(above, top, a), (at, foot, b)] = [mouth.vertices[i - 1], mouth.vertices[i]];
+        let is_foot = a == PatchPart::Skirt && b == PatchPart::Skirt && above == at;
+        if !is_foot || top - foot <= SHORT_SKIRT {
+            continue;
+        }
+        let below = nearby.around(at).any(|(r, k)| {
+            let n = roads[r].nearest_on(k, at);
+            let o = roads[r].at(k, n.t);
+            let lower = top - roads[r].surface(&n);
+            n.distance < o.half_width + BESIDE && (HANGS_OVER..HANGS_OVER + SKIRT).contains(&lower)
+        });
+        if below {
+            mouth.vertices[i].1 = top - SHORT_SKIRT;
+        }
+    }
 }
 
 /// Intervals of a road that is no longer than a gap in a median.
@@ -101,6 +131,7 @@ fn rest_on_main(net: &Network, roads: &mut [Road]) {
             continue;
         };
         let stations = &mut roads[arm].stations;
+        let [first, last] = room_to_climb(stations, [first, last]);
         let (a, b) = (stations[first], stations[last]);
         for s in &mut stations[(first + 1).min(last)..last] {
             let t = (s.along - a.along) / (b.along - a.along);
@@ -111,6 +142,28 @@ fn rest_on_main(net: &Network, roads: &mut [Road]) {
         }
     }
     rest(net, roads, &|arm| !short[arm]);
+}
+
+/// Where both roads nearly touch there is no room between them to get from one
+/// height to the other. Starts to climb on their pavement then, so that no step
+/// is left that a car cannot take.
+fn room_to_climb(stations: &[RoadStation], [mut first, mut last]: [usize; 2]) -> [usize; 2] {
+    const STEEPEST: f64 = 0.2;
+    let steep = |a: usize, b: usize| {
+        let (a, b) = (&stations[a], &stations[b]);
+        (b.up - a.up).abs() / (b.along - a.along).max(0.01)
+    };
+    let end = stations.len() - 1;
+    while first < last && steep(first, last) > STEEPEST {
+        let earlier = first.checked_sub(1).map(|f| steep(f, last));
+        let later = (last < end).then(|| steep(first, last + 1));
+        match (earlier, later) {
+            (Some(e), l) if l.is_none_or(|l| e <= l) => first -= 1,
+            (_, Some(_)) => last += 1,
+            _ => break,
+        }
+    }
+    [first, last]
 }
 
 /// Does that for some of the roads, and tells the last station on the pavement
@@ -1259,6 +1312,47 @@ mod tests {
             filling: None,
             evened: false,
         }
+    }
+
+    #[test]
+    fn a_short_road_climbs_where_there_is_room() {
+        let (_, roads) = crate::clear::tests::two_bridges(60.0, 0.0);
+        let mut stations = roads[0].stations[..7].to_vec();
+        // It lies on one road up to the third and on the other from the fourth.
+        for (i, s) in stations.iter_mut().enumerate() {
+            s.up = if i < 3 { 21.5 } else { 20.0 };
+        }
+        let [first, last] = room_to_climb(&stations, [2, 3]);
+        let (a, b) = (&stations[first], &stations[last]);
+        assert!(first < 2 || last > 3);
+        assert!((a.up - b.up) / (b.along - a.along) <= 0.2);
+        // Nothing changes where it is not steep.
+        stations.iter_mut().for_each(|s| s.up = 20.0);
+        assert_eq!(room_to_climb(&stations, [2, 3]), [2, 3]);
+    }
+
+    #[test]
+    fn a_side_does_not_hang_into_the_lanes_below() {
+        let (_, roads) = crate::clear::tests::two_bridges(60.0, 0.0);
+        let s = &roads[0].stations[roads[0].stations.len() / 2];
+        let nearby = Nearby::new(&roads[..1]);
+        let depth = |place: DVec2, above: f64| {
+            let mut mouth = square(0.0, 0.0);
+            let top = s.up + above;
+            mouth.vertices = vec![
+                (place, top, PatchPart::Skirt),
+                (place, top - SKIRT, PatchPart::Skirt),
+            ];
+            clear_below(&mut mouth, &roads[..1], &nearby);
+            let depth = mouth.vertices[0].1 - mouth.vertices[1].1;
+            (depth * 100.0).round() / 100.0
+        };
+        assert_eq!(depth(s.pos, 4.0), SHORT_SKIRT);
+        assert_eq!(depth(s.offset(s.half_width + 1.0), 4.0), SHORT_SKIRT);
+        // Beside the road, at its height, or far above it nothing is in the way.
+        assert_eq!(depth(s.offset(s.half_width + 3.0), 4.0), SKIRT);
+        assert_eq!(depth(s.pos, 1.0), SKIRT);
+        assert_eq!(depth(s.pos, 9.0), SKIRT);
     }
 
     /// The pavement of a bridge ends in the middle of a way that goes on.
