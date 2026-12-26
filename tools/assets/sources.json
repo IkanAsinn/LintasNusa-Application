@@ -1,0 +1,116 @@
+{
+ "Grass004": {
+  "site": "ambientcg",
+  "kind": "texture"
+ },
+ "leafy_grass": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "mud_forest": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "coast_sand_01": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "aerial_rocks_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "gravelly_sand": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "clean_asphalt": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "asphalt_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "tarred_gravel": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "brushed_concrete": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "clay_roof_tiles_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "roof_tiles": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "worn_corrugated_iron": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "white_plaster_rough_01": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "worn_plaster_wall": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "wood_planks_dirt": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "bamboo_wall_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "palm_tree_bark": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "bark_brown_02": {
+  "site": "polyhaven",
+  "kind": "texture"
+ },
+ "shrub_04": {
+  "site": "polyhaven",
+  "kind": "model"
+ },
+ "pachira_aquatica_01": {
+  "site": "polyhaven",
+  "kind": "model"
+ },
+ "Leather037": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Fabric061": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Fabric030": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Carpet016": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Wood048": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ },
+ "Metal009": {
+  "site": "ambientcg",
+  "kind": "texture",
+  "size": "1K"
+ }
+}

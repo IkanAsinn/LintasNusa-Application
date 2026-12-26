@@ -1,0 +1,22 @@
+# Tanjakan Sitinjau Lauik lebih curam dari batas biasa jalan nasional (10%).
+# Batasnya dinaikkan supaya bentuk menurut data tinggi tidak diratakan. Angka
+# acuan: tanjakan paling besar 26%, radius tikungan sekitar 15 m (Antara, 12
+# November 2025). Kelandaian di garis tengah dibatasi 22%: di sisi dalam
+# tikungan jepit jalurnya lebih pendek, jadi lebih curam (terukur 23,6% di lajur).
+
+[ways."686055224"]
+max_grade = 0.14
+note = "Sebelum tikungan Panorama 1"
+
+[ways."560044051"]
+max_grade = 0.14
+note = "Jembatan sebelum Panorama 1"
+
+[ways."197358413"]
+max_grade = 0.22
+profile_smoothing_m = 25.0
+note = "Panorama 1 sampai Panorama 2"
+
+[ways."197955945"]
+max_grade = 0.14
+note = "Di atas Panorama 2"

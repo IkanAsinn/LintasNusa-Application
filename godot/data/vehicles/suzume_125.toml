@@ -1,0 +1,100 @@
+# "Suzume 125": fictional 125 cc underbone moped with a centrifugal clutch.
+# Planned as "Tsubame 125", but a maker of electric mopeds is called Tsubame.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, kerb weight, tyres
+# (70/90-17 and 80/90-17), power, peak torque and tank.
+# Everything else (inertia, springs, dampers, tyres, drag, centre of mass, clutch,
+# brakes, shift points) is an engineering estimate, tuned for calm riding.
+# Pairs in square brackets are front, rear.
+
+name = "Suzume 125"
+real_life = ["Supra X 125", "Revo"]
+
+[size]
+length_m = 1.918
+width_m = 0.709
+height_m = 1.101
+
+[body]
+# 106 kg kerb weight and a rider of 70 kg.
+mass_kg = 176.0
+inertia = { roll = 13.0, yaw = 32.0, pitch = 37.0 }
+drag_area_m2 = 0.52
+box_size_m = [0.36, 0.95, 1.67]
+box_center_m = [0.0, 0.23, -0.07]
+
+[rider]
+mass_kg = 70.0
+max_lean_deg = 38.0
+lean_rate_deg = 55.0
+eagerness = 3.2
+
+[geometry]
+front_axle_m = 0.692
+rear_axle_m = 0.543
+wheel_radius_m = [0.272, 0.281]
+wheel_width_m = [0.07, 0.08]
+hub_top_m = [-0.284, -0.281]
+max_steer_deg = 38.0
+rake_deg = 26.5
+
+[suspension]
+travel_m = [0.1, 0.085]
+front = { spring = 13500.0, bump = 570.0, rebound = 860.0 }
+rear = { spring = 20600.0, bump = 800.0, rebound = 1200.0 }
+
+[tires]
+grip = 0.98
+load_sensitivity = 0.04
+cornering_stiffness = 16.0
+longitudinal_stiffness = 17.0
+relaxation_m = 0.25
+wheel_inertia = 0.25
+rolling_resistance = 0.016
+
+[engine]
+cylinders = 1
+litres = 0.125
+turbo = false
+torque_curve = [
+  [1000.0, 6.0], [2000.0, 7.8], [4000.0, 9.3], [6000.0, 9.0],
+  [8000.0, 8.7], [8800.0, 7.4], [9500.0, 5.0],
+]
+idle_rpm = 1400.0
+max_rpm = 9200.0
+inertia = 0.006
+drag_nm = 0.55
+drag_per_krpm_nm = 0.15
+
+[fuel]
+name = "petrol"
+tank_l = 4.0
+start_l = 3.0
+density_kg_per_l = 0.745
+grams_per_kwh = 265.0
+
+[gearbox]
+# No source for the ratios was found; these are estimates for the class.
+forward = [2.5, 1.55, 1.15, 0.923]
+# The rider walks it backwards.
+reverse = 0.0
+# Primary and chain together.
+final_drive = 8.6
+efficiency = 0.92
+front_share = 0.0
+shift_time_s = 0.25
+clutch_rpm = 1900.0
+converter_torque_nm = 14.0
+converter_rpm = 3400.0
+converter_multiplication = 1.0
+upshift_rpm = [3900.0, 8000.0]
+downshift_rpm = [2300.0, 4700.0]
+
+[brakes]
+total_torque_nm = 445.0
+front_share = 0.82
+handbrake_torque_nm = 200.0
+
+[assists]
+abs = false
+traction_control = false

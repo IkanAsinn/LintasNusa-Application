@@ -1,0 +1,746 @@
+# Catatan Keputusan
+
+Format: keputusan, alasan, akibat. Yang terbaru di bawah.
+
+## D1. Versi yang dikunci (23 Desember 2026)
+
+| Bagian | Versi | Sumber yang dicek |
+|---|---|---|
+| Godot | 4.7.2 stable | godotengine.org/versions.json |
+| crate `godot` | 0.5.6, fitur `api-4-7` | crates.io, butuh Rust 1.94 ke atas |
+| Rust | 1.97.0 | `rust-toolchain.toml` |
+
+Godot 4.8 sudah stabil sejak 10 Desember 2026, tetapi tidak dipilih: crate `godot` 0.5.6 baru punya flag API sampai 4.7, dan 4.8 belum punya rilis perbaikan. Menurut dokumentasi godot-rust, ekstensi berjalan di versi Godot yang sama atau lebih baru dari API-nya, jadi naik ke 4.8 nanti seharusnya mudah. Itu belum dites.
+
+## D2. Presisi
+
+Godot dipakai dalam build resmi presisi tunggal. Posisi dunia disimpan sebagai `f64` di Rust, dan hanya posisi relatif terhadap titik asal lokal yang masuk ke Godot. Dengan begitu kita tidak perlu mengompilasi Godot sendiri.
+
+## D3. Data contoh memakai jalur data asli
+
+`map-builder sample` menulis OSM XML dan GeoTIFF buatan, lalu `build` membacanya seperti data asli. Alasannya: Milestone 2 tinggal mengganti sumber, dan pembaca berkasnya sudah teruji. Lokasinya sengaja di laut lepas dan ditandai `synthetic = true`. HUD dan layar loading menampilkan tandanya. Pembaca `.osm.pbf` belum ada, dibuat di Milestone 2.
+
+## D4. Koordinat di chunk disimpan sebagai bilangan bulat 1/1024 m
+
+Setiap titik menempel ke grid global yang sama dan tetap tepat saat menjadi `f32`. Karena itu tepi dua chunk bisa dibandingkan persis, bukan dengan toleransi. Rinciannya di `MAP_FORMAT.md`.
+
+## D5. Terrain 8 m, dipecah menjadi 2 m di dekat jalan
+
+DEM tidak punya detail di bawah 8 m, tetapi badan jalan butuh terrain yang lebih halus agar tidak menembus aspal. Memecah hanya sel di dekat jalan menjaga chunk tetap kecil. Terrain jauh memakai grid 64 m dengan rok di tepinya.
+
+## D6. Dependensi
+
+| Crate | Alasan |
+|---|---|
+| `flate2` | Kompresi zlib, versi murni Rust |
+| `tiff` | Membaca dan menulis GeoTIFF tanpa GDAL |
+| `roxmltree` | Membaca OSM XML |
+| `libm` | Fungsi trigonometri yang sama di semua sistem, supaya build deterministik |
+| `glam`, `serde`, `serde_json`, `toml` | Vektor, laporan, file data |
+
+## D7. Collision lewat PhysicsServer3D, 16 petak per chunk
+
+Badan statis dan mobil dibuat langsung di server fisika, bukan sebagai node. Dengan begitu pergeseran origin langsung terlihat oleh raycast roda di langkah fisika yang sama. Trimesh dipecah 4 x 4 agar satu panggilan tidak lama. Collision hanya ada sampai 350 m dari mobil.
+
+## D8. Floating origin bergeser kelipatan 512 m
+
+Pose halus untuk gambar dan kamera disimpan dalam koordinat dunia, jadi tidak perlu dikoreksi saat origin pindah. Pola air dan rumput berulang tiap 512 m supaya tidak bergeser.
+
+## D9. Ban dengan defleksi
+
+Gaya ban dihitung dari pegas kecil yang tertarik lalu tergelincir, bukan dari sudut slip saja. Alasannya: mobil bisa diam penuh di tanjakan tanpa trik mengunci posisi.
+
+## D10. Transmisi otomatis
+
+Mobil otomatis merayap pelan saat rem dilepas, seperti aslinya. Setelah mulai atau reset, rem ditahan sampai pemain memberi gas. Mundur dipilih dengan Q saat berhenti, bukan dengan menahan rem, supaya berhenti di tanjakan tidak berubah menjadi mundur.
+
+## D11. Warna sementara
+
+Semua model, warna, dan pohon dibuat dari kode sebagai pengganti sementara. Warna vertex disimpan sebagai sRGB dan diubah menjadi linear di shader dan saat ekspor GLB.
+
+## D12. `godot/.godot/extension_list.cfg` ikut di Git
+
+Di clone baru, `godot --headless --path godot --import` mengimpor semua aset lalu crash saat menutup (kode keluar 134). Ini terjadi juga dengan proyek kosong dari Milestone 0, dan hilang bila daftar ekstensi sudah ada atau ekstensi tidak dipakai. Kode Rust tidak muncul di jejak crash. Menyimpan satu file daftar itu menghindarinya. Isi folder `.godot` yang lain tetap diabaikan.
+
+## D13. Realisme dari bahan CC0 dan model buatan sendiri
+
+Tekstur memakai foto permukaan CC0 (Poly Haven, ambientCG), sedangkan bangunan, tanaman, dan mobil dibuat dengan skrip Blender di `tools/assets`. Alasannya: tidak ada model gratis rumah Lampung, warung, atau SUV fiktif dengan lisensi jelas. Tekstur sejenis digabung menjadi texture array supaya satu material cukup untuk semua chunk. Pohon jauh digambar sebagai gambar datar dari beberapa sudut. D11 dengan ini tidak berlaku lagi untuk mobil, pohon, dan permukaan.
+
+Skrip aset memakai `bpy`, NumPy, Pillow, SciPy, dan scikit-image. Itu hanya untuk membuat aset, bukan untuk membangun atau menjalankan game.
+
+## D14. Kualitas grafis dan acuan RTX 2060
+
+Ada empat tingkat: rendah, sedang, tinggi, ultra (F4). Acuan rancangannya 1080p 60 fps di RTX 2060 milik pemilik proyek. **Belum pernah diukur di kartu itu**, jadi pembagian tingkatnya masih tebakan sampai ada hasil dari komputernya.
+
+## D15. Lebar jalan mengikuti sumber
+
+Urutannya: `width_m` di override, lalu tag OSM `width`, lalu jumlah lajur dikali lebar lajur kelasnya, lalu nilai baku kelas jalan. Dua yang terakhir dicatat sebagai perkiraan di file map dan di `report.txt`. Marka, bahu, dan jumlah lajur ikut menyesuaikan: jalan 4,5 m tidak punya garis tengah. Banyak jalan di OSM tidak punya tag `width`, jadi hasil untuk jalan asli hanya sebaik datanya.
+
+## D16. Suara disintesis
+
+Suara dihitung dari putaran mesin, slip ban, angin, dan cuaca, lalu dikirim lewat `AudioStreamGenerator`. Tidak perlu berkas rekaman dan lisensinya jelas. Kelemahannya: tidak sekaya rekaman asli. Mesin mobil, telolet, rem angin, dan turbo kemudian diganti rekaman (D66, D67).
+
+## D17. Tempat singgah dari tag OSM
+
+`amenity=fuel`, `amenity=toilets`, dan tempat ibadah muslim dibaca dari OSM. SPBU mendapat pelataran beton datar yang tersambung ke jalan, dengan toilet dan musholla. Bangunannya model umum, bukan tiruan tempat aslinya. Musholla menghadap kiblat yang dihitung dari posisinya. Nama SPBU selalu fiktif.
+
+## D18. Jalan kaki dari sudut pandang orang pertama
+
+Pemain di luar mobil adalah kapsul fisika tanpa tubuh yang terlihat, karena belum ada model manusia berlisensi jelas yang cukup bagus. Kakinya dipandu raycast sehingga tangga dan trotoar tidak menghalangi. Mobil yang ditinggal menjadi benda diam. Collision bangunan memakai mesh aslinya supaya bisa dimasuki.
+
+## D19. Kegiatan singgah tanpa uang dan tanpa hukuman
+
+Mode karier di luar cakupan versi 1, jadi solar, makanan, dan toilet gratis dan tidak ada rasa lapar. Kegiatan hanya memajukan jam. Bahan bakar nyata: konsumsi dihitung dari kerja mesin, dan mobil mati kalau habis. Supaya pemain tidak terjebak, ada pilihan minta diantar 10 liter.
+
+Waktu sholat dihitung dari matahari di lokasi map (Subuh 20 derajat, Isya 18 derajat, Ashar bayangan satu kali, tambah 2 menit). Jam game adalah waktu matahari setempat, bukan WIB, jadi **bukan jadwal sholat resmi**. Sholat butuh wudu dulu, tampil tenang, dan tidak memberi poin.
+
+## D20. Tidur di mobil
+
+Kamera naik sekitar 50 m dan memilih arah terbuka di dekat matahari terbit atau terbenam. Jam, matahari, dan awan dipercepat dengan awal dan akhir yang halus, bisa dilewati. Eksposur malam dinaikkan seperti foto pencahayaan lama. Hari berikutnya mendapat cuaca baru yang ditentukan oleh nomor hari.
+
+## D21. Tombol per situasi
+
+Satu tombol boleh berbeda arti di mobil, saat jalan kaki, dan di menu, tetapi tidak pernah dua arti dalam satu situasi. Ini dijaga oleh tes. Nama tombol di layar mengikuti alat yang terakhir dipakai: keyboard, Xbox, atau PlayStation.
+
+## D22. Pembanding "real life" pada kendaraan
+
+Atas permintaan pemilik proyek, nama model asli boleh tampil sebagai teks pembanding, supaya pemain tahu kelas mobilnya. Logo, bentuk, dan nama kendaraan di game tetap fiktif. Kalau game dirilis ke publik, pemakaian nama ini perlu ditinjau lagi.
+
+## D23. Garasi dari pilihan, bukan editor bebas
+
+Kustomisasi adalah 15 daftar pilihan ditambah sepuluh paket jadi. Alasannya: mudah dipakai dengan controller, dan setiap kombinasi pasti jalan. Motif cat dihitung di shader, jadi tidak perlu tekstur per motif. Bagian tambahan ada di satu file model dan hanya ditampilkan atau disembunyikan. Ceper, angkat, dan roda miring mengubah parameter fisika di memori, bukan `raizan.toml`. Bagian tambahan belum punya collision sendiri. Pilihan disimpan sebagai teks di `user://raizan.txt` dengan nama, bukan nomor, supaya tetap terbaca kalau pilihannya bertambah.
+
+## D24. Peta pemain dari file sendiri
+
+Peta besar harus melihat lebih jauh dari chunk yang sedang dimuat, jadi `map-builder` menulis `atlas.toml` berisi seluruh jalan region. Format chunk tidak berubah. Untuk pulau penuh, file teks ini mungkin terlalu besar dan perlu dibagi. Belum ada penunjuk rute.
+
+## D25. Mode foto
+
+Waktu dan mobil berhenti, lalu melanjutkan gerakannya setelah foto. Hujan yang sedang jatuh tetap bergerak. Foto diambil langsung dari layar, jadi resolusinya sama dengan resolusi game.
+
+## D26. Bahan bakar
+
+Dua jenis: solar dan bensin 92. "Pertamax" hanya muncul sebagai teks "real life", sama seperti D22.
+
+## D27. Gaya tampilan
+
+Semua kartu, menu, pesan, dan tombol memakai satu gaya di `godot/scripts/ui_kit.gd`: biru tua, emas, merah bata, dan motif batik kawung di kepala menu. Motifnya dihitung di shader, jadi tidak ada gambar yang perlu lisensi. Isi menu tetap datang dari Rust sebagai teks. GDScript hanya menggambarnya.
+
+## D28. Dua bahasa
+
+Teks Indonesia di kode menjadi kunci, dan padanan Inggrisnya ada di satu tabel di `crates/game/src/lang.rs`. Tes menolak teks baru yang belum punya padanan. Teks tiap region ada di bagian `[english]` pada `region.toml`. Nama jalan, papan nama, dan stiker kaca tidak diterjemahkan. Bahasa awal adalah Indonesia.
+
+## D29. Layar loading dari game sendiri
+
+Gambarnya diambil dari game, bukan ilustrasi, jadi lisensinya jelas dan pemain melihat isi yang sebenarnya. Setiap adegan terdiri dari dua lapisan: pemandangan tanpa mobil, dan mobil bersama bayangannya. Keduanya digeser berlawanan arah di satu shader supaya terasa punya kedalaman. `--layers` membuat game memotret adegan yang sama tiga kali saat waktu berhenti (lengkap, tanpa mobil, dan bentuk mobil saja), lalu skrip Python memotongnya. Urutan gambarnya diacak setiap kali.
+
+Adegannya memakai kendaraan yang berbeda-beda, dan nama kendaraan beserta padanan "real life" tampil di layar supaya pemain mengenal isi garasi. Gambar dimuat bergantian di thread lain: hanya yang tampil, yang baru lewat, dan yang berikutnya yang ada di memori.
+
+## D30. Tetap di Godot
+
+Unreal Engine punya cahaya pantul dan geometri rapat yang lebih matang, tetapi pindah sekarang berarti menulis ulang streaming, posisi `f64`, fisika, dan semua UI sebelum ada satu ruas jalan asli. Yang paling membatasi kesan nyata saat ini adalah data tanah dan jalan asli serta detail model, bukan mesinnya. `geo`, `map-format`, `map-builder`, dan `vehicle-core` tidak bergantung pada Godot, jadi pilihan ini masih bisa dibalik. Dinilai lagi setelah ruas Bakauheni-Kalianda asli bisa dikendarai dan fps di RTX 2060 sudah diukur.
+
+## D31. Cahaya tidak langsung dan kampung di tepi jalan
+
+**SDFGI dicoba dan tidak dipakai.** Dinding dan atap bangunan tipis, sedangkan sel SDFGI 0,2 sampai 0,5 m. Di enam pengaturan yang dicoba (oklusi hidup dan mati, dua ukuran sel, energi sampai 1,8), isi bengkel dan musholla menjadi hampir hitam, dan game tidak punya adaptasi mata untuk mengimbanginya. Kodenya tersisa hanya untuk percobaan lewat `--bounce=on`. High dan Ultra tetap memakai SSIL seperti sebelumnya.
+
+Gantinya, `make_buildings.py` dan `make_places.py` menghitung berapa banyak cahaya langit yang sampai ke tiap sudut bangunan dan menyimpannya di alpha warna vertex. Ini tidak menambah kerja saat game berjalan. Batasnya: hanya bangunan yang punya, bangunan tidak menggelapkan tanah atau bangunan di sebelahnya, dan pantulan warnanya cuma perkiraan.
+
+**Memeriksa gambar tanpa GPU.** Di Vulkan perangkat lunak (lavapipe), SSAO, SSIL, dan SDFGI hilang tanpa pesan kesalahan selama MSAA menyala. Gambar untuk menilai ketiganya harus diambil dengan `--msaa=off`. Apakah GPU sungguhan juga begitu belum diperiksa.
+
+**Awan.** Bentuk awan diambil dari noise 3D kecil (64 x 64 x 64). Sebelumnya noise 2D ditarik ke atas, sehingga awan tampak bergaris tegak seperti tirai. Noise 2D sekarang hanya menentukan di mana awan berada.
+
+**Kampung.** Ada 12 jenis objek baru, jadi versi format naik ke 4 dan map lama harus dibangun ulang. Tiap bangunan terdiri dari badan yang terlihat dari jauh dan barang kecil (teralis, pot, kursi, jemuran) yang hanya digambar di dekat kamera. Pagar, bangku, spanduk, dan lampu jalan juga hanya digambar di sekitar kamera. Semua nama di papan dan spanduk karangan.
+
+## D32. Motor yang benar-benar miring
+
+`Bike` di `vehicle-core` memakai benda tegar yang sungguh miring, bukan mobil sempit yang gambarnya saja dimiringkan. Input setir dianggap sebagai lengkungan jalur yang diinginkan. Pengendara buatan memiringkan motor ke sudut yang seimbang untuk lengkungan dan kecepatan itu, lalu roda depan mengikuti dari sudut miringnya. Ban yang miring ikut mendorong ke samping (camber). Akibatnya, di tikungan tetap ban menahan motor hampir sendirian, dan tes menjaganya.
+
+Kemiringan dibatasi oleh `rider.max_lean_deg` dan oleh grip jalan, jadi di jalan basah motor melebar, bukan jatuh. Torsi penyeimbang tetap ada saat ban tergelincir. Itu sengaja tidak realistis: game ini santai, dan jatuh dari motor bukan bagian darinya. Pengendara juga menahan gas, rem, dan setir supaya roda tidak lama terangkat dan motor tidak berputar.
+
+Alternatifnya, countersteer murni tanpa bantuan, ditolak karena sulit dikendalikan dengan keyboard dan peka pada 60 langkah per detik.
+
+Motor memakai ulang ban, mesin, girboks, dan filter input milik mobil. Girboks mendapat `clutch_rpm`, yaitu kopling yang terbuka saat langsam; nilai 0 tetap konverter seperti sebelumnya. Lintasan Raizan di bangku uji sama persis sampai bit terakhir sebelum dan sesudah perubahan ini. Gigi mundur pada motor berarti pengendara mendorongnya mundur dengan kaki.
+
+Setelah diuji di `testkit`, ketiga motor juga menempuh rute uji 12,4 km di Jolt (`--drive-test --vehicle=ID`). Sopir otomatisnya membidik dari tempat motor akan berada 0,55 detik kemudian, dan melaju 80 persen dari kecepatan mobil.
+
+## D33. Banyak kendaraan dari satu cetakan
+
+Setiap kendaraan punya tiga hal dengan nama yang sama: parameter di `godot/data/vehicles/ID.toml`, model di `godot/assets/cars/ID/model.glb`, dan `fit.toml` berisi letak mata, setir, lampu, dan bagian lain. Model dibuat skrip: `carkit.py` untuk mobil dan bus, `bikekit.py` untuk motor. Satu file pendek per kendaraan berisi garis samping, garis depan, jendela, dan lampunya. Ukuran dan jarak roda dibaca dari file data yang sama dengan fisika, dan tes menolak model yang tidak pas lagi. Raizan tetap memakai skrip lamanya.
+
+Bentuknya sengaja tidak meniru satu mobil tertentu. Contohnya, jip tidak memakai tujuh celah tegak di grilnya, karena itu ciri merek asli.
+
+Pilihan kendaraan ada di baris pertama garasi, disimpan di `user://vehicle.txt`. Kustomisasi berlaku untuk semua kendaraan. Baris yang tidak berarti untuk motor disembunyikan.
+
+Pengendara motor adalah satu model yang dipotong per anggota badan. Lengan dan kaki dihitung setiap frame (dua tulang, tanpa animasi tersimpan): tangan ikut setang, satu kaki turun saat berhenti. Alternatifnya, model manusia jadi dari luar, ditolak untuk sekarang karena lisensi dan gaya harus dicek satu per satu.
+
+## D34. Hak jalan, garis menyalip, dan lampu lalu lintas dihitung saat map dibangun
+
+Semua aturan ini hasil hitungan dari geometri dan tag OSM. Yang tidak ada di OSM adalah tebakan rancangan, bukan data ukur.
+
+**Hak jalan.** Jalan yang terus lurus di simpangan adalah jalan utama, dan jalan yang berakhir di sana memberi jalan. Kalau tepat dua lengan punya kelas tertinggi, dua lengan itulah jalan utamanya, walaupun jalannya berbelok. Lalu lintas di dalam bundaran selalu lebih dulu. Tag `give_way` dan `stop` paling jauh 50 m sebelum simpangan mengalahkan aturan ini untuk arah itu.
+
+**Menyalip.** Hanya di jalan dua arah dengan satu lajur per arah, lebar minimal 5,5 m, di luar jembatan dan terowongan, dan minimal 60 m dari simpangan. Pengemudi di lajur kiri harus bisa melihat lajur lawan sejauh 14 detik pada batas kecepatan: 233 m pada 60 km/jam, 194 m pada 50 km/jam. Itu cukup untuk sekitar tujuh detik di sebelah kendaraan yang lebih lambat, sementara kendaraan dari depan menempuh jarak yang sama. Garis pandang dihitung setinggi 1,05 m, harus tetap di atas permukaan jalan dan tidak lebih dari 2,5 m di luar bahu. Bagian yang lebih pendek dari 100 m dihapus. Bangunan dan pohon tidak dihitung satu per satu.
+
+Garis tengah mengikuti hasil yang sama: putus-putus berarti boleh, utuh berarti tidak, dan garis ganda utuh dan putus-putus berarti hanya sisi yang putus-putus yang boleh. Jalan yang lebih sempit dari 5 m tidak punya garis.
+
+**Lampu.** Hanya di simpangan dengan `highway=traffic_signals` di node simpangan atau paling jauh 50 m sebelumnya. Tiap lengan satu kelompok. Dua lengan hanya hijau bersamaan kalau tidak ada lintasannya yang bersilangan, bersatu, atau berjarak kurang dari 2,4 m. Dalam praktik itu berarti satu fase per lengan, yang juga umum di Indonesia, dan tidak ada yang harus menunggu celah saat hijau. Hijau 15 sampai 25 detik menurut kelas jalan, kuning 3 detik, semua merah 2 detik. Simpangan dengan lebih dari delapan lengan tidak mendapat lampu dan ditulis di laporan build.
+
+**Waktu dan gambar.** Warna lampu adalah fungsi murni `SignalPlan::light(kelompok, detik)`. Detiknya datang dari `Drive::clock`, yang maju bersama fisika dan berhenti di mode foto, jadi tidur atau waktu yang dipercepat tidak mengacaukan fase. Lalu lintas harus bertanya dengan jam yang sama. `crates/game/src/signals.rs` hanya menggambar jawabannya: satu multimesh per jenis tiang di tiap simpangan, dengan nomor lampu dan angka hitung mundur sebagai data per tiang. Silau malam adalah bidang tambahan di shader. Lampu sungguhan hanya dipasang di empat kepala terdekat. Tiangnya padat untuk mobil dan pejalan.
+
+Yang disederhanakan: zebra cross hanya di jalan utama, jalan yang berakhir di simpangan hanya mendapat garis henti, dan di dalam simpangan tidak ada garis. Tidak ada belok kiri langsung, tidak ada fase pejalan kaki, dan simpangan jalan terbelah yang terdiri dari beberapa node diatur sebagai beberapa simpangan terpisah.
+
+Map contoh mendapat lampu di simpangan Jalan Contoh Pesisir dan Jalan Contoh Desa, dan jalan kecil baru ke pantai tanpa lampu. Keduanya buatan. Nomor way contoh bergeser satu supaya jalan lama tetap berada di urutan yang sama.
+
+## D35. Pengemudi lain adalah aturan sederhana, dan baru menjadi benda fisika di dekat pemain
+
+**Otak.** `traffic-core` tidak mengenal Godot. Tiap pengemudi punya jalur di atas graf lajur, menjaga jarak dengan model IDM (Intelligent Driver Model), melambat untuk tikungan, memberi jalan sesuai D34, dan mematuhi lampu. Menyalip hanya di bagian yang diizinkan dan kalau celah di lajur lawan cukup sampai kembali ke kiri. Mobil pemain dan kendaraan yang lepas kendali adalah penghalang biasa bagi mereka. Yang berhenti di jalan akan diputari setelah ditunggu. Seed yang sama menghasilkan lalu lintas yang sama.
+
+Semua angka perilaku ada di `godot/data/traffic.toml` dan merupakan **perkiraan rancangan**: jumlah kendaraan, porsi tiap jenis, dan kepadatan per jam tidak berasal dari data survei lalu lintas.
+
+Alternatifnya, SUMO atau addon lalu lintas Godot, ditolak: yang pertama menambah program besar di luar game, yang kedua bergantung pada node dan `f32`.
+
+**Benda.** Yang jauh hanya gambar. Dalam jarak 70 m tiap kendaraan punya badan Jolt yang digerakkan mengikuti pengemudinya. Begitu tersentuh pemain, pengemudinya dilepas (`Traffic::take`) dan Jolt mengambil alih. Setelah diam enam detik, kendaraan itu kembali ke lajurnya (`put_back`). Yang berdiri melintang meluruskan diri dulu pelan-pelan, dan yang tertinggal jauh menghilang. Motor yang tertabrak tidak roboh dan mobil tidak terguling, dengan alasan yang sama seperti D32. Tidak ada kerusakan.
+
+**Gambar.** Modelnya sama dengan yang bisa dikendarai. Bagian badan digabung menjadi satu mesh per jenis dengan LOD otomatis, tanpa kabin, dan kacanya dibuat gelap supaya kabin kosong tidak terlihat. Lampu adalah satu permukaan yang membaca keadaannya dari instance uniform. Hanya beberapa kendaraan terdekat yang lampunya benar-benar menerangi jalan; yang lain menyala dan silau saja. Plat nomor diambil dari 32 nomor karangan berkode LN, kode yang tidak dipakai di Indonesia. Truk dan bus berplat kuning.
+
+Yang disederhanakan: tidak ada pindah lajur di jalan yang punya beberapa lajur per arah, motor tidak menyelip ke depan di lampu merah, setang motor lain tidak ikut berbelok, dan tidak ada pejalan kaki.
+
+## D36. Truk: kabin dari cetakan mobil, bak dari papan
+
+Kabin truk dibuat dengan `carkit.py` seperti mobil lain, jadi cat, kaca, lampu, wiper, dan dasbor memakai kode yang sama. Semua yang ada di belakangnya adalah satu mesh tambahan bernama `Cargo`, dibuat dengan `truckkit.py` dari papan, pelat, terpal, dan tali. Bidang datar tidak lagi lewat SDF: satu papan cukup 44 segitiga dengan tepi yang tumpul. Kendaraan tanpa bak tidak punya mesh itu, dan model lama tidak perlu dibangun ulang.
+
+`car_cargo.gdshader` membaca jenis permukaan (polos, gambar, kayu, kayu bercat, kain) dari UV. Rangka bak ikut warna dan motif garasi; papan dan lukisannya tidak. Seberapa banyak langit yang terlihat dari tiap sudut dihitung saat model dibuat, sama seperti bangunan di D31, supaya bagian dalam bak tidak terlalu terang.
+
+Lukisan bak dan tulisannya digambar kode (`truckart.py`). Pemandangan dan kalimatnya karangan sendiri, bukan salinan lukisan truk yang ada.
+
+Truk tiga sumbu tetap memakai fisika empat roda, dan sumbu belakang kedua hanya digambar. Alternatifnya, enam titik roda di `vehicle-core`, ditolak untuk sekarang: setiap bagian yang memakai `[_; 4]` ikut berubah, sedangkan bedanya di jalan santai hampir tidak terasa. Yang hilang ditulis di `docs/VEHICLES.md`.
+
+## D37. Penyeberangan di area contoh lebih dulu
+
+Milestone 5 memakai dua pulau buatan, karena ruas Bakauheni belum bisa dibangun tanpa file sumber. Pulau kedua (`data/sample_west`) dibuat lewat jalur data yang sama dan ditandai buatan. Letaknya di bidang proyeksi Sumatera, jauh dari lintang skala-benarnya, jadi galat skalanya 0,94%. Di pulau contoh pertama 0,32%. Setelah Merak dan Bakauheni asli dibangun, yang diganti hanya `region.toml` dan modelnya kalau perlu.
+
+**Pelabuhan ada di `region.toml`, bukan di chunk.** Jumlahnya sedikit dan game harus mengenalnya sebelum chunk dimuat, jadi versi format tidak naik. Tanah pelataran adalah fungsi murni dari posisi, sama seperti jalan, sehingga tepi chunk tetap sama persis. Ujung jalan dipasang tepat ke pelataran, dan build berhenti kalau tidak ada jalan yang sampai ke sana. Ukurannya ditulis di `MAP_FORMAT.md`.
+
+**Kapalnya simetris.** KMP Selat Mayang punya ramp dan anjungan di kedua ujung. Kendaraan masuk dari satu ujung dan keluar dari ujung lain tanpa mundur, dan kapal tidak perlu berputar di pelabuhan. Setelah tiba, nama kedua ujungnya ditukar, dan pelabuhan berikutnya melihat keadaan yang sama lagi. Separuh modelnya dipakai dua kali.
+
+**Geladak yang diam untuk fisika.** Selama berlayar, mobil dan pejalan sebenarnya berada di salinan kapal yang tidak bergerak, 600 m di bawah dunia. Gambarnya dipindahkan ke kapal yang bergerak dan sedikit oleng. Alternatifnya, menggerakkan badan fisika kapal dengan mobil di atasnya, ditolak karena mobil akan merayap di geladak dan setiap pergeseran origin ikut mengguncangnya.
+
+**Pindah pulau di tengah laut.** Tiap pulau punya bidang proyeksi sendiri. Di setengah perjalanan, saat tidak ada daratan di dekat kapal, seluruh posisi dipindahkan ke bidang pulau tujuan lewat lintang dan bujur, lalu map lama ditutup dan map baru dibuka. Bukit pulau seberang digambar dari `far.lnf` miliknya sebelum perpindahan itu.
+
+**Kendaraan lain mengikuti garis.** Di pelataran dan di kapal mereka bukan lalu lintas dari D35, melainkan rombongan yang menempuh jalur tetap dan menjaga jarak. Setelah turun dari kapal, mereka diserahkan ke `traffic-core` begitu ada tempat di jalan. Lalu lintas yang tiba di ujung jalan pelabuhan berhenti di loket, ikut antre, atau berbalik kalau antreannya sudah penuh.
+
+**Tiga pilihan dengan waktu game yang sama.** Skip, versi singkat, dan waktu nyata memajukan jam game sama jauh. Jam berangkat dan lamanya berasal dari jarak dan kecepatan 9 knot, bukan jadwal asli. Versi singkat menampilkan keberangkatan dan kedatangan dalam waktu nyata, dengan tiga adegan di antaranya. Perjalanan nyata boleh dilanjutkan dengan skip kapan saja.
+
+**Fast travel** memakai layar loading yang sama. Waktu tempuhnya perkiraan: jarak lurus kali 1,35 dengan 38 km/jam, ditambah penyeberangan kalau beda pulau.
+
+**Lampu kapal dan terminal dilukis di model.** Puluhan lampu sungguhan terlalu berat, jadi terang malamnya disimpan di vertex. Lampu sungguhan yang sedikit jumlahnya hanya menerangi kendaraan, dan mengabaikan kapal serta terminal supaya tidak terang dua kali.
+
+Dua perbaikan cahaya ikut masuk. Warna kabut sebelumnya terlalu gelap karena Godot menganggapnya sRGB. `specular_occlusion` dimatikan karena memadamkan pantulan langit di laut dan jalan basah saat malam.
+
+Yang belum bisa: jalan melingkar tertutup dalam satu way OSM, dan jam berangkat di papan terminal hanya gambar.
+
+## D38. Tinggi tanah dari Copernicus, bukan DEMNAS
+
+Pendaftaran DEMNAS gagal karena kode OTP dari situsnya tidak terkirim. Penggantinya Copernicus DEM GLO-30, yang bebas dipakai asalkan pernyataan lisensinya ditampilkan utuh. Teksnya ada di `region.toml` dan di bawah bilah layar loading. Atas pilihan pemilik proyek, tiga petaknya diunduh oleh agen, dan itu pengecualian dari aturan "jangan mengunduh data sendiri".
+
+Jarak titiknya sekitar 30 m (DEMNAS sekitar 8 m), dan datanya memuat pucuk pohon dan atap. Cukup untuk Bakauheni-Kalianda. Untuk tikungan rapat Sitinjau Lauik, DEMNAS tetap lebih baik kalau situsnya pulih. Tool membaca keduanya, jadi yang diganti hanya daftar `dem`.
+
+## D39. Dari peta mentah ke jalan yang bisa dilewati
+
+Data contoh dibuat rapi, sedangkan data asli tidak. Aturan yang ditambahkan:
+
+- **Yang diambil** hanya tol sampai jalan tersier beserta penghubungnya, sesuai cakupan v1. Chunk dibuat sejauh 900 m dari jalan (`corridor_m`), dan sisanya hanya medan jauh. Bagian jalan yang tidak tersambung ke jaringan utama tidak dibuat dan disebut di laporan.
+- **Garis pantai** dari `natural=coastline`, bukan dari tinggi 0 m.
+- **Lengan yang masuk miring** (ramp tol) menyatu lewat baji, bukan simpangan siku. Garis tepi terbuka di sepanjang baji itu.
+- **Persilangan tidak sebidang** dijaga paling sedikit 6,5 m. Kalau data hanya menandai jalan di bawah, misalnya terowongan pendek, yang di atas menjadi jembatan. Terowongan lain menjadi galian terbuka (D72).
+- **Jalan yang sejajar** saling menarik tingginya, supaya ramp dan jalan utama tidak saling menimbun. Jalan yang tetap lebih tinggi dari 2,5 m di atas perkerasan sebelahnya, tanpa ruang untuk lereng, dilanjutkan sebagai jembatan.
+- **Sisi jalan** turun 3,5 m, sehingga berfungsi sebagai dinding penahan di tempat sempit.
+- **Jalan satu arah** kelas tersier ke atas dianggap punya dua lajur kalau OSM tidak menyebut jumlahnya, karena jalan sekelas itu dibelah supaya kendaraan bisa saling mendahului. Lebar tetap ditandai perkiraan.
+
+Alternatif membetulkan data OSM dengan tangan ditolak: hasilnya hilang tiap kali data diperbarui.
+
+## D40. Bangunan asli, model sendiri
+
+OSM memberi denah bangunan, hampir selalu tanpa jenis dan tinggi. Tiap denah diganti persegi panjang terkecil yang memuatnya, lalu diisi model yang bentuknya paling cocok, diregangkan 0,55 sampai 1,45 kali. Denah besar diisi beberapa model berderet, atau aula dan gudang (`Hall`). Jadi **letak, arah, dan ukurannya mengikuti peta, sedangkan rupanya karangan**.
+
+Yang dilewati dihitung di laporan: terlalu kecil, menutup jalan, di tanah miring, atau terlalu besar. Kalau region punya bangunan dari peta, rumah karangan tidak ditambahkan. Warung, bengkel, pagar, dan tempat singgah tambahan di tepi jalan utama masih karangan.
+
+Penggunaan lahan dari OSM dipakai kalau ada. Sebagian besar area belum dipetakan, dan di sana jenis lahan tetap ditebak dari tinggi dan lereng. Relasi multipolygon dibaca sejak D44.
+
+## D41. Medan jauh per petak besar
+
+Region asli punya ribuan chunk medan jauh. Satu mesh per chunk terlalu banyak untuk digambar satu per satu, jadi medan jauh digabung per 8 x 8 chunk dan dibentuk ulang saat chunk rinci di dalamnya muncul atau hilang.
+
+## D42. Sitinjau Lauik: jalan lama, curam seperti sumbernya
+
+Yang dibangun adalah **jalan sebelum jalan layang selesai**. Di data OSM yang dipakai (suntingan sampai Desember 2026), jalan layang masih bertanda sedang dibangun dan direncanakan, dan tool tidak membuat jalan seperti itu. Tahun datanya disebut di layar loading.
+
+Batas biasa jalan nasional (10%) meratakan tanjakannya, jadi `data/sitinjau/overrides.toml` menaikkannya:
+
+- Dari jembatan sebelum Panorama 1 sampai Panorama 2, garis tengah dibatasi 22%. Acuannya [Antara](https://sumbar.antaranews.com/berita/725921/fly-over-sitinjau-lauik-akan-atasi-masalah-gradien-dan-radius-tikungan): tanjakan paling besar 26%, radius tikungan sekitar 15 m. Di sisi dalam tikungan jepit jalurnya lebih pendek, sehingga lebih curam dari garis tengahnya.
+- Tinggi tanah dirata-ratakan sejauh 25 m (`profile_smoothing_m`, setelan baru per ruas). Data Copernicus naik turun kecil di sepanjang tanjakan, kemungkinan karena pucuk pohon. Dengan perataan 15 m, 6,0% titik jalan malah menurun. Dengan 25 m tinggal 2,7%.
+- Ruas di bawah dan di atasnya dibatasi 14%. Angka ini pertimbangan sendiri, tanpa sumber.
+
+Satu pembanding tinggi: dokumen desain jalan layang ([JICE](https://riset.unisma.ac.id/index.php/JICE/article/view/25099/17687)) menyebut titik awalnya 379,2 m, dan Copernicus memberi 382,9 m di sekitar tempat itu. Satu titik belum membuktikan seluruh tanjakan.
+
+Lebar 7 m dan bahu 1,4 m adalah nilai baku, karena tidak ada sumber yang menyebut lebar aslinya. Jumlah lajur mengikuti OSM: dua lajur di tanjakan, empat lajur di atas Panorama 2.
+
+## D43. Jalan utama melebar di tikungan tajam
+
+Roda belakang truk memotong tikungan, jadi jalan nasional, primer, dan sekunder dilebarkan di sana. (Sekunder ditambahkan 25 Desember 2026: di tikungan jepit dekat Bukittinggi, lajur dalamnya lebih sempit dari radius putar mobil.) Tambahannya per lajur `8² / 2R` meter, dari 0,4 sampai 2,5 m, untuk paling banyak dua lajur. Tepi dalam tetap di tempatnya dan garis tengah bergeser ke luar, sehingga radiusnya ikut membesar. Di tikungan Panorama 1, lebarnya menjadi 11,4 m dan radius garis tengahnya 11 m. Ini **perkiraan** dari ukuran truk umum, bukan pengukuran di tempat. Di dekat simpangan dan jembatan tidak ada pelebaran.
+
+Perkerasan yang lebar di tikungan menanjak terpuntir, dan segitiga tanah tidak mengikutinya dengan tepat. Tanah di bawahnya diturunkan sedikit lebih dalam sesuai besarnya puntiran.
+
+## D44. Pagar pengaman dan hutan
+
+**Pagar** disimpan per potongan jalan di bagian `RAIL` chunk (format 7) dan mengikuti kemiringan jalan. Letaknya dari `barrier=guard_rail` di OSM kalau ada. Itu baru empat garis di Sitinjau Lauik dan tidak ada di Bakauheni, jadi sisanya **perkiraan**: di jalan utama yang tanahnya, 12 m di belakang pagar, turun lebih dari 6 m, atau lebih dari 3 m di sisi luar tikungan. Pagarnya menahan mobil dari kedua sisi. Alternatifnya, model pagar yang dipasang satu per satu, ditolak karena sambungannya bertangga di tanjakan 20%.
+
+**Hutan.** Relasi multipolygon dibaca, dan yang garis luarnya tidak lengkap di file dilewati dan disebut di laporan. Di region dengan bangunan asli, lahan kosong yang belum dipetakan di atas 250 m dianggap hutan. Lereng berhutan baru gundul di atas kemiringan yang lebih besar, kecuali dekat jalan yang memotong bukit. Kelapa tidak tumbuh di atas 600 m.
+
+## D45. Merak dan Bakauheni: satu dermaga, terminal karangan
+
+Kapal bersandar di tempat **Dermaga 5 Merak** dan **Dermaga 6 Bakauheni** menurut OSM. Keduanya dipilih karena garis pantai dan ruang di belakangnya cocok dengan model terminal yang sudah ada. Letak dermaga dan arahnya mengikuti peta. Pelataran, loket, ruang tunggu, kapal, dan nama operatornya karangan. Dermaga lain tidak dibuat.
+
+Jalan di dalam pelabuhan bertanda `service` di OSM, dan kelas itu biasanya tidak dibangun. `overrides.toml` sekarang bisa:
+
+- **menaikkan kelas satu jalan** (`class`), supaya hanya jalan yang dibutuhkan ikut dibangun;
+- **menambah jalan yang tidak ada di peta** (`[[links]]`), dari node OSM atau titik lintang-bujur. Tiap jalan seperti ini ditulis di `report.txt` sebagai "BUATAN, tidak ada di peta". Ada satu di Bakauheni dan empat di Merak, semuanya di antara gerbang dan pelataran.
+
+Jalan masuk Bakauheni dibuat satu lajur. Dengan dua lajur, kendaraan dari Jalan Trans Sumatera masuk di lajur kiri dan tidak bisa berbelok kanan ke pelataran. Jumlah lajur dan lebarnya perkiraan.
+
+Merak dibangun sebagai region sendiri, 16,9 sampai 20,9 km sekali jalan. Batas selatannya 5,985 LS karena data tinggi di selatan 6 LS belum ada.
+
+## D46. Alur kapal
+
+Garis lurus antara dua dermaga asli memotong garis pantai. Tiap pelabuhan punya `channel`: titik yang dilalui kapal sampai ke laut terbuka. Rutenya disusun dari kedua pelabuhan dengan belokan melengkung. Di Bakauheni alurnya lewat selatan pulau-pulau kecil di depan pelabuhan, bukan mengikuti garis feri di OSM. Garis itu berputar tajam tepat di depan Dermaga 6, 35 m dari garis pantai, sedangkan kapal di game keluar lurus dan berbelok dengan radius paling kecil 254 m. Rutenya karangan dan bukan petunjuk pelayaran.
+
+## D47. Jalan yang bertemu di atas jembatan
+
+Di simpang susun Merak, dua jalan bertemu di atas jembatan. Tool belum menangani itu.
+
+- **Tidak ada pagar jembatan di sisi yang terbuka.** Bit 32 dan 64 di jalan satu arah sekarang juga berlaku untuk dua jalan yang berbagi satu jembatan. Tepi luar pertemuannya diberi pagar pengaman.
+- **Timbunan yang menyentuh ujung jembatan tinggi** ikut dijadikan jembatan. Sebelumnya tanahnya menembus lantai jembatan.
+- **Lajur pindah hanya di dekat ujung jalannya sendiri**, dan selesai pindah sebelum aspalnya habis.
+- Tiga tes baru menjaganya di semua region: ada jalan di bawah tiap lajur, tidak ada pagar yang memotong lajur, dan dari jalan umum ada rute ke pelataran dan kembali.
+
+## D48. Kedua pulau dibaca sekali
+
+Di tengah selat, peta pulau asal diganti peta pulau tujuan. Dulu file peta dibaca dan semua perbukitan jauh disusun di frame itu juga, sehingga gambar tersendat.
+
+Sekarang indeks, atlas, dan medan jauh kedua pulau dibaca saat loading dan disimpan bersama (`Island`). Medan jauh pulau di seberang memakai mesh yang sama dengan medan jauh saat pulau itu dimasuki, jadi di tengah selat hanya letaknya yang berubah. Mesh itu per petak 8 x 8 chunk (D41), sehingga pulau seberang juga jauh lebih ringan digambar.
+
+Alternatif menyusunnya di thread lain selama pelayaran ditolak: hasilnya tetap harus diserahkan ke Godot di thread utama, dan bentuk yang sama akan disusun dua kali.
+
+## D49. Pembaca `.osm.pbf` sendiri
+
+File satu provinsi atau pulau hanya ada dalam format `.osm.pbf`. Pembacanya ditulis sendiri di `map-builder/src/pbf.rs`. Formatnya kecil dan `flate2` sudah dipakai, jadi tidak perlu dependensi baru untuk protobuf atau OSM.
+
+**Yang disimpan hanya yang dibutuhkan region.** File dibaca beberapa kali, blob demi blob, di semua core:
+
+- Pertama dicari jalan yang akan dibangun, lalu ditandai jalur di sekitarnya selebar `corridor_m` ditambah 2 km.
+- Di dalam jalur itu semuanya disimpan. Jalan dan garis luar yang keluar dari jalur tetap utuh.
+- Garis pantai dan penggunaan lahan disimpan di seluruh batas region, karena perbukitan jauh dan laut membutuhkannya.
+
+`osm` di `region.toml` sekarang berupa daftar. Beberapa file `.osm.pbf` yang bersebelahan digabung, dan yang tercatat di dua file dipakai sekali. Jalan yang sebagian node-nya tidak ada di file dipotong menjadi bagian terpanjang yang utuh.
+
+Tes mengubah data Merak dan Sitinjau Lauik ke PBF lalu membangunnya lagi. Semua file peta keluar sama persis. Hanya `report.txt` yang berbeda, karena menghitung juga tempat di luar region.
+
+**Tebakan rupa bangunan memakai ID bangunan di OSM.** Sebelumnya dipakai nomor urutnya di file, sehingga satu bangunan yang ditambah atau tidak dibaca mengubah rupa semua bangunan sesudahnya. Akibatnya, rumah di peta yang sudah ada berganti rupa satu kali.
+
+## D50. Jembatan layang di kota
+
+Peta sampai Bandar Lampung berhasil dibangun, tetapi jembatan layangnya salah. Ada jembatan 9 m yang naik 100 m. Penyebabnya, jembatan dan jalan yang lewat di bawahnya sering bertemu di simpang yang sama, sehingga keduanya saling mengangkat tanpa batas. Sekarang:
+
+- **Jalan bawah tidak ikut naik.** Aturan "jalan berdampingan disamakan tingginya" tidak berlaku di sekitar persilangan tak sebidang. Dua jalan yang menyatu dianggap berpisah begitu salah satunya masuk jembatan, walaupun di peta aspalnya bertumpuk.
+- **Angkatannya terbatas**, paling tinggi 14 m. Kalau masih kurang, berturut-turut: jembatan diberi tumpuan di titik lintasnya sehingga bentuknya naik lalu turun, opritnya boleh 1,4 kali lebih curam dari batas kelasnya, dan simpang di ujungnya dinaikkan paling tinggi 5 m.
+
+Di antara 121 persilangan pada peta percobaan itu, ruang terendah naik dari -28 m menjadi 6,36 m. Bentuk jembatannya hasil hitungan dari letak di peta, bukan data tinggi asli.
+
+## D51. Tahap pertama perluasan berhenti di tepi Bandar Lampung
+
+Region `bakauheni` diperluas ke utara dan barat sampai Panjang dan gerbang tol Kota Baru, dari provinsi Lampung di OpenStreetMap France. Nama foldernya tetap, karena feri dan perintah yang sudah ada memakainya.
+
+Pusat kota sengaja belum masuk. Peta percobaan yang memuatnya gagal di empat pemeriksaan data asli: persimpangannya lebih rapat daripada bentuk mulut simpang yang dibuat sekarang. Semua contoh kegagalannya ada di dalam atau di pinggir kota, jadi bagian luarnya bisa dipakai lebih dulu.
+
+Tiga hal dibenahi untuk ruas ini, dan berlaku juga di peta lain:
+
+- **Jalan lurus tetap lurus.** Di OSM, ruas lurus 1,7 km hanya punya dua titik, sedangkan tikungannya rapat. Kurva yang melewati titik-titik itu melebar sampai 5 m di ruas lurus dan 12 m di sudut jalan. Sekarang ruas panjang diberi titik bantu di dekat ujungnya. Selisih 99% titik turun dari 3,40 m menjadi 1,85 m.
+- **Lajur di persimpangan mengikuti aspal.** Sebelumnya tingginya lurus dari ujung ke ujung, sampai 0,34 m di atas aspal. Batas di tes diperketat dari 0,35 m menjadi 0,15 m.
+- **Pagar jembatan kembar** tidak lagi berdiri di jalur sebelahnya, di tempat salah satu jembatan mulai lebih dulu.
+
+## D52. Mobil diputar balik di ujung peta
+
+Peta berakhir di batas chunk, dan mobil yang lewat jatuh ke laut. Sekarang mobil ditaruh lagi di jalan yang mengarah kembali, dengan pesan. Di jalan satu arah dipakai jalur sebaliknya. Tombol reset juga tidak menaruh mobil lebih dekat dari 12 m ke batas.
+
+Dinding atau portal di jalan ditolak untuk sekarang: di jalan tol 100 km/jam itu berarti tabrakan, dan letaknya berubah setiap kali peta diperluas.
+
+## D53. Mobil yang tidak bisa jalan sendiri ditolong
+
+Tombol kembali ke jalan sudah ada, dan mobil yang tenggelam atau berada di bawah tanah sudah dipindahkan otomatis. Tiga keadaan belum ditangani:
+
+- **Mobil pemain terguling.** Kalau miring lebih dari 60 derajat dan diam 2,5 detik, mobil ditaruh di jalan terdekat, dengan pesan. Mobil yang jatuh dari jembatan tetapi tetap berdiri di atas rodanya dibiarkan, karena tanah di luar jalan memang boleh dijelajahi.
+- **Tersangkut.** Gas diinjak empat detik tanpa bergerak memunculkan petunjuk tombolnya. Mobil tidak dipindah sendiri, supaya pemain yang sedang menahan gas di belakang truk tidak tiba-tiba hilang dari antrean.
+- **Kendaraan lain yang terlempar jauh dari lajurnya.** Sebelumnya terus berdiri dengan lampu hazard sampai pemain pergi. Sekarang, 25 detik setelah tertabrak, kendaraan itu ditaruh lagi di lajurnya begitu tempatnya kosong (`Traffic::put_home`).
+
+## D54. Telolet
+
+Bus membawa klakson angin, ditandai `air_horns` di file kendaraannya. Bawaannya telolet tiga nada, dan di garasi ada enam pola. Sekali tekan, polanya dimainkan sampai selesai.
+
+Suaranya **rekaman asli** dari Freesound berlisensi CC0 (`ASSETS.md`), bukan nada buatan seperti klakson lain. Isinya hanya tiga nada klakson dalam beberapa pola, tanpa potongan lagu. Rekaman telolet lain yang ditemukan memainkan lagu orang atau tidak punya lisensi yang jelas, jadi tidak dipakai. File WAV-nya ditanam di program (0,9 MB), karena seluruh suara dicampur di `synth.rs` tanpa Godot. Letak tiap pola di rekaman itu ditulis di kode.
+
+Pola keenam, "Telolet joget", melodinya buatan sendiri. Bunyinya tetap dari rekaman itu: tiga klakson yang terdengar sendiri-sendiri, dan dua nada tinggi dari klakson yang diputar lebih cepat. Telolet "Magic in the Air" yang diminta tidak dipakai, karena itu lagu Magic System yang masih berhak cipta.
+
+**Klakson sendiri.** Pemain boleh memakai file suaranya sendiri: `klakson.mp3`, `.ogg`, atau `.wav` di folder data game (`own_horn.rs`). File itu tetap di komputernya, tidak masuk repo, dan hanya dipakai kendaraan pemain. Paling lama 30 detik. Tekan sekali untuk memutar, tekan lagi untuk berhenti.
+
+Bus lain menjawab klakson pemain dalam jarak 70 m, dan menyapa pemain yang berdiri di dekat jalan. Satu bus paling cepat menjawab lagi setelah 12 detik. Di antrean bus tetap memakai klakson biasa.
+
+## D55. Persimpangan rapat, bundaran, dan bahu yang berdempetan
+
+Jalan di Cilegon dan Serang membuka kesalahan yang tidak muncul di Bakauheni. Semuanya dibenahi di `map-builder`, jadi berlaku di semua peta:
+
+- **Persimpangan yang berdempetan bekerja sebagai satu.** Lajur menyambung lewat semua mulut simpang di dalamnya, dan jalan keluar yang melawan arah atau memutar tajam hanya dipakai kalau tidak ada yang lain. Belokan paling sempit berjari-jari 7 m.
+- **Bundaran tidak putus di titik awalnya.** Garis jalan yang tertutup punya titik awal di peta. Kalau mulut simpang jatuh di situ, bundarannya kehilangan lajur.
+- **Bahu dibagi dua.** Dua jalan yang berdampingan dengan beda tinggi 0,2 sampai 2,5 m tidak lagi menaruh bahunya di atas aspal sebelahnya. Bahu tersempit 0,15 m.
+- **Mulut simpang yang terlipat** dibalik supaya permukaannya menghadap ke atas.
+- **Pagar** dilepas di tempat jalan lain masuk, dan di tanah berdiri paling dekat 0,32 m dari aspal.
+
+Tes baru memeriksa undakan di bawah roda: paling tinggi 0,30 m di tengah lajur dan 0,45 m di bawah roda, 0,8 m di kiri dan kanannya. Batas kedua lebih longgar karena roda bagian dalam boleh memotong bahu di belokan.
+
+## D56. Merak-Balaraja, tahap kedua perluasan
+
+Region `merak` diperluas ke selatan dan timur, dari provinsi Banten di OpenStreetMap France: tol Merak-Jakarta sampai Balaraja (106,50 BT), jalan lama lewat Cilegon dan Serang, dan pangkal tol Serang-Panimbang. Nama foldernya tetap karena feri memakainya.
+
+**Berhenti di Balaraja, belum di Jakarta.** Peta percobaan sampai tepi Jakarta (106,72 BT) berhasil dibangun, tetapi butuh 505 detik dan 3.089 MB untuk 605.721 bangunan, dan belum diperiksa. Tangerang dan Jakarta menjadi tahap berikutnya.
+
+**Lebar tol di peta tidak selalu dipercaya.** Sekitar separuh panjang tol ini punya `est_width` atau `width` di OSM yang menyisakan 2 sampai 3,3 m per lajur, misalnya tiga lajur di jalan selebar 6 m. Untuk jalan tol, lebar di bawah 3,3 m per lajur diabaikan. Yang dipakai adalah jumlah lajurnya dikali 3,6 m, dan ditandai perkiraan. Di jalan nasional dan provinsi, `est_width` di bawah 2,75 m per lajur juga diabaikan, sedangkan `width` hasil ukur dipakai. Di jalan yang lebih kecil lebar dari peta selalu dipakai, karena jalan sempit di sana memang ada. Lebar di `overrides.toml` selalu menang.
+
+## D57. Region sepanjang satu pulau
+
+Membangun semua isi region di memori tidak cukup untuk ratusan kilometer jalan. Sekarang:
+
+- Tinggi tanah dihitung per blok saat diminta, dan hanya blok yang terakhir dipakai yang disimpan.
+- Chunk ditulis ke disk begitu selesai.
+- Dari bangunan di OSM hanya garis luarnya yang disimpan.
+- Tinggi jalan dihitung paralel per tingkat: jalan yang menempel pada jalan lain menunggu jalan itu. Hasilnya sama dengan cara lama, dan kelima peta lama identik byte demi byte saat perubahan ini masuk.
+
+Tes `real_region` juga tidak lagi membangun peta di memori. Ia membaca peta jadi di `data/build`, sepotong demi sepotong. Peta harus dibangun ulang dulu setelah `map-builder` berubah.
+
+## D58. Merak-Jakarta
+
+Region `merak` sekarang sampai 106,97 BT: Tangerang, seluruh Jakarta, dan tepi Bekasi, dari tol sampai jalan tertier. Nama foldernya tetap, seperti D56.
+
+Simpang susun Jakarta belum sempurna. Tes menghitung tempat yang masih salah menurut jenisnya, dan gagal kalau jumlahnya naik (`JAKARTA` di `real_region.rs`). Peta lain harus nol. Pilihan lain, yaitu membuang jalan kecil di Jakarta, sudah dicoba dan hampir tidak mengurangi kesalahannya, karena sebagian besar ada di jalan tol dan jalan utama yang bertumpuk.
+
+## D59. Ruang di simpang susun
+
+Tinggi tiap jalan dihitung sendiri-sendiri, jembatan demi jembatan. Di simpang susun besar cara itu menyisakan ruang yang terlalu rendah: 235 persilangan di Jakarta kurang dari 6 m, sebagian bahkan bersentuhan. Sekarang ada langkah kedua (`stack.rs`): semua jalan dalam 900 m dari tempat yang salah digeser naik atau turun bersama-sama, sesedikit mungkin, sampai semuanya muat.
+
+- Yang dijaga: ruang 6,5 m di persilangan, tanjakan paling besar 1,3 kali batas kelas jalan, lengkung puncak dan lembah, dan tinggi yang sama di persimpangan dan jalan yang bergabung.
+- Jembatan bergeser lima kali lebih mudah daripada jalan di atas tanah.
+- Dua jalan yang aspalnya bertumpuk dengan beda tinggi di bawah 1,7 m disamakan tingginya, kalau tidak ada yang lebih penting.
+- Timbunan yang kakinya akan menutup jalan di sebelahnya menjadi jalan layang, begitu juga celah pendek di antara dua jembatan.
+
+Peta tanpa tempat yang salah tidak berubah.
+
+## D60. Bahu tol diaspal, lajur tidak berubah
+
+Setiap penampang jalan sekarang menyimpan bahu kiri dan kanan sendiri-sendiri, dan berapa bagiannya yang diaspal. Di tol, bahu luar (kiri) diaspal 2,75 m dan bahu dalam (kanan) 1,0 m. Di luar itu tetap ada tepi tanah sempit yang turun 0,22 m. Nilainya ada di `road_defaults.toml`, dan merupakan **perkiraan** untuk tol Indonesia, karena OSM di ruas ini tidak mencatat lebar bahu.
+
+Lebar perkerasan di map tetap berarti lebar lajur. Jadi letak lajur, garis tepi, dan lalu lintas tidak berubah, dan garis tepi yang utuh otomatis berada di antara lajur dan bahu. Cara lain, yaitu melebarkan perkerasan lalu menggeser lajurnya, ditolak karena menyentuh semua yang menghitung dari tepi aspal.
+
+- Bahu aspal menyempit dengan landai (1:12) di mulut jalan keluar, di sebelah jalan lain, dan di pelataran. Ia tidak pernah lebih lebar dari bahu yang sudah direncanakan.
+- Jalan penghubung simpang susun (`motorway_link`) tidak diberi bahu aspal.
+- Berjalan di bahu aspal tidak dianggap keluar jalan.
+- Versi format map naik menjadi 8. Bagian `TOLL` dan `SIGN` (D61, D62) masuk di versi yang sama.
+
+## D61. Gerbang tol
+
+Letaknya dari titik `barrier=toll_booth` di OSM. Yang digambar adalah rancangan sendiri: atap, pulau dengan gardu, palang, dan lampu lajur. Tidak ada nama, warna, atau lambang operator asli. Nama di atap adalah nama tempat gerbang itu di OSM, tanpa kata "GT" atau "Toll Plaza".
+
+- **Jumlah gardu** mengikuti jumlah lajur di OSM, paling sedikit dua. Bentuk pelataran asli jarang ada di peta, jadi jumlah ini **perkiraan** dan biasanya lebih sedikit dari aslinya.
+- **Jalannya ikut melebar.** 48 m sebelum dan sesudah gerbang jalan memakai lajur gerbang yang berjarak 5,1 m, dan melebar sebelum itu. Kalau dua arah berdekatan, keduanya digeser paling jauh 3 m supaya muat. Lajur pada peta sudah lewat di antara pulau, jadi lalu lintas dan autopilot tidak butuh aturan khusus.
+- **Kalau tidak muat**, jumlah lajurnya dikurangi. Kalau satu pun tidak muat, gerbangnya tidak dibuat dan dicatat di `report.txt`.
+- **Palang membuka sendiri** untuk pemain dan kendaraan lain. Tidak ada uang, kartu, atau antrean bayar. Batas kecepatannya 20 km/jam. Pulau dan gardu padat, palang tidak.
+
+Gerbang di pintu pelabuhan tidak dibuat dengan cara ini, karena pelabuhan punya loketnya sendiri (D45).
+
+## D62. Rambu dari data, tanpa angka karangan
+
+Semua rambu disusun saat build dari OSM dan dari bentuk jalan, lalu digambar di game sebagai pelat dan huruf. Aturannya ada di `crates/map-builder/config/signs.toml`.
+
+- **Petunjuk hijau** memakai nama dan nomor jalan keluar serta tag `destination`. Jarak 1 km dan 500 m diukur di sepanjang jalan yang dibangun. Tiangnya boleh bergeser paling jauh 3% dari jarak itu. Kalau tetap tidak ada tempat, rambunya tidak dibuat.
+- **Daftar jarak** hanya menyebut jalan keluar yang memang ada di map, dengan jarak dari jaringan jalan. Kota di luar map tidak disebut.
+- **Batas kecepatan** hanya dipasang di jalan yang punya tag `maxspeed` atau `minspeed`. Nilai baku dari `road_defaults.toml` tidak pernah tampil di rambu.
+- **Tikungan** diberi rambu kalau gaya ke sampingnya pada batas kecepatan melewati 2,4 m/s². Letaknya **perkiraan**, bukan rambu yang tercatat.
+- **Patok kilometer** dihitung dari nomor jalan keluar, karena di tol nomor itu adalah kilometernya. Dibuat hanya kalau sedikitnya dua nomor berbeda cocok satu sama lain dalam 1,1 km, jadi ketelitiannya juga sekitar itu.
+- Nama perusahaan di tag tujuan dilewati (`drop`), dan salah ketik yang jelas dibetulkan (`[rename]`).
+
+Rambu berdiri di kiri jalan. Rambu gantung di atas jalan belum ada. Tiangnya padat, papannya tidak.
+
+## D63. Menara Siger sebagai tengara
+
+**Tempat dari OSM, bentuk dari angka yang dipublikasikan.** Menara ada di OSM sebagai node 11007638844 di 5,865348 LS 105,749798 BT, tanpa garis luar bangunan. Pelatarannya ada sebagai way 381413132. Tinggi 32 m, tapak 50 x 11 m, enam lantai, sembilan kerucut, warna kuning dan merah, serta payung putih, kuning, dan merah di puncak berasal dari [Wikipedia Indonesia](https://id.wikipedia.org/wiki/Menara_Siger) dan [Wikipedia Inggris](https://en.wikipedia.org/wiki/Siger_Tower). Panjangnya juga disebut di [jurnal ISI Yogyakarta](https://journal.isi.ac.id/index.php/PRO/article/view/2427/918).
+
+**Yang tebakan:** arah 110 derajat (dari bentuk pelataran di OSM), susunan teras, jendela, tangga, bentuk tiap kerucut, dan lampu sorot malam. Tidak ada sumber untuk itu. Pelataran ditaruh 60 m di atas laut. Wikipedia menyebut bukit sekitar 110 m, tetapi model elevasi memberi paling tinggi 67 m dalam jarak 240 m dari menara, dan jalan di sekitarnya memakai model elevasi yang sama.
+
+**Bukan objek chunk.** Objek chunk hanya terlihat di sekitar pemain, sedangkan menara harus terlihat dari feri. Karena itu ada `[[landmarks]]` di `region.toml`, dan game menggambar tengara selama peta terbuka, juga dari pulau seberang. Tiga model berganti menurut jarak: 40.284 segitiga sampai 380 m, 2.042 sampai 1.600 m, dan 514 sesudahnya. Satu tengara selalu satu panggilan gambar, ditambah bayangannya di dekat. Cahaya lampu sorot dihitung sekali oleh `make_siger.py` dan disimpan di UV2, jadi malam hari tidak ada lampu tambahan yang dihitung.
+
+Pembangun map meratakan tanah di bawah pelataran dan tidak menaruh pohon dalam jarak 14 m.
+
+## D64. Rumah khas daerah dipilih dari data region
+
+OSM hanya punya garis luar bangunan, jadi rupa setiap rumah adalah tebakan. `[buildings.share]` di `region.toml` sumber menentukan peluang tiap model di antara yang muat. Nilai baku ada di `SHAPES` (`scenery.rs`), dan tipe daerah bernilai 0 kalau region tidak menyebutnya.
+
+| Region | Tipe | Hasil build |
+|---|---|---|
+| `bakauheni` | rumah panggung Lampung (nuwo) | 2.030 dari 78.492 bangunan (2,6%) |
+| `merak` | rumah bilik bambu Sunda, atap julang ngapak | 6.785 bangunan (2,9%) |
+| `sitinjau` | rumah gadang bergonjong | 210 bangunan (4,2%) |
+
+Rumah khas berdiri sendiri, tidak berderet, dan direntangkan paling jauh 0,72 sampai 1,35 kali supaya bentuknya tetap. Tapaknya mengikuti OSM seperti rumah lain. Di `sitinjau` separuh musholla beratap gonjong (`horned_prayer_rooms`). Denahnya sama dengan musholla biasa, jadi tempat sholat dan wudu tidak berubah. Musholla beratap tumpang yang sudah ada tetap dipakai di Banten dan Lampung.
+
+Ciri rumah diambil dari tulisan umum tentang [rumah adat Lampung](https://www.goodnewsfromindonesia.id/2023/01/16/macam-macam-rumah-adat-lampung-tak-hanya-nuwou-sesat), [rumah tradisional Sunda](https://en.wikipedia.org/wiki/Sundanese_traditional_house), dan [rumah gadang](https://en.wikipedia.org/wiki/Rumah_gadang). Tidak ada rumah tertentu yang ditiru.
+
+Jenis objek bertambah empat dan nomornya bergeser, jadi versi format map naik ke 8. Map harus dibangun ulang.
+
+## D66. Rem angin dan turbo
+
+Suaranya potongan **rekaman CC0** dari lima unggahan di Freesound (`ASSETS.md`), digabung dalam satu WAV 0,4 MB yang ditanam di program. Rekaman lain yang keterangannya menyebut sumber dari orang lain tidak dipakai.
+
+**Rem angin** dinyalakan dengan `air_brakes` di file kendaraan, sekarang bus Tenryu Liner dan truk Daitetsu 26. Goriki 6 tidak, karena truk seukuran itu biasanya memakai rem hidraulis. Udara mendesis saat pedal dilepas (makin keras kalau tadi diinjak dalam), saat ganti gigi, saat rem parkir ditarik, dan saat tangki penuh lagi setelah kompresor bekerja. Bus dan truk lain di jalan juga, misalnya saat berangkat dari lampu merah.
+
+**Turbo** terdengar di semua mesin bertenaga turbo, paling jelas di diesel. Siulannya rekaman yang diputar lebih cepat saat tekanannya naik. Nada tertingginya 4,3 kHz untuk mesin besar dan 5,6 kHz untuk diesel kecil, dipilih di sekitar 5 sampai 5,5 kHz yang terukur di rekaman pikap diesel. Saat gas dilepas terdengar "stututu": delapan letupan udara sungguhan dari mobil turbo yang lewat, sekitar 20 kali per detik di rekamannya, dan diputar 0,88 kali untuk mesin kecil atau 0,7 kali untuk mesin besar. Keras-lemahnya perkiraan dan perlu dinilai telinga manusia.
+
+## D67. Mesin mobil dari rekaman
+
+Mesin yang dihitung terdengar seperti motor, jadi mobil, bus, dan truk memakai rekaman mobil asli (`ASSETS.md`). Hampir semuanya CC0, satu CC BY 4.0 yang pembuatnya disebut di sana. Motor tetap dihitung.
+
+Rekamannya mesin yang putarannya naik dan turun, sebagian di dyno. Setiap siklus mesin (dua putaran) di dalamnya ditandai lebih dulu di `engines.txt`, dari nada ledakannya. Saat main, dicari tempat yang direkam pada putaran terdekat, lalu rekaman itu diputar menerus, sedikit lebih cepat atau lambat supaya pas. Kalau kecepatannya sudah harus ditekuk lebih dari 11%, tempat lain mengambil alih di titik siklus yang sama. Percobaan pertama menyambung potongan 0,3 detik secara acak, dan itu terdengar sintetis.
+
+Ada empat kelompok: diesel kecil, diesel besar (di atas 4 liter), bensin empat silinder, dan bensin enam silinder. Diesel besar dan kedua mesin bensin memakai mobil lain untuk putaran rendah. Warna suara mesin bensin di putaran rendah didekatkan dengan filter ke rekaman utamanya. Semuanya 7 MB di dalam program.
+
+## D68. Hujan ringan, badai petir, dan air di kaca
+
+Ada tiga tingkat hujan: ringan, hujan, dan badai. Di badai, petir menyambar tiap 6 sampai 24 detik pada jarak 350 m sampai 6,9 km. Guntur menyusul dengan kecepatan suara (343 m/s), jadi jaraknya bisa dihitung dari jeda. Petir dekat memakai rekaman yang tajam, petir jauh rekaman yang bergemuruh. Letaknya acak dan tidak pernah mengenai apa pun: petir di sini cuma cuaca.
+
+Dari kamera luar, tetes air menempel dan mengalir di layar (`lens_drops.gdshader`) dan membiaskan gambar di belakangnya. Dari kabin tidak ada air di layar, karena airnya di kaca mobil. Wiper harus dinyalakan pemain sendiri (X, atau D-pad bawah) dan tidak pernah menyala otomatis. Saat hujan mulai, game mengingatkannya sekali. Karena D-pad bawah dipakai wiper, kualitas grafis di stik hanya bisa diganti saat jalan kaki.
+
+## D69. Dua pulau penuh
+
+Region `java` dan `sumatra` berisi semua jalan tol dan jalan nasional (kelas `motorway` dan `trunk` di OSM) di kedua pulau: Trans Jawa, Pantura, jalur selatan, Lintas Sumatera, dan ruas tol Trans Sumatera yang sudah ada di peta. Tadinya rencananya ruas demi ruas, tetapi pembangun peta ternyata sanggup sekaligus, dan pemain tidak perlu berpindah peta di tengah jalan.
+
+- **Jalan kecil tidak ada di sana.** Rinciannya ada di region kecil: `merak`, `bakauheni`, dan `sitinjau`. Semua kelas jalan di seluruh pulau akan terlalu besar.
+- Jalan yang diberi kelas di `overrides.toml` selalu ikut, supaya pelabuhan tetap tersambung.
+- Kedua peta besar saling terhubung lewat feri Merak-Bakauheni, sama seperti kedua peta kecil.
+- Rumah khas daerah dibatasi kotak wilayah (`only_in`), supaya rumah gadang tidak berdiri di Aceh.
+- `map-builder fetch` mengunduh bahan mentah sebuah region dengan `curl`. Dependensi baru untuk mengunduh tidak perlu, karena `curl` sudah ada di Windows, macOS, dan kebanyakan Linux.
+
+## D70. Dataran jauh per blok, dan memori untuk satu pulau
+
+Dataran jauh dulu satu grid untuk seluruh region, dan game membuat semua mesh-nya saat peta dibuka. Untuk Jawa itu 77 juta titik, untuk Sumatera hampir 400 juta. Sekarang:
+
+- `far.lnf` berisi blok 4 x 4 km yang tetap terkompresi sampai dibutuhkan. Blok yang seluruhnya laut dalam, atau terlalu jauh dari jalan mana pun untuk bisa terlihat, tidak disimpan.
+- Game hanya membuat blok dalam jarak pandang 32 km, paling banyak satu per frame setelah layar loading, dan melepas yang sudah jauh.
+- Rute untuk `--start` dan `--drive-test` hanya dicari dalam 60 km dari titik mulai.
+
+Di `map-builder`, jalan yang kelasnya tidak dipilih tidak lagi disimpan setelah dibaca, dan daftar titik serta bangunan tidak lagi ada dua. Alokator diganti dengan `mimalloc` (dependensi baru, lisensi MIT): alokator bawaan Linux menahan sekitar 3 GB yang sudah dilepas. Bakauheni dan Sitinjau tetap sama byte demi byte, kecuali format `far.lnf`.
+
+## D71. Truk Goriki 16 dan lukisan bak
+
+Diminta pemilik proyek: satu truk lagi sekelas Fuso atau Hino, dengan gambar nyeleneh di belakang bak yang bisa dipilih.
+
+- Goriki 16 memakai kabin Daitetsu dengan muka lain dan bak kayu tinggi seperti Goriki 6. Dua truk itu sudah mewakili kelas ringan dan tiga sumbu, jadi yang baru truk besar dua sumbu.
+- Lukisan bak adalah bagian garasi biasa dan berlaku untuk ketiga truk. Tiap lukisan dibuat dalam dua bentuk, untuk bak tinggi dan bak rendah, dan menimpa gambar bawaan di shader. Mobil dan motor tidak menampilkan baris ini.
+- Truk lain di jalan memilih lukisannya acak.
+- Enam gambar dan kata-katanya buatan sendiri. Hasil pencarian tentang lukisan truk hanya dipakai untuk mengenal gayanya, dan tidak ada gambar yang diambil.
+
+## D72. Persimpangan rapat di dalam kota
+
+Peta kota di OSM hanya berisi garis dan sebagian besar tanpa lebar. Di simpangan yang rapat, aspal dari beberapa jalan saling menimpa dengan tinggi yang berbeda, dan mobil bisa tersangkut. Setelah tinggi semua jalan dihitung, `map-builder` sekarang merapikannya:
+
+- **Jalan yang bertumpuk mendapat ruang bersama** (`stack.rs`). Dulu tiap persilangan ditinggikan sendiri, lalu saling merusak.
+- **Jalan di samping rampa bergeser** (`spread.rs`), paling jauh 3,6 m, sampai aspalnya bersebelahan. Lebar jalan tidak diubah. Jadi di tempat itu letak jalan bisa beberapa meter dari garis OSM.
+- **Mulut simpangan yang saling menimpa** mendapat satu tinggi (`agree`), dan mengalah pada jalan lain yang lewat di sampingnya (`give_way`). Kalau jalan lain itu lebih tinggi, mulutnya naik perlahan ke sana.
+- **Jalan yang sangat pendek**, misalnya bukaan median, diletakkan di atas aspal jalan yang ditujunya (`rest_on_main`), lalu kembali ke tingginya sendiri dalam 15 m.
+- **Lajur bergeser perlahan** di tempat jumlah lajur berubah (`move_over`), 1,1 detik per meter geseran. Dulu geserannya terjadi sekaligus dalam beberapa meter.
+- **Celah yang dilewati lajur** ditutup aspal selebar mobil (`fill_gaps`).
+- **Jalur yang hanya ada di atas kertas**, yaitu yang berbalik di tempat di dalam gugus simpang, tidak dibuat kalau kedua ujungnya punya jalur lain (`drop_kinked`).
+- **Bundaran** dipatok 30 km/jam (`roundabout_kmh`).
+- **Terowongan menjadi galian terbuka.** Medan adalah satu tinggi per titik, jadi tidak bisa ada di atas jalan. Tanah malah menutup jalan di dalamnya. Hampir semua terowongan di data adalah underpass kota yang aslinya juga terbuka. Terowongan sampai 150 m dengan jalan di atasnya diperlakukan sebagai underpass, dan yang lebih panjang sebagai galian lurus di antara kedua mulutnya, hanya kalau tanah di atasnya memang lebih tinggi 4 m. Yang benar-benar menembus bukit hanya satu, di tol Cisumdawu (sekitar 500 m), dan di game ia berupa celah yang dalam.
+
+Tes peta asli sekarang juga memeriksa tanah yang menutup lajur (`lane buried`). Batas atas tiap jenis kesalahan diturunkan ke angka yang baru.
+
+## D73. Kabin mobil
+
+Diminta pemilik proyek: interior mobil lebih realistis.
+
+- Semua kabin dibuat ulang dengan `tools/assets/cabinkit.py`: dasbor dengan ventilasi dan laci, konsol tengah, tuas gigi, pedal, jok berjahit, sabuk, panel pintu, plafon, dan kaca spion dalam. Tiap mobil punya gaya sendiri (`modern`, `classic`, `sport`, `work`, `coach`), warna, bahan, dan jenis gigi di `tools/assets/cars/`.
+- Bahannya texture array berisi kulit, dua kain, karpet, kayu, dan logam (CC0), lewat `car_cabin.gdshader`. Pola bahan dihitung dari posisi, jadi model tidak perlu UV.
+- Layar, radio, dan tombol digambar sendiri di satu gambar (`cabin_print.py`), tanpa merek. Jam di layar mengikuti jam game. Peta di layar tengah hanya gambar. Peta yang sungguhan tetap minimap.
+- Kabin tidak membuat bayangan sendiri, karena bodinya sudah.
+- Array tekstur harus dimuat sebagai `TextureLayered`. Dengan `Texture2DArray` hasilnya kosong tanpa pesan, sehingga tekstur bak kayu truk dari D71 dulu tidak pernah tampil. Sekarang tampil.
+
+## D74. Hasil tinjauan kode (25 Desember 2026)
+
+Diminta pemilik proyek. Empat peninjau menemukan 36 hal. Yang mengubah perilaku:
+
+- **Jalan yang tertutup untuk mobil tidak dibuat.** Yang dibaca adalah tag paling khusus lebih dulu: `motorcar`, `motor_vehicle`, `vehicle`, lalu `access`. Nilai yang menutup: `no`, `bus`, `psv`, `bicycle`, `foot`, `emergency`, dan `military`. Jadi jalur busway tidak ada di peta. `private` tetap dibuat. Nomor way yang dilewati ada di `report.txt`, dan override yang memberi kelas jalan menghidupkannya lagi.
+- **Jalan dua arah dengan jumlah lajur ganjil** memakai jumlah genap di bawahnya, karena format peta membagi lajur sama rata per arah. Lebar aspalnya tetap.
+- **Satu gerbang tol untuk satu titik.** Gerbang yang berdekatan di jalan yang sama tidak lagi menumpuk.
+- **Bangunan dari relasi multipolygon** OSM ikut dibuat. Nomornya disimpan negatif supaya tidak tertukar dengan way.
+- **Logaritma, eksponen, dan arctan** di `map-builder` memakai `libm`, supaya hasil build sama di semua sistem.
+- **Titik jalan tanpa data ketinggian** dihitung dan dilaporkan sebagai peringatan. Dulu tingginya diam-diam 0.
+- **Lalu lintas tetap berhenti setelah memutuskan berhenti.** Dulu truk dan bus menimbang ulang tiap langkah, dan sebagian menerobos lampu merah. Semua simpangan dalam 90 m ke depan diperiksa, bukan hanya yang terdekat.
+- **Dua kendaraan yang bertemu di jalan sempit** saling melewati pelan dengan dua roda di bahu setelah 3 detik berhadapan. Dulu keduanya diam selamanya.
+- **Dua lajur yang menyatu** dilalui bergantian. Jalan buntu yang lebih pendek dari 180 m tidak dipilih.
+- **Mobil dianggap tenggelam** hanya kalau di bawah -1 m dan tidak ada jalan setinggi itu di dekatnya. Beberapa underpass di Jakarta memang di bawah muka laut.
+- **Mode foto menghentikan server fisika**, jadi kendaraan lain juga diam.
+
+Larangan belok (`type=restriction`) di OSM belum dibaca. Itu perlu cara baru untuk menghapus jalur di simpangan, dan dicatat sebagai keterbatasan.
+
+## D75. Underpass digali
+
+Dulu setiap persilangan mendapat ruang dengan menaikkan jalan di atas, juga di underpass. Di Pondok Indah jalan di atasnya jadi naik sekitar 8 m dan jalan sampingnya menanjak 24%.
+
+- Sekarang jalan di bawah yang turun, kalau jalan di atas berada di lapisan 0 atau lebih rendah, atau kalau yang di bawah terowongan pendek dan yang di atas bukan jembatan. Paling dalam 9 m. Kalau masih kurang, misalnya karena ada simpangan di dekatnya, jalan di atas ikut naik seperti dulu.
+- Tanah yang digali sampai di bawah muka laut tidak digenangi laut. Laut hanya ada di tempat yang ketinggian aslinya di bawah 0, atau di kolam pelabuhan.
+- Kesalahan di peta Merak-Jakarta turun dari 255 ke 232 tempat, dan rute uji Pondok Indah yang dulu berhenti di 1,2 km sekarang selesai (6,5 km). Diukur 25 Desember 2026 di container tanpa GPU.
+
+## D76. Blur gerak
+
+Pemain meminta blur saat mobil melaju dan kamera digerakkan, yang bisa dimatikan.
+
+- Dibuat sebagai `CompositorEffect` dengan compute shader (`godot/shaders/motion_blur.glsl`), bukan renderer sendiri. Godot 4.7 tidak punya blur gerak bawaan, tetapi menyediakan kecepatan tiap titik di layar.
+- Kecepatan itu dihitung per benda. Karena itu mobil sendiri tetap tajam, roda yang berputar mengabur, dan kendaraan di depan yang sama cepatnya juga tetap tajam. Cara yang hanya memakai gerak kamera akan mengaburkan semuanya. Langit tidak punya kecepatan, jadi dihitung dari putaran kamera.
+- Rana terbuka 1/48 detik seperti di film, berapa pun fps-nya, jadi panjang blur sama di 30 dan 144 fps. Paling panjang 5% tinggi layar.
+- Benda dekat yang lari juga mengabur melewati tepinya sendiri. Untuk itu layar dibagi kotak 32 piksel, dan tiap kotak mencari gerakan terpanjang di sekitarnya.
+- Ganti kamera dan pindah tempat (lebih dari 4 m atau 34 derajat dalam satu frame) tidak dianggap gerakan. Pergeseran titik asal dunia ikut dihitung.
+- Mati di mode foto, karena dunia berhenti. Tulisan di layar dan air di lensa tidak ikut kabur.
+- Kalau dimatikan, kecepatan tidak dihitung sama sekali, jadi tidak ada biayanya.
+- Kartu yang tidak mendukung MSAA 2x, seperti lavapipe di container (hanya 1x dan 4x), membaca kedalaman nol di kualitas low. Semua titik lalu dianggap langit dan blurnya hilang saat jalan lurus. Gambar uji pertama salah karena ini. Gambar yang dipakai untuk menilai dibuat dengan MSAA 4x.
+- Butuh fitur `experimental-godot-api` dari crate `godot`, karena kelas `CompositorEffect` masih ditandai eksperimental oleh Godot. Tidak ada dependensi baru.
+
+## D77. Tempat mobil uji tersangkut di Jakarta, Lampung, Cisumdawu, dan Bukittinggi
+
+Empat rute uji gagal karena bentuk simpang, bukan karena cara menyetir. Yang diubah di `map-builder`:
+
+- **Tambalan celah mengikuti kemiringan aspal.** Pelat yang menutup celah di antara dua jalan kini punya lima titik melintang dan menempel di aspal yang sudah ada. Percobaan pertama dengan pelat datar menambah undakan di peta Merak-Jakarta dari 62 menjadi 142 tempat, jadi dibuang. Pelat juga melebar di sisi dalam tikungan, karena roda belakang memotong ke sana.
+- **Belokan balik memilih lajur yang cukup jauh.** Lajur yang hampir berbalik arah masuk ke lajur pertama yang memberi ruang radius 4,5 m, bukan ke lajur terdekat.
+- **Pagar jembatan dibuka hanya di tempat lajur melintasinya.** Dulu sebagian lajur sambungan menembus pagar yang menyatu dengan jembatan.
+- **Pelataran SPBU tidak dipasang di atas jalannya sendiri.** Pemeriksaan lama hanya melihat jalan lain, padahal jalan bisa memutar balik di belakang SPBU, seperti di Bukittinggi.
+
+Akibatnya di peta Merak-Jakarta: 232 tempat yang salah menjadi 216. Satu jenis naik dari 27 ke 35, yaitu lajur di atas aspal yang miring ke samping, dengan satu roda 15 sampai 40 cm lebih tinggi atau lebih rendah dari tengah lajur. Dulu di sana ada pelat datar dengan undakan di kedua sisinya.
+
+## D78. Jembatan yang bertumpuk rapat di Jakarta dan Depok
+
+Setelah peta Jawa dibangun ulang, dua dari tiga rute uji Jakarta masih gagal, dan di Depok ada lubang di jembatan. Yang diubah di `map-builder`:
+
+- **Bahu jembatan tidak menjorok rendah di atas jalan lain.** Aturan yang membagi bahu di antara dua jalan yang berdampingan dulu hanya berlaku sampai beda tinggi 2,5 m. Sekarang sampai 5,5 m, karena di bawah itu mobil tidak muat di bawah jembatan. Di Jakarta Utara dulu ada bahu yang menjorok 2 sampai 3 m di atas lajur dengan celah hanya 1,5 m.
+- **Lajur di simpang menjauh dari jembatan di sebelahnya** (`clear.rs`). Kalau tepi jembatan lain berada setinggi badan mobil, lajur sambungan bergeser paling jauh 1,2 m, pelan-pelan, sampai tengahnya 1,5 m dari tepi itu. Ujung lajur tidak bergeser, dan lajur hanya bergeser kalau di sana ada aspal.
+- **Pagar juga dibuka kalau lajur terlalu dekat**, yaitu kurang dari 1,15 m dari tengah lajur. Dulu hanya kalau lajur melintasinya, jadi ujung pagar bisa berdiri di depan bemper.
+- **Ujung aspal dihitung lurus, bukan setengah lingkaran.** Pencari celah dulu menganggap ada aspal sampai setengah lebar jalan di depan ujungnya. Karena itu lubang di Depok tidak ditambal.
+
+## D79. Installer: Inno Setup, peta dikemas, seluruh pulau diunduh saat memasang
+
+Pemain mengunduh satu file, memasangnya, lalu bermain. Cara kerjanya ada di `docs/RELEASE.md`.
+
+- **Inno Setup 6.7.** Gratis juga untuk proyek komersial, bisa bahasa Indonesia, tidak butuh hak administrator, dan bisa mengunduh file dengan pemeriksaan SHA-256 tanpa program tambahan. NSIS dan WiX butuh plugin atau lebih banyak kode untuk itu.
+- **Peta Jawa dan Sumatera tidak di dalam installer.** Keduanya sekitar 8 GB, dan GitHub membatasi satu file rilis 2 GB. Installer berisi game dan tiga peta kecil, jadi versi ringkas bisa dipakai tanpa unduhan lain. Dua peta besar diunduh installer dari GitHub Releases. File yang sudah ada dan utuh tidak diunduh lagi.
+- **Chunk dikemas** menjadi file 512 MB. Jawa punya 66 ribu file kecil dan Sumatera 112 ribu, yang lambat dipasang dan dihapus. Tidak dikompres lagi, karena chunk sudah dikompres. Percobaan dengan xz pada 700 chunk hanya menghemat 20%.
+- **Peta punya rilis sendiri** (`maps-1`), terpisah dari game (`v0.1.0`). Versi game baru tidak memaksa pemain mengunduh peta lagi.
+- **Layar awal** untuk memilih peta dan tempat mulai, karena pemain tidak memakai baris perintah. Daftarnya di `godot/data/places.json`. Tempat yang jauh dari jalan digeser ke jalan terdekat sampai 3 km.
+- **Peta di samping game.** Di game yang terpasang, peta dibaca dari folder `maps` di sebelah `LintasNusa.exe`. Dari kode, tetap dari `data/build`.
+- **Sitinjau Lauik kini dari OSM Sumatera Barat**, bukan potongan BBBike, supaya semua bahan bisa diunduh `fetch`. Dua dari 184 chunk berubah.
+- **Installer belum ditandatangani.** Sertifikatnya berbayar, jadi itu keputusan pemilik proyek. Tanpa itu Windows SmartScreen memberi peringatan saat installer dibuka.
+
+## D80. Perjalanan tersimpan sendiri
+
+Pemain bertanya apakah bisa keluar lalu melanjutkan lagi nanti. Sekarang bisa, tanpa tombol simpan.
+
+- **Kapan disimpan:** tiap menit, setelah istirahat, sebelum kapal berangkat, saat keluar atau kembali ke layar awal, dan saat jendela ditutup. Kalau listrik padam, paling banyak satu menit yang hilang.
+- **Yang disimpan:** peta, letak dan arah mobil, tinggi jalannya, kendaraan, bensin, mode transmisi, hari, jam, dan cuaca. Tampilan mobil, bahasa, dan setelan lain sudah punya file sendiri sejak dulu. Lalu lintas tidak disimpan.
+- **Letaknya lintang dan bujur**, bukan koordinat peta. Jadi simpanan tetap berlaku setelah peta dibangun ulang. Mobil muncul diam di lajur terdekat yang searah. Beda tinggi 1 m dihitung sejauh 10 m, supaya mobil di jalan layang tidak muncul di jalan bawahnya.
+- **Di atas kapal** simpanan dari sebelum berangkat tidak ditimpa. Kalau pemain keluar di tengah laut, perjalanan dilanjutkan dari pelabuhan asal.
+- **Hanya satu simpanan.** Perjalanan baru menggantikannya setelah mobil berjarak 500 m dari tempat mulai, atau setelah menyeberang. Jadi mencoba tempat lain sebentar tidak menghapus perjalanan lama. Slot tambahan bisa menyusul kalau dibutuhkan.
+- **File teks** `journey.toml` di folder data pemain. Ditulis ke file lain dulu lalu diganti namanya, supaya simpanan lama tetap utuh kalau game mati saat menulis. File yang rusak dianggap tidak ada.
+- Autopilot dan game yang dibuka dengan `--map` atau `--start` tidak menyimpan apa pun.
+
+## D81. Pesisir selatan Jawa disambung dengan jalan provinsi
+
+Peta seluruh pulau hanya mengambil jalan tol dan jalan nasional (D69). Bagian yang tidak tersambung ke jaringan terbesar tidak dibuat. Di Jawa itu membuang 265 km, dan laporan build hanya menyebut jumlahnya.
+
+- **Laporan kini menyebut letaknya.** Ternyata 262 km di antaranya adalah tiga penggal Jalan Lintas Selatan: Kebumen sampai Parangtritis, Tulungagung sampai Blitar, dan Malang selatan.
+- **Penyambungnya didaftar di `data/java/overrides.toml`**, dengan `class = "secondary"`. Dipilih dari jalan terpendek di OSM antara tiap penggal dan jaringan utama. Mengambil semua jalan provinsi akan jauh memperbesar peta.
+- **Di Sumatera** yang terlepas adalah jalan di Nias, Simeulue, dan Mentawai. Itu memang pulau lain, jadi tetap tidak dibuat.
+- **Sisa lubang di jembatan Depok.** Aturan "ujung lurus" dari D78 hanya berlaku untuk potongan jalan paling ujung. Jalan yang lebih lebar daripada panjang potongannya masih dianggap ada di belakang ujungnya lewat potongan kedua, jadi lubang di situ dikira beraspal. Sekarang tiap potongan berakhir lurus.
+
+## D82. Ujung lancip di antara dua jalur simpang susun dibulatkan
+
+Di simpang susun, jalur keluar dan jalur masuk sering bertemu di jalan kecil yang tidak ada di peta seluruh pulau. Keduanya lalu menyambung menjadi satu jalan dengan belokan patah, misalnya 125° dalam 3 m di Yogyakarta. Mobil autopilot keluar lajur 3,2 m di sana. Di peta Jawa ada 57 tempat yang berbelok lebih dari 60° di satu titik.
+
+- **Belokan patah diganti lengkung** dengan jari-jari sekitar 7 m, kalau jalannya cukup panjang. Puncaknya mundur beberapa meter dari titik di OSM, ke tempat kedua jalur sudah terpisah.
+- **Tidak berlaku** di simpangan yang punya jalan lain, dan tidak mengubah tikungan jepit asli. Peta Sitinjau Lauik tetap sama persis.
+
+## D83. Jalan miring perlahan sebelum tikungan
+
+Aspal dimiringkan di tikungan sesuai batas kecepatan. Kemiringan itu dulu mulai dan berhenti dalam satu langkah 3 m. Di jembatan layang Jakarta, satu titik belok 2,5° di OSM membuat gundukan 27 cm di jalan 100 km/jam, dan mobil autopilot keluar lajur 1,54 m. Di Sitinjau Lauik tepi aspal naik sampai 94 cm dalam 3 m.
+
+- **Kemiringan dirata-ratakan dua kali** di sepanjang jalan, masing-masing 12 m ke depan dan ke belakang. Di Sitinjau Lauik kenaikan terbesar kini 31 cm, dan tempat yang naik lebih dari 4% turun dari 263 ke 102.
+- **Tikungan pendek jadi lebih datar.** Yang panjang tetap miring sepenuhnya.
+- **Di simpangan, jalan selain tol hampir datar** (paling miring 2%) sampai 20 m sebelum dan sesudahnya. Dua jalur searah yang berdampingan dulu sama-sama miring, sehingga di celah mediannya beda tinggi 75 cm harus ditutup jalan penghubung sepanjang 11 m. Di Bandar Lampung tempat dengan undakan turun dari 8 ke 5.
+
+## D84. Putaran di ujung jalan, lajur di tikungan, dan aspal di percabangan
+
+Rute uji Depok yang lebih panjang (279 km) menemukan dua cacat lama di Ciputat, dan satu di Depok sendiri.
+
+- **Jalan yang berbalik arah dibuatkan putaran.** Di ujung jalan nasional, dua jalur searah bertemu seperti huruf V dengan jari-jari sekitar 3 m, karena jalan kota yang meneruskannya tidak ada di peta. Aturan D82 tidak mengenalinya. Mobil autopilot melenceng 5,3 m di sana. Sekarang lengkungnya mundur ke tempat kedua jalur cukup terpisah, atau melebar di ujungnya kalau tidak ada tempat.
+- **Semua lajur ikut terus** kalau jalan yang sama melewati simpangan di tikungan. Dulu hanya satu lajur yang diteruskan dan lajur di sebelahnya buntu.
+- **Aspal di percabangan berakhir dengan kemiringan yang sama** dengan awal jalan cabangnya. Dulu tingginya diukur dari jalan utama yang membelok, dan sisi luarnya bisa berselisih 25 cm. Mobil yang lewat 88 km/jam miring sampai 25°. Di potongan peta Ciputat kemiringan terbesar turun dari 21° ke 12°.
+- **Kedua sisi putaran setinggi satu sama lain.** Sebelum putaran, kedua jalur searah sering berbagi aspal. Di ujung timur peta Merak sampai Jakarta tingginya berselisih 50 cm, dan mobil autopilot melenceng 2,2 m dan miring 28°. Sekarang keduanya memakai tinggi rata-rata, lalu kembali ke tinggi masing-masing dalam 60 m. Hanya untuk jalan searah, jadi tikungan jepit di gunung tidak berubah.
+- **Autopilot berhenti di batas peta**, di tempat game memutar balik mobil. Diputar balik di tempat lain tetap dinilai gagal.
+
+## D85. Jalan layang panjang, jalur berdampingan yang tertahan, dan jalan yang melintasi dirinya
+
+Uji peta Sumatera penuh membalikkan mobil di lintas bawah Rajabasa, Bandar Lampung. Laporan build juga memuat persilangan di Cilincing yang jalan atasnya 8 m di **bawah** jalan bawahnya. Potongan kecil dari peta yang sama tidak menunjukkan keduanya.
+
+- **Tarikan antarjalur berhenti kalau jalannya tidak ikut.** Dua jalur searah yang berdampingan saling ditarik supaya setinggi. Di Rajabasa keduanya tertahan simpangan dan jembatan, tarikannya menumpuk sampai 15 m, dan profilnya bergelombang berlawanan arah, sampai berselisih 5,7 m. Sekarang tarikan paling jauh 3 m melebihi yang sudah diikuti jalan itu.
+- **Jalan layang di atas 1 km ditopang tiap 200 m**, setinggi 7 m di atas tanah, dan lebih tinggi hanya 150 m di sekitar persilangan yang membutuhkannya. Tanahnya dirata-rata sepanjang 600 m, supaya dua jalur layang yang berdampingan sama tinggi. Dulu jembatan selalu garis lurus dari ujung ke ujung. Jalan layang 26 km di Jakarta Utara terangkat sampai sekitar 20 m karena satu persilangan, sehingga jalan simpang susun di atasnya tidak bisa lebih tinggi lagi. Jembatan panjang yang tidak melewati jalan lain, misalnya di atas laut, tetap lurus.
+- Dicoba dan dibuang: batas angkat jembatan yang mengikuti tinggi jalan di bawahnya, atau 9 m lebih tinggi per lapisan. Yang pertama membuat dua jembatan saling mengangkat sampai 500 m, yang kedua merusak simpang susun di Cengkareng.
+- **Jalan yang melintasi dirinya sendiri** dulu diukur di satu tempat yang sama untuk atas dan bawah, jadi selisihnya selalu nol dan dikira kurang tinggi.
+- **Gerbang tol menjauh dari simpangan.** Kalau jalur di dalam simpangan berakhir di antara pulau gerbang, gerbangnya bergeser sampai 24 m di sepanjang jalan, atau tidak dibuat. Di jalan masuk tol Cempaka Putih pulau gerbang berdiri di ujung jalur penghubung yang panjangnya 80 m. Dulu mobil lewat dengan sisa beberapa sentimeter, dan setelah tinggi jalannya berubah mobil autopilot menabraknya.
+- **Jalan layang panjang ikut naik ke jalan cabang yang menempel di sampingnya**, tetapi tidak turun. Di Cawang jalan cabang tertahan 3,4 m lebih tinggi oleh persilangannya sendiri, dan dinding sampingnya turun sampai ke lajur paling dalam tol di bawahnya. Mobil autopilot tertahan di sana. Tes `lane walls` di peta jadi sekarang juga memeriksa dinding samping jalan dan simpangan, selebar mobil, jadi jumlahnya tidak bisa dibandingkan dengan sebelumnya: di potongan Cawang-Priok yang sama, peta lama 4 menjadi 10.
+
+## D86. Jalan cabang yang turun dari tol layang, dan persilangan semu
+
+Autopilot ke arah utara di tol layang Cawang-Priok tertahan setelah 115 m: jalan arteri di bawahnya naik 9 m dan menembus lajur tol. Rute yang diuji sebelumnya hanya ke arah selatan. `--other-way` memilih cabang lain di persimpangan, bukan arah yang berlawanan.
+
+- **Persilangan di bagian yang masih menempel pada jalan utama tidak mengangkat jalan cabang.** Tinggi bagian itu mengikuti jalan utama, jadi angkatannya tidak pernah cukup dan menumpuk sampai batas 14 m di sepanjang jembatannya. Jalan bawah tetap boleh digali.
+- **Jalan di lapisan OSM yang berbeda tidak lagi ditarik supaya setinggi**, juga kalau berdampingan. Jalan keluar yang turun ke arteri dulu ditahan setinggi tol, dan titik gabungnya ikut naik.
+- **Jembatan yang lebih tinggi dari perlunya turun lagi**, di putaran 12, 22, dan 32 dari perhitungan tinggi. Angkatannya ditambah di putaran awal, saat jalan di bawahnya masih tinggi, dan dulu tidak pernah dikurangi. Di selatan Cawang jalan cabang karena itu 4 m di atas tol di sebelahnya, lalu turun memotong lajur luar tol dengan tanjakan 24%. Putaran paling sedikit sekarang 45, dulu 25.
+- **Persilangan semu dilewati.** Kalau dua jalan bertemu di satu simpangan kurang dari 30 m dari tempat garisnya bersilangan, tidak ada yang lewat di atas. Di Flyover Pulo Brayan, Medan, jalan samping terangkat 15 m karenanya, dan sisanya hanya 0,6 m.
+- Dicoba dan dibuang: menghapus syarat jarak antartingkat di dekat titik gabung (`stack.rs`). Tingginya tidak berubah.
+- **Dinding samping simpangan dipendekkan jadi 1,1 m**, bukan 3,5 m, kalau 2 sampai 5,5 m di bawahnya ada lajur jalan lain. Di tol hampir tidak terasa. Di dalam kota dindingnya berdiri di lajur, antara lain di ujung terowongan Matraman.
+- **Jalan penghubung pendek melepas jalan yang lebih tinggi lebih awal.** Penghubung menyatu dengan dua jalan di kedua ujungnya. Kalau bagian yang menyatu memakan hampir seluruh panjangnya, sisa jaraknya harus dituruni dalam satu langkah (72% di bawah Cawang). Sekarang jarak yang tersisa cukup untuk 12%.
+- **Celah median dan penghubung sangat pendek mulai menanjak di atas aspal jalan utama** kalau ruang di antara kedua jalan tidak cukup untuk 20%.
+
+Jumlah cacat di potongan peta, dengan tes yang sama (26 Desember 2026): Cawang-Priok 47 menjadi 27, Tanjung Priok 21 menjadi 9, Kota 9 menjadi 5, Medan 3 menjadi 1, Rajabasa 4 menjadi 3. Delapan potongan lain tidak berubah.
+
+Tiga aturan terakhir baru terasa di dalam kota. Di potongan Cawang-Matraman dengan semua kelas jalan, dinding di lajur turun dari 17 menjadi 12. Jumlah cacat enam potongan lain yang dihitung ulang tidak berubah.
+
+## D87. Penghubung yang terlalu curam tidak dibuat, dan setiap cacat di lajur dilewati mobil
+
+Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan layang Jalan Gubernur Bastari, Palembang, semuanya gagal. OSM menyambung tanjakan jalan layang dengan jalan di sampingnya 80 m sebelum jembatan, saat tanjakan aslinya baru mulai. Tanjakan kita lebih panjang, jadi di titik itu sudah 3 m lebih tinggi. Penghubung 12 m itu menjadi tebing, dan dindingnya berdiri di lajur Jalan Lintas Timur.
+
+- **Penghubung yang harus naik lebih dari 25% di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
+- Dipertimbangkan: tanjakan yang lebih pendek dan curam, atau jembatan yang mulai rendah. Itu lebih mirip aslinya, tetapi mengubah semua jalan layang di semua peta.
+- **Uji baru:** `cargo run --release -p map-builder --example approaches` mencetak titik mulai di setiap lajur menuju sebuah tempat, dan `--drive-test --distance=250` menyetir melewatinya. Rute panjang hanya memilih satu cabang di tiap simpang, jadi tidak pernah melewati sebagian besar lajur di simpang susun.
+- Uji itu lalu menemukan sebab lain, yang juga dibetulkan:
+  - Penghubung yang menempel dulu di jalan yang lebih rendah hanya punya sisa panjangnya untuk naik. Batasnya 15%, dihitung dari sisa itu.
+  - Ruas yang lepas dari jalan induknya kembali ke tingginya sendiri dalam 45 m, walau bedanya 8 m. Sekarang paling curam rata-rata 6%, selama ruasnya cukup panjang.
+  - Dua jalan yang aspalnya masih bertumpuk tetap setinggi, juga kalau hanya satu yang ditandai jembatan, selama tidak ada persilangan dalam 200 m sesudahnya.
+  - Itu tidak berlaku untuk jalan samping yang di bawah jembatannya bertemu jalan lain, karena ia harus turun ke sana. Tanpa ini, jalan samping di Jalan Layang Untung Suropati, Bandar Lampung, ikut naik ke jembatannya.
+  - Pagar jembatan dibuka di lajur kalau bagian mana pun setinggi mobil. Dulu hanya kalau bedanya kurang dari 1 m.
+  - Dinding samping simpangan dipendekkan kalau ujung bawahnya kurang dari 4,5 m di atas jalan lain. Dulu ada batas atas 5,5 m, dan di Terowongan Karanglo, Malang, dindingnya menutup lajur terowongan.
+  - Permukaan simpang yang serong menjulur sampai ke atas jalan cabangnya sendiri. Di sana sekarang ia turun ke aspal itu. Di jalan nasional di Banjar, Jawa Barat, undakannya 0,4 m dan menggulingkan mobil.
+- Di Jakarta, dari 41 rute pendek yang macet atau keluar lajur tinggal 24. Yang tersisa ada di 8 tempat, dan di sana mobil bisa macet atau terguling. Sebagian besar jalan penghubung atau satu dari beberapa lajur.

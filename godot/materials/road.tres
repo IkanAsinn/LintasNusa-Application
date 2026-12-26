@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://shaders/road.gdshader" id="1"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/road_color.webp" id="2"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/road_detail.webp" id="3"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/terrain_color.webp" id="4"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/terrain_detail.webp" id="5"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/color_map = ExtResource("2")
+shader_parameter/detail_map = ExtResource("3")
+shader_parameter/ground_color_map = ExtResource("4")
+shader_parameter/ground_detail_map = ExtResource("5")

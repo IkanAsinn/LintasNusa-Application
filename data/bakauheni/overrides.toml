@@ -1,0 +1,42 @@
+# Jalan di dalam pelabuhan bertanda "service" di OSM dan biasanya tidak dibangun.
+# Yang di bawah ini membentuk jalan masuk dan keluar Dermaga 6. Yang masuk lewat
+# gerbang dari ujung tol atau dari Jalan Trans Sumatera, yang keluar lewat
+# "Akses Keluar Pelabuhan Bakauheni".
+
+[ways."576133891"]
+class = "secondary"
+note = "Gerbang pelabuhan"
+
+[ways."542833056"]
+class = "secondary"
+note = "Dari gerbang pelabuhan"
+
+[ways."285346786"]
+class = "secondary"
+note = "Jalan masuk pelabuhan"
+
+# Satu lajur, supaya yang datang dari Jalan Trans Sumatera dan bergabung di kiri
+# tetap bisa belok kanan ke pelataran.
+[ways."805577943"]
+class = "secondary"
+lanes = 1
+width_m = 5.5
+note = "Jalan masuk pelabuhan. Jumlah lajur dan lebar ini perkiraan"
+
+[ways."542929758"]
+class = "secondary"
+note = "Dari pelabuhan ke jalan keluar"
+
+# Mengikuti way 542929753, yang di peta berlanjut melewati pelataran.
+[[links]]
+name = "Pelabuhan Bakauheni"
+class = "secondary"
+width_m = 7.0
+points = [
+    2890155386,
+    5248796540,
+    { lat = -5.8723899, lon = 105.7516941 },
+    { lat = -5.8726329, lon = 105.7514515 },
+    { lat = -5.8728887, lon = 105.7511960 },
+]
+note = "Dari jalan masuk pelabuhan ke pelataran Dermaga 6"

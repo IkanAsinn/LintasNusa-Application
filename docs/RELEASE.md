@@ -1,0 +1,61 @@
+# Rilis
+
+Pemain mengunduh `LintasNusa-Setup-<versi>.exe` dari GitHub Releases dan menjalankannya. Alasan di balik bentuk ini ada di D79.
+
+## Yang didapat pemain
+
+| Pilihan | Isi | Unduhan tambahan |
+|---|---|---|
+| Lengkap | Game, Merak-Jakarta, Bakauheni-Bandar Lampung, Sitinjau Lauik, seluruh Jawa, seluruh Sumatera | Sekitar 8 GB, dilakukan installer |
+| Ringkas | Sama, tanpa kedua pulau penuh | Tidak ada |
+| Pilih sendiri | Jawa dan Sumatera bisa dipilih satu-satu | Sesuai pilihan |
+
+- Menjalankan installer lagi menambah peta yang belum ada. Pasang versi baru dengan cara yang sama. File peta yang sudah utuh tidak diunduh ulang.
+- Kalau unduhan gagal, installer menawarkan mencoba lagi. Kalau dibatalkan, pemasangan pertama dihapus bersih.
+- Pengaturan dan perjalanan yang tersimpan ada di `%APPDATA%\Godot\app_userdata`, dan tidak ikut terhapus saat game dilepas.
+- Installer belum ditandatangani, jadi Windows bisa menampilkan "Windows protected your PC". Pemain harus memilih "More info", lalu "Run anyway".
+
+## Membuat rilis
+
+Peta dulu, sekali saja, dan lagi kalau peta berubah. Nama tag harus sama dengan isi `tools/release/MAPS`:
+
+```bash
+git tag maps-1
+```
+
+```bash
+git push origin maps-1
+```
+
+Workflow **Maps** mengunduh OSM dan Copernicus terbaru, membangun kelima peta di mesin GitHub, mengemasnya, lalu menaruhnya di rilis `maps-1`. Baca langkah "Look for faults" di tiap peta: data OSM berubah tiap hari, jadi kesalahan baru bisa muncul. Kesalahan tidak menghentikan rilis.
+
+Setelah semua peta selesai, game:
+
+```bash
+git tag v0.1.0
+```
+
+```bash
+git push origin v0.1.0
+```
+
+Workflow **Installer** membangun game untuk Windows, membuat installer, memasangnya di Windows, menjalankan autopilot dengan game yang terpasang, melepasnya, lalu membuat rilis sebagai **draf**. Coba dulu installernya di komputer sungguhan, baru terbitkan draf itu di halaman Releases.
+
+Kalau format peta (`FORMAT_VERSION`) berubah, naikkan juga nomor di `tools/release/MAPS` dan buat peta baru. Game menolak peta dengan versi lain.
+
+## Uji coba tanpa rilis
+
+Workflow **Installer** juga berjalan saat file yang menyangkut rilis berubah di branch mana pun. Isinya hanya peta Sitinjau Lauik, dan unduhan Jawa dan Sumatera diganti peta yang sama dari server lokal. Hasilnya bisa diunduh di halaman workflow selama lima hari, tetapi pilih "Ringkas" saat mencobanya, karena server lokal itu tidak ada di komputer lain.
+
+## File
+
+| File | Guna |
+|---|---|
+| `.github/workflows/maps.yml` | Membangun dan menerbitkan peta |
+| `.github/workflows/installer.yml` | Membangun, menguji, dan menerbitkan installer |
+| `tools/release/installer.iss` | Skrip Inno Setup |
+| `tools/release/maps.py` | Daftar file peta, SHA-256, dan bagian unduhan installer |
+| `tools/release/try-installer.ps1` | Uji pasang, main, pasang ulang, dan lepas |
+| `tools/release/MAPS` | Rilis peta yang dipakai installer |
+| `tools/release/notes.md` | Teks halaman rilis |
+| `godot/export_presets.cfg` | Pengaturan ekspor Godot |

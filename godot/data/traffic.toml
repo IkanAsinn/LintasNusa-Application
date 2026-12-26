@@ -1,0 +1,151 @@
+# Other vehicles on the road. Everything here is an estimate, chosen for calm
+# but lively Indonesian roads. No traffic counts were used.
+
+# Vehicles around the player: none, quiet, normal, busy.
+counts = [0, 14, 28, 48]
+# Part of them on the road at 0, 1, 2 ... 23 o'clock.
+hours = [
+  0.25, 0.20, 0.18, 0.20, 0.35, 0.60, 0.95, 1.00, 0.90, 0.80, 0.80, 0.85,
+  0.85, 0.80, 0.80, 0.90, 1.00, 1.00, 0.90, 0.75, 0.65, 0.55, 0.45, 0.35,
+]
+appear_m = [260.0, 850.0]
+appear_in_view_m = 520.0
+vanish_m = 950.0
+long_min_width_m = 6.0
+
+# Pairs are the lowest and highest value among drivers.
+
+[bike]
+pace = [0.75, 1.10]
+top_speed_kmh = 85.0
+headway_s = [0.7, 1.3]
+standing_gap_m = 1.2
+acceleration = 2.0
+braking = 2.8
+cornering = 2.6
+place_m = [-1.0, -0.6]
+impatience_kmh = [6.0, 14.0]
+
+[car]
+pace = [0.85, 1.12]
+top_speed_kmh = 110.0
+headway_s = [1.0, 1.9]
+standing_gap_m = 2.0
+acceleration = 1.8
+braking = 2.4
+cornering = 2.2
+place_m = [-0.15, 0.15]
+impatience_kmh = [8.0, 18.0]
+
+[truck]
+pace = [0.70, 0.90]
+top_speed_kmh = 70.0
+headway_s = [1.5, 2.4]
+standing_gap_m = 2.5
+acceleration = 0.9
+braking = 1.8
+cornering = 1.3
+place_m = [-0.15, 0.0]
+impatience_kmh = [18.0, 30.0]
+
+[bus]
+pace = [0.90, 1.10]
+top_speed_kmh = 90.0
+headway_s = [1.2, 1.9]
+standing_gap_m = 2.5
+acceleration = 1.0
+braking = 1.9
+cornering = 1.5
+place_m = [-0.10, 0.05]
+impatience_kmh = [10.0, 20.0]
+
+# `load_kg` comes on top of the mass in the vehicle's own file.
+
+[[kinds]]
+id = "suzume_125"
+class = "bike"
+share = 42.0
+
+[[kinds]]
+id = "raiko_250rr"
+class = "bike"
+share = 4.0
+
+[[kinds]]
+id = "ryujin_1000rr"
+class = "bike"
+share = 0.6
+
+[[kinds]]
+id = "akari_7"
+class = "car"
+share = 14.0
+load_kg = 250.0
+
+[[kinds]]
+id = "tanuki_1500"
+class = "car"
+share = 7.0
+load_kg = 250.0
+
+[[kinds]]
+id = "kazeno"
+class = "car"
+share = 5.0
+load_kg = 150.0
+
+[[kinds]]
+id = "raizan"
+class = "car"
+share = 5.0
+load_kg = 200.0
+
+[[kinds]]
+id = "akatsuki_rs"
+class = "car"
+share = 3.0
+load_kg = 100.0
+
+[[kinds]]
+id = "hakobi"
+class = "car"
+share = 5.0
+load_kg = 700.0
+
+[[kinds]]
+id = "yamaneko_trail"
+class = "car"
+share = 1.0
+load_kg = 100.0
+
+[[kinds]]
+id = "emperion"
+class = "car"
+share = 0.8
+load_kg = 100.0
+
+[[kinds]]
+id = "ryusei_gt"
+class = "car"
+share = 0.5
+
+[[kinds]]
+id = "tenryu_liner"
+class = "bus"
+share = 4.0
+load_kg = 2000.0
+
+[[kinds]]
+id = "goriki_6"
+class = "truck"
+share = 9.0
+
+[[kinds]]
+id = "goriki_16"
+class = "truck"
+share = 5.0
+
+[[kinds]]
+id = "daitetsu_26"
+class = "truck"
+share = 4.0
