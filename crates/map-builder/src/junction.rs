@@ -479,6 +479,8 @@ pub fn fill_gaps(
     /// Beside the way the pavement may be this much higher or lower, where it
     /// leans to the side.
     const LEAN: f64 = 0.4;
+    /// More than this below the way, pavement is on its way to another level.
+    const KERB: f64 = 0.1;
     /// A slab has this many points across, the third of them on the way.
     const ACROSS: usize = 5;
     let nearby = Nearby::new(roads);
@@ -578,7 +580,7 @@ pub fn fill_gaps(
             })
             .collect();
         // Where only a wheel is beside the pavement, the way itself is right.
-        let narrow: Vec<bool> = (0..=last)
+        let mut narrow: Vec<bool> = (0..=last)
             .map(|i| {
                 let (p, up) = (points[i].plane(), points[i].up);
                 let wheel = |side: f64| {
@@ -588,6 +590,24 @@ pub fn fill_gaps(
                 bare[i] || (inner(i) && !(wheel(-1.0) && wheel(1.0)))
             })
             .collect();
+        // Beside a road that sinks away the slab begins, and ends, as long as
+        // that is level with it. Otherwise its edge is a step for the wheels.
+        let sinks: Vec<bool> = (0..=last)
+            .map(|i| {
+                let (p, up) = (points[i].plane(), points[i].up);
+                let below = |side: f64| {
+                    let by = side * (WHEELS + extra(i, side));
+                    pavement(p + across(i) * by, up, LEAN).is_some_and(|h| h < up - KERB)
+                };
+                inner(i) && (below(-1.0) || below(1.0))
+            })
+            .collect();
+        for i in 1..=last {
+            narrow[i] |= sinks[i] && narrow[i - 1];
+        }
+        for i in (0..last).rev() {
+            narrow[i] |= sinks[i] && narrow[i + 1];
+        }
         let mut heights: Vec<f64> = (0..=last)
             .map(|i| crossed[i].unwrap_or(points[i].up))
             .collect();
@@ -621,7 +641,11 @@ pub fn fill_gaps(
                     let mut up = heights[k];
                     [0.5, 1.0].map(|t| {
                         let p = at(k, side * t);
-                        up = pavement(p, up, LEAN).unwrap_or(up);
+                        let there = pavement(p, up, LEAN);
+                        // The wheels stay level, and the edge leans to what is
+                        // beside it, for those who drive there.
+                        let level = |h: &f64| t == 1.0 || *h > up - KERB;
+                        up = there.filter(level).unwrap_or(up);
                         (p, up)
                     })
                 };
@@ -1394,6 +1418,39 @@ mod tests {
             let p = end.pos + end.forward() * x;
             let paved = slabs.iter().any(|s| s.distance(p) < 0.01);
             assert!(paved, "a hole {x} m after the end, {half_width}");
+        }
+    }
+
+    /// A way keeps to the edge of its road, with one wheel on the next road,
+    /// which begins to go down there.
+    #[test]
+    fn a_slab_begins_before_the_road_beside_it_has_sunk() {
+        let width = crate::clear::tests::two_bridges(60.0, 0.0).1[0].stations[0].half_width;
+        let (net, mut roads) = crate::clear::tests::two_bridges(2.0 * width, 0.0);
+        for s in &mut roads[1].stations {
+            s.up -= 0.08 * (s.pos.x + 20.0).clamp(0.0, 60.0);
+        }
+        let edge = roads[0].start().y + width - 0.5;
+        let up = roads[0].stations[0].up;
+        let [from, to] = [-40.0, 60.0].map(|x| DVec2::new(x, edge));
+        let way = crate::clear::tests::connector(from, to, up);
+        let mut lanes = [way.clone(), way];
+        lanes[0].kind = LaneKind::Drive;
+        lanes[0].next = vec![1];
+        let slabs = fill_gaps(&net, &mut lanes, &roads, &[]);
+        let wheel = |k: i32| {
+            let p = DVec2::new(f64::from(k) * 0.25, edge + 0.8);
+            let n = roads[1].nearest_in(0..roads[1].intervals.len(), p);
+            let slabs = slabs.iter().filter(|s| s.distance(p) < 0.01);
+            slabs.fold(roads[1].surface(&n), |h, s| h.max(s.surface(p)))
+        };
+        for k in -140..220 {
+            let step = (wheel(k + 1) - wheel(k)).abs();
+            assert!(
+                step < 0.035,
+                "a step of {step:.2} m at {}",
+                f64::from(k) * 0.25
+            );
         }
     }
 

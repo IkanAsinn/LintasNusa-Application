@@ -771,3 +771,12 @@ Uji pendek di setiap lajur menemukan dua jalan nasional di Jawa yang tertutup di
 - Dipertimbangkan: aturan umum yang memindahkan atau membuang jalan yang bertumpuk. Itu mengubah semua peta, untuk dua tempat yang bisa ditulis di data.
 - Peta tanpa kedua override ini tidak berubah.
 - **Uji pendek memakai `--distance=500`.** Jaraknya dihitung dari awal potongan lajur, bukan dari titik mulai. Dengan 250 m mobil bisa berhenti sebelum tempat yang diuji, dan Wonokromo tidak pernah ketahuan.
+
+## D91. Pelat simpangan mulai saat jalan di sampingnya masih sama tinggi
+
+Rute 285 km di Jawa jatuh di Cawang, Jakarta. Lajur kiri menuju jalan layang Jalan D.I. Panjaitan lewat di tepi aspalnya, dengan satu roda di Jalan Cawang Underpass yang mulai turun. Pelat dari D89 baru mulai setelah jalan bawah itu 0,4 m lebih rendah, jadi roda kiri turun dulu lalu menabrak tepi pelat.
+
+- Pelat sekarang mulai, dan berakhir, selama aspal di samping lebih dari 0,1 m di bawah lajur. Bagian yang dilewati roda tetap rata. Tepi luarnya melandai ke aspal di samping, untuk mobil yang lewat di sana. Tanpa bagian landai itu muncul empat undakan baru di Merak.
+- **Jalan Cawang Underpass digambar satu lajur**, dengan lebar aspal tetap. Lajur keduanya lajur Transjakarta di OSM, dan mulut jalannya hanya punya tempat untuk satu lajur.
+- Dengan keduanya, uji 500 m di semua lajur Cawang lulus 14 dari 14. Dengan aturan saja 12, dengan override saja juga 12.
+- **Tiga way pendek ditinggalkan** lewat `leave_out`: putaran balik di Jalan Daan Mogot, Tangerang (peta Merak), penyeberangan 20 m ke Jalan Gubernur Bastari, Palembang, yang jalannya juga bisa dicapai 60 m sebelumnya, dan potongan buntu 71 m di dekat Yogyakarta. Dua yang pertama menutup rute, yang ketiga tidak bersambung ke mana pun.

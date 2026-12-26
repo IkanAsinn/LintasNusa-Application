@@ -46,3 +46,9 @@ points = [
     { lat = -5.8728887, lon = 105.7511960 },
 ]
 note = "Dari jalan masuk pelabuhan ke pelataran Dermaga 6"
+
+# Penyeberangan 20 m yang harus naik 3,5 m. Jalan yang sama juga bisa dicapai
+# lewat way 596785924, 60 m sebelumnya.
+[ways."829062791"]
+leave_out = true
+note = "Dari Jalan Lintas Timur ke Jalan Gubernur Bastari, Palembang"

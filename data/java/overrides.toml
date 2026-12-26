@@ -271,3 +271,25 @@ class = "trunk_link"
 lanes = 2
 width_m = 7.0
 note = "Jalan Wonokromo di samping jalan layang. Jumlah lajur dan lebar ini nilai baku jalan nasional"
+
+# Lajur kanan Jalan Cawang Underpass adalah lajur Transjakarta (psv:lanes di OSM).
+# Mulut jalan bawah ini hanya punya tempat untuk satu lajur di samping jalan layang
+# Jalan D.I. Panjaitan. Lebar aspalnya tetap.
+[ways."1331515345"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+[ways."98425818"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+# Dua way pendek, 71 m, yang tidak bersambung ke jalan lain di peta ini.
+[ways."1536605406"]
+leave_out = true
+note = "Potongan buntu di dekat Yogyakarta"
+
+[ways."1536605407"]
+leave_out = true
+note = "Potongan buntu di dekat Yogyakarta"

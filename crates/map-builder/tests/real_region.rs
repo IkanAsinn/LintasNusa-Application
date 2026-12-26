@@ -151,9 +151,9 @@ checks!(
 // Lane walls are ramps that leave a viaduct while still beside it.
 const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 33),
-    ("lane bumps", 18),
-    ("lane ground", 10),
-    ("lane walls", 12),
+    ("lane bumps", 17),
+    ("lane ground", 7),
+    ("lane walls", 10),
     ("roadside", 13),
     ("village", 17),
 ];

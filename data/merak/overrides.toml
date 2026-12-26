@@ -119,3 +119,22 @@ note = "Sambungan pendek ke jalan masuk tol Balaraja Barat"
 [ways."453477943"]
 leave_out = true
 note = "Tanjakan dari Jalan Yos Sudarso, Kelapa Gading"
+
+# Lajur kanan Jalan Cawang Underpass adalah lajur Transjakarta (psv:lanes di OSM).
+# Mulut jalan bawah ini hanya punya tempat untuk satu lajur di samping jalan layang
+# Jalan D.I. Panjaitan. Lebar aspalnya tetap.
+[ways."1331515345"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+[ways."98425818"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+# Putaran balik kecil di tengah jalan penghubung 60 m. Dengan simpangan ini jalan
+# penghubungnya terbagi dua dan tidak sempat naik 2,8 m ke Jalan Daan Mogot.
+[ways."1203874238"]
+leave_out = true
+note = "Putaran balik di Jalan Daan Mogot, Tangerang"
