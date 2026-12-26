@@ -462,6 +462,12 @@ fn settle_roads(
         }
         for o in &mut overpasses {
             let missing = CLEARANCE - o.clearance(&roads);
+            // What was needed while the road below was still higher.
+            if EASE_ROUNDS.contains(&round) && missing < -SPARE && o.lift > 0.0 {
+                o.lift = (o.lift + missing + SPARE).max(0.0);
+                moved = moved.max(-missing);
+                continue;
+            }
             if missing > 0.0 {
                 if o.dug && o.depth < DEEPEST {
                     o.depth = (o.depth + missing * 1.1).min(DEEPEST);
@@ -647,7 +653,11 @@ fn level_turn(road: &Road, heights: &mut [f64], attrs: &[WayAttrs]) {
 }
 
 /// Rounds for roads beside each other to agree on a height.
-const LEAST_ROUNDS: usize = 25;
+const LEAST_ROUNDS: usize = 45;
+/// In these rounds bridges that are higher than they have to be come down.
+const EASE_ROUNDS: [usize; 3] = [12, 22, 32];
+/// This much more room than needed is left alone.
+const SPARE: f64 = 0.2;
 
 /// Roads beside each other are not moved further than this from the ground.
 const FURTHEST_PULL: f64 = 15.0;

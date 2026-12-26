@@ -717,5 +717,9 @@ Autopilot ke arah utara di tol layang Cawang-Priok tertahan setelah 115 m: jalan
 
 - **Persilangan di bagian yang masih menempel pada jalan utama tidak mengangkat jalan cabang.** Tinggi bagian itu mengikuti jalan utama, jadi angkatannya tidak pernah cukup dan menumpuk sampai batas 14 m di sepanjang jembatannya. Jalan bawah tetap boleh digali.
 - **Jalan di lapisan OSM yang berbeda tidak lagi ditarik supaya setinggi**, juga kalau berdampingan. Jalan keluar yang turun ke arteri dulu ditahan setinggi tol, dan titik gabungnya ikut naik.
+- **Jembatan yang lebih tinggi dari perlunya turun lagi**, di putaran 12, 22, dan 32 dari perhitungan tinggi. Angkatannya ditambah di putaran awal, saat jalan di bawahnya masih tinggi, dan dulu tidak pernah dikurangi. Di selatan Cawang jalan cabang karena itu 4 m di atas tol di sebelahnya, lalu turun memotong lajur luar tol dengan tanjakan 24%. Putaran paling sedikit sekarang 45, dulu 25.
 - **Persilangan semu dilewati.** Kalau dua jalan bertemu di satu simpangan kurang dari 30 m dari tempat garisnya bersilangan, tidak ada yang lewat di atas. Di Flyover Pulo Brayan, Medan, jalan samping terangkat 15 m karenanya, dan sisanya hanya 0,6 m.
 - Dicoba dan dibuang: menghapus syarat jarak antartingkat di dekat titik gabung (`stack.rs`). Tingginya tidak berubah.
+- Dicoba dan dibuang: memendekkan dinding samping simpangan di atas jalan lain. Hanya satu dinding yang hilang.
+
+Jumlah cacat di potongan peta, dengan tes yang sama (26 Desember 2026): Cawang-Priok 47 menjadi 27, Tanjung Priok 21 menjadi 9, Kota 9 menjadi 5, Medan 3 menjadi 1, Rajabasa 4 menjadi 3. Delapan potongan lain tidak berubah.
