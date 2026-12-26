@@ -154,15 +154,15 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 
 ## Hasil ukur Milestone 6, seluruh Jawa
 
-Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Dibangun ulang dan diukur 25 Desember 2026 di container 4 inti tanpa GPU, setelah D83.
+Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Dibangun ulang dan diukur 26 Desember 2026 di container 4 inti tanpa GPU, setelah D85.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Isi | 68.466 chunk, 3,0 GB. 6.154.713 bangunan dari peta, 900 SPBU, 366 persimpangan berlampu, 16.820 rambu, 603 arah gerbang tol | `report.txt` |
+| Isi | 68.466 chunk, 3,1 GB. 6.154.836 bangunan dari peta, 900 SPBU, 366 persimpangan berlampu, 16.830 rambu, 603 arah gerbang tol | `report.txt` |
 | Garis jalan terhadap OSM | 13.208,3 km (tiap arah dihitung sendiri bila terpisah di OSM), termasuk pesisir selatan (D81). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,27 m, terbesar 24,97 m. Tidak dibuat: 0,5%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
-| Tempat yang salah | 145 setelah D83. Sebelumnya 188 setelah D77, dan 390 sebelum D72, D74, dan D75. 10 di antaranya dihitung sebagai tanah di bawah lajur, karena aspal miring atau berundak di simpang | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 9 dari 10 rute selesai: Cisumdawu ke timur 65,7 km, Jakarta 0,4 km, Karawang 18,7 km, Porong 3,3 km, Probolinggo 45,9 km, Nganjuk 66,9 km, Tegal 112,7 km, Kutoarjo 90,5 km, Semarang 76,5 km. Penyimpangan terbesar dari tengah lajur 1,31 m, di rute Tegal. Cisumdawu ke barat (23,8 km) sampai di ujung tetapi keluar lajur 3,6 m di gerbang tol | `--drive-test` headless, `--start` di tiap kota |
-| Lama build | 40 menit, saat banyak tes berjalan bersamaan. RAM puncak 7.504 MB | Build release |
+| Tempat yang salah | 157 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 145 setelah D83, 188 setelah D77, dan 390 sebelum D72, D74, dan D75. 12 di antaranya dihitung sebagai tanah di bawah lajur, karena aspal miring atau berundak di simpang | Sama. Jumlah ini jadi batas atas tes |
+| Autopilot | 20 dari 20 rute selesai, 1.222 km: Depok 278,6 dan 37,8 km, Tegal 112,7 km, Kulon Progo 96,0 dan 59,1 km, Tulungagung 94,7 km, Bantul 90,4 km, Karawang 78,6 km, Semarang 76,5 km, Nganjuk 66,9 km, Cisumdawu 65,7 dan 23,8 km, Probolinggo 45,9 km, Jakarta 15,4, 20,0, dan 34,1 km, Malang selatan 22,5 km, Porong 3,3 km, dan dua rute pendek di Gombong. Penyimpangan terbesar dari tengah lajur 1,68 m, di Kulon Progo pada 13 km/jam. Sebelumnya 9 dari 10 | `--drive-test` headless, `--start` di tiap tempat |
+| Lama build | 43 menit, saat banyak tes berjalan bersamaan. RAM puncak 7.477 MB | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
 **Belum diukur:** fps pada GPU sungguhan. Kota lain dan simpang susun di dalam Jakarta tidak dicoba satu per satu.
@@ -265,7 +265,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 13 tempat, di peta Merak-Jakarta 194, di peta Jawa 145, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 13 tempat, di peta Merak-Jakarta 194, di peta Jawa 157, dan di peta Sumatera 62. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
 - Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
