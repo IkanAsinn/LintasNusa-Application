@@ -744,3 +744,11 @@ Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan l
   - Dinding samping simpangan dipendekkan kalau ujung bawahnya kurang dari 4,5 m di atas jalan lain. Dulu ada batas atas 5,5 m, dan di Terowongan Karanglo, Malang, dindingnya menutup lajur terowongan.
   - Permukaan simpang yang serong menjulur sampai ke atas jalan cabangnya sendiri. Di sana sekarang ia turun ke aspal itu. Di jalan nasional di Banjar, Jawa Barat, undakannya 0,4 m dan menggulingkan mobil.
 - Di Jakarta, dari 41 rute pendek yang macet atau keluar lajur tinggal 24. Yang tersisa ada di 8 tempat, dan di sana mobil bisa macet atau terguling. Sebagian besar jalan penghubung atau satu dari beberapa lajur.
+
+## D88. Jalan keluar Pelabuhan Merak lewat bawah, dan pelabuhan diperiksa di setiap peta
+
+Sejak jalan yang tertutup untuk mobil tidak dibuat, jalan keluar pelabuhan Merak putus 0,2 km dari pelataran. Dua ruas jembatan di ujungnya (way 809152639 dan 423536138) bertanda `motor_vehicle=no` di OSM. Tesnya ada dan gagal, tetapi tidak ikut dijalankan: namanya tidak berawalan nama wilayah, dan yang dijalankan hanya tes per wilayah, juga di `maps.yml`.
+
+- **Mobil keluar lewat jalan di bawah jembatan itu**, seperti di OSM (way 809152640). Sambungan terakhirnya buatan: way 663160576 dan 663160575 bertemu jalan utama dengan belokan 120 derajat, dan autopilot melenceng 1,6 sampai 2,1 m di sana. Sambungan ini beberapa meter di sebelahnya, dan menyilang jalan masuk di satu simpangan. Jadi sekarang ada lima jalan buatan di Merak, bukan empat (D45).
+- Dipertimbangkan: membuka lagi jembatannya dengan override. OSM jelas menutupnya untuk mobil.
+- **Tes pelabuhan sekarang bagian dari pemeriksaan setiap peta** (`its_port_can_be_used`), jadi `java` dan `sumatra` ikut diperiksa, dan GitHub menjalankannya sebelum peta dirilis.

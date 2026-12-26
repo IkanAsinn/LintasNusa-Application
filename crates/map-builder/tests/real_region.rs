@@ -112,6 +112,12 @@ macro_rules! checks {
             fn roads_lie_where_the_map_has_them() {
                 check_against_source(stringify!($name), &$osm, $cut);
             }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn its_port_can_be_used() {
+                check_port(stringify!($name));
+            }
         }
     };
 }
@@ -173,7 +179,7 @@ const SUMATRA: [(&str, usize); 7] = [
     ("clearance", 35),
     ("lane bumps", 3),
     ("lane buried", 1),
-    ("lane ground", 2),
+    ("lane ground", 1),
     ("lane walls", 2),
     ("roadside", 2),
     ("village", 1),
@@ -196,95 +202,86 @@ checks!(
 );
 checks!(sitinjau, ["west_sumatra.osm.pbf"], 3.0, 0.05, []);
 
-/// Both ferry ports, with the land some kilometres around them.
-fn harbours() -> [Region; 2] {
-    ["bakauheni", "merak"].map(|name| {
-        let manifest = read_manifest(&map_dir(name)).expect("build the map first");
-        let port = &manifest.ports[0];
-        let at = ChunkId::containing(manifest.island, DVec2::new(port.east, port.north));
-        let near = |i: ChunkId| (i.x - at.x).abs().max((i.y - at.y).abs()) <= 25;
-        window(name, &chunks_of(name), near)
-    })
+/// The ferry port of a map, with the land some kilometres around it.
+fn harbour(name: &str) -> Option<Region> {
+    let manifest = read_manifest(&map_dir(name)).expect("build the map first");
+    let port = manifest.ports.first()?;
+    let at = ChunkId::containing(manifest.island, DVec2::new(port.east, port.north));
+    let near = |i: ChunkId| (i.x - at.x).abs().max((i.y - at.y).abs()) <= 25;
+    Some(window(name, &chunks_of(name), near))
 }
 
-#[test]
-#[ignore = "needs the raw data"]
-fn yards_fit_into_the_real_ports() {
-    for region in &harbours() {
-        check_yard_ground(region);
-        check_basin(region);
-        check_yard_road(region);
-        check_yard_buildings(region);
-        check_yard_gaps(region);
-    }
-}
+/// The yard fits into the real port, and lanes lead from it far away and back.
+fn check_port(name: &str) {
+    let Some(region) = &harbour(name) else {
+        return;
+    };
+    check_yard_ground(region);
+    check_basin(region);
+    check_yard_road(region);
+    check_yard_buildings(region);
+    check_yard_gaps(region);
 
-/// From the yard far away and back again, with lanes only.
-#[test]
-#[ignore = "needs the raw data"]
-fn lanes_lead_into_the_yards_and_out_of_them() {
-    for region in &harbours() {
-        let port = port(region);
-        // Ends of all lanes, as seen from the port, and what follows on them.
-        let mut lanes: HashMap<LaneRef, ([DVec2; 2], Vec<LaneRef>)> = HashMap::new();
-        for (id, chunk) in &region.chunks {
-            for lane in &chunk.lanes {
-                let key = LaneRef {
-                    chunk: (id.x, id.y),
-                    lane: lane.lane,
-                    piece: lane.piece,
-                };
-                let ends = [0, lane.points.len() - 1]
-                    .map(|i| local(port, lane.points[i].to_world(id.origin()).plane()));
-                lanes.insert(key, (ends, lane.next.clone()));
-            }
+    let port = port(region);
+    // Ends of all lanes, as seen from the port, and what follows on them.
+    let mut lanes: HashMap<LaneRef, ([DVec2; 2], Vec<LaneRef>)> = HashMap::new();
+    for (id, chunk) in &region.chunks {
+        for lane in &chunk.lanes {
+            let key = LaneRef {
+                chunk: (id.x, id.y),
+                lane: lane.lane,
+                piece: lane.piece,
+            };
+            let ends = [0, lane.points.len() - 1]
+                .map(|i| local(port, lane.points[i].to_world(id.origin()).plane()));
+            lanes.insert(key, (ends, lane.next.clone()));
         }
-        let gate = |p: DVec2| p.distance(DVec2::new(0.0, -150.0)) < 4.0;
-        let find = |end: usize| {
-            let mut found = lanes.iter().filter(|(_, l)| gate(l.0[end]));
-            *found.next().expect("a lane at the yard").0
-        };
-        // Far away they lead out of the window.
-        let after = |l: LaneRef| {
-            let next = lanes[&l].1.iter().copied();
-            next.filter(|n| lanes.contains_key(n)).collect::<Vec<_>>()
-        };
-        let mut before: HashMap<LaneRef, Vec<LaneRef>> = HashMap::new();
-        for (key, lane) in &lanes {
-            for next in &lane.1 {
-                before.entry(*next).or_default().push(*key);
-            }
-        }
-        let reach = |from: LaneRef, next: &dyn Fn(LaneRef) -> Vec<LaneRef>| {
-            let (mut seen, mut open) = (HashSet::from([from]), vec![from]);
-            while let Some(lane) = open.pop() {
-                open.extend(next(lane).into_iter().filter(|&n| seen.insert(n)));
-            }
-            seen
-        };
-        let out = reach(find(0), &|l| after(l));
-        let back = reach(find(1), &|l| before.get(&l).cloned().unwrap_or_default());
-        let furthest = |set: &mut dyn Iterator<Item = &LaneRef>| {
-            set.map(|l| lanes[l].0[0].length()).fold(0.0, f64::max) / 1000.0
-        };
-        let [away, home, round] = [
-            furthest(&mut out.iter()),
-            furthest(&mut back.iter()),
-            furthest(&mut out.intersection(&back)),
-        ];
-        println!(
-            "{}: {away:.1} km out, {home:.1} km in, {round:.1} km and back",
-            port.name
-        );
-        assert!(round > 3.0);
     }
+    let gate = |p: DVec2| p.distance(DVec2::new(0.0, -150.0)) < 4.0;
+    let find = |end: usize| {
+        let mut found = lanes.iter().filter(|(_, l)| gate(l.0[end]));
+        *found.next().expect("a lane at the yard").0
+    };
+    // Far away they lead out of the window.
+    let after = |l: LaneRef| {
+        let next = lanes[&l].1.iter().copied();
+        next.filter(|n| lanes.contains_key(n)).collect::<Vec<_>>()
+    };
+    let mut before: HashMap<LaneRef, Vec<LaneRef>> = HashMap::new();
+    for (key, lane) in &lanes {
+        for next in &lane.1 {
+            before.entry(*next).or_default().push(*key);
+        }
+    }
+    let reach = |from: LaneRef, next: &dyn Fn(LaneRef) -> Vec<LaneRef>| {
+        let (mut seen, mut open) = (HashSet::from([from]), vec![from]);
+        while let Some(lane) = open.pop() {
+            open.extend(next(lane).into_iter().filter(|&n| seen.insert(n)));
+        }
+        seen
+    };
+    let out = reach(find(0), &|l| after(l));
+    let back = reach(find(1), &|l| before.get(&l).cloned().unwrap_or_default());
+    let furthest = |set: &mut dyn Iterator<Item = &LaneRef>| {
+        set.map(|l| lanes[l].0[0].length()).fold(0.0, f64::max) / 1000.0
+    };
+    let [away, home, round] = [
+        furthest(&mut out.iter()),
+        furthest(&mut back.iter()),
+        furthest(&mut out.intersection(&back)),
+    ];
+    println!(
+        "{}: {away:.1} km out, {home:.1} km in, {round:.1} km and back",
+        port.name
+    );
+    assert!(round > 3.0);
 }
 
 /// Along the whole way of the ferry, in both directions.
 #[test]
 #[ignore = "needs the raw data"]
 fn the_ferry_keeps_clear_of_land() {
-    let [west, east] = &harbours();
+    let [west, east] = &["bakauheni", "merak"].map(|n| harbour(n).expect("a port"));
     // Both coasts of the strait.
     let corner = |lat, lon| geo::LatLon { lat, lon };
     let wanted = pbf::Wanted {
