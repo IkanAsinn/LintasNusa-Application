@@ -131,9 +131,9 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Lane walls are ramps that leave a viaduct while still beside it.
 const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 33),
-    ("lane bumps", 20),
+    ("lane bumps", 19),
     ("lane ground", 10),
-    ("lane walls", 13),
+    ("lane walls", 12),
     ("roadside", 13),
     ("village", 17),
 ];

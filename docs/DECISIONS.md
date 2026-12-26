@@ -739,7 +739,7 @@ Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan l
   - Penghubung yang menempel dulu di jalan yang lebih rendah hanya punya sisa panjangnya untuk naik. Batasnya 15%, dihitung dari sisa itu.
   - Ruas yang lepas dari jalan induknya kembali ke tingginya sendiri dalam 45 m, walau bedanya 8 m. Sekarang paling curam rata-rata 6%, selama ruasnya cukup panjang.
   - Dua jalan yang aspalnya masih bertumpuk tetap setinggi, juga kalau hanya satu yang ditandai jembatan, selama tidak ada persilangan dalam 200 m sesudahnya.
-  - Itu tidak berlaku untuk jalan samping yang di bawah jembatannya bertemu jalan lain, karena ia harus turun ke sana. Tanpa ini, jalan samping di Jalan Layang Untung Suropati, Bandar Lampung, ikut naik ke jembatannya.
+  - Itu tidak berlaku untuk jalan samping yang di bawah jembatannya bertemu jalan lain, karena ia harus turun ke sana. Tanpa ini, jalan samping di Jalan Layang Untung Suropati, Bandar Lampung, ikut naik ke jembatannya. Syaratnya, jembatannya mulai kurang dari 45 m sesudah simpangnya. Di Sudirman dan Manggarai, Jakarta, ia baru mulai 66 m sesudahnya, jadi kedua jalan berbagi satu tanjakan, dan tanpa syarat itu dinding tanjakannya menutup jalan samping.
   - Pagar jembatan dibuka di lajur kalau bagian mana pun setinggi mobil. Dulu hanya kalau bedanya kurang dari 1 m.
   - Dinding samping simpangan dipendekkan kalau ujung bawahnya kurang dari 4,5 m di atas jalan lain. Dulu ada batas atas 5,5 m, dan di Terowongan Karanglo, Malang, dindingnya menutup lajur terowongan.
   - Permukaan simpang yang serong menjulur sampai ke atas jalan cabangnya sendiri. Di sana sekarang ia turun ke aspal itu. Di jalan nasional di Banjar, Jawa Barat, undakannya 0,4 m dan menggulingkan mobil.
