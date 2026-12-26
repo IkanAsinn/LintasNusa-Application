@@ -493,6 +493,9 @@ fn settle_roads(
                 let gap = s.height(&roads) - up;
                 let followed = up - roads[c].ground[s.station];
                 *pull = pull_on(*pull + s.pull * gap, followed);
+                if s.only_up {
+                    *pull = pull.max(0.0);
+                }
             }
         }
         if moved < 1e-3 && round >= LEAST_ROUNDS {
@@ -658,6 +661,8 @@ struct Companion {
     t: f64,
     /// How much of the difference in height this road gives up per round.
     pull: f64,
+    /// A viaduct comes up to a ramp beside it, but does not go down to it.
+    only_up: bool,
 }
 
 impl Companion {
@@ -828,6 +833,7 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
     const CROSSING: f64 = 250.0;
     // Which of three levels every station is on.
     let mut flyover: Vec<Vec<i8>> = roads.iter().map(|r| vec![0; r.stations.len()]).collect();
+    let mut viaducts: Vec<Vec<[usize; 2]>> = vec![Vec::new(); roads.len()];
     for lift in lifts {
         if lift.dug {
             let stations = &roads[lift.lower].stations;
@@ -838,6 +844,9 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                 }
             }
             continue;
+        }
+        if lift.is_long(&roads[lift.upper]) {
+            viaducts[lift.upper].push(lift.deck);
         }
         let stations = &roads[lift.upper].stations;
         let [first, last] = lift.deck.map(|i| stations[i].along);
@@ -893,7 +902,10 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                 let gap = n.distance - o.half_width - s.half_width;
                 let weight = ((none - gap) / (none - full)).clamp(0.0, 1.0);
                 let rank = |a: &WayAttrs| (a.link, a.class as u8);
+                let above = rank(own) < rank(theirs);
+                let on_viaduct = || viaducts[c].iter().any(|d| (d[0]..=d[1]).contains(&i));
                 let share = match rank(own).cmp(&rank(theirs)) {
+                    std::cmp::Ordering::Less if on_viaduct() => 0.4,
                     std::cmp::Ordering::Less => 0.0,
                     std::cmp::Ordering::Equal => 0.4,
                     std::cmp::Ordering::Greater => 0.8,
@@ -904,6 +916,7 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                     interval: k,
                     t: n.t,
                     pull: weight * share,
+                    only_up: above,
                 };
                 Some((gap, found))
             })
@@ -917,6 +930,7 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
             interval: 0,
             t: 0.0,
             pull: 0.0,
+            only_up: false,
         })
     })
 }
@@ -1893,6 +1907,58 @@ mod tests {
         for x in [1500.0, 3000.0, 4500.0] {
             assert!((height(x) - VIADUCT).abs() < 0.5, "{} at {x}", height(x));
         }
+    }
+
+    /// Its ramp may be held up by something else. If it stayed below, the edge of
+    /// the ramp would hang over its lanes.
+    #[test]
+    fn a_long_viaduct_comes_up_to_its_ramp() {
+        let main_gives_way = |length: f64| {
+            let projection = Island::Java.projection();
+            let mut osm = OsmData::default();
+            let ways = [
+                ("motorway", "yes", [(-length, 0.0), (length, 0.0)]),
+                ("motorway_link", "yes", [(-200.0, -13.0), (200.0, -13.0)]),
+                ("primary", "no", [(0.0, -300.0), (0.0, 300.0)]),
+            ];
+            for (id, (class, bridge, line)) in (1..).zip(ways) {
+                let nodes = [10 * id, 10 * id + 1];
+                for (node, (x, y)) in nodes.into_iter().zip(line) {
+                    osm.nodes.insert(node, projection.inverse(DVec2::new(x, y)));
+                }
+                let layer = if bridge == "yes" { "1" } else { "0" };
+                let tags = [("highway", class), ("bridge", bridge), ("layer", layer)];
+                let oneway = [("oneway", if bridge == "yes" { "yes" } else { "no" })];
+                let tags = tags.into_iter().chain(oneway);
+                osm.ways.push(Way {
+                    id,
+                    nodes: nodes.to_vec(),
+                    tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                });
+            }
+            let defaults = RoadDefaults::load(None).unwrap();
+            let (none, all) = (Overrides::default(), Selection::default());
+            let net = build_network(&osm, &projection, &defaults, &none, &all).unwrap();
+            let far = DVec2::new(length + 100.0, 400.0);
+            let field = HeightField::from_fn(-far, far, 0, |_| Some(20.0));
+            let (roads, _) = build_roads(&net, &field, &[]);
+            let lifts: Vec<Lift> = net
+                .crossings
+                .iter()
+                .map(|c| Lift::new(c, &roads, &net.attrs))
+                .collect();
+            assert_eq!(lifts.len(), 2);
+            let found = find_companions(&roads, &net.attrs, &lifts);
+            let main = (0..roads.len()).max_by(|&a, &b| {
+                let long = |c: usize| roads[c].length();
+                long(a).total_cmp(&long(b))
+            });
+            let list = &found[main.unwrap()];
+            let pulls = list.iter().filter(|c| c.pull > 0.0);
+            pulls.inspect(|c| assert!(c.only_up)).count() > 0
+        };
+        assert!(main_gives_way(900.0));
+        assert!(!main_gives_way(400.0), "a short bridge is straight");
     }
 
     /// A long road that turns three times to the right and then crosses itself.

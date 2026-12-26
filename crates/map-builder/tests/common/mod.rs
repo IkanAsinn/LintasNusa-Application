@@ -451,16 +451,27 @@ pub fn check_lane_buried(r: &Region) {
     assert!(buried.is_empty(), "{buried:#?}");
 }
 
-/// No railing or guard rail stands across a lane.
+/// No railing, guard rail, or side of another road stands across a lane or
+/// where a car in its middle would touch it.
 pub fn check_lane_walls(r: &Region) {
+    /// Half a car, without its mirrors.
+    const HALF_CAR: f64 = 0.9;
     const CELL: f64 = 8.0;
     let cell = |p: DVec3| ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64);
     let mut cells: HashMap<(i64, i64), Vec<[DVec3; 3]>> = HashMap::new();
     let mut walls = 0;
     for (id, chunk) in r.all() {
         let sides = chunk.roads.iter().map(bridge_sides_mesh);
-        for mesh in sides.chain([rail_walls(&chunk.rails)]) {
+        let rails = sides.chain([rail_walls(&chunk.rails)]);
+        let roads = chunk.roads.iter().map(road_mesh);
+        let roads = roads.chain(chunk.junctions.iter().map(junction_mesh));
+        let meshes = rails.map(|m| (m, false)).chain(roads.map(|m| (m, true)));
+        for (mesh, only_upright) in meshes {
             for t in mesh.triangles() {
+                let n = (t[1] - t[0]).cross(t[2] - t[0]);
+                if only_upright && n.y.abs() > 0.2 * n.length() {
+                    continue;
+                }
                 let t = t.map(|p| {
                     let p = geo::WorldPos::from_local(p, id.origin());
                     DVec3::new(p.east, p.north, p.up)
@@ -496,15 +507,26 @@ pub fn check_lane_walls(r: &Region) {
                 .map(|p| DVec3::new(p.east, p.north, p.up + 0.5))
                 .collect();
             for w in line.windows(2) {
-                let near = [w[0], w[1]].map(cell);
-                let near = near.iter().filter_map(|c| cells.get(c)).flatten();
-                if near.into_iter().any(|t| crosses(w[0], w[1], t)) {
+                let ahead = (w[1] - w[0]).truncate().normalize_or_zero();
+                let right = DVec3::new(ahead.y, -ahead.x, 0.0) * HALF_CAR;
+                let touches = |a: DVec3, b: DVec3| {
+                    let near = [a, b].map(cell);
+                    let mut near = near.iter().filter_map(|c| cells.get(c)).flatten();
+                    near.any(|t| crosses(a, b, t))
+                };
+                let [left, right] = [-right, right];
+                if touches(w[0], w[1]) {
                     hit.push((1.0, w[0].truncate()));
+                } else if touches(w[0] + left, w[1] + left)
+                    || touches(w[0] + right, w[1] + right)
+                    || touches(w[0] + left, w[0] + right)
+                {
+                    hit.push((HALF_CAR, w[0].truncate()));
                 }
             }
         }
     }
-    println!("{walls} pieces of railing, {} across a lane", hit.len());
+    println!("{walls} pieces of wall, {} across a lane", hit.len());
     let hit = places(r, hit);
     assert!(hit.is_empty(), "{hit:#?}");
 }
