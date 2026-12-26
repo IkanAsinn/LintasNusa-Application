@@ -292,6 +292,14 @@ impl Road {
         interval >= self.drawn[0] && interval < self.drawn[1]
     }
 
+    /// Whether a station still lies on the main road that one of the ends joins.
+    /// It has its height from there, so raising this road does nothing for it.
+    fn is_merged(&self, station: usize) -> bool {
+        let last = self.stations.len() - 1;
+        let mut ends = self.merges.iter().zip([station, last - station]);
+        ends.any(|(m, k)| m.is_some_and(|m| k <= m.parts))
+    }
+
     pub fn attrs<'a>(&self, interval: usize, attrs: &'a [WayAttrs]) -> &'a WayAttrs {
         &attrs[self.intervals[interval].0]
     }
@@ -458,6 +466,9 @@ fn settle_roads(
                 if o.dug && o.depth < DEEPEST {
                     o.depth = (o.depth + missing * 1.1).min(DEEPEST);
                     moved = moved.max(missing);
+                    continue;
+                }
+                if roads[o.upper].is_merged(o.station[0]) {
                     continue;
                 }
                 if o.lift < HIGHEST_LIFT {
@@ -900,6 +911,11 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                 let family = own.oneway != 0 && theirs.oneway != 0;
                 let [full, none] = if family { [7.0, 18.0] } else { [1.0, 5.0] };
                 let gap = n.distance - o.half_width - s.half_width;
+                // One passes below the other, or comes down to the ground beside it.
+                let apart = gap < 0.0 || own.bridge != theirs.bridge;
+                if own.layer != theirs.layer && apart {
+                    return None;
+                }
                 let weight = ((none - gap) / (none - full)).clamp(0.0, 1.0);
                 let rank = |a: &WayAttrs| (a.link, a.class as u8);
                 let above = rank(own) < rank(theirs);
