@@ -20,7 +20,7 @@ const LEAST_STRETCH: usize = 3;
 const TIGHTEST_TURN: f64 = 7.0;
 /// Nobody turns into a road that leads nearly back with a smaller radius.
 const TIGHTEST_BACK: f64 = 3.8;
-/// Rank of a way through a junction that is sharper than that.
+/// Rank of a way through a junction that is sharper than that, or a detour.
 const SHARP: u8 = 2;
 /// The lanes of a ring end this many stations before and after its seam.
 const SEAM: usize = 2;
@@ -169,10 +169,28 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                 });
             }
         }
-        breaks.sort_by_key(|b| b.low);
-
         let mut start = road.drawn[0];
         let mut stop = road.drawn[1];
+        // Between such a change and a junction at the end of the road no lane may
+        // fit. Then the next one reaches the junction, where traffic goes its way.
+        let mut end_ways = [0i8; 2];
+        breaks.retain(|b| {
+            let Joint::Change(_, i) = b.joint else {
+                return true;
+            };
+            let near = [
+                !road.closed && b.low <= start,
+                !road.closed && b.high >= stop,
+            ];
+            for end in (0..2).filter(|&end| near[end]) {
+                if end_ways[end] == 0 {
+                    end_ways[end] = direction(road, i - 1 + end, &net.attrs);
+                }
+            }
+            !(0..2).any(|end| near[end] && road.ends[end].is_some())
+        });
+        breaks.sort_by_key(|b| b.low);
+
         let mut before = road.ends[0].map(|n| (Joint::Junction(clusters[&n]), 2));
         let mut end = road.ends[1].map(|n| (Joint::Junction(clusters[&n]), 3));
         if road.closed {
@@ -206,10 +224,16 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
                         (0, c) => usize::from(c / 2).max(1),
                         (_, c) => usize::from(c),
                     };
+                    let open = |side: Option<(Joint, u8)>| {
+                        side.filter(|&(_, arm)| {
+                            arm < 2 || [0, dir].contains(&end_ways[usize::from(arm) - 2])
+                        })
+                    };
+                    let (from, to) = (open(before), open(after));
                     let mut group = Group {
                         lanes: Vec::new(),
-                        from: if dir > 0 { before } else { after },
-                        to: if dir > 0 { after } else { before },
+                        from: if dir > 0 { from } else { to },
+                        to: if dir > 0 { to } else { from },
                     };
                     for k in 0..per_direction {
                         let mut points: Vec<WorldPos> = (start..=low)
@@ -275,15 +299,21 @@ pub fn build_lanes(net: &Network, roads: &[Road], clusters: &BTreeMap<i64, i64>)
             let Some(arm_in) = at(a.to) else { continue };
             let from = &lanes[a.lanes[0]];
             // From best to worst: 0 is a normal way on, 1 turns back along the
-            // other carriageway, 2 is too sharp, 3 is against a one-way street.
+            // other carriageway, 2 is too sharp or leaves the junction in between,
+            // 3 is against a one-way street.
             let rank = |b: &Group| {
                 let arm_out = at(b.from)?;
                 let to = &lanes[b.lanes[0]];
                 if from.road == to.road && arm_in == arm_out {
                     return None;
                 }
-                if matches!(joint, Joint::Junction(_)) && inner.way(from, to).is_none() {
-                    return Some(3);
+                if matches!(joint, Joint::Junction(_)) {
+                    match inner.way(from, to) {
+                        None => return Some(3),
+                        // Those lanes lead there.
+                        Some((_, true)) => return Some(SHARP),
+                        Some(_) => {}
+                    }
                 }
                 let turn = heading(&from.points, true).dot(heading(&to.points, false));
                 let back =
@@ -701,7 +731,7 @@ fn connect(roads: &[Road], inner: &InnerRoads, a: &Lane, b: &Lane, joint: Joint)
         _ => None,
     }
     .unwrap_or_else(|| match joint {
-        Joint::Junction(_) => through(&inner.way(a, b).unwrap_or_default(), a, b),
+        Joint::Junction(_) => through(&inner.way(a, b).unwrap_or_default().0, a, b),
         Joint::Change(..) => through(&[], a, b),
     });
     let points = round_off(points);
@@ -749,6 +779,8 @@ struct Leg {
     road: usize,
     from: usize,
     to: usize,
+    /// It is long enough for lanes of its own.
+    has_lanes: bool,
 }
 
 impl<'a> InnerRoads<'a> {
@@ -785,6 +817,18 @@ impl<'a> InnerRoads<'a> {
                 if a == b || apart {
                     continue;
                 }
+                // Where the mouths at both ends leave off.
+                let high = match a {
+                    _ if from == seam => SEAM,
+                    0 => road.drawn[0],
+                    _ => road.mouth_around(a)[1],
+                };
+                let low = match b {
+                    _ if to == seam => last - SEAM,
+                    _ if b == last => road.drawn[1],
+                    _ => road.mouth_around(b)[0],
+                };
+                let has_lanes = low >= high + LEAST_STRETCH;
                 let ways: Vec<i8> = (a..b).map(|i| direction(road, i, &net.attrs)).collect();
                 let mut add = |from, to, leg| {
                     inner.legs.entry(from).or_default().push((to, leg));
@@ -794,6 +838,7 @@ impl<'a> InnerRoads<'a> {
                         road: r,
                         from: a,
                         to: b,
+                        has_lanes,
                     };
                     add(from, to, leg);
                 }
@@ -802,6 +847,7 @@ impl<'a> InnerRoads<'a> {
                         road: r,
                         from: b,
                         to: a,
+                        has_lanes,
                     };
                     add(to, from, leg);
                 }
@@ -817,8 +863,9 @@ impl<'a> InnerRoads<'a> {
     }
 
     /// Places to pass on the way from the end of `a` to the start of `b`, and
-    /// the direction there. Nothing if one-way roads make that impossible.
-    fn way(&self, a: &Lane, b: &Lane) -> Option<Vec<(WorldPos, DVec2)>> {
+    /// the direction there. Nothing if one-way roads make that impossible. The
+    /// flag says whether it follows a road that has lanes of its own.
+    fn way(&self, a: &Lane, b: &Lane) -> Option<(Vec<(WorldPos, DVec2)>, bool)> {
         let with = |l: &Lane| l.stations[1] > l.stations[0];
         let ahead = |l: &Lane, station: usize, on: bool| {
             let stops = &self.stops[l.road];
@@ -842,6 +889,7 @@ impl<'a> InnerRoads<'a> {
                 road: l.road,
                 from,
                 to,
+                has_lanes: false,
             };
             match (from == to || with(l) == (to > from), with(l)) {
                 (true, _) => vec![leg(from, to)],
@@ -864,7 +912,8 @@ impl<'a> InnerRoads<'a> {
         let ends = [a.points[a.points.len() - 1], b.points[0]].map(|p| p.plane());
         let apart =
             |g: &(WorldPos, DVec2)| ends.iter().all(|e| e.distance(g.0.plane()) > MOVE_OVER);
-        Some(guides.filter(apart).collect())
+        let around = legs.iter().any(|l| l.has_lanes);
+        Some((guides.filter(apart).collect(), around))
     }
 
     /// Fewest metres from one node to another.
@@ -1174,17 +1223,16 @@ mod tests {
         assert_eq!(lateral(0, 1, 0, -1, 1.25), 0.0);
     }
 
-    /// Three lanes become four: 1.75 m to the side, but not all at once.
-    #[test]
-    fn lanes_move_aside_gently_where_another_one_begins() {
+    /// Lanes of ways given as their nodes, whether they are one-way, and lanes.
+    fn lanes_of(nodes: &[(i64, [f64; 2])], ways: &[(&[i64], &str, &str)]) -> Vec<Lane> {
         use crate::osm::{OsmData, Way};
         let projection = geo::Island::Java.projection();
         let mut osm = OsmData::default();
-        for (id, x) in [(1, -300.0), (2, 0.0), (3, 300.0)] {
-            osm.nodes.insert(id, projection.inverse(DVec2::new(x, 0.0)));
+        for &(id, at) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::from(at)));
         }
-        for (id, nodes, count) in [(1, [1, 2], "3"), (2, [2, 3], "4")] {
-            let tags = [("highway", "primary"), ("oneway", "yes"), ("lanes", count)];
+        for (id, &(nodes, oneway, count)) in (1..).zip(ways) {
+            let tags = [("highway", "primary"), ("oneway", oneway), ("lanes", count)];
             osm.ways.push(Way {
                 id,
                 nodes: nodes.to_vec(),
@@ -1202,7 +1250,59 @@ mod tests {
         let far = DVec2::splat(600.0);
         let field = crate::dem::HeightField::from_fn(-far, far, 0, |_| Some(5.0));
         let (roads, _) = crate::road::build_roads(&net, &field, &[]);
-        let lanes = build_lanes(&net, &roads, &cluster_junctions(&net, &roads));
+        build_lanes(&net, &roads, &cluster_junctions(&net, &roads))
+    }
+
+    /// A road splits into two carriageways, but one of them stays two-way at first,
+    /// for too few metres to get a lane of its own. As east of Idi, on the road to Banda Aceh.
+    #[test]
+    fn a_road_that_splits_close_to_a_junction_leads_into_both_halves() {
+        let nodes = [
+            (1, [300.0, 0.0]),
+            (2, [0.0, 0.0]),
+            (3, [-12.0, 3.0]),
+            (4, [-60.0, 14.0]),
+            (5, [-400.0, 14.0]),
+            (6, [-60.0, -10.0]),
+            (7, [-400.0, -10.0]),
+        ];
+        // Westward traffic keeps to the south, on the left.
+        for mirrored in [false, true] {
+            let ways: [(&[i64], &str, &str); 4] = if mirrored {
+                // The same from the other side, drawn against the traffic.
+                [
+                    (&[1, 2], "no", "2"),
+                    (&[3, 2], "no", "2"),
+                    (&[5, 4, 3], "yes", "2"),
+                    (&[2, 6, 7], "yes", "2"),
+                ]
+            } else {
+                [
+                    (&[1, 2], "no", "2"),
+                    (&[2, 3], "no", "2"),
+                    (&[3, 4, 5], "yes", "2"),
+                    (&[7, 6, 2], "yes", "2"),
+                ]
+            };
+            let lanes = lanes_of(&nodes, &ways);
+            let entered: BTreeSet<usize> = lanes.iter().flat_map(|l| l.next.clone()).collect();
+            for (i, lane) in lanes.iter().enumerate() {
+                let far_away = |p: &WorldPos| p.plane().length() > 250.0;
+                let [first, last] = [&lane.points[0], &lane.points[lane.points.len() - 1]];
+                assert!(far_away(last) || !lane.next.is_empty(), "ends at {last:?}");
+                assert!(
+                    far_away(first) || entered.contains(&i),
+                    "starts at {first:?}"
+                );
+            }
+        }
+    }
+
+    /// Three lanes become four: 1.75 m to the side, but not all at once.
+    #[test]
+    fn lanes_move_aside_gently_where_another_one_begins() {
+        let nodes = [(1, [-300.0, 0.0]), (2, [0.0, 0.0]), (3, [300.0, 0.0])];
+        let lanes = lanes_of(&nodes, &[(&[1, 2], "yes", "3"), (&[2, 3], "yes", "4")]);
         let connectors = lanes.iter().filter(|l| l.kind == LaneKind::Connector);
         assert_eq!(connectors.count(), 4);
         for a in lanes.iter().filter(|l| !l.next.is_empty()) {

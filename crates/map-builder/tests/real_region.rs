@@ -96,8 +96,9 @@ fn check(name: &str, step: f64, known: &[(&str, usize)]) {
 
 /// `$step` is that of [`check`]. `$cut` is the share of the mapped roads that
 /// only roads outside the region, or too small for it, connect to the rest.
+/// `$round` is that of [`check_ways_round`].
 macro_rules! checks {
-    ($name:ident, $osm:expr, $step:literal, $cut:literal, $known:expr) => {
+    ($name:ident, $osm:expr, $step:literal, $cut:literal, $round:literal, $known:expr) => {
         mod $name {
             use super::*;
 
@@ -118,6 +119,12 @@ macro_rules! checks {
             fn its_port_can_be_used() {
                 check_port(stringify!($name));
             }
+
+            #[test]
+            #[ignore = "needs the raw data"]
+            fn one_can_drive_there_and_back() {
+                check_ways_round(stringify!($name), $round);
+            }
         }
     };
 }
@@ -129,7 +136,14 @@ const BANDAR_LAMPUNG: [(&str, usize); 4] = [
     ("lane ground", 2),
     ("lane walls", 3),
 ];
-checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
+checks!(
+    bakauheni,
+    ["lampung.osm.pbf"],
+    3.0,
+    0.01,
+    0.80,
+    BANDAR_LAMPUNG
+);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
 // Lane ground also counts pavement that leans, where one wheel is 15 to 40 cm
 // higher or lower than the middle of the lane, and where a ramp leaves the road
@@ -137,7 +151,7 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Lane walls are ramps that leave a viaduct while still beside it.
 const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 33),
-    ("lane bumps", 19),
+    ("lane bumps", 18),
     ("lane ground", 10),
     ("lane walls", 12),
     ("roadside", 13),
@@ -148,6 +162,7 @@ checks!(
     ["banten.osm.pbf", "jakarta.osm.pbf"],
     3.0,
     0.03,
+    0.92,
     JAKARTA
 );
 // Clearance is pavement whose edge is 3 m or more above the ground, on all of them.
@@ -173,6 +188,7 @@ checks!(
     ],
     3.0,
     0.03,
+    0.90,
     JAVA
 );
 const SUMATRA: [(&str, usize); 7] = [
@@ -198,9 +214,10 @@ checks!(
     ],
     3.0,
     0.03,
+    0.90,
     SUMATRA
 );
-checks!(sitinjau, ["west_sumatra.osm.pbf"], 3.0, 0.05, []);
+checks!(sitinjau, ["west_sumatra.osm.pbf"], 3.0, 0.05, 0.99, []);
 
 /// The ferry port of a map, with the land some kilometres around it.
 fn harbour(name: &str) -> Option<Region> {
@@ -391,6 +408,137 @@ fn roads_around(
         nodes: Vec::new(),
     };
     pbf::read(paths, &wanted).unwrap()
+}
+
+/// How much of the lanes, by length, belongs to one network in which every place
+/// can be reached from every other, if one turns round where a road leaves the
+/// map. A single junction that is closed one way can cut off a whole province.
+fn check_ways_round(name: &str, least: f64) {
+    /// Between both sides of a road that ends, in metres.
+    const ACROSS: f64 = 40.0;
+    let dir = map_dir(name);
+    let island = read_manifest(&dir).unwrap().island;
+    let all: Vec<ChunkId> = chunks_of(name).into_iter().collect();
+    let pieces = in_parallel(&all, |&id| {
+        let chunk = read_chunk(&dir, id).unwrap();
+        let piece = |l: &map_format::LanePiece| {
+            let points: Vec<DVec2> = l
+                .points
+                .iter()
+                .map(|p| p.to_world(id.origin()).plane())
+                .collect();
+            let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
+            let next: Vec<_> = l.next.iter().map(|n| (n.chunk, n.lane, n.piece)).collect();
+            let ends = [points[0], points[points.len() - 1]];
+            let shut = l.junction != map_format::NO_JUNCTION;
+            (((id.x, id.y), l.lane, l.piece), next, length, ends, shut)
+        };
+        chunk.lanes.iter().map(piece).collect::<Vec<_>>()
+    })
+    .concat();
+    let index: HashMap<_, usize> = pieces.iter().enumerate().map(|(i, p)| (p.0, i)).collect();
+    let mut next: Vec<Vec<usize>> = pieces
+        .iter()
+        .map(|p| p.1.iter().filter_map(|n| index.get(n).copied()).collect())
+        .collect();
+    let turned = |next: &[Vec<usize>]| {
+        let mut back = vec![Vec::new(); next.len()];
+        for (i, ways) in next.iter().enumerate() {
+            for &j in ways {
+                back[j].push(i);
+            }
+        }
+        back
+    };
+    // Turning round.
+    let square = |p: DVec2| (p / ACROSS).floor().as_ivec2();
+    let mut begins: HashMap<glam::IVec2, Vec<usize>> = HashMap::new();
+    for (i, from) in turned(&next).iter().enumerate() {
+        if from.is_empty() {
+            begins.entry(square(pieces[i].3[0])).or_default().push(i);
+        }
+    }
+    for (i, piece) in pieces.iter().enumerate() {
+        if next[i].is_empty() && !piece.4 {
+            let end = piece.3[1];
+            let around = (0..9).map(|k| square(end) + glam::IVec2::new(k % 3 - 1, k / 3 - 1));
+            let near = around.filter_map(|at| begins.get(&at)).flatten().copied();
+            next[i] = near
+                .filter(|&j| pieces[j].3[0].distance(end) < ACROSS)
+                .collect();
+        }
+    }
+    let back = turned(&next);
+    let reached = |from: usize, ways: &[Vec<usize>]| {
+        let mut seen = vec![false; ways.len()];
+        let mut open = vec![from];
+        seen[from] = true;
+        while let Some(i) = open.pop() {
+            for &j in &ways[i] {
+                if !seen[j] {
+                    seen[j] = true;
+                    open.push(j);
+                }
+            }
+        }
+        seen
+    };
+    // Some lane of that network: a few tries find it.
+    let total: f64 = pieces.iter().map(|p| p.2).sum();
+    let tries = (0..20).map(|k| k * pieces.len() / 20);
+    let (share, out, home) = tries
+        .map(|from| {
+            let (out, home) = (reached(from, &next), reached(from, &back));
+            let both = (0..pieces.len()).filter(|&i| out[i] && home[i]);
+            (both.map(|i| pieces[i].2).sum::<f64>() / total, out, home)
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    let of = |on: &[bool]| {
+        (0..on.len())
+            .filter(|&i| on[i])
+            .map(|i| pieces[i].2)
+            .sum::<f64>()
+            / total
+    };
+    println!(
+        "{name}: {:.0} km of lanes, {:.1}% there and back, {:.1}% only there, {:.1}% only back",
+        total / 1000.0,
+        100.0 * share,
+        100.0 * (of(&out) - share),
+        100.0 * (of(&home) - share)
+    );
+    // Where the rest begins, the largest part of it first.
+    let mut part = vec![false; pieces.len()];
+    let mut parts = Vec::new();
+    for start in 0..pieces.len() {
+        if part[start] || (out[start] && home[start]) {
+            continue;
+        }
+        let (mut length, mut open) = (0.0, vec![start]);
+        part[start] = true;
+        while let Some(i) = open.pop() {
+            length += pieces[i].2;
+            for &j in next[i].iter().chain(&back[i]) {
+                if !part[j] && !(out[j] && home[j]) {
+                    part[j] = true;
+                    open.push(j);
+                }
+            }
+        }
+        parts.push((length, start));
+    }
+    parts.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (length, i) in parts.iter().take(10) {
+        let at = island.projection().inverse(pieces[*i].3[0]);
+        println!(
+            "  {:.0} km with {:.6}, {:.6}",
+            length / 1000.0,
+            at.lat,
+            at.lon
+        );
+    }
+    assert!(share > least, "{share:.3}, not {least}");
 }
 
 /// Points of the source every few metres against the finished centre lines.

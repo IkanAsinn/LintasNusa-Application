@@ -752,3 +752,12 @@ Sejak jalan yang tertutup untuk mobil tidak dibuat, jalan keluar pelabuhan Merak
 - **Mobil keluar lewat jalan di bawah jembatan itu**, seperti di OSM (way 809152640). Sambungan terakhirnya buatan: way 663160576 dan 663160575 bertemu jalan utama dengan belokan 120 derajat, dan autopilot melenceng 1,6 sampai 2,1 m di sana. Sambungan ini beberapa meter di sebelahnya, dan menyilang jalan masuk di satu simpangan. Jadi sekarang ada lima jalan buatan di Merak, bukan empat (D45).
 - Dipertimbangkan: membuka lagi jembatannya dengan override. OSM jelas menutupnya untuk mobil.
 - **Tes pelabuhan sekarang bagian dari pemeriksaan setiap peta** (`its_port_can_be_used`), jadi `java` dan `sumatra` ikut diperiksa, dan GitHub menjalankannya sebelum peta dirilis.
+
+## D89. Lajur tetap tersambung kalau jalan berubah tepat setelah simpangan
+
+Di peta Sumatera, lajur tidak pernah sampai ke Aceh bagian utara dari arah Medan. Di timur Idi jalan nasional terbelah dua di sebuah simpangan. Satu belahannya masih dua arah sepanjang 31 m, baru sesudah itu satu arah. Di tempat jumlah lajur atau arah berubah, lajur berakhir dan yang baru mulai. Di antara perubahan itu dan simpangannya tidak ada ruang untuk satu lajur pun, jadi lajur baru mulai tanpa ada yang menuju ke sana. Aspalnya utuh, jadi pemain bisa lewat, tetapi kendaraan lain dan autopilot tidak. Tidak ada tes yang melihatnya: semua rute panjang di Aceh mulai di sebelah utaranya.
+
+- **Perubahan sedekat itu dengan ujung jalan tidak lagi menjadi tempat berhenti.** Lajur sesudahnya langsung sampai ke simpangan, dan arah di bagian pendek itu tetap dipatuhi.
+- **Jalur di dalam simpangan yang memutar lewat jalan lain hanya dipakai kalau tidak ada yang lain.** Jalan yang cukup panjang punya lajur sendiri, jadi kendaraan sampai ke tujuan yang sama lewat sana. Dulu jalur seperti itu bisa sampai 1,8 km di Tangerang, dan satu yang baru di Kemayoran terletak 1 m di bawah aspalnya.
+- **Tes baru `one_can_drive_there_and_back`** menghitung berapa bagian lajur yang bisa saling mencapai, kalau mobil boleh berputar di ujung jalan yang keluar dari peta.
+- Jalan Kalimantan di Kota Bengkulu (way 662000034, 61 m) dibangun juga. Tanpa itu satu jalur jalan nasional berakhir 9 m sebelum sambungannya.
