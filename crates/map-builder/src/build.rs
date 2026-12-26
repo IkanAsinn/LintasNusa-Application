@@ -97,17 +97,34 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         .collect::<Result<Vec<_>>>()?;
     let holes = source.max_hole_cells;
     let field = HeightField::from_sheets(sheets, &coast, &projection, min, max, holes);
-    let selection = Selection {
+    let mut selection = Selection {
         classes: source.road_classes()?,
         area: source.roads.is_some().then(|| [min - BORDER, max + BORDER]),
+        ..Selection::default()
     };
-    let mut network = build_network(&osm, &projection, defaults, &overrides, &selection)?;
-    crate::tolls::plan_gates(&osm, &mut network, &defaults.toll);
-    clock::mark("network");
     let harbours = Harbours::read(&source.ports, &projection);
-    let road_ends = harbours.connect(&mut network)?;
-    let (mut roads, overpasses) = crate::road::build_roads(&network, &field, &road_ends);
-    clock::mark("road heights");
+    let mut steep = Vec::new();
+    let (mut network, mut roads, overpasses) = loop {
+        let mut network = build_network(&osm, &projection, defaults, &overrides, &selection)?;
+        crate::tolls::plan_gates(&osm, &mut network, &defaults.toll);
+        clock::mark("network");
+        let road_ends = harbours.connect(&mut network)?;
+        let (roads, overpasses) = crate::road::build_roads(&network, &field, &road_ends);
+        clock::mark("road heights");
+        // Leaving some out changes the heights around them a little.
+        let found = crate::road::steep_links(&network, &roads);
+        let known = selection.without.len();
+        let pairs = found
+            .iter()
+            .flat_map(|l| network.chains[l.chain].nodes.windows(2));
+        let pairs = pairs.map(|p| [p[0].min(p[1]), p[0].max(p[1])]);
+        selection.without.extend(pairs);
+        if selection.without.len() == known {
+            break (network, roads, overpasses);
+        }
+        steep.extend(found.iter().map(|l| l.note(&network, &projection)));
+    };
+    network.notes.append(&mut steep);
     crate::road::extend_bridges(&mut roads, &mut network.attrs);
     if let Some(reach) = source.corridor_m {
         ids = near_roads(ids, &roads, reach);

@@ -1199,7 +1199,13 @@ impl DriveWorld {
         };
 
         let testing = argument("drive-test").is_some();
-        let reach = if testing { ROUTE_REACH } else { START_REACH };
+        // A short drive need not know the roads of the whole city.
+        let distance = number("distance", f64::INFINITY);
+        let reach = if testing {
+            ROUTE_REACH.min(distance + START_REACH)
+        } else {
+            START_REACH
+        };
         let route = match testing || wanted.is_some() {
             false => None,
             true => {
@@ -1227,6 +1233,7 @@ impl DriveWorld {
                 let options = Options {
                     from: number("from", 0.0),
                     to: number("to", 1.0),
+                    distance,
                     report: argument("report"),
                     trace: argument("trace"),
                 };

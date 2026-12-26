@@ -1418,6 +1418,63 @@ fn leave_early(road: &Road, beside: &mut [Vec<f64>; 2]) {
     }
 }
 
+/// A link between two roads that are too far apart in height for its length.
+pub struct SteepLink {
+    pub chain: usize,
+    /// Metres between the two roads, up and along the link.
+    pub rise: f64,
+    pub length: f64,
+}
+
+impl SteepLink {
+    pub fn note(&self, net: &Network, projection: &geo::Mercator) -> String {
+        let chain = &net.chains[self.chain];
+        let at = projection.inverse(chain.points[0]);
+        format!(
+            "Penghubung terlalu curam dan tidak dibuat: way {} di {:.6}, {:.6}, naik {:.1} m \
+             sepanjang {:.1} m",
+            net.attrs[chain.spans[0].0].way, at.lat, at.lon, self.rise, self.length
+        )
+    }
+}
+
+/// Short links that no car could drive up or down. The map joins the ramp of a
+/// flyover to the street beside it where the ramp has hardly begun. Here ramps
+/// are longer, and the link would be a cliff with its foot in the lanes of the
+/// street. Both roads go on past it, so only a way to change over is lost.
+pub fn steep_links(net: &Network, roads: &[Road]) -> Vec<SteepLink> {
+    const STEEPEST: f64 = 0.25;
+    /// It can climb on the pavement of the main roads as well.
+    const LEAST_LENGTH: f64 = 3.0;
+    let mut found = Vec::new();
+    for (c, road) in roads.iter().enumerate() {
+        if road.closed || road.intervals.iter().any(|i| net.attrs[i.0].bridge) {
+            continue;
+        }
+        let [Some(a), Some(b)] = road.ends.map(|node| {
+            let node = node?;
+            let (through, _) = net.junctions.get(&node)?.through?;
+            let at = &roads[through].stations[*roads[through].passes.get(&node)?];
+            Some((through, at.up, at.half_width))
+        }) else {
+            continue;
+        };
+        if a.0 == b.0 {
+            continue;
+        }
+        let rise = (b.1 - a.1).abs();
+        let length = road.length() - a.2 - b.2;
+        if rise > STEEPEST * length.max(LEAST_LENGTH) {
+            found.push(SteepLink {
+                chain: c,
+                rise,
+                length: road.length(),
+            });
+        }
+    }
+    found
+}
+
 /// The heights of all stations, and [`Road::grade_excess`].
 fn solve_heights(
     road: &Road,
@@ -2228,6 +2285,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The map joins the ramp to the street beside it just before the bridge.
+    #[test]
+    fn a_link_from_a_ramp_to_the_street_beside_it_is_left_out() {
+        let mut osm = OsmData::default();
+        for (id, x, y) in [
+            (1, -900.0, 0.0),
+            (2, -100.0, 0.0),
+            (3, -60.0, 0.0),
+            (4, 60.0, 0.0),
+            (5, 900.0, 0.0),
+            (6, -900.0, 15.0),
+            (7, -100.0, 15.0),
+            (8, 0.0, 15.0),
+            (9, 900.0, 15.0),
+            (10, 0.0, -600.0),
+            (11, 0.0, 600.0),
+            // Far from the bridge, where both are on the ground.
+            (12, -700.0, 0.0),
+            (13, -700.0, 15.0),
+        ] {
+            let at = LatLon::new(-7.0 + y / 110_600.0, 110.0 + x / 110_500.0);
+            osm.nodes.insert(id, at);
+        }
+        let mut way = |id: i64, nodes: &[i64], more: &[(&str, &str)]| {
+            let tags = [("highway", "primary"), ("oneway", "yes")];
+            let tags = tags.iter().chain(more);
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            });
+        };
+        way(1, &[1, 12, 2, 3], &[]);
+        way(2, &[3, 4], &[("bridge", "yes"), ("layer", "1")]);
+        way(3, &[4, 5], &[]);
+        way(4, &[6, 13, 7, 8, 9], &[]);
+        way(5, &[10, 8, 11], &[]);
+        way(6, &[2, 7], &[]);
+        way(7, &[12, 13], &[]);
+        let projection = Island::Java.projection();
+        let defaults = RoadDefaults::load(None).unwrap();
+        let middle = projection.forward(LatLon::new(-7.0, 110.0));
+        let far = DVec2::splat(1500.0);
+        let field = HeightField::from_fn(middle - far, middle + far, 0, |_| Some(10.0));
+        let steep = |without: BTreeSet<[i64; 2]>| {
+            let selection = Selection {
+                without,
+                ..Selection::default()
+            };
+            let none = Overrides::default();
+            let net = build_network(&osm, &projection, &defaults, &none, &selection).unwrap();
+            let (roads, _) = build_roads(&net, &field, &[]);
+            let found = steep_links(&net, &roads).into_iter();
+            let ways = found.map(|l| net.attrs[net.chains[l.chain].spans[0].0].way);
+            (ways.collect::<Vec<_>>(), net.chains.len())
+        };
+        let (found, before) = steep(BTreeSet::new());
+        assert_eq!(found, [6]);
+        let (found, after) = steep(BTreeSet::from([[2, 7]]));
+        assert!(found.is_empty());
+        assert_eq!(after, before - 1, "nothing else is lost");
     }
 
     /// Two roads side by side with a metre and a half between them.

@@ -21,6 +21,8 @@ pub struct Options {
     /// Part of the route to drive, from 0 to 1.
     pub from: f64,
     pub to: f64,
+    /// Metres to drive at most.
+    pub distance: f64,
     pub report: Option<String>,
     pub trace: Option<String>,
 }
@@ -103,7 +105,7 @@ impl DriveTest {
     pub fn new(route: Route, options: Options) -> Self {
         // Not with the rear wheels off the end of the road.
         let s = (route.length() * options.from).max(4.0);
-        let end = route.length() * options.to;
+        let end = end_of(&route, &options);
         // Steepest uphill place of this section, with room to pull away again.
         let hold_at = (0..)
             .map(|i| s + 60.0 + f64::from(i) * 10.0)
@@ -337,7 +339,7 @@ impl DriveTest {
     }
 
     fn end(&self) -> f64 {
-        self.route.length() * self.options.to
+        end_of(&self.route, &self.options)
     }
 
     /// Wall-clock time between drawn frames. Only useful without `--fixed-fps`.
@@ -437,6 +439,12 @@ impl DriveTest {
         write(&self.options.trace, self.trace.join("\n"));
         passed
     }
+}
+
+/// Where the drive ends along its route.
+fn end_of(route: &Route, options: &Options) -> f64 {
+    let first = route.length() * options.from;
+    (route.length() * options.to).min(first + options.distance)
 }
 
 /// What is wrong with a car that was just put on the road, if anything. `road`

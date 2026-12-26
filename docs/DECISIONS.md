@@ -727,3 +727,11 @@ Autopilot ke arah utara di tol layang Cawang-Priok tertahan setelah 115 m: jalan
 Jumlah cacat di potongan peta, dengan tes yang sama (26 Desember 2026): Cawang-Priok 47 menjadi 27, Tanjung Priok 21 menjadi 9, Kota 9 menjadi 5, Medan 3 menjadi 1, Rajabasa 4 menjadi 3. Delapan potongan lain tidak berubah.
 
 Tiga aturan terakhir baru terasa di dalam kota. Di potongan Cawang-Matraman dengan semua kelas jalan, dinding di lajur turun dari 17 menjadi 12. Jumlah cacat enam potongan lain yang dihitung ulang tidak berubah.
+
+## D87. Penghubung yang terlalu curam tidak dibuat, dan setiap cacat di lajur dilewati mobil
+
+Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan layang Jalan Gubernur Bastari, Palembang, semuanya gagal. OSM menyambung tanjakan jalan layang dengan jalan di sampingnya 80 m sebelum jembatan, saat tanjakan aslinya baru mulai. Tanjakan kita lebih panjang, jadi di titik itu sudah 3 m lebih tinggi. Penghubung 12 m itu menjadi tebing, dan dindingnya berdiri di lajur Jalan Lintas Timur.
+
+- **Penghubung yang harus naik lebih dari 25% di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
+- Dipertimbangkan: tanjakan yang lebih pendek dan curam, atau jembatan yang mulai rendah. Itu lebih mirip aslinya, tetapi mengubah semua jalan layang di semua peta.
+- **Uji baru:** `cargo run --release -p map-builder --example approaches` mencetak titik mulai di setiap lajur menuju sebuah tempat, dan `--drive-test --distance=250` menyetir melewatinya. Rute panjang hanya memilih satu cabang di tiap simpang, jadi tidak pernah melewati sebagian besar lajur di simpang susun.

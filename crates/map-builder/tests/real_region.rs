@@ -173,13 +173,14 @@ checks!(
     0.03,
     JAVA
 );
-const SUMATRA: [(&str, usize); 6] = [
-    ("clearance", 42),
-    ("lane bumps", 14),
+const SUMATRA: [(&str, usize); 7] = [
+    ("clearance", 35),
+    ("lane bumps", 3),
     ("lane buried", 1),
-    ("lane ground", 1),
-    ("lane walls", 1),
-    ("roadside", 3),
+    ("lane ground", 2),
+    ("lane walls", 2),
+    ("roadside", 2),
+    ("village", 1),
 ];
 checks!(
     sumatra,

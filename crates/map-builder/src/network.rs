@@ -124,6 +124,8 @@ pub struct Selection {
     pub classes: Option<Vec<RoadClass>>,
     /// South-west and north-east corner; roads are cut off there.
     pub area: Option<[DVec2; 2]>,
+    /// Neighbouring nodes, the smaller one first, that nothing connects.
+    pub without: BTreeSet<[i64; 2]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -485,6 +487,18 @@ pub fn build_network(
     }
     if selection.classes.is_some() {
         drop_islands(&mut ways, &places, projection, &mut net.notes);
+    }
+
+    if !selection.without.is_empty() {
+        let is_left = |a: i64, b: i64| !selection.without.contains(&[a.min(b), a.max(b)]);
+        ways = ways
+            .iter()
+            .flat_map(|(nodes, attr)| {
+                let parts = nodes.chunk_by(|a, b| is_left(*a, *b));
+                let parts = parts.filter(|p| p.len() >= 2);
+                parts.map(|p| (p.to_vec(), *attr)).collect::<Vec<_>>()
+            })
+            .collect();
     }
 
     // Number of road segments touching each node.
@@ -1161,6 +1175,7 @@ mod tests {
         let selection = Selection {
             classes: Some(vec![RoadClass::Trunk, RoadClass::Secondary]),
             area: Some([DVec2::splat(-100.0), DVec2::splat(100.0)]),
+            ..Selection::default()
         };
         let defaults = RoadDefaults::load(None).unwrap();
         let none = Overrides::default();
