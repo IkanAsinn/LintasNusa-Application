@@ -148,8 +148,8 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 |---|---|---|
 | Isi | 6.874 chunk, 212.401 bangunan | `report.txt` |
 | Garis jalan terhadap OSM | 1.446,2 km. Selisih mendatar: median 0,08 m, 95% di bawah 0,81 m, 99% di bawah 2,48 m, terbesar 10,11 m. Tidak dibuat: 0,1% | Tes `real_region` |
-| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16, diukur 25 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot di dalam kota | 4 dari 4 rute selesai setelah D77: 10,9, 21,6, 30,2, dan 34,9 km. Penyimpangan terbesar dari tengah lajur 1,68 m. Sebelumnya 1 dari 5 rute selesai. Diukur 25 Desember 2026 | `--drive-test` headless |
+| Tempat yang salah (undakan, tanah atau pagar di lajur, dan sejenisnya) | 39. Setelah D72, D74, dan D77: 16. Setelah D86: 14, diukur 26 Desember 2026 | Sama. Jumlah ini jadi batas atas tes |
+| Autopilot di dalam kota | 9 dari 9 rute di region ini selesai setelah D86, 283 km: 2,7, 5,9, 10,9, 21,6, 30,2, 34,9, 41,4, 65,7, dan 70,2 km. Penyimpangan terbesar dari tengah lajur 1,87 m, di tikungan 11 km/jam. Sebelum D77 hanya 1 dari 5 rute selesai. Diukur 26 Desember 2026 | `--drive-test` headless |
 | Lama build | 87 detik, RAM puncak 1.334 MB | Build release |
 
 ## Hasil ukur Milestone 6, seluruh Jawa
@@ -161,7 +161,7 @@ Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat 
 | Isi | 68.466 chunk, 3,1 GB. 6.154.928 bangunan dari peta, 900 SPBU, 366 persimpangan berlampu, 16.830 rambu, 603 arah gerbang tol | `report.txt` |
 | Garis jalan terhadap OSM | 13.208,3 km (tiap arah dihitung sendiri bila terpisah di OSM), termasuk pesisir selatan (D81). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,25 m, terbesar 24,97 m. Tidak dibuat: 0,5%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
 | Tempat yang salah | 132 setelah D86. 157 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 145 setelah D83, 188 setelah D77, dan 390 sebelum D72, D74, dan D75. 9 di antaranya dihitung sebagai tanah di bawah lajur, karena aspal miring atau berundak di simpang | Sama. Jumlah ini jadi batas atas tes |
-| Autopilot | 20 dari 20 rute selesai, 1.222 km: Depok 278,6 dan 37,8 km, Tegal 112,7 km, Kulon Progo 96,0 dan 59,1 km, Tulungagung 94,7 km, Bantul 90,4 km, Karawang 78,6 km, Semarang 76,5 km, Nganjuk 66,9 km, Cisumdawu 65,7 dan 23,8 km, Probolinggo 45,9 km, Jakarta 15,4, 20,0, dan 34,1 km, Malang selatan 22,5 km, Porong 3,3 km, dan dua rute pendek di Gombong. Penyimpangan terbesar dari tengah lajur 1,68 m, di Kulon Progo pada 13 km/jam. Sebelumnya 9 dari 10 | `--drive-test` headless, `--start` di tiap tempat |
+| Autopilot | 24 dari 24 rute selesai, 1.682 km, di peta setelah D86: Cawang 285,0 dan 38,3 km, Depok 278,6 dan 37,8 km, Tegal 112,7 km, Kulon Progo 96,0 dan 59,1 km, Tulungagung 94,7 dan 113,7 km, Bantul 90,4 km, Karawang 78,6 km, Semarang 76,5 km, Nganjuk 66,9 km, Cisumdawu 65,7 dan 23,8 km, Probolinggo 45,9 km, Jakarta 15,4, 20,0, dan 34,2 km, Malang selatan 22,5 km dua kali dengan pilihan cabang berbeda, Porong 3,3 km, dan dua rute pendek di Gombong. Penyimpangan terbesar dari tengah lajur 1,68 m, di Kulon Progo pada 13 km/jam. Sebelumnya 9 dari 10 | `--drive-test` headless, `--start` di tiap tempat |
 | Lama build | 46 menit, saat tes lain berjalan bersamaan. RAM puncak 7.509 MB | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
