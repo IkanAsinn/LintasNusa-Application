@@ -188,15 +188,14 @@ checks!(
     ],
     3.0,
     0.03,
-    0.90,
+    0.93,
     JAVA
 );
-const SUMATRA: [(&str, usize); 7] = [
+const SUMATRA: [(&str, usize); 6] = [
     ("clearance", 35),
-    ("lane bumps", 3),
+    ("lane bumps", 2),
     ("lane buried", 1),
-    ("lane ground", 1),
-    ("lane walls", 2),
+    ("lane walls", 1),
     ("roadside", 2),
     ("village", 1),
 ];
@@ -214,7 +213,7 @@ checks!(
     ],
     3.0,
     0.03,
-    0.90,
+    0.92,
     SUMATRA
 );
 checks!(sitinjau, ["west_sumatra.osm.pbf"], 3.0, 0.05, 0.99, []);

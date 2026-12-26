@@ -169,15 +169,15 @@ Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat 
 
 ## Hasil ukur Milestone 6, seluruh Sumatera
 
-Region `sumatra`: jalan tol dan jalan nasional dari Bakauheni sampai Banda Aceh, lewat Lintas Timur, Tengah, dan Barat. Dibangun ulang dan diukur 26 Desember 2026 di container 4 inti tanpa GPU, setelah D86.
+Region `sumatra`: jalan tol dan jalan nasional dari Bakauheni sampai Banda Aceh, lewat Lintas Timur, Tengah, dan Barat. Dibangun ulang dan diukur 26 Desember 2026 di container 4 inti tanpa GPU, setelah D91.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Isi | 112.013 chunk, 5,6 GB. 2.047.023 bangunan dari peta, 591 SPBU, 59 persimpangan berlampu, 30.598 rambu, 154 arah gerbang tol. 12 titik gerbang tol tidak muat dan tidak dibuat | `report.txt` |
+| Isi | 112.013 chunk, 5,6 GB. 2.047.020 bangunan dari peta, 591 SPBU, 59 persimpangan berlampu, 30.599 rambu, 154 arah gerbang tol. 12 titik gerbang tol tidak muat dan tidak dibuat | `report.txt` |
 | Garis jalan terhadap OSM | 15.548,6 km (tiap arah dihitung sendiri bila terpisah di OSM). Selisih mendatar: median 0,10 m, 95% di bawah 0,88 m, 99% di bawah 2,15 m, terbesar 24,96 m di Palembang. Tidak dibuat: 0,1%. Delapan bagian jalan yang tidak tersambung ke jaringan utama (321,5 km) juga tidak dibuat dan tidak masuk hitungan ini | Tes `real_region` |
-| Tempat yang salah | 46 setelah D86. 62 setelah D77, dan 144 sebelum D72, D74, dan D75. Yang paling mengganggu ada di kaki jalan layang Palembang dan di lintas bawah Rajabasa, Bandar Lampung | Sama. Jumlah ini jadi batas atas tes |
+| Tempat yang salah | 42 setelah D91. 46 setelah D86. 62 setelah D77, dan 144 sebelum D72, D74, dan D75. 35 di antaranya tepi aspal yang menggantung 3 m atau lebih di atas tanah | Sama. Jumlah ini jadi batas atas tes |
 | Autopilot | 10 dari 10 rute selesai setelah D77 dan D78: Bukittinggi 86,1 km di kedua arah, Palembang 6,5 dan 25,2 km, Bireuen 69,6 km, Mesuji 57,3 km (tol), Langsa 49,3 km, Medan 8,5 km, Jambi 2,3 km, dan Bengkulu 0,25 km (jalan buntu). Penyimpangan terbesar dari tengah lajur 1,42 m, di Bukittinggi. Sebelumnya 6 dari 8 | `--drive-test` headless, `--start` di tiap kota |
-| Lama build | 90 menit, bersamaan dengan 24 rute autopilot dan tes lain. RAM puncak 9.051 MB. Build paling cepat 53 menit | Build release |
+| Lama build | 70 menit. RAM puncak 9.064 MB. Build paling cepat 53 menit | Build release |
 | Feri antara region `java` dan `sumatra` | Pindah pulau 11,3 ms ke Sumatera dan 3,4 ms ke Jawa. Frame terpanjang di sekitarnya 15,8 dan 7,1 ms | `--part=short`, headless |
 
 **Belum diukur:** fps pada GPU sungguhan.
@@ -265,8 +265,10 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 12 tempat, di peta Merak-Jakarta 104, di peta Jawa 132, dan di peta Sumatera 46. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
-- Di tempat-tempat ini mobil autopilot macet, terguling, atau keluar lajur, semuanya di jalan penghubung atau di satu dari beberapa lajur (D87). Letaknya kira-kira. Jakarta: Bintara, Bekasi (-6.243, 106.955), Jalan Yos Sudarso di Kelapa Gading (-6.146, 106.890), Cawang (-6.247, 106.879, dan -6.245, 106.875), Matraman (-6.198, 106.854), Slipi (-6.202, 106.800), Pondok Indah (-6.262, 106.784), Pasar Minggu (-6.286, 106.844), dan Tangerang (-6.175, 106.630). Bandar Lampung: satu dari dua lajur di lintas bawah Rajabasa (-5.371, 105.239) dan di Jalan Layang Sultan Agung (-5.380, 105.259).
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Di Bandar Lampung ada 11 tempat, di peta Merak-Jakarta 97, di peta Jawa 110, dan di peta Sumatera 42. Mobil bisa tersangkut di sana. Tombol reset mengembalikannya ke jalan.
+- Di tempat-tempat ini mobil autopilot macet, terhentak keras, atau keluar lajur, di jalan penghubung atau di satu dari beberapa lajur. Letaknya kira-kira. Jakarta dan sekitarnya: Bintara, Bekasi (-6.243, 106.955), Cawang (-6.247, 106.879), Matraman (-6.198, 106.854), Slipi (-6.202, 106.800), Pondok Indah (-6.262, 106.784, dan satu dari dua lajur Jalan Sultan Iskandar Muda di -6.264, 106.784), Pasar Minggu (-6.286, 106.844), lajur kiri Tol Lingkar Dalam di peta Jawa (-6.237, 106.878), dan Jalan Raya Bogor dekat Cisalak (-6.381, 106.867). Jawa: jalan penghubung di Karangkamulyan (way 801503715), dan satu jalur simpangan di Jalan Raya Sukabumi dekat Ciawi (-6.660, 106.845). Bandar Lampung: satu dari dua lajur di lintas bawah Rajabasa (-5.371, 105.239) dan di Jalan Layang Sultan Agung (-5.380, 105.259).
+- Empat jalan pendek dari OSM ditinggalkan karena menutup jalan yang lebih penting: tanjakan dari Jalan Yos Sudarso di Kelapa Gading, putaran balik di Jalan Daan Mogot, Tangerang, penyeberangan ke Jalan Gubernur Bastari, Palembang, dan potongan buntu dekat Yogyakarta (D90, D91). Alasannya tertulis di `overrides.toml` tiap peta. Jalan penghubung yang terlalu curam juga tidak dibuat, dan tercatat di `report.txt`.
+- Di peta seluruh pulau beberapa jalan nasional berakhir sebelum jalan nasional berikutnya, karena sambungannya jalan provinsi atau kota. Di sana mobil diputar balik. Contohnya jalan lintas selatan di Malang dan di Kebumen. Di Sumatera delapan bagian, 321,5 km, tidak tersambung sama sekali dan tidak dibuat.
 - Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
