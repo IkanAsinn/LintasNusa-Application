@@ -779,6 +779,8 @@ Rute 285 km di Jawa jatuh di Cawang, Jakarta. Lajur kiri menuju jalan layang Jal
 - Pelat sekarang mulai, dan berakhir, selama aspal di samping lebih dari 0,1 m di bawah lajur. Bagian yang dilewati roda tetap rata. Tepi luarnya melandai ke aspal di samping, untuk mobil yang lewat di sana. Tanpa bagian landai itu muncul empat undakan baru di Merak.
 - **Jalan Cawang Underpass digambar satu lajur**, dengan lebar aspal tetap. Lajur keduanya lajur Transjakarta di OSM, dan mulut jalannya hanya punya tempat untuk satu lajur.
 - Dengan keduanya, uji 500 m di semua lajur Cawang lulus 14 dari 14. Dengan aturan saja 12, dengan override saja juga 12.
+- **Jalan D.I. Panjaitan di samping Tol Lingkar Dalam dipersempit** dari 9 m menjadi 7 m, hanya di peta Jawa. Di OSM kedua garisnya 8,7 m terpisah, jadi dengan lebar aslinya jalan itu menumpang di lajur kiri tol. Penyimpangan mobil di lajur itu turun dari 7,6 m ke 0,08 m.
+- **Dua cabang di Pondok Indah ditinggalkan** di peta Jawa: putaran balik yang menutup satu lajur lintas bawah, dan cabang ke jalan kota yang tidak ada di peta itu, jadi hanya potongan buntu 74 m.
 - **Tiga way pendek ditinggalkan** lewat `leave_out`: putaran balik di Jalan Daan Mogot, Tangerang (peta Merak), penyeberangan 20 m ke Jalan Gubernur Bastari, Palembang, yang jalannya juga bisa dicapai 60 m sebelumnya, dan potongan buntu 71 m di dekat Yogyakarta. Dua yang pertama menutup rute, yang ketiga tidak bersambung ke mana pun.
 
 ## D92. Installer menyertakan teks lisensi

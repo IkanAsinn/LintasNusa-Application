@@ -293,3 +293,21 @@ note = "Potongan buntu di dekat Yogyakarta"
 [ways."1536605407"]
 leave_out = true
 note = "Potongan buntu di dekat Yogyakarta"
+
+# Jalan samping ini 8,7 m dari garis tengah tol di OSM. Dengan lebar 9 m, seperti
+# tertulis di OSM, tepinya menumpang di lajur kiri Tol Lingkar Dalam.
+[ways."1104818769"]
+lanes = 2
+width_m = 7.0
+note = "Jalan D.I. Panjaitan di samping Tol Lingkar Dalam. Dipersempit dari 9 m"
+
+# Putaran balik ini lewat tepat di atas mulut lintas bawah, dan dindingnya
+# menutup lajur kiri Jalan Sultan Iskandar Muda.
+[ways."229062378"]
+leave_out = true
+note = "Putaran balik di Jalan Sultan Iskandar Muda, Pondok Indah"
+
+# Menuju Jalan Margaguna Raya, jalan kota yang tidak ada di peta ini.
+[ways."123085454"]
+leave_out = true
+note = "Cabang ke Jalan Margaguna Raya, Pondok Indah"
