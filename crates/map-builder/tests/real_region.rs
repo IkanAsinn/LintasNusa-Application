@@ -118,9 +118,9 @@ macro_rules! checks {
 
 // In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
 const BANDAR_LAMPUNG: [(&str, usize); 4] = [
-    ("clearance", 4),
-    ("lane bumps", 4),
-    ("lane ground", 1),
+    ("clearance", 3),
+    ("lane bumps", 5),
+    ("lane ground", 2),
     ("lane walls", 4),
 ];
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
@@ -134,12 +134,12 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // They were 22 when only railings in the middle of a lane counted.
 const JAKARTA: [(&str, usize); 7] = [
     ("clearance", 37),
-    ("lane bumps", 44),
-    ("lane buried", 2),
-    ("lane ground", 23),
-    ("lane walls", 44),
+    ("lane bumps", 35),
+    ("lane buried", 1),
+    ("lane ground", 16),
+    ("lane walls", 28),
     ("roadside", 14),
-    ("village", 30),
+    ("village", 15),
 ];
 checks!(
     merak,
@@ -148,15 +148,16 @@ checks!(
     0.03,
     JAKARTA
 );
+// Clearance is pavement whose edge is 3 m or more above the ground, on all of them.
 // On 13,000 km of roads. Lane ground is leaning or stepped pavement too. Most of
 // the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
 const JAVA: [(&str, usize); 6] = [
-    ("clearance", 29),
-    ("lane bumps", 28),
-    ("lane ground", 12),
-    ("lane walls", 24),
-    ("roadside", 40),
-    ("village", 24),
+    ("clearance", 33),
+    ("lane bumps", 21),
+    ("lane ground", 9),
+    ("lane walls", 16),
+    ("roadside", 39),
+    ("village", 14),
 ];
 checks!(
     java,
