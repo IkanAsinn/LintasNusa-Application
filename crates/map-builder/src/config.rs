@@ -229,7 +229,12 @@ impl Overrides {
 #[serde(deny_unknown_fields)]
 pub struct WayOverride {
     /// Builds the way as this class, also if its own is left out. An OSM name.
+    /// With `_link` the road it leaves goes straight on into the other one.
     pub class: Option<String>,
+    /// For a way that OSM draws inside another one, so that only one of them
+    /// can be driven.
+    #[serde(default)]
+    pub leave_out: bool,
     /// Steepest allowed grade, for climbs that really are extreme.
     pub max_grade: Option<f64>,
     /// Pavement between the outer edges, without shoulders.

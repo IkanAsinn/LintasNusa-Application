@@ -255,9 +255,8 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
         .and_then(|f| f.class.as_deref())
         .map_or(Some(own), named_class)?;
     let base = defaults.class(class);
-    let link = way
-        .tag("highway")
-        .is_some_and(|value| value.ends_with("_link"));
+    let names = [way.tag("highway"), fix.and_then(|f| f.class.as_deref())];
+    let link = names.iter().flatten().any(|name| name.ends_with("_link"));
     let mut guessed = 0;
     let mut or_default = |value: Option<f64>, fallback: f64, bit: u8| {
         value.unwrap_or_else(|| {
@@ -450,6 +449,9 @@ pub fn build_network(
         };
         // Whoever gives a way a class, or draws one, wants to see it.
         let fix = overrides.ways.get(&way.id.to_string());
+        if fix.is_some_and(|f| f.leave_out) {
+            continue;
+        }
         let named = way.id < 0 || fix.is_some_and(|f| f.class.is_some());
         let wanted = |classes: &Vec<RoadClass>| named || classes.contains(&attrs.class);
         if !selection.classes.as_ref().is_none_or(wanted) {
@@ -1190,6 +1192,37 @@ mod tests {
         let n = build_network(&osm, &projection, &defaults, &lane, &selection).unwrap();
         assert!(n.attrs.iter().any(|a| a.class == RoadClass::Secondary));
         assert!(n.notes.is_empty(), "way 3 is reached through it");
+    }
+
+    /// Both leave the same trunk road; the second one is a little straighter.
+    #[test]
+    fn an_override_says_which_way_goes_on_and_which_is_left_out() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [(1, -300.0, 0.0), (2, 0.0, 0.0), (3, 300.0, 30.0)];
+        for (id, x, y) in nodes.into_iter().chain([(4, 300.0, -20.0)]) {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        for (id, nodes) in [(1, vec![1, 2]), (2, vec![2, 3]), (3, vec![2, 4])] {
+            osm.ways.push(Way {
+                id,
+                nodes,
+                tags: [("highway".to_owned(), "trunk".to_owned())].into(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let roads = |overrides: &str| {
+            let overrides: Overrides = toml::from_str(overrides).unwrap();
+            let selection = Selection::default();
+            let n = build_network(&osm, &projection, &defaults, &overrides, &selection).unwrap();
+            let mut roads: Vec<Vec<i64>> = n.chains.iter().map(|c| c.nodes.clone()).collect();
+            roads.sort();
+            roads
+        };
+        assert_eq!(roads(""), [vec![1, 2, 4], vec![2, 3]]);
+        let link = "[ways.\"3\"]\nclass = \"trunk_link\"";
+        assert_eq!(roads(link), [vec![1, 2, 3], vec![2, 4]]);
+        assert_eq!(roads("[ways.\"3\"]\nleave_out = true"), [vec![1, 2, 3]]);
     }
 
     #[test]

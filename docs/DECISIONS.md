@@ -761,3 +761,13 @@ Di peta Sumatera, lajur tidak pernah sampai ke Aceh bagian utara dari arah Medan
 - **Jalur di dalam simpangan yang memutar lewat jalan lain hanya dipakai kalau tidak ada yang lain.** Jalan yang cukup panjang punya lajur sendiri, jadi kendaraan sampai ke tujuan yang sama lewat sana. Dulu jalur seperti itu bisa sampai 1,8 km di Tangerang, dan satu yang baru di Kemayoran terletak 1 m di bawah aspalnya.
 - **Tes baru `one_can_drive_there_and_back`** menghitung berapa bagian lajur yang bisa saling mencapai, kalau mobil boleh berputar di ujung jalan yang keluar dari peta.
 - Jalan Kalimantan di Kota Bengkulu (way 662000034, 61 m) dibangun juga. Tanpa itu satu jalur jalan nasional berakhir 9 m sebelum sambungannya.
+
+## D90. Override memilih jalan yang lurus terus, dan bisa menghilangkan satu way
+
+Uji pendek di setiap lajur menemukan dua jalan nasional di Jawa yang tertutup di semua lajurnya.
+
+- **Jalan Layang Wonokromo, Surabaya.** Di OSM jalan layang dan jalan di sampingnya sama-sama jalan nasional, dan jalan samping sedikit lebih lurus. Jadi jalan samping yang dianggap lurus terus. Jalan layangnya ikut turun dulu, lalu naik 33% dan menabrak pagarnya. `class = "trunk_link"` pada jalan samping membalik urutannya. Dulu akhiran `_link` di override diabaikan. Sekarang tanjakannya paling curam 6,3%.
+- **Jalan Yos Sudarso, Kelapa Gading, Jakarta.** Tanjakan ke jalan layang digambar 2,3 m di samping jalur bawah, padahal lebarnya 6 m. Dindingnya berdiri di satu-satunya lajur jalur bawah. `leave_out = true` menghilangkan tanjakan itu (way 453477943, 230 m). Yang hilang satu tempat naik ke jalan layang, bukan jalan nasionalnya.
+- Dipertimbangkan: aturan umum yang memindahkan atau membuang jalan yang bertumpuk. Itu mengubah semua peta, untuk dua tempat yang bisa ditulis di data.
+- Peta tanpa kedua override ini tidak berubah.
+- **Uji pendek memakai `--distance=500`.** Jaraknya dihitung dari awal potongan lajur, bukan dari titik mulai. Dengan 250 m mobil bisa berhenti sebelum tempat yang diuji, dan Wonokromo tidak pernah ketahuan.

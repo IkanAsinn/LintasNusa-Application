@@ -1,6 +1,6 @@
 //! Prints where to begin driving to pass a place on every lane that leads over
 //! it: `approaches data/build/java east,north ...`, one `--start=` per line, for
-//! `--drive-test --distance=250`. The places are those the checks of a finished
+//! `--drive-test --distance=500`. The places are those the checks of a finished
 //! map print.
 use geo::ChunkId;
 use glam::DVec2;

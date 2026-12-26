@@ -256,3 +256,18 @@ note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
 [ways."514742802"]
 class = "secondary"
 note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+# Jalur bawah Jalan Yos Sudarso dan tanjakan ke jalan layangnya hanya 2,3 m
+# terpisah di OSM, jadi dinding tanjakan berdiri di satu-satunya lajur jalan nasional.
+[ways."453477943"]
+leave_out = true
+note = "Tanjakan dari Jalan Yos Sudarso, Kelapa Gading"
+
+# Dari Jalan Wonokromo, Surabaya, yang lurus terus adalah jalan layangnya, dan jalan
+# di bawahnya yang keluar ke samping. Di OSM keduanya jalan nasional, dan jalan
+# bawah lebih lurus, jadi jalan layangnya ikut turun dulu lalu naik 33%.
+[ways."298811699"]
+class = "trunk_link"
+lanes = 2
+width_m = 7.0
+note = "Jalan Wonokromo di samping jalan layang. Jumlah lajur dan lebar ini nilai baku jalan nasional"

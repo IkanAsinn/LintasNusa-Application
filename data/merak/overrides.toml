@@ -113,3 +113,9 @@ note = "Simpang tol Cilegon Barat"
 width_m = 6.5
 lanes = 2
 note = "Sambungan pendek ke jalan masuk tol Balaraja Barat"
+
+# Jalur bawah Jalan Yos Sudarso dan tanjakan ke jalan layangnya hanya 2,3 m
+# terpisah di OSM, jadi dinding tanjakan berdiri di satu-satunya lajur jalan nasional.
+[ways."453477943"]
+leave_out = true
+note = "Tanjakan dari Jalan Yos Sudarso, Kelapa Gading"
