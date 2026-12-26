@@ -150,3 +150,20 @@ note = "Jalan Pangeran Tubagus Angke, naik ke jembatan layang"
 lanes = 1
 width_m = 3.0
 note = "Jalan Pangeran Tubagus Angke, turun dari jembatan layang"
+
+# Penghubung 16 m ini naik 2 m dari jalan bawah ke jalan layang. Dengan lebar 8 m
+# dindingnya masuk ke satu lajur Jalan Gatot Subroto.
+[ways."1294793531"]
+lanes = 2
+width_m = 6.0
+note = "Jalan Palmerah Utara, Slipi. Dipersempit dari 8 m"
+
+# Kedua cabang ini naik atau turun terlalu curam di jarak sependek itu, dan mobil
+# terguling di semua lajurnya. Jalan utama di sebelahnya tetap ada.
+[ways."123085454"]
+leave_out = true
+note = "Cabang ke Jalan Margaguna Raya, Pondok Indah"
+
+[ways."758619246"]
+leave_out = true
+note = "Jalan penghubung di samping Jalan MT Haryono, Cawang"

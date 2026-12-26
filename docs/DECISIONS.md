@@ -780,6 +780,7 @@ Rute 285 km di Jawa jatuh di Cawang, Jakarta. Lajur kiri menuju jalan layang Jal
 - **Jalan Cawang Underpass digambar satu lajur**, dengan lebar aspal tetap. Lajur keduanya lajur Transjakarta di OSM, dan mulut jalannya hanya punya tempat untuk satu lajur.
 - Dengan keduanya, uji 500 m di semua lajur Cawang lulus 14 dari 14. Dengan aturan saja 12, dengan override saja juga 12.
 - **Jalan D.I. Panjaitan di samping Tol Lingkar Dalam dipersempit** dari 9 m menjadi 7 m, hanya di peta Jawa. Di OSM kedua garisnya 8,7 m terpisah, jadi dengan lebar aslinya jalan itu menumpang di lajur kiri tol. Penyimpangan mobil di lajur itu turun dari 7,6 m ke 0,08 m.
+- **Di peta Merak, dua cabang yang tidak bisa dilewati ditinggalkan** (Pondok Indah dan samping Jalan MT Haryono di Cawang), dan Jalan Palmerah Utara di Slipi dipersempit dari 8 m ke 6 m, karena dindingnya menutup satu lajur Jalan Gatot Subroto.
 - **Jalan Pangeran Tubagus Angke, Jakarta Barat, satu lajur** di peta Merak. OSM menulis dua lajur di lebar 3 m, dan mobil di tepinya tertahan pagar jembatan layang di sebelahnya. Lebarnya tetap.
 - **Uji pendek memakai jarak per titik.** `--drive-test` mulai dari pangkal potongan lajur, bukan dari `--start`, jadi sebagian uji 500 m berhenti sebelum tempat rawannya. Contoh `approaches` sekarang mencetak `--distance` yang cukup, sampai 150 m sesudah tempat itu.
 - **Dua cabang di Pondok Indah ditinggalkan** di peta Jawa: putaran balik yang menutup satu lajur lintas bawah, dan cabang ke jalan kota yang tidak ada di peta itu, jadi hanya potongan buntu 74 m.
