@@ -94,6 +94,8 @@ pub fn build_mouths(net: &Network, roads: &mut [Road], corner_radius: f64) -> Ve
 fn clear_below(mouth: &mut Mouth, roads: &[Road], nearby: &Nearby) {
     /// Half a car next to the outer lane, and some room.
     const BESIDE: f64 = 1.5;
+    /// Room for the tallest vehicle.
+    const TALLEST: f64 = 4.5;
     for i in 1..mouth.vertices.len() {
         let [(above, top, a), (at, foot, b)] = [mouth.vertices[i - 1], mouth.vertices[i]];
         let is_foot = a == PatchPart::Skirt && b == PatchPart::Skirt && above == at;
@@ -104,7 +106,8 @@ fn clear_below(mouth: &mut Mouth, roads: &[Road], nearby: &Nearby) {
             let n = roads[r].nearest_on(k, at);
             let o = roads[r].at(k, n.t);
             let lower = top - roads[r].surface(&n);
-            n.distance < o.half_width + BESIDE && (HANGS_OVER..HANGS_OVER + SKIRT).contains(&lower)
+            let in_the_way = lower >= HANGS_OVER && foot < roads[r].surface(&n) + TALLEST;
+            n.distance < o.half_width + BESIDE && in_the_way
         });
         if below {
             mouth.vertices[i].1 = top - SHORT_SKIRT;
@@ -1348,6 +1351,7 @@ mod tests {
             (depth * 100.0).round() / 100.0
         };
         assert_eq!(depth(s.pos, 4.0), SHORT_SKIRT);
+        assert_eq!(depth(s.pos, 6.0), SHORT_SKIRT);
         assert_eq!(depth(s.offset(s.half_width + 1.0), 4.0), SHORT_SKIRT);
         // Beside the road, at its height, or far above it nothing is in the way.
         assert_eq!(depth(s.offset(s.half_width + 3.0), 4.0), SKIRT);

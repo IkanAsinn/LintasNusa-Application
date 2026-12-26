@@ -35,9 +35,12 @@ const LONGEST_MERGE: f64 = 300.0;
 /// cross within the second distance behind it.
 const SHORT_MERGE: f64 = 90.0;
 const AFTER_MERGE: f64 = 60.0;
+const AFTER_LONG_MERGE: f64 = 200.0;
 /// Past the end of a merge its road takes on its own height and slope over
 /// this distance.
 const MERGE_BLEND: f64 = 45.0;
+/// And this many metres up or down per metre at most, on average.
+const MERGE_GRADE: f64 = 0.06;
 /// Room for the tallest vehicles under a bridge, the deck itself, and the
 /// crossfall of both roads, from centre line to centre line.
 const CLEARANCE: f64 = 5.1 + 1.1 + 0.3;
@@ -1302,14 +1305,26 @@ fn parts_early(
     let parts = from_joint(road.stations[road.from_end(end, merge.parts)].along);
     // Where this road needs a height of its own: over any other road, and below
     // the one it joins.
+    let under_main = |lower: usize| {
+        let mut both = net.crossings.iter();
+        both.any(|c| (c.upper, c.lower) == (main, lower))
+    };
     let mut crossed = net.crossings.iter().filter_map(|c| {
         if c.upper == arm {
-            Some(c.along[0])
+            // What passes below both of them asks nothing of this one alone.
+            (!under_main(c.lower)).then_some(c.along[0])
         } else {
             ((c.upper, c.lower) == (main, arm)).then_some(c.along[1])
         }
     });
-    parts < SHORT_MERGE && crossed.all(|along| from_joint(along) > parts + AFTER_MERGE)
+    // A long one may only do so where nothing is crossed for a good while. Those
+    // that never part are two roads side by side.
+    let room = match parts {
+        p if p < SHORT_MERGE => AFTER_MERGE,
+        p if p < 0.95 * LONGEST_MERGE => AFTER_LONG_MERGE,
+        _ => return false,
+    };
+    crossed.all(|along| from_joint(along) > parts + room)
 }
 
 /// Intervals of the main road that station `k` of a merging road can touch.
@@ -1444,18 +1459,28 @@ impl SteepLink {
 /// street. Both roads go on past it, so only a way to change over is lost.
 pub fn steep_links(net: &Network, roads: &[Road]) -> Vec<SteepLink> {
     const STEEPEST: f64 = 0.25;
+    /// For those that run beside the lower road first: their side stands in its
+    /// lanes much earlier.
+    const STEEPEST_BESIDE: f64 = 0.15;
     /// It can climb on the pavement of the main roads as well.
     const LEAST_LENGTH: f64 = 3.0;
+    const LEAST_RISE: f64 = 0.75;
     let mut found = Vec::new();
     for (c, road) in roads.iter().enumerate() {
         if road.closed || road.intervals.iter().any(|i| net.attrs[i.0].bridge) {
             continue;
         }
-        let [Some(a), Some(b)] = road.ends.map(|node| {
-            let node = node?;
-            let (through, _) = net.junctions.get(&node)?.through?;
-            let at = &roads[through].stations[*roads[through].passes.get(&node)?];
-            Some((through, at.up, at.half_width))
+        let [Some(a), Some(b)] = [0, 1].map(|end| {
+            let (through, _) = net.junctions.get(&road.ends[end]?)?.through?;
+            let main = &roads[through];
+            let at = &main.stations[*main.passes.get(&road.ends[end]?)?];
+            // On the lower road it has to be level until it has left the pavement.
+            let beside = road.merges[end].map(|m| {
+                let [joint, parts] =
+                    [0, m.parts].map(|k| road.stations[road.from_end(end, k)].along);
+                (parts - joint).abs()
+            });
+            Some((through, at.up, at.half_width, beside))
         }) else {
             continue;
         };
@@ -1463,8 +1488,16 @@ pub fn steep_links(net: &Network, roads: &[Road]) -> Vec<SteepLink> {
             continue;
         }
         let rise = (b.1 - a.1).abs();
-        let length = road.length() - a.2 - b.2;
-        if rise > STEEPEST * length.max(LEAST_LENGTH) {
+        let (low, high) = if a.1 < b.1 { (a, b) } else { (b, a) };
+        let across = road.length() - low.2 - high.2;
+        let slanting = low.3.map_or(across, |beside| road.length() - beside);
+        let steepest = if slanting < across {
+            STEEPEST_BESIDE
+        } else {
+            STEEPEST
+        };
+        let length = across.min(slanting).max(LEAST_LENGTH);
+        if rise > LEAST_RISE.max(steepest * length) {
             found.push(SteepLink {
                 chain: c,
                 rise,
@@ -1574,7 +1607,7 @@ fn solve_heights(
         };
         let cut = road.from_end(end, k);
         let gap = beside[k] - heights[cut];
-        let reach = MERGE_BLEND.min(room);
+        let reach = (gap.abs() / MERGE_GRADE).max(MERGE_BLEND).min(room);
         for i in free.clone() {
             let away = (own(i) - own(cut)).abs();
             if away < reach {

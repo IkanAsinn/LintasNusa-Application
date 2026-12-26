@@ -244,8 +244,9 @@ pub fn open_railings(lanes: &[Lane], roads: &mut [Road], attrs: &[WayAttrs]) {
     /// Nothing passes a railing closer than this.
     const TOUCHING: f64 = 1.15;
     const AROUND: f64 = 16.0;
-    /// Further above or below, it is the railing of another bridge.
-    const LEVEL: f64 = 1.0;
+    /// A railing this far below a lane or above it does not touch a car there.
+    const BELOW: f64 = -1.0;
+    const ABOVE: f64 = 1.6;
     let nearby = Nearby::new(roads);
     let cross = |[a, b]: [DVec2; 2], [c, d]: [DVec2; 2]| {
         let side = |a: DVec2, b: DVec2, p: DVec2| (b - a).perp_dot(p - a) > 0.0;
@@ -267,9 +268,13 @@ pub fn open_railings(lanes: &[Lane], roads: &mut [Road], attrs: &[WayAttrs]) {
                         s.offset(SIDES[k] * s.outer(SIDES[k]))
                     });
                     let close = |p: &DVec2| distance_to(&way, *p) < reach;
-                    (roads[r].stations[i].up - a.up).abs() < LEVEL
-                        && roads[r].is_drawn(i)
-                        && (cross(way, ends) || ends.iter().any(close))
+                    let at_car = [i, i + 1].iter().any(|&i| {
+                        let s = &roads[r].stations[i];
+                        let edge = s.up + s.half_width * [s.left_slope, s.right_slope][k];
+                        let above = [a.up, b.up].map(|up| edge - up);
+                        above[0].min(above[1]) < ABOVE && above[0].max(above[1]) > BELOW
+                    });
+                    at_car && roads[r].is_drawn(i) && (cross(way, ends) || ends.iter().any(close))
                 })
                 .collect()
         };

@@ -106,12 +106,14 @@ impl DriveTest {
         // Not with the rear wheels off the end of the road.
         let s = (route.length() * options.from).max(4.0);
         let end = end_of(&route, &options);
-        // Steepest uphill place of this section, with room to pull away again.
+        // Steepest uphill place of this section, with room to pull away again. A
+        // short drive only asks whether the road is open.
+        let long = options.distance.is_infinite();
         let hold_at = (0..)
             .map(|i| s + 60.0 + f64::from(i) * 10.0)
             .take_while(|&x| x < end - 60.0)
             .max_by(|&a, &b| route.grade_at(a).total_cmp(&route.grade_at(b)))
-            .filter(|&x| route.grade_at(x) > 0.05);
+            .filter(|&x| long && route.grade_at(x) > 0.05);
         Self {
             route,
             options,

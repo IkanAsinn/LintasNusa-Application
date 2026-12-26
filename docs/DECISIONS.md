@@ -735,3 +735,10 @@ Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan l
 - **Penghubung yang harus naik lebih dari 25% di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
 - Dipertimbangkan: tanjakan yang lebih pendek dan curam, atau jembatan yang mulai rendah. Itu lebih mirip aslinya, tetapi mengubah semua jalan layang di semua peta.
 - **Uji baru:** `cargo run --release -p map-builder --example approaches` mencetak titik mulai di setiap lajur menuju sebuah tempat, dan `--drive-test --distance=250` menyetir melewatinya. Rute panjang hanya memilih satu cabang di tiap simpang, jadi tidak pernah melewati sebagian besar lajur di simpang susun.
+- Uji itu lalu menemukan sebab lain, yang juga dibetulkan:
+  - Penghubung yang menempel dulu di jalan yang lebih rendah hanya punya sisa panjangnya untuk naik. Batasnya 15%, dihitung dari sisa itu.
+  - Ruas yang lepas dari jalan induknya kembali ke tingginya sendiri dalam 45 m, walau bedanya 8 m. Sekarang paling curam rata-rata 6%, selama ruasnya cukup panjang.
+  - Dua jalan yang aspalnya masih bertumpuk tetap setinggi, juga kalau hanya satu yang ditandai jembatan, selama tidak ada persilangan dalam 200 m sesudahnya.
+  - Pagar jembatan dibuka di lajur kalau bagian mana pun setinggi mobil. Dulu hanya kalau bedanya kurang dari 1 m.
+  - Dinding samping simpangan dipendekkan kalau ujung bawahnya kurang dari 4,5 m di atas jalan lain. Dulu ada batas atas 5,5 m, dan di Terowongan Karanglo, Malang, dindingnya menutup lajur terowongan.
+- Di Jakarta, dari 41 rute pendek yang macet atau keluar lajur tinggal 24. Yang tersisa ada di 8 tempat, dan di sana mobil bisa macet atau terguling. Sebagian besar jalan penghubung atau satu dari beberapa lajur.
