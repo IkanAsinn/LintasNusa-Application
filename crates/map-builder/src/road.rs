@@ -1317,6 +1317,17 @@ fn parts_early(
             ((c.upper, c.lower) == (main, arm)).then_some(c.along[1])
         }
     });
+    // It also meets roads that pass below the other one, and has to come down to
+    // them: the street beside a flyover.
+    let ends = [0, 1].map(|e| road.ends[e].map(|node| (node, road.from_end(e, 0))));
+    let nodes = road.passes.iter().map(|(&node, &station)| (node, station));
+    let mut met = nodes.chain(ends.into_iter().flatten()).filter(|(node, _)| {
+        net.junctions.get(node).is_some_and(|j| {
+            let through = j.through.iter().map(|t| t.0);
+            let mut there = through.chain(j.arms.iter().map(|a| a.0));
+            there.any(|r| r != arm && under_main(r))
+        })
+    });
     // A long one may only do so where nothing is crossed for a good while. Those
     // that never part are two roads side by side.
     let room = match parts {
@@ -1324,7 +1335,8 @@ fn parts_early(
         p if p < 0.95 * LONGEST_MERGE => AFTER_LONG_MERGE,
         _ => return false,
     };
-    crossed.all(|along| from_joint(along) > parts + room)
+    let far = |along: f64| from_joint(along) > parts + room;
+    crossed.all(far) && met.all(|(_, station)| far(road.stations[station].along))
 }
 
 /// Intervals of the main road that station `k` of a merging road can touch.
@@ -2015,6 +2027,68 @@ mod tests {
             assert_eq!(pull_on(9.0, followed), FUTILE_PULL);
             assert_eq!(pull_on(-9.0, -followed), -FUTILE_PULL);
         }
+    }
+
+    /// A street leaves a flyover at a small angle, and meets the road below it.
+    #[test]
+    fn a_street_beside_a_flyover_comes_down_to_the_road_below() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (1, -600.0, 0.0),
+            (2, -260.0, 0.0),
+            (3, -240.0, 0.0),
+            (4, 240.0, 0.0),
+            (5, 600.0, 0.0),
+            (6, -50.0, -6.0),
+            (7, 0.0, -12.0),
+            (8, 300.0, -40.0),
+            (9, 0.0, -500.0),
+            (10, 0.0, 500.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let ways = [
+            (1, &[1, 2, 3][..], "0"),
+            (2, &[3, 4], "1"),
+            (3, &[4, 5], "0"),
+            (4, &[2, 6, 7, 8], "0"),
+            (5, &[9, 7, 10], "0"),
+        ];
+        for (id, nodes, layer) in ways {
+            let bridge = if layer == "0" { "no" } else { "yes" };
+            let class = if id == 4 { "tertiary" } else { "secondary" };
+            let tags = [("highway", class), ("bridge", bridge), ("layer", layer)];
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let (none, all) = (Overrides::default(), Selection::default());
+        let net = build_network(&osm, &projection, &defaults, &none, &all).unwrap();
+        let far = DVec2::splat(900.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(20.0));
+        let (roads, overpasses) = build_roads(&net, &field, &[]);
+        assert!(overpasses.iter().all(|o| o.clearance > 6.0));
+        // The flyover and the street, each where it passes the road below.
+        let up = |p: DVec2, id: i64| {
+            let heights = roads.iter().filter_map(|r| {
+                let n = r.nearest_in(0..r.intervals.len(), p);
+                let same = r.attrs(n.interval, &net.attrs).way == id;
+                (same && n.distance < 1.0).then(|| r.at(n.interval, n.t).up)
+            });
+            heights.fold(f64::NAN, f64::max)
+        };
+        // Already before the road below, where the two still touch.
+        for (x, y) in [(-60.0, -5.71), (0.0, -12.0), (20.0, -13.87)] {
+            let [over, beside] = [up(DVec2::new(x, 0.0), 2), up(DVec2::new(x, y), 4)];
+            assert!(over - beside > 4.0, "{over} beside {beside} at {x}");
+        }
+        let steepest = roads.iter().map(|r| r.grade_excess).fold(0.0, f64::max);
+        assert!(steepest < 1.3, "{steepest} times the steepest grade");
     }
 
     /// A viaduct of 6 km that crosses a flyover at one end, which crosses a street.

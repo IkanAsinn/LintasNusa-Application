@@ -119,9 +119,9 @@ macro_rules! checks {
 // In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
 const BANDAR_LAMPUNG: [(&str, usize); 4] = [
     ("clearance", 3),
-    ("lane bumps", 5),
+    ("lane bumps", 4),
     ("lane ground", 2),
-    ("lane walls", 4),
+    ("lane walls", 3),
 ];
 checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // Nearly all of them are in the interchanges of Jakarta, on 5,300 km of roads.
@@ -130,12 +130,12 @@ checks!(bakauheni, ["lampung.osm.pbf"], 3.0, 0.01, BANDAR_LAMPUNG);
 // it forks from at another height: -6.1980, 106.8559 is the steepest.
 // Lane walls are ramps that leave a viaduct while still beside it.
 const JAKARTA: [(&str, usize); 6] = [
-    ("clearance", 34),
-    ("lane bumps", 19),
-    ("lane ground", 11),
-    ("lane walls", 12),
+    ("clearance", 33),
+    ("lane bumps", 20),
+    ("lane ground", 10),
+    ("lane walls", 13),
     ("roadside", 13),
-    ("village", 18),
+    ("village", 17),
 ];
 checks!(
     merak,
