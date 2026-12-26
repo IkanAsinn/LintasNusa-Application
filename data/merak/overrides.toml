@@ -138,3 +138,15 @@ note = "Jalan Cawang Underpass"
 [ways."1203874238"]
 leave_out = true
 note = "Putaran balik di Jalan Daan Mogot, Tangerang"
+
+# OSM menulis dua lajur di jalan selebar 3 m. Itu hanya muat satu mobil, dan mobil di
+# tepinya menabrak pagar jembatan layang di sebelahnya.
+[ways."502330757"]
+lanes = 1
+width_m = 3.0
+note = "Jalan Pangeran Tubagus Angke, naik ke jembatan layang"
+
+[ways."1487817851"]
+lanes = 1
+width_m = 3.0
+note = "Jalan Pangeran Tubagus Angke, turun dari jembatan layang"

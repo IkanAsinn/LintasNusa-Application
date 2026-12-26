@@ -1,7 +1,8 @@
 //! Prints where to begin driving to pass a place on every lane that leads over
-//! it: `approaches data/build/java east,north ...`, one `--start=` per line, for
-//! `--drive-test --distance=500`. The places are those the checks of a finished
-//! map print.
+//! it: `approaches data/build/java east,north ...`, one per line, for
+//! `--drive-test`. A drive begins where the piece of lane under `--start` begins
+//! and counts its `--distance` from there, so that is printed too. The places are
+//! those the checks of a finished map print.
 use geo::ChunkId;
 use glam::DVec2;
 use map_builder::build::{read_chunk, read_manifest};
@@ -12,6 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const BESIDE: f64 = 8.0;
 /// To drive before the place.
 const BEFORE: f64 = 90.0;
+/// And after it.
+const AFTER: f64 = 150.0;
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -64,7 +67,14 @@ fn main() {
                 if printed.iter().all(|p| p.distance(points[at]) > 1.0) {
                     printed.push(points[at]);
                     let start = projection.inverse(points[at]);
-                    println!("--start={:.6},{:.6}", start.lat, start.lon);
+                    let piece = points[..=at].windows(2);
+                    let begin: f64 = piece.map(|w| w[0].distance(w[1])).sum();
+                    println!(
+                        "--start={:.6},{:.6} --distance={:.0}",
+                        start.lat,
+                        start.lon,
+                        begin + driven + AFTER
+                    );
                 }
             }
         }
