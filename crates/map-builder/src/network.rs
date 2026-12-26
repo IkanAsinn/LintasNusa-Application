@@ -762,6 +762,28 @@ fn drop_islands(
 const UNDERPASS: f64 = 150.0;
 /// Bridges added for that reach this far past the edge of the road below.
 const ABUTMENT: f64 = 3.0;
+/// Roads that meet this close to where their lines cross do not pass each
+/// other: no road climbs that fast. The lines are only drawn a little off.
+const SAME_PLACE: f64 = 30.0;
+
+/// Nodes within [`SAME_PLACE`] metres along the chain from a place on span `i`.
+fn nodes_near(chain: &Chain, i: usize, at: DVec2) -> BTreeSet<i64> {
+    let mut found = BTreeSet::new();
+    let before: Vec<usize> = (0..=i).rev().collect();
+    let after: Vec<usize> = (i + 1..chain.points.len()).collect();
+    for way in [before, after] {
+        let (mut last, mut far) = (at, 0.0);
+        for k in way {
+            far += last.distance(chain.points[k]);
+            if far > SAME_PLACE {
+                break;
+            }
+            last = chain.points[k];
+            found.insert(chain.nodes[k]);
+        }
+    }
+    found
+}
 
 /// Length of the tunnel around a stretch, which may be several ways.
 fn tunnel_length(attrs: &[WayAttrs], chain: &Chain, at: usize) -> f64 {
@@ -826,6 +848,10 @@ fn separate_grades(net: &mut Network) {
                 net.attrs[attr(a)].way,
                 net.attrs[attr(b)].way
             ));
+            continue;
+        }
+        let near = |(c, i): (usize, usize)| nodes_near(&net.chains[c], i, at);
+        if !near(a).is_disjoint(&near(b)) {
             continue;
         }
         let (upper, lower) = if la > lb { (a, b) } else { (b, a) };
@@ -951,6 +977,32 @@ mod tests {
         let c = n.crossings[0];
         assert!(n.attrs[n.chains[c.upper].spans[0].0].bridge);
         assert!(c.at.distance(n.chains[c.lower].points[0]) > 50.0);
+    }
+
+    /// The end of a flyover, and a street that joins it right behind.
+    #[test]
+    fn roads_that_meet_right_away_do_not_cross() {
+        let crossings = |meet: f64| {
+            let deck = [("highway", "trunk"), ("bridge", "yes"), ("layer", "1")];
+            let n = net(
+                &[
+                    (1, &[1, 2], &deck),
+                    (2, &[2, 3, 4], &[("highway", "trunk")]),
+                    (3, &[5, 6, 3], &[("highway", "tertiary")]),
+                ],
+                &[
+                    (1, -2.0, 0.0),
+                    (2, 0.0, 0.0),
+                    (3, meet, 0.0),
+                    (4, 5.0, 0.0),
+                    (5, -1.0, 0.1),
+                    (6, -0.02, -0.02),
+                ],
+            );
+            n.crossings.len()
+        };
+        assert_eq!(crossings(0.05), 0);
+        assert_eq!(crossings(2.0), 1);
     }
 
     #[test]

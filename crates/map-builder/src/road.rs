@@ -908,14 +908,13 @@ fn find_companions(roads: &[Road], attrs: &[WayAttrs], lifts: &[Lift]) -> Vec<Ve
                     return None;
                 }
                 let theirs = roads[other].attrs(k, attrs);
+                // One passes below the other, or comes down to the ground beside it.
+                if own.layer != theirs.layer {
+                    return None;
+                }
                 let family = own.oneway != 0 && theirs.oneway != 0;
                 let [full, none] = if family { [7.0, 18.0] } else { [1.0, 5.0] };
                 let gap = n.distance - o.half_width - s.half_width;
-                // One passes below the other, or comes down to the ground beside it.
-                let apart = gap < 0.0 || own.bridge != theirs.bridge;
-                if own.layer != theirs.layer && apart {
-                    return None;
-                }
                 let weight = ((none - gap) / (none - full)).clamp(0.0, 1.0);
                 let rank = |a: &WayAttrs| (a.link, a.class as u8);
                 let above = rank(own) < rank(theirs);

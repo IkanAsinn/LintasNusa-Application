@@ -710,3 +710,12 @@ Uji peta Sumatera penuh membalikkan mobil di lintas bawah Rajabasa, Bandar Lampu
 - **Jalan yang melintasi dirinya sendiri** dulu diukur di satu tempat yang sama untuk atas dan bawah, jadi selisihnya selalu nol dan dikira kurang tinggi.
 - **Gerbang tol menjauh dari simpangan.** Kalau jalur di dalam simpangan berakhir di antara pulau gerbang, gerbangnya bergeser sampai 24 m di sepanjang jalan, atau tidak dibuat. Di jalan masuk tol Cempaka Putih pulau gerbang berdiri di ujung jalur penghubung yang panjangnya 80 m. Dulu mobil lewat dengan sisa beberapa sentimeter, dan setelah tinggi jalannya berubah mobil autopilot menabraknya.
 - **Jalan layang panjang ikut naik ke jalan cabang yang menempel di sampingnya**, tetapi tidak turun. Di Cawang jalan cabang tertahan 3,4 m lebih tinggi oleh persilangannya sendiri, dan dinding sampingnya turun sampai ke lajur paling dalam tol di bawahnya. Mobil autopilot tertahan di sana. Tes `lane walls` di peta jadi sekarang juga memeriksa dinding samping jalan dan simpangan, selebar mobil, jadi jumlahnya tidak bisa dibandingkan dengan sebelumnya: di potongan Cawang-Priok yang sama, peta lama 4 menjadi 10.
+
+## D86. Jalan cabang yang turun dari tol layang, dan persilangan semu
+
+Autopilot ke arah utara di tol layang Cawang-Priok tertahan setelah 115 m: jalan arteri di bawahnya naik 9 m dan menembus lajur tol. Rute yang diuji sebelumnya hanya ke arah selatan. `--other-way` memilih cabang lain di persimpangan, bukan arah yang berlawanan.
+
+- **Persilangan di bagian yang masih menempel pada jalan utama tidak mengangkat jalan cabang.** Tinggi bagian itu mengikuti jalan utama, jadi angkatannya tidak pernah cukup dan menumpuk sampai batas 14 m di sepanjang jembatannya. Jalan bawah tetap boleh digali.
+- **Jalan di lapisan OSM yang berbeda tidak lagi ditarik supaya setinggi**, juga kalau berdampingan. Jalan keluar yang turun ke arteri dulu ditahan setinggi tol, dan titik gabungnya ikut naik.
+- **Persilangan semu dilewati.** Kalau dua jalan bertemu di satu simpangan kurang dari 30 m dari tempat garisnya bersilangan, tidak ada yang lewat di atas. Di Flyover Pulo Brayan, Medan, jalan samping terangkat 15 m karenanya, dan sisanya hanya 0,6 m.
+- Dicoba dan dibuang: menghapus syarat jarak antartingkat di dekat titik gabung (`stack.rs`). Tingginya tidak berubah.
