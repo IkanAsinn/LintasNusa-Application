@@ -133,7 +133,7 @@ macro_rules! checks {
 const BANDAR_LAMPUNG: [(&str, usize); 4] = [
     ("clearance", 3),
     ("lane bumps", 4),
-    ("lane ground", 2),
+    ("lane ground", 1),
     ("lane walls", 3),
 ];
 checks!(
@@ -169,12 +169,12 @@ checks!(
 // On 13,000 km of roads. Lane ground is leaning or stepped pavement too. Most of
 // the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
 const JAVA: [(&str, usize); 6] = [
-    ("clearance", 35),
-    ("lane bumps", 15),
-    ("lane ground", 8),
-    ("lane walls", 8),
+    ("clearance", 34),
+    ("lane bumps", 12),
+    ("lane ground", 5),
+    ("lane walls", 6),
     ("roadside", 39),
-    ("village", 15),
+    ("village", 14),
 ];
 checks!(
     java,

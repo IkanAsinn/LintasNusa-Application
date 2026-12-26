@@ -780,3 +780,7 @@ Rute 285 km di Jawa jatuh di Cawang, Jakarta. Lajur kiri menuju jalan layang Jal
 - **Jalan Cawang Underpass digambar satu lajur**, dengan lebar aspal tetap. Lajur keduanya lajur Transjakarta di OSM, dan mulut jalannya hanya punya tempat untuk satu lajur.
 - Dengan keduanya, uji 500 m di semua lajur Cawang lulus 14 dari 14. Dengan aturan saja 12, dengan override saja juga 12.
 - **Tiga way pendek ditinggalkan** lewat `leave_out`: putaran balik di Jalan Daan Mogot, Tangerang (peta Merak), penyeberangan 20 m ke Jalan Gubernur Bastari, Palembang, yang jalannya juga bisa dicapai 60 m sebelumnya, dan potongan buntu 71 m di dekat Yogyakarta. Dua yang pertama menutup rute, yang ketiga tidak bersambung ke mana pun.
+
+## D92. Installer menyertakan teks lisensi
+
+Lisensi Godot (MIT) dan pustaka Rust (MIT, Apache-2.0, Zlib, MPL-2.0, dan sejenisnya) meminta teksnya ikut dibagikan. `tools/release/godot_notices.gd` mengambil teks milik Godot dari engine-nya sendiri, dan `tools/release/notices.py` menambahkan setiap pustaka yang benar-benar tertaut ke game. Hasilnya `LICENSES.txt` di folder game, di samping `ASSETS.md`. Workflow berhenti kalau ada pustaka tanpa lisensi. Lisensi semua aset di `ASSETS.md` juga ditinjau ulang 26 Desember 2026: semuanya CC0, kecuali satu rekaman CC BY 4.0 yang pembuatnya disebut, terjemahan installer, font, dan data peta dengan pernyataan sumbernya.

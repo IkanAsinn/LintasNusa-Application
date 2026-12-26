@@ -89,6 +89,12 @@ jobs:
           ls -l out/game
           test -s out/game/LintasNusa.pck && test -s out/game/lintas_nusa.dll
 
+      - name: Licences of what is in the game
+        run: |
+          tools-bin/godot_console.exe --headless --script "$(cygpath -m "$PWD/tools/release/godot_notices.gd")" -- "$(cygpath -m "$PWD/out/godot.txt")"
+          python tools/release/notices.py out/godot.txt out/game/LICENSES.txt
+          grep -q "Mozilla Public License" out/game/LICENSES.txt
+
       - name: Maps of the release
         if: startsWith(github.ref, 'refs/tags/')
         env:

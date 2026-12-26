@@ -35,7 +35,7 @@ Diukur 25 Desember 2026.
 
 - Rilis pertama (`maps-1`, lalu `v0.1.0`) belum dibuat. Itu menerbitkan game ke umum, jadi menunggu pemilik proyek.
 - Coba installer di Windows sungguhan dengan GPU: jendela installer, ukuran unduhan, gambar, dan suara. Mesin GitHub tidak punya GPU, jadi di sana game hanya dijalankan tanpa layar.
-- Sebelum rilis umum: tinjau nama mobil asli di teks "real life", dan periksa lagi lisensi semua aset di `ASSETS.md`.
+- Sebelum rilis umum: tinjau nama mobil asli di teks "real life".
 - Tanda tangan digital installer, kalau peringatan Windows SmartScreen mau dihilangkan. Sertifikatnya berbayar.
 
 ## Rencana Milestone 0 dan 1
@@ -125,16 +125,16 @@ Diukur 24 Desember 2026 di mesin cloud yang sama, **tanpa GPU**. Region ini meng
 
 ## Hasil ukur Milestone 6, tahap Merak-Jakarta
 
-Dibangun ulang dan diukur 26 Desember 2026 setelah D87, di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Merak-Balaraja.
+Dibangun ulang dan diukur 26 Desember 2026 setelah D91, di mesin cloud yang sama, **tanpa GPU**. Region ini menggantikan Merak-Balaraja.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Garis jalan jadi terhadap OSM | 5.329 km. Selisih mendatar: median 0,06 m, 95% di bawah 1,09 m, 99% di bawah 4,96 m, terbesar 24,99 m. 0,1% tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
+| Garis jalan jadi terhadap OSM | 5.329 km. Selisih mendatar: median 0,06 m, 95% di bawah 1,09 m, 99% di bawah 4,97 m, terbesar 24,99 m. 0,1% tidak dibuat | Tes `roads_lie_where_the_map_has_them` |
 | Persilangan dengan ruang di bawah 6 m | Tidak ada dari 2.265, yang terkecil 6,4 m. Sebelum D86 satu setinggi 5,9 m, dan sebelum D59 235 di antara jalan tol sampai primer | `report.txt` |
-| Tempat yang masih salah | 104 setelah D87. 146 setelah D86. 194 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 172 setelah D85, 169 setelah D84, 171 setelah D83, dan 216 setelah D77. D85 membetulkan simpang susun Cilincing, tetapi menambah lima dinding rendah di jalan masuk dan keluar tol layang. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
-| Autopilot | Setelah D87: 17 dari 17 rute lulus, 311 km, melenceng paling jauh 1,68 m di tikungan 12 km/jam. Rute pendek 250 m di setiap lajur yang melewati tempat salah: 23 dari 136 macet dan 10 keluar lajur, di 9 tempat (lihat batasan). Sebelumnya: 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Setelah D77: dari Tanjung Priok 9,1 km lulus (melenceng paling jauh 1,17 m). Setelah D83: dari Kota 78,0 km lulus sampai batas timur peta, tempat game memutar balik mobil (1,54 m, di tikungan 12 km/jam). Setelah D86: 15 dari 15 rute di Jakarta lulus, 296 km, termasuk tol layang Cawang-Priok di kedua arah, simpang susun Cilincing, dan terowongan Matraman. Melenceng paling jauh 1,69 m, di tikungan 12 km/jam | `--drive-test --start` headless |
+| Tempat yang masih salah | 97 setelah D91. 104 setelah D87. 146 setelah D86. 194 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 172 setelah D85, 169 setelah D84, 171 setelah D83, dan 216 setelah D77. D85 membetulkan simpang susun Cilincing, tetapi menambah lima dinding rendah di jalan masuk dan keluar tol layang. Sebelumnya 458, hampir semuanya di simpang susun Jakarta: 167 undakan di aspal, 92 celah tipis di bawah lajur, 79 pagar melintang lajur, 67 tanah menembus aspal, 35 pagar atau benda di aspal, 18 di gerbang tol atau rambu | Tes `everything_fits_together` |
+| Autopilot | Setelah D91: 15 dari 15 rute lulus, 345 km, melenceng paling jauh 1,76 m. Rute dari Serang sejauh 86,1 km sampai di dekat pelataran Merak. Setelah D87: 17 dari 17 rute lulus, 311 km, melenceng paling jauh 1,68 m di tikungan 12 km/jam. Rute pendek 250 m di setiap lajur yang melewati tempat salah: 23 dari 136 macet dan 10 keluar lajur, di 9 tempat (lihat batasan). Sebelumnya: 35,2 km dari Balaraja ke arah barat dan 36,1 km dari Merak ke arah timur lulus. Setelah D77: dari Tanjung Priok 9,1 km lulus (melenceng paling jauh 1,17 m). Setelah D83: dari Kota 78,0 km lulus sampai batas timur peta, tempat game memutar balik mobil (1,54 m, di tikungan 12 km/jam). Setelah D86: 15 dari 15 rute di Jakarta lulus, 296 km, termasuk tol layang Cawang-Priok di kedua arah, simpang susun Cilincing, dan terowongan Matraman. Melenceng paling jauh 1,69 m, di tikungan 12 km/jam | `--drive-test --start` headless |
 | Pindah pulau | 3,5 ms, frame terpanjang di sekitarnya 12,8 ms, sambil peta lain dibangun di mesin yang sama | `ferry_test --part=short` |
-| Lama build | 690 detik, sambil build Sumatera berjalan. Paling cepat 477 detik. RAM puncak 3,4 GB | Build release, 4 inti |
+| Lama build | 407 detik. RAM puncak 3,3 GB | Build release, 4 inti |
 
 Bakauheni-Panjang dan Sitinjau Lauik dibangun ulang dengan cara yang sama dan diperiksa dengan tes yang sama: 12 dan 0 tempat yang salah.
 
@@ -154,15 +154,15 @@ Diukur 24 Desember 2026 di container 4 inti tanpa GPU. Region `bakauheni` kini m
 
 ## Hasil ukur Milestone 6, seluruh Jawa
 
-Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Dibangun ulang dan diukur 26 Desember 2026 di container 4 inti tanpa GPU, setelah D86.
+Region `java`: jalan tol dan jalan nasional dari Merak sampai Banyuwangi, lewat Trans Jawa, Pantura, tengah, dan selatan. Dibangun ulang dan diukur 26 Desember 2026 di container 4 inti tanpa GPU, setelah D91.
 
 | Yang diukur | Hasil | Cara |
 |---|---|---|
-| Isi | 68.466 chunk, 3,1 GB. 6.154.928 bangunan dari peta, 900 SPBU, 366 persimpangan berlampu, 16.830 rambu, 603 arah gerbang tol | `report.txt` |
-| Garis jalan terhadap OSM | 13.208,3 km (tiap arah dihitung sendiri bila terpisah di OSM), termasuk pesisir selatan (D81). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,25 m, terbesar 24,97 m. Tidak dibuat: 0,5%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
-| Tempat yang salah | 132 setelah D86. 157 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 145 setelah D83, 188 setelah D77, dan 390 sebelum D72, D74, dan D75. 9 di antaranya dihitung sebagai tanah di bawah lajur, karena aspal miring atau berundak di simpang | Sama. Jumlah ini jadi batas atas tes |
+| Isi | 68.466 chunk, 3,1 GB. 6.155.013 bangunan dari peta, 900 SPBU, 366 persimpangan berlampu, 16.837 rambu, 603 arah gerbang tol | `report.txt` |
+| Garis jalan terhadap OSM | 13.208,3 km (tiap arah dihitung sendiri bila terpisah di OSM), termasuk pesisir selatan (D81). Selisih mendatar: median 0,07 m, 95% di bawah 0,79 m, 99% di bawah 3,28 m, terbesar 24,97 m. Tidak dibuat: 0,5%, terutama tol yang di OSM belum dibuka (Probolinggo-Banyuwangi dan Yogyakarta-Bawen) | Tes `real_region` |
+| Tempat yang salah | 110 setelah D91. 132 setelah D86. 157 setelah D85, sejak tes juga menghitung dinding samping jalan dan simpangan selebar mobil. Dengan cara hitung lama 145 setelah D83, 188 setelah D77, dan 390 sebelum D72, D74, dan D75. 5 di antaranya dihitung sebagai tanah di bawah lajur, karena aspal miring atau berundak di simpang | Sama. Jumlah ini jadi batas atas tes |
 | Autopilot | 24 dari 24 rute selesai, 1.682 km, di peta setelah D86: Cawang 285,0 dan 38,3 km, Depok 278,6 dan 37,8 km, Tegal 112,7 km, Kulon Progo 96,0 dan 59,1 km, Tulungagung 94,7 dan 113,7 km, Bantul 90,4 km, Karawang 78,6 km, Semarang 76,5 km, Nganjuk 66,9 km, Cisumdawu 65,7 dan 23,8 km, Probolinggo 45,9 km, Jakarta 15,4, 20,0, dan 34,2 km, Malang selatan 22,5 km dua kali dengan pilihan cabang berbeda, Porong 3,3 km, dan dua rute pendek di Gombong. Penyimpangan terbesar dari tengah lajur 1,68 m, di Kulon Progo pada 13 km/jam. Sebelumnya 9 dari 10 | `--drive-test` headless, `--start` di tiap tempat |
-| Lama build | 46 menit, saat tes lain berjalan bersamaan. RAM puncak 7.509 MB | Build release |
+| Lama build | 45 menit 45 detik. RAM puncak 7,69 GB. Dua mesin menghasilkan file yang sama persis | Build release |
 | RAM game saat memuat | Puncak 961 MB | Headless |
 
 **Belum diukur:** fps pada GPU sungguhan. Kota lain dan simpang susun di dalam Jakarta tidak dicoba satu per satu.

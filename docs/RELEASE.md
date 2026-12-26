@@ -56,6 +56,7 @@ Workflow **Installer** juga berjalan saat file yang menyangkut rilis berubah di 
 | `tools/release/installer.iss` | Skrip Inno Setup |
 | `tools/release/maps.py` | Daftar file peta, SHA-256, dan bagian unduhan installer |
 | `tools/release/try-installer.ps1` | Uji pasang, main, pasang ulang, dan lepas |
+| `tools/release/notices.py`, `godot_notices.gd` | Teks lisensi Godot dan pustaka, jadi `LICENSES.txt` |
 | `tools/release/MAPS` | Rilis peta yang dipakai installer |
 | `tools/release/notes.md` | Teks halaman rilis |
 | `godot/export_presets.cfg` | Pengaturan ekspor Godot |
