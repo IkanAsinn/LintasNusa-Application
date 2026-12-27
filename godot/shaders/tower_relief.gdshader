@@ -14,7 +14,7 @@ void vertex() {
 }
 
 void fragment() {
-	int kind = int(info.x) % 4;
+	int kind = int(info.x) % 8;
 	vec3 paint = pow(wall_paint(kind, info.y), vec3(1.5));
 	float y = info.z + place.y;
 	float grime = texture(surface_noise, vec2((place.x + place.z) / 11.0, y / 37.0) + info.y).g;

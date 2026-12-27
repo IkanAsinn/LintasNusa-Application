@@ -648,7 +648,7 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
         Bench => [1.7, 0.4, 0.4],
         Banner => [0.9, 0.3, 0.3],
         // Their size is that of the whole building.
-        TowerGlass | TowerOffice | TowerFlats | TowerHotel => [0.5; 3],
+        kind if kind.is_tower() || kind.is_strip() => [0.5; 3],
         // Those on a bridge stand on its railing.
         LampPost => [0.05; 3],
         // The pole; the arm hangs over the road on purpose.

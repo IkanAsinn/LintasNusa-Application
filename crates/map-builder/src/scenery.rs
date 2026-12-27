@@ -15,6 +15,7 @@ use crate::place::Extents;
 use crate::port::{self, Harbours};
 use crate::road::Road;
 use crate::site::{Forecourts, Poi, PoiKind, qibla};
+use crate::street;
 use crate::terrain::{Ground, hash01};
 use crate::towers::Towers;
 use geo::{CHUNK_SIZE, ChunkId, Island, Mercator, WorldPos};
@@ -282,6 +283,11 @@ struct Room {
     reach: f64,
 }
 
+/// A house reaches this much less far to the road than its corners do.
+const WITHIN_WALLS: f64 = 2.0;
+/// For any building smaller than this, in square metres, there is a model.
+const NEVER_TOO_LARGE: f64 = 60.0;
+
 /// So many buildings are planned at once. More take more memory, fewer mean
 /// going through the elevation of the region more often.
 const AT_ONCE: usize = 1 << 20;
@@ -312,6 +318,7 @@ pub struct Village {
     pub regional: usize,
     pub towers: Towers,
     pub lamps: Lamps,
+    pub street: street::Count,
 }
 
 impl Village {
@@ -340,6 +347,25 @@ impl Village {
         }
         // The largest first: smaller buildings are easier to do without.
         village.towers = Towers::plan(seed, island, &mapped.buildings, wanted, ground);
+        let large = {
+            let towers: BTreeSet<i64> = village.towers.list.iter().map(|t| t.id).collect();
+            let all = mapped.buildings.iter();
+            let all = all.filter(|f| f.long * f.short >= NEVER_TOO_LARGE);
+            let all = all.filter(|f| !towers.contains(&f.id));
+            all.filter(|f| wanted.contains(&ChunkId::containing(island, f.at)))
+                .collect::<Vec<&Footprint>>()
+        };
+        let fates = in_parallel_near(
+            &large,
+            |f| f.at,
+            |f| {
+                let mut alone = Self::empty(island, shapes.clone(), horned);
+                matches!(alone.stand(seed, f, ground).0, Fate::TooLarge)
+            },
+        );
+        let large = large.into_iter().zip(fates).filter(|f| f.1);
+        let large: Vec<_> = large.map(|f| f.0).collect();
+        village.towers.add_blocks(seed, &large, ground);
         village.lamps = Lamps::plan(net, roads, ground, &village.towers, occupied);
         for i in 0..village.lamps.list.len() {
             village.take(village.lamps.list[i].at, LAMP_FOOT);
@@ -381,6 +407,18 @@ impl Village {
         for road in roads {
             village.raise_poles(road, net, ground);
         }
+        for piece in street::plan(seed, net, roads, ground, &village) {
+            let count = &mut village.street;
+            let long = f64::from(piece.size_cm[2]) / 100.0;
+            match piece.kind {
+                ObjectKind::Walk => count.walks += long,
+                ObjectKind::Hedge => count.hedges += long,
+                ObjectKind::FenceWall => count.fences += 1,
+                _ => count.trees += 1,
+            }
+            village.put(piece.kind, piece.at, piece.up, piece.yaw, piece.size_cm);
+            village.take(piece.at, piece.room);
+        }
         Ok(village)
     }
 
@@ -400,6 +438,7 @@ impl Village {
             regional: 0,
             towers: Towers::default(),
             lamps: Lamps::default(),
+            street: street::Count::default(),
         }
     }
 
@@ -919,6 +958,12 @@ impl Village {
         (low > lowest && high - low < 1.3).then_some(high)
     }
 
+    /// Is a point closer to the walls of a house than this? Those of rows and
+    /// shops are taken for circles that are a little too small.
+    pub fn near_wall(&self, p: DVec2, distance: f64) -> bool {
+        self.near_house(p, HOUSE_CLEARANCE + distance - WITHIN_WALLS)
+    }
+
     pub fn near_house(&self, p: DVec2, distance: f64) -> bool {
         let id = ChunkId::containing(self.island, p);
         (-1..=1).any(|dx| {
@@ -1057,10 +1102,15 @@ pub fn scatter_plants(
             }
             // What grows downtown is planted for shade.
             let city = ground.city(p);
-            if city > 0.0 {
+            if class == land::GRASS && city > 0.2 {
+                trees = 0.17;
+                bushes = 0.12;
+            } else if city > 0.0 {
                 let kept = 1.0 - 0.75 * city;
                 trees *= kept;
                 bushes *= kept;
+            }
+            if city > 0.0 {
                 for i in [0, 1, 2] {
                     mix[3] += mix[i] * city;
                     mix[i] *= 1.0 - city;

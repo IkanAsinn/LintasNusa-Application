@@ -3,11 +3,12 @@
 //! Place, direction, ground area and height follow the source. Each stands as
 //! one box; the game makes up what it looks like. Downtown, large offices,
 //! hotels and flats without a height or a number of storeys get a guess, which
-//! is counted apart. All others without are left to [`crate::scenery`].
+//! is counted apart. All others without are left to [`crate::scenery`], but for
+//! low ones too large for its models: those are boxes as well.
 
 use crate::build::yaw_units;
 use crate::in_parallel_near;
-use crate::mapped::{Footprint, Tall, Usage};
+use crate::mapped::{Footprint, Tall, Trade, Usage};
 use crate::terrain::{Ground, hash01};
 use geo::{ChunkId, Island, WorldPos};
 use glam::DVec2;
@@ -53,6 +54,12 @@ const LONELY: f64 = 2_000.0;
 const HIGH_LEVELS: f32 = 8.0;
 const HIGH: f32 = 28.0;
 const CELL: f64 = 128.0;
+/// Low buildings narrower than this are sheds, walls or mistakes.
+const BLOCK_THINNEST: f64 = 6.0;
+/// Without a use in the source, large ones in a city are a market or an office
+/// about so often, and elsewhere a factory.
+const BLOCK_SHOPS: f64 = 0.4;
+const BLOCK_ROOMS: f64 = 0.35;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Tower {
@@ -113,7 +120,13 @@ impl Tower {
             ];
             self.at + self.right * x + self.front * y
         };
-        let clear = |x, y| ground.road_distance(point(x, y)) > BESIDE_THE_ROAD;
+        let clear = |x, y| {
+            let p = point(x, y);
+            let away = ground.road_distance(p);
+            away > BESIDE_THE_ROAD
+                && (away > 4.0 * BESIDE_THE_ROAD
+                    || ground.is_beside_widest(p, None, BESIDE_THE_ROAD - 0.1))
+        };
         let walls = (-steps[0]..=steps[0]).all(|x| clear(x, -steps[1]) && clear(x, steps[1]))
             && (-steps[1]..=steps[1]).all(|y| clear(-steps[0], y) && clear(steps[0], y));
         // A road that ends inside crosses no wall twice, but reaches further.
@@ -141,6 +154,10 @@ pub struct Count {
     /// See [`LONELY`].
     pub doubtful: usize,
     pub highest: f64,
+    /// Large low buildings, which are none of the above, and how many of them
+    /// have no number of storeys in the source.
+    pub blocks: usize,
+    pub blocks_guessed: usize,
 }
 
 #[derive(Default)]
@@ -207,13 +224,37 @@ impl Towers {
             towers.count.measured += usize::from(tower.from == HeightFrom::Source);
             towers.count.guessed += usize::from(tower.from == HeightFrom::Guess);
             towers.count.highest = towers.count.highest.max(tower.height);
-            let index = towers.list.len() as u32;
-            towers.list.push(tower);
-            for cell in cells(tower.at, reach) {
-                towers.index.entry(cell).or_default().push(index);
-            }
+            towers.add(tower);
         }
         towers
+    }
+
+    fn add(&mut self, tower: Tower) {
+        let index = self.list.len() as u32;
+        self.list.push(tower);
+        for cell in cells(tower.at, tower.extent()) {
+            self.index.entry(cell).or_default().push(index);
+        }
+    }
+
+    /// Adds low buildings that are too large for the models of a village.
+    pub fn add_blocks(&mut self, seed: u64, buildings: &[&Footprint], ground: &Ground) {
+        let place = |f: &&Footprint| f.at;
+        let found = in_parallel_near(buildings, place, |f| block(seed, f, ground));
+        for (f, fate) in buildings.iter().zip(found) {
+            let Fate::Stands(tower) = fate else {
+                continue;
+            };
+            if self
+                .near(tower.at, tower.extent())
+                .any(|t| t.overlaps(&tower))
+            {
+                continue;
+            }
+            self.count.blocks += 1;
+            self.count.blocks_guessed += usize::from(f.levels.is_none());
+            self.add(tower);
+        }
     }
 
     /// Those with a part in the rectangle around a place, and some more, maybe
@@ -342,6 +383,48 @@ fn stand(seed: u64, f: &Footprint, tall: &Tall, ground: &Ground) -> Fate {
     if short < THINNEST || height > SLENDER * short {
         return Fate::Thin;
     }
+    settle(f, kind, height, from, ground)
+}
+
+/// A large building of a few storeys. Its height is that number times a guess,
+/// or a guess altogether.
+fn block(seed: u64, f: &Footprint, ground: &Ground) -> Fate {
+    let random = |salt: i64| hash01(f.id, salt, seed.wrapping_mul(167));
+    let [long, short] = sides(f);
+    if short < BLOCK_THINNEST || f.trade == Trade::Special {
+        return Fate::Thin;
+    }
+    let city = ground.city(f.at);
+    let (shops, rooms) = (BLOCK_SHOPS * city, BLOCK_ROOMS * city);
+    let pick = random(23);
+    let trade = match f.trade {
+        Trade::Unknown if pick < shops => Trade::Shops,
+        Trade::Unknown if pick < shops + rooms => Trade::Rooms,
+        Trade::Unknown => Trade::Works,
+        known => known,
+    };
+    let (kind, guess) = match trade {
+        // A row of shops is narrow, and a large market often has three floors.
+        Trade::Shops if long * short > 3_000.0 => (ObjectKind::BlockShops, 2.0 + 2.0 * random(29)),
+        Trade::Shops => (ObjectKind::BlockShops, 1.0 + 1.2 * random(29)),
+        Trade::Rooms if random(31) < 0.6 => (ObjectKind::TowerOffice, 1.6 + 2.6 * random(29)),
+        Trade::Rooms => (ObjectKind::TowerFlats, 1.6 + 2.6 * random(29)),
+        _ => (ObjectKind::BlockWorks, 1.0),
+    };
+    let levels = f.levels.filter(|l| (1..=5).contains(l));
+    let storey = kind.storey_m().expect("a box");
+    let height = if kind == ObjectKind::BlockWorks {
+        storey * (0.9 + 0.5 * random(37))
+    } else {
+        storey * levels.map_or(guess.round(), f64::from)
+    };
+    let from = levels.map_or(HeightFrom::Guess, |_| HeightFrom::Levels);
+    settle(f, kind, height, from, ground)
+}
+
+/// Looks for a place beside the roads, close to where the source has it.
+fn settle(f: &Footprint, kind: ObjectKind, height: f64, from: HeightFrom, ground: &Ground) -> Fate {
+    let [long, short] = sides(f);
     // The front looks at the road, if there is one.
     let sides = [f.along.perp(), -f.along.perp(), f.along, -f.along];
     let road = ground.toward_road(f.at);
@@ -439,6 +522,7 @@ mod tests {
             levels: None,
             fill: 1.0,
             tall: None,
+            trade: Trade::Unknown,
         };
         let tall = |levels: Option<f32>, height: Option<f32>| Tall {
             usage: Usage::Office,

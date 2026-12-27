@@ -1,5 +1,5 @@
 // Walls of towers, drawn from sums only: rows of windows that fit the size of
-// each box. INSTANCE_CUSTOM: kind + 4 * role, dice, height of the foot above
+// each box. INSTANCE_CUSTOM: kind + 8 * role, dice, height of the foot above
 // the ground, height of a storey. Roles: 0 podium, 1 shaft, 2 crown.
 shader_type spatial;
 
@@ -19,8 +19,8 @@ varying vec2 place;
 void vertex() {
 	info = INSTANCE_CUSTOM;
 	vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
-	int kind = int(info.x) % 4;
-	int role = int(info.x) / 4;
+	int kind = int(info.x) % 8;
+	int role = int(info.x) / 8;
 	float thin = min(size.x, size.z);
 	// Some towers of glass have their corners cut off.
 	float cut = kind == 0 && role > 0 && fract(info.y * 7.3) > 0.55 ? thin * 0.16 : 0.0;
@@ -46,8 +46,8 @@ float pulse(float x, float a, float b, float w) {
 }
 
 void fragment() {
-	int kind = int(info.x) % 4;
-	int role = int(info.x) / 4;
+	int kind = int(info.x) % 8;
+	int role = int(info.x) / 8;
 	float r = info.y;
 	float storey = info.w;
 	vec3 paint = pow(wall_paint(kind, r), vec3(1.5));
@@ -57,6 +57,15 @@ void fragment() {
 	if (outward.y > 0.5) {
 		ALBEDO = vec3(0.17, 0.165, 0.155) * (0.7 + 0.6 * texture(surface_noise, place / 19.0 + r).r);
 		ROUGHNESS = 0.9;
+		if (kind == 5) {
+			// Sheets of metal, with some to let the light in.
+			float rib = pulse(place.x / 0.9, 0.0, 0.25, max(fwidth(place.x / 0.9), 1e-4));
+			vec2 sheet = floor(place / vec2(5.4, 3.0));
+			float clear = step(0.93, dice(sheet + r * 91.0));
+			ALBEDO = mix(vec3(0.30, 0.31, 0.32), paint * 0.8, step(0.5, fract(r * 3.3))) * (0.8 + 0.4 * grime) * (1.0 - 0.25 * rib);
+			ALBEDO = mix(ALBEDO, vec3(0.48, 0.50, 0.48), clear);
+			ROUGHNESS = 0.6;
+		}
 	} else {
 		// Widths of a window and its frame, by kind.
 		float bay = kind == 0 ? 1.7 : (kind == 1 ? 3.0 : (kind == 2 ? 3.6 : 3.8));
@@ -70,6 +79,16 @@ void fragment() {
 		} else if (street) {
 			bay = 5.0;
 			pane = vec4(0.05, 0.95, 0.03, 0.80);
+		}
+		if (kind == 4) {
+			// Shop windows below, and few windows above.
+			street = place.y < storey;
+			bay = street ? 4.0 : 6.0;
+			pane = street ? vec4(0.04, 0.96, 0.03, 0.70) : vec4(0.12, 0.88, 0.38, 0.74);
+		} else if (kind == 5) {
+			bay = 6.0;
+			pane = vec4(0.10, 0.90, 0.72, 0.84);
+			street = false;
 		}
 		float bays = max(round(wall / bay), 1.0);
 		vec2 cell = vec2((place.x / max(wall, 0.01) + 0.5) * bays, place.y / storey);
@@ -101,6 +120,13 @@ void fragment() {
 			}
 		}
 		share *= clamp(late, 0.1, 1.0);
+		if (kind == 5) {
+			light = vec3(0.80, 0.92, 1.0);
+			share = 0.30 * late;
+		} else if (kind == 4) {
+			share = street ? 0.85 * clamp(late * 1.2, 0.15, 1.0) : 0.25 * late;
+			light = mix(vec3(1.0, 0.86, 0.66), vec3(0.85, 0.93, 1.0), step(0.6, shade));
+		}
 		if (role == 0) {
 			share = street ? 0.92 : share;
 			light = mix(light, vec3(1.0, 0.68, 0.36), 0.6);
@@ -116,6 +142,28 @@ void fragment() {
 		glow = light * lit * inside * window * dark * (street ? 0.42 : 0.36);
 
 		vec3 body = paint * (0.72 + 0.5 * grime);
+		if (kind == 5) {
+			// Corrugated walls on a concrete foot, with some large doors.
+			float rib = pulse(place.x / 0.45, 0.0, 0.5, max(fwidth(place.x / 0.45), 1e-4));
+			body *= mix(1.0, 0.84, rib);
+			body = mix(body, vec3(0.30, 0.29, 0.27) * (0.8 + 0.4 * grime), step(place.y, 1.1));
+			float gate = step(0.72, dice(vec2(floor(cell.x), r * 517.0)));
+			float door = gate * pulse(cell.x, 0.14, 0.86, width.x) * step(place.y, 4.6) * step(0.0, place.y);
+			float slat = pulse(place.y / 0.22, 0.0, 0.7, max(fwidth(place.y / 0.22), 1e-4));
+			body = mix(body, vec3(0.20, 0.25, 0.30) * (0.7 + 0.5 * slat), door);
+		} else if (kind == 4) {
+			// Panels in a few colours above the shop windows, dark at night but
+			// for some that are lit. Nothing is written on them.
+			float strip = pulse(cell.y, 0.74, 0.99, width.y) * step(0.0, place.y) * step(place.y, storey);
+			vec2 board = vec2(floor(cell.x), r * 317.0);
+			vec3 bright[6] = vec3[](vec3(0.70, 0.10, 0.08), vec3(0.08, 0.24, 0.55), vec3(0.85, 0.55, 0.08), vec3(0.10, 0.42, 0.22), vec3(0.75, 0.75, 0.72), vec3(0.50, 0.12, 0.35));
+			vec3 sign = bright[int(dice(board) * 5.99)];
+			strip *= pulse(cell.x, 0.03, 0.97, width.x);
+			body = mix(body, sign * 0.8, strip);
+			glow += sign * strip * dark * step(dice(board + 9.0), 0.75 * clamp(late * 1.2, 0.1, 1.0)) * 0.55;
+			float line = pulse(place.y / storey, 0.0, 0.05, width.y);
+			body *= 1.0 - 0.3 * line;
+		}
 		float damp = smoothstep(2.0, 0.0, place.y) * 0.4;
 		body *= 1.0 - damp;
 		vec3 tint[5] = vec3[](vec3(0.020, 0.045, 0.060), vec3(0.018, 0.050, 0.045), vec3(0.050, 0.040, 0.028), vec3(0.022, 0.026, 0.034), vec3(0.055, 0.075, 0.090));

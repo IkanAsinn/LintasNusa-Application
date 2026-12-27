@@ -659,6 +659,89 @@ pub fn rail_walls(rails: &[RailSpan]) -> MeshData {
     m
 }
 
+/// How far the sides of a strip go down. The ground beside it may be lower.
+const STRIP_DEPTH: f32 = 1.0;
+/// The kerb leans back by so much.
+const KERB_LEAN: f32 = 0.04;
+const HEDGE_HEIGHT: f32 = 0.62;
+/// Width of the rim around a bed.
+const RIM: f32 = 0.14;
+
+/// Raised pavements and hedges. UV is metres right of the middle and along the
+/// piece, or up; UV2.x tells the shader what it is: 0 paving stones, 1 the side
+/// of a kerb, 2 leaves, 3 the rim of a bed. UV2.y is the length of the piece.
+pub fn strips_mesh(objects: &[ObjectPlacement]) -> MeshData {
+    let mut m = MeshData::default();
+    for o in objects.iter().filter(|o| o.kind.is_strip()) {
+        let [wide, rise, long] = o.strip_m().map(|v| v as f32);
+        let turn = f32::from(o.yaw) / 65536.0 * std::f32::consts::TAU;
+        // The yaw turns clockwise from north, which is -Z.
+        let ahead = Vec3::new(turn.sin(), 0.0, -turn.cos());
+        let right = Vec3::new(-ahead.z, 0.0, ahead.x);
+        let middle = o.position.to_local();
+        let point = |x: f32, y: f32, z: f32| {
+            middle + right * x + ahead * y + Vec3::Y * (z + rise * y / long)
+        };
+        let (x, y) = (wide / 2.0, long / 2.0);
+        let mut face = |corners: [[f32; 3]; 4], part: f32, along: usize| {
+            let paint = if part == 2.0 {
+                Paint {
+                    color: [0.20, 0.33, 0.14],
+                    ..CONCRETE
+                }
+            } else {
+                CONCRETE
+            };
+            let first = m.positions.len();
+            m.flat_quad(corners.map(|[x, y, z]| point(x, y, z)), paint);
+            for (i, c) in corners.iter().enumerate() {
+                m.uvs[first + i] = if along == 2 {
+                    [c[0], c[1]]
+                } else {
+                    [c[2], c[along]]
+                };
+                m.uv2s[first + i] = [part, long];
+            }
+        };
+        // A box without its floor, narrower at the top.
+        let mut block = |x: f32, low: f32, high: f32, lean: f32, side: f32, top: f32| {
+            let t = x - lean;
+            face(
+                [[-t, -y, high], [t, -y, high], [t, y, high], [-t, y, high]],
+                top,
+                2,
+            );
+            face(
+                [[x, -y, low], [x, y, low], [t, y, high], [t, -y, high]],
+                side,
+                1,
+            );
+            face(
+                [[-x, y, low], [-x, -y, low], [-t, -y, high], [-t, y, high]],
+                side,
+                1,
+            );
+            face(
+                [[-x, -y, low], [x, -y, low], [t, -y, high], [-t, -y, high]],
+                side,
+                0,
+            );
+            face(
+                [[x, y, low], [-x, y, low], [-t, y, high], [t, y, high]],
+                side,
+                0,
+            );
+        };
+        if o.kind == ObjectKind::Walk {
+            block(x, -STRIP_DEPTH, 0.0, KERB_LEAN, 1.0, 0.0);
+        } else {
+            block(x, -STRIP_DEPTH, 0.0, KERB_LEAN, 3.0, 3.0);
+            block(x - RIM, 0.0, HEDGE_HEIGHT, 0.06, 2.0, 2.0);
+        }
+    }
+    m
+}
+
 /// Margin of pavement that is nowhere near the earth.
 const INSIDE_PATCH: f32 = 10.0;
 

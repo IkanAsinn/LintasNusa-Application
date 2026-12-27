@@ -8,7 +8,7 @@ use crate::terrain::value_noise;
 use geo::{LatLon, Mercator};
 use glam::DVec2;
 use map_format::land;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 const DENSITY_CELL: f64 = 64.0;
 /// Buildings in three by three density cells in the middle of a village.
@@ -43,6 +43,52 @@ pub struct Footprint {
     pub fill: f32,
     /// If it is a tall building, or could be one.
     pub tall: Option<Tall>,
+    pub trade: Trade,
+}
+
+/// What goes on in a building, for the looks of large low ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Trade {
+    #[default]
+    Unknown,
+    Shops,
+    Works,
+    /// Schools, offices, hospitals and the like.
+    Rooms,
+    /// Nothing that a box would look like: a stadium, a mosque, a roof.
+    Special,
+}
+
+impl Trade {
+    fn read(tags: &Tags) -> Self {
+        let tag = |key: &str| tags.get(key).map(String::as_str);
+        if tag("amenity") == Some("place_of_worship")
+            || matches!(tag("leisure"), Some("stadium" | "sports_centre"))
+        {
+            return Self::Special;
+        }
+        match tag("building") {
+            Some("industrial" | "warehouse" | "factory" | "manufacture" | "hangar" | "works") => {
+                Self::Works
+            }
+            Some("retail" | "mall" | "supermarket" | "market" | "commercial" | "shop") => {
+                Self::Shops
+            }
+            Some(
+                "office" | "school" | "university" | "college" | "hospital" | "public" | "civic"
+                | "government" | "hotel" | "apartments" | "dormitory" | "residential",
+            ) => Self::Rooms,
+            Some(
+                "roof" | "mosque" | "church" | "temple" | "cathedral" | "stadium" | "grandstand"
+                | "greenhouse" | "construction" | "ruins" | "carport" | "storage_tank" | "silo"
+                | "bridge" | "farm_auxiliary" | "shrine" | "monument",
+            ) => Self::Special,
+            _ if tag("shop").is_some() || tag("amenity") == Some("marketplace") => Self::Shops,
+            _ if tag("man_made").is_some() => Self::Special,
+            _ if tag("amenity").is_some() || tag("office").is_some() => Self::Rooms,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// A building of about five storeys or more, by the tags of the source. With
@@ -144,6 +190,9 @@ fn usage(tags: &Tags) -> Option<Usage> {
     })
 }
 
+/// Size of the squares that tell where a city has open ground.
+const YARD_CELL: f64 = 14.0;
+
 struct Area {
     class: u8,
     /// Corners of the rectangle around it.
@@ -238,6 +287,8 @@ pub struct Mapped {
     pub buildings: Vec<Footprint>,
     density: BTreeMap<(i32, i32), u32>,
     built_up: BuiltUp,
+    /// Squares of [`YARD_CELL`] in a city with a building in them.
+    built: HashSet<(i32, i32)>,
     areas: Vec<Area>,
     /// Lines with a guard rail.
     pub guard_rails: Vec<Vec<DVec2>>,
@@ -318,12 +369,35 @@ impl Mapped {
             *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
         }
         mapped.built_up = BuiltUp::measure(&mapped.buildings);
+        for f in &mapped.buildings {
+            if mapped.built_up.city(f.at) <= 0.0 {
+                continue;
+            }
+            let steps = |length: f64| (length / YARD_CELL).ceil().max(1.0) as i32;
+            let (along, across) = (steps(f.long), steps(f.short));
+            for i in 0..=along {
+                for k in 0..=across {
+                    let x = (f64::from(i) / f64::from(along) - 0.5) * f.long;
+                    let y = (f64::from(k) / f64::from(across) - 0.5) * f.short;
+                    let p = f.at + f.along * x + f.along.perp() * y;
+                    mapped.built.insert(cell(p, YARD_CELL));
+                }
+            }
+        }
         mapped
     }
 
     /// How much of a dense city this is: 0 in the countryside, 1 downtown.
     pub fn city(&self, p: DVec2) -> f64 {
         self.built_up.city(p)
+    }
+
+    /// Has the source no building here and in the squares around? Only for
+    /// places in a city.
+    pub fn is_open(&self, p: DVec2) -> bool {
+        let (x, y) = cell(p, YARD_CELL);
+        let mut around = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)));
+        !around.any(|c| self.built.contains(&c))
     }
 
     fn add_area(&mut self, class: u8, outline: Vec<DVec2>, holes: Vec<Vec<DVec2>>) {
@@ -395,6 +469,7 @@ fn footprint(id: i64, tags: &Tags, outline: &[DVec2]) -> Option<Footprint> {
     f.id = id;
     f.levels = tags.get("building:levels").and_then(|l| l.parse().ok());
     f.tall = Tall::read(tags);
+    f.trade = Trade::read(tags);
     (f.long * f.short >= SMALLEST).then_some(f)
 }
 
@@ -517,6 +592,7 @@ fn smallest_rectangle(outline: &[DVec2]) -> Option<Footprint> {
             levels: None,
             fill: 1.0,
             tall: None,
+            trade: Trade::Unknown,
         };
         best = Some((wide * deep, found));
     }
@@ -635,6 +711,7 @@ mod tests {
                 levels: None,
                 fill: 1.0,
                 tall: None,
+                trade: Trade::Unknown,
             });
         }
         assert!(m.settled(DVec2::new(80.0, 50.0)) > 0.8);

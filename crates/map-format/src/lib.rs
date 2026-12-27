@@ -24,7 +24,7 @@ pub use far::{
 };
 pub use mesh::{
     MeshData, SHOULDER_DROP, bridge_sides_mesh, far_tile_mesh, junction_mesh, pave_shoulders,
-    rail_mesh, rail_walls, road_mesh, road_pavement, terrain_mesh,
+    rail_mesh, rail_walls, road_mesh, road_pavement, strips_mesh, terrain_mesh,
 };
 pub use region::{
     Landmark, LandmarkKind, MANIFEST_FILE, Port, RegionManifest, RegionText, Spawn, chunk_file_name,

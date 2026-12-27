@@ -86,8 +86,11 @@ fn mesh_name(kind: ObjectKind) -> &'static str {
         ObjectKind::TowerGlass
         | ObjectKind::TowerOffice
         | ObjectKind::TowerFlats
-        | ObjectKind::TowerHotel => "Tower",
+        | ObjectKind::TowerHotel
+        | ObjectKind::BlockShops
+        | ObjectKind::BlockWorks => "Tower",
         ObjectKind::LampPost => "LampPost",
+        ObjectKind::Walk | ObjectKind::Hedge => "Strip",
     }
 }
 
@@ -574,7 +577,7 @@ impl Covered {
                     let [wide, _, long] = o.size_cm.map(|v| f32::from(v) / 200.0);
                     [wide, long, long]
                 }
-                ObjectKind::Paving => {
+                kind if kind == ObjectKind::Paving || kind.is_strip() => {
                     let [wide, _, long] = o.size_cm.map(|v| f32::from(v) / 200.0);
                     [wide, long, long]
                 }

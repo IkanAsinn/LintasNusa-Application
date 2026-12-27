@@ -369,21 +369,23 @@ impl<'a> Ground<'a> {
             // well above it.
             above < -4.0 || above - DECK > tall || (above < 3.5 && edge > BESIDE)
         });
-        // Nor may it stand on asphalt where a road gets wider at once, its own
-        // included.
-        let beside = || {
-            self.near(p).iter().all(|&(r, i)| {
-                let road = &self.roads[r as usize];
-                let n = road.nearest_on(i as usize, p);
-                let ends = [i as usize, i as usize + 1].map(|i| &road.stations[i]);
-                let level = ends.iter().any(|s| (s.up - up).abs() < 4.5);
-                let paved = ends.map(|s| s.half_width + s.paved(n.lateral));
-                !level || n.distance >= paved[0].max(paved[1]) + 0.1
-            })
-        };
         // On the ground the caller has looked for mouths already.
         let mouths = || self.mouths_near(p, 1.0).any(|m| m.distance(p) < 0.6);
-        free && beside() && !(on_bridge && mouths())
+        free && self.is_beside_widest(p, Some(up), 0.1) && !(on_bridge && mouths())
+    }
+
+    /// Is `p` this far from the asphalt of every road, also where one gets wider
+    /// at once? There its wider end counts. With a height, only for roads about
+    /// that high.
+    pub fn is_beside_widest(&self, p: DVec2, up: Option<f64>, margin: f64) -> bool {
+        self.near(p).iter().all(|&(r, i)| {
+            let road = &self.roads[r as usize];
+            let n = road.nearest_on(i as usize, p);
+            let ends = [i as usize, i as usize + 1].map(|i| &road.stations[i]);
+            let level = up.is_none_or(|up| ends.iter().any(|s| (s.up - up).abs() < 4.5));
+            let paved = ends.map(|s| s.half_width + s.paved(n.lateral));
+            !level || n.distance >= paved[0].max(paved[1]) + margin
+        })
     }
 
     /// Direction to the nearest road within reach, and how far its pavement is.
@@ -513,7 +515,15 @@ impl<'a> Ground<'a> {
     /// is, at the edge of a city in patches.
     fn is_paved(&self, p: DVec2) -> bool {
         let city = self.city(p);
-        city > 0.2 && value_noise(p / 47.0) < 0.2 + city
+        city > 0.2 && value_noise(p / 47.0) < 0.2 + city && !self.is_garden(p)
+    }
+
+    /// Open ground in a city that the source knows nothing about: most of it is
+    /// taken for lawns with trees, the rest for yards. It is a guess.
+    fn is_garden(&self, p: DVec2) -> bool {
+        self.mapped.is_open(p)
+            && self.road_distance(p) > GARDEN_FROM_ROAD
+            && value_noise(p / 38.0 + DVec2::splat(11.3)) > YARDS
     }
 
     /// Guess from height, slope and noise. Real land use arrives with later data.
@@ -544,6 +554,9 @@ impl<'a> Ground<'a> {
             }
         } else if self.is_paved(p) {
             land::PAVED
+        } else if self.city(p) > 0.2 {
+            // No fields or woods between the houses of a city.
+            land::GRASS
         } else if h > MOUNTAIN && self.is_wild(p) {
             land::FOREST
         } else if h < 35.0 && steep < 0.08 && patchy > 0.65 {
@@ -555,6 +568,10 @@ impl<'a> Ground<'a> {
         }
     }
 }
+
+/// Lawns begin this far from the asphalt, and end where the noise is below this.
+const GARDEN_FROM_ROAD: f64 = 5.0;
+const YARDS: f64 = 0.27;
 
 /// Heights in and around one chunk, each worked out once: most are asked for
 /// again for the slopes beside them.

@@ -49,9 +49,29 @@ pub fn has_lamps(class: RoadClass, ground: &Ground, p: DVec2) -> bool {
 pub struct Lamps {
     pub list: Vec<Lamp>,
     pub on_bridges: usize,
+    /// Lamps by square, to find those near a point.
+    index: BTreeMap<(i32, i32), Vec<u32>>,
+}
+
+/// Size of those squares.
+const CELL: f64 = 32.0;
+
+fn cell(p: DVec2) -> (i32, i32) {
+    let c = (p / CELL).floor();
+    (c.x as i32, c.y as i32)
 }
 
 impl Lamps {
+    /// Is a lamp this close? For distances up to [`CELL`].
+    pub fn is_near(&self, p: DVec2, distance: f64) -> bool {
+        let (x, y) = cell(p);
+        let squares = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)));
+        squares
+            .filter_map(|c| self.index.get(&c))
+            .flatten()
+            .any(|&i| self.list[i as usize].at.distance(p) < distance)
+    }
+
     pub fn plan(
         net: &Network,
         roads: &[Road],
@@ -60,7 +80,6 @@ impl Lamps {
         occupied: &[DVec2],
     ) -> Self {
         let mut poles: BTreeMap<(i32, i32), Vec<DVec2>> = BTreeMap::new();
-        let cell = |p: DVec2| ((p.x / 32.0).floor() as i32, (p.y / 32.0).floor() as i32);
         for &p in occupied {
             poles.entry(cell(p)).or_default().push(p);
         }
@@ -121,6 +140,8 @@ impl Lamps {
         let mut lamps = Self::default();
         for (lamp, bridge) in found.into_iter().flatten() {
             lamps.on_bridges += usize::from(bridge);
+            let index = lamps.list.len() as u32;
+            lamps.index.entry(cell(lamp.at)).or_default().push(index);
             lamps.list.push(lamp);
         }
         lamps

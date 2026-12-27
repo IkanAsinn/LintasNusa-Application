@@ -373,10 +373,18 @@ pub enum ObjectKind {
     /// A lamp on a mast of its own beside a large road in a city. The arm
     /// reaches to the right of its yaw, like that of [`Self::StreetLamp`].
     LampPost,
+    /// Mapped buildings that are low but too large for any model, sized like a
+    /// tower: shops and markets, and factories and warehouses.
+    BlockShops,
+    BlockWorks,
+    /// Pieces of a strip along a road, see [`ObjectPlacement::strip_size`]: a
+    /// raised pavement for people on foot, and a planted bed with a hedge.
+    Walk,
+    Hedge,
 }
 
 impl ObjectKind {
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 42] = [
         Self::BridgePier,
         Self::GuidePost,
         Self::PowerPole,
@@ -415,6 +423,10 @@ impl ObjectKind {
         Self::TowerFlats,
         Self::TowerHotel,
         Self::LampPost,
+        Self::BlockShops,
+        Self::BlockWorks,
+        Self::Walk,
+        Self::Hedge,
     ];
 
     pub fn is_plant(self) -> bool {
@@ -433,13 +445,46 @@ impl ObjectKind {
             Self::TowerOffice => 3.8,
             Self::TowerFlats => 3.1,
             Self::TowerHotel => 3.4,
+            Self::BlockShops => 4.8,
+            Self::BlockWorks => 7.0,
             _ => return None,
         })
     }
 
+    /// Is it one of the large low buildings? Those are towers as well, see
+    /// [`Self::is_tower`]: boxes as large as the building.
+    pub fn is_block(self) -> bool {
+        matches!(self, Self::BlockShops | Self::BlockWorks)
+    }
+
     /// Models have their own size; other kinds are unit boxes to be stretched.
     pub fn is_model(self) -> bool {
-        self >= Self::PowerPole && self != Self::Paving && !self.is_tower()
+        self >= Self::PowerPole && self != Self::Paving && !self.is_tower() && !self.is_strip()
+    }
+
+    /// Drawn by [`crate::strips_mesh`].
+    pub fn is_strip(self) -> bool {
+        matches!(self, Self::Walk | Self::Hedge)
+    }
+}
+
+impl ObjectPlacement {
+    /// The size of a piece of a strip: its width, the rise from one end to the
+    /// other in the direction of its yaw, and its length on the plane, all in
+    /// metres. Its position is the middle of its surface.
+    pub fn strip_size(wide: f64, rise: f64, long: f64) -> [u16; 3] {
+        let cm = |v: f64| (v * 100.0).round();
+        [
+            cm(wide) as u16,
+            (cm(rise) + 32_768.0) as u16,
+            cm(long) as u16,
+        ]
+    }
+
+    /// The other way round.
+    pub fn strip_m(&self) -> [f64; 3] {
+        let [wide, rise, long] = self.size_cm.map(f64::from);
+        [wide / 100.0, (rise - 32_768.0) / 100.0, long / 100.0]
     }
 }
 

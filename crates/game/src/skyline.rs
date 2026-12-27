@@ -25,6 +25,10 @@ const RELIEF_REACH: f64 = 420.0;
 const RELIEF_REFRESH: f64 = 40.0;
 /// The lowest part goes on below the ground, which is not quite level.
 const FOUNDATION: f32 = 5.0;
+/// Low buildings are drawn up to here. Behind the houses nobody sees them.
+const BLOCK_REACH: f32 = 5_000.0;
+/// So low is a building that counts for that.
+const LOW: u16 = 2_300;
 /// From here on a building has red lights on its roof.
 const BEACON_HEIGHT: f32 = 45.0;
 
@@ -194,7 +198,11 @@ fn relief(o: &ObjectPlacement, design: &Design) -> Vec<Relief> {
 }
 
 fn kind_number(kind: ObjectKind) -> f32 {
-    f32::from(kind as u16 - ObjectKind::TowerGlass as u16)
+    match kind {
+        ObjectKind::BlockShops => 4.0,
+        ObjectKind::BlockWorks => 5.0,
+        _ => f32::from(kind as u16 - ObjectKind::TowerGlass as u16),
+    }
 }
 
 /// One box as an instance: the matrix, then kind and role, dice, the height of
@@ -211,7 +219,7 @@ fn instance(
     let mut out = [0.0; 16];
     out[..12].copy_from_slice(&instance_matrix(turn, size, p));
     out[12..].copy_from_slice(&[
-        kind_number(o.kind) + 4.0 * f32::from(role),
+        kind_number(o.kind) + 8.0 * f32::from(role),
         random(o),
         middle.y,
         storey,
@@ -304,7 +312,7 @@ pub struct City {
     parent: Gd<Node3D>,
     origin: DVec2,
     towers: HashMap<(i32, i32), Vec<Tower>>,
-    shown: HashMap<(i32, i32), [Gd<MultiMeshInstance3D>; 2]>,
+    shown: HashMap<(i32, i32), [Gd<MultiMeshInstance3D>; 3]>,
     looked_from: Option<DVec2>,
     relief: Gd<MultiMeshInstance3D>,
     relief_from: Option<DVec2>,
@@ -399,10 +407,12 @@ impl City {
                 continue;
             }
             let corner = cell_corner(cell);
-            let (mut bodies, mut beacons) = (Vec::new(), Vec::new());
+            let (mut bodies, mut beacons, mut low) = (Vec::new(), Vec::new(), Vec::new());
             for t in towers {
                 let at = local(t, corner);
-                bodies.extend(body_instances(&t.object, at).flatten());
+                let is_low = t.object.size_cm[1] < LOW;
+                let list = if is_low { &mut low } else { &mut bodies };
+                list.extend(body_instances(&t.object, at).flatten());
                 let high = f32::from(t.object.size_cm[1]) / 100.0;
                 let design = design(&t.object);
                 if let Some(top) = design.bodies.last().filter(|_| high >= BEACON_HEIGHT) {
@@ -411,9 +421,9 @@ impl City {
                     beacons.extend(instance(&t.object, at, (roof, size), 0, 0.0));
                 }
             }
-            let nodes = [0, 1].map(|i| {
+            let nodes = [&bodies, &beacons, &low].map(|buffer| {
+                let i = usize::from(std::ptr::eq(buffer, &beacons));
                 let mut node = MultiMeshInstance3D::new_alloc();
-                let buffer = if i == 0 { &bodies } else { &beacons };
                 node.set_multimesh(&multimesh(&self.meshes[i], buffer));
                 node.set_material_override(self.materials[i].as_ref());
                 node.set_gi_mode(GiMode::DISABLED);
@@ -421,6 +431,9 @@ impl City {
                     node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
                     let bounds = node.get_aabb().grow(60.0);
                     node.set_custom_aabb(bounds);
+                }
+                if std::ptr::eq(buffer, &low) {
+                    node.set_visibility_range_end(BLOCK_REACH);
                 }
                 node.set_position(flat_position(corner, self.origin));
                 self.parent.add_child(&node);

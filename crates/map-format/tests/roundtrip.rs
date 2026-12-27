@@ -224,6 +224,7 @@ fn numbers_of_object_kinds_never_change() {
         (Bush, 32),
         (TowerGlass, 33),
         (LampPost, 37),
+        (BlockWorks, 39),
     ];
     assert!(known.iter().all(|&(kind, n)| kind as u16 == n));
     let plants = ObjectKind::ALL.into_iter().filter(|k| k.is_plant());
@@ -241,4 +242,33 @@ fn shared_world_points_give_identical_vertices() {
     let b = QPoint::from_world(p, east.origin()).to_local();
     assert_eq!(a.x - 512.0, b.x);
     assert_eq!((a.y, a.z), (b.y, b.z));
+}
+
+#[test]
+fn a_strip_is_a_closed_kerb_that_follows_its_slope() {
+    let piece = ObjectPlacement {
+        kind: ObjectKind::Walk,
+        yaw: 16_384,
+        size_cm: ObjectPlacement::strip_size(2.2, -0.35, 7.0),
+        ..sample_chunk().objects[0]
+    };
+    for (found, wanted) in piece.strip_m().into_iter().zip([2.2, -0.35, 7.0]) {
+        assert!((found - wanted).abs() < 1e-9);
+    }
+    let mesh = strips_mesh(&[piece]);
+    let middle = piece.position.to_local();
+    // Towards the east it goes down.
+    let top = |x: f32| {
+        let all = mesh.positions.iter().map(|p| *p - middle);
+        all.filter(|p| (p.x - x).abs() < 0.05 && p.y > -0.3)
+            .fold(f32::MIN, |high, p| high.max(p.y))
+    };
+    assert!((top(3.5) + 0.175).abs() < 0.01 && (top(-3.5) - 0.175).abs() < 0.01);
+    // Seen from outside all faces are counter-clockwise.
+    for t in mesh.triangles() {
+        let normal = (t[1] - t[0]).cross(t[2] - t[0]);
+        let out = (t[0] + t[1] + t[2]) / 3.0 - middle + glam::Vec3::Y * 0.5;
+        assert!(normal.dot(out) > 0.0, "{t:?}");
+    }
+    assert!(strips_mesh(&sample_chunk().objects).is_empty());
 }

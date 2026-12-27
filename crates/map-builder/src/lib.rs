@@ -37,6 +37,7 @@ pub mod signs;
 pub mod site;
 mod spread;
 mod stack;
+pub mod street;
 pub mod terrain;
 pub mod tolls;
 pub mod towers;

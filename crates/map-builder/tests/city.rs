@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::city::{self, BOULEVARD, FLYOVER};
+use common::city::{self, BOULEVARD, FLYOVER, LARGE};
 use common::*;
 use geo::{ChunkId, WorldPos};
 use glam::DVec2;
@@ -79,7 +79,10 @@ fn towers_follow_the_source() {
             .collect::<Vec<_>>()
             .join("\n")
     );
-    let towers: Vec<_> = objects().filter(|o| o.1.kind.is_tower()).collect();
+    let is_low = |o: &ObjectPlacement| o.kind.is_block();
+    let towers: Vec<_> = objects()
+        .filter(|o| o.1.kind.is_tower() && !is_low(o.1))
+        .collect();
     assert!(towers.len() > 80, "{} towers", towers.len());
     let kinds: BTreeSet<_> = towers.iter().map(|t| t.1.kind).collect();
     assert_eq!(kinds.len(), 4, "{kinds:?}");
@@ -88,7 +91,8 @@ fn towers_follow_the_source() {
     assert!((9_000..30_000).contains(&highest), "{highest}");
     assert!(towers.iter().all(|t| t.1.size_cm[1] >= 1_550));
     // The far view shows the same ones.
-    let skyline = &built().skyline.towers;
+    let skyline = built().skyline.towers.iter();
+    let skyline: Vec<_> = skyline.filter(|t| !is_low(&t.1)).collect();
     let far: BTreeSet<_> = skyline
         .iter()
         .map(|(c, t)| (*c, t.position.east, t.size_cm))
@@ -98,6 +102,65 @@ fn towers_follow_the_source() {
         .map(|(id, t, _)| ([id.x, id.y], t.position.east, t.size_cm));
     assert_eq!(far, near.collect());
     assert_eq!(skyline.len(), towers.len());
+}
+
+#[test]
+fn large_low_buildings_stand_as_what_they_are() {
+    let found = |i: i32| {
+        let north = LARGE + DVec2::new(BOULEVARD, 130.0 * f64::from(i));
+        let mut near = objects().filter(|o| o.1.kind.is_tower());
+        near.find(|(_, o, at)| wall_distance(o, at.plane(), city::corner() + north) < 1.0)
+            .map(|o| o.1)
+    };
+    let shops = found(0).expect("a market");
+    assert_eq!(shops.kind, ObjectKind::BlockShops);
+    // Three storeys and the foundation.
+    assert!((1_440..=1_960).contains(&shops.size_cm[1]), "{shops:?}");
+    assert_eq!(found(1).expect("a factory").kind, ObjectKind::BlockWorks);
+    assert!(found(2).is_none(), "a stadium is no box");
+    let report = &built().report;
+    assert!(report.contains("Bangunan besar dan rendah dari peta: 2, 1 di antaranya"));
+}
+
+/// Both ends of a piece, in the middle of its surface.
+fn ends(o: &ObjectPlacement, at: WorldPos) -> [(DVec2, f64); 2] {
+    let turn = f64::from(o.yaw) / 65536.0 * std::f64::consts::TAU;
+    let [_, rise, long] = o.strip_m();
+    [-0.5, 0.5].map(|t| {
+        let ahead = DVec2::new(turn.sin(), turn.cos()) * long * t;
+        (at.plane() + ahead, at.up + rise * t)
+    })
+}
+
+#[test]
+fn people_can_walk_along_the_boulevard() {
+    let kind = |kind| objects().filter(move |o| o.1.kind == kind);
+    let walks: Vec<_> = kind(ObjectKind::Walk)
+        .map(|(_, o, at)| ends(o, at))
+        .collect();
+    let length: f64 = walks.iter().map(|[a, b]| a.0.distance(b.0)).sum();
+    println!("{length:.0} m of pavement");
+    assert!(length > 6_000.0, "{length:.0} m");
+    // Each piece goes on where another one ended, without a step.
+    let all: Vec<_> = walks.iter().flatten().collect();
+    let next = |p: &(DVec2, f64)| {
+        let near = all.iter().filter(|q| q.0.distance(p.0) < 0.12);
+        near.clone().all(|q| (q.1 - p.1).abs() < 0.04) && near.count() > 1
+    };
+    let joined = all.iter().filter(|p| next(p)).count();
+    assert!(joined * 10 > all.len() * 9, "{joined} of {}", all.len());
+    // The kerb is as high as one, beside the asphalt and never on it.
+    let stations: Vec<_> = stations().collect();
+    for (p, up) in &all {
+        let near = stations.iter().filter(|s| (s.1 - up).abs() < 3.0);
+        let nearest = near
+            .map(|s| (s.0.distance(*p) - s.2, s.1))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap();
+        assert!(nearest.0 > 1.2, "{nearest:?} at {p}");
+    }
+    assert!(kind(ObjectKind::Hedge).count() > 100);
+    assert!(built().report.contains("Semuanya tebakan"));
 }
 
 #[test]

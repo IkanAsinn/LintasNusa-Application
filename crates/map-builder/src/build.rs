@@ -19,6 +19,7 @@ use crate::scenery::{Village, scatter_plants};
 use crate::signals::{Pole, control_junctions, place_poles, read_signs};
 use crate::signs::{Board, SignRules, plan_signs, store_signs};
 use crate::site::{Forecourts, read_pois};
+use crate::street::has_walks;
 use crate::terrain::Ground;
 use crate::tolls::place_gates;
 use crate::towers::{HeightFrom, Tower};
@@ -469,6 +470,12 @@ fn build(
             "Gedung dengan tinggi perkiraan: {}, di pusat kota, dari luas tapaknya",
             towers.guessed
         );
+        let _ = writeln!(
+            report,
+            "Bangunan besar dan rendah dari peta: {}, {} di antaranya dengan jumlah lantai \
+             perkiraan. Rupanya tebakan",
+            towers.blocks, towers.blocks_guessed
+        );
         let mut highest: Vec<&Tower> = village.towers.list.iter().collect();
         highest.sort_by(|a, b| b.height.total_cmp(&a.height).then(a.id.cmp(&b.id)));
         for t in highest.iter().take(10) {
@@ -485,6 +492,16 @@ fn build(
             );
         }
     }
+    let street = village.street;
+    let _ = writeln!(
+        report,
+        "Trotoar di jalan besar kota: {:.1} km, jalur tanaman {:.1} km dengan {} pohon, {} pagar. \
+         Semuanya tebakan",
+        street.walks / 1000.0,
+        street.hedges / 1000.0,
+        street.trees,
+        street.fences
+    );
     let _ = writeln!(
         report,
         "Tiang lampu di jalan besar kota: {}, {} di jembatan dan jalan layang, letaknya tebakan",
@@ -922,6 +939,7 @@ fn place_objects(
                 && !in_mouth
                 && !attrs.tunnel
                 && !has_lamps(attrs.class, ground, s.pos)
+                && !has_walks(attrs.class, ground, s.pos)
             {
                 next_post = s.along + POST_SPACING;
                 for side in [-1.0, 1.0] {

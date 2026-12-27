@@ -49,6 +49,7 @@ struct Prepared {
     objects: Vec<(Drawn, Vec<f32>)>,
     wires: Wires,
     rails: Surface,
+    strips: Surface,
     covered: Covered,
 }
 
@@ -58,6 +59,7 @@ enum Drawn {
     Pictures,
     Wires,
     Rails,
+    Strips,
 }
 
 impl Prepared {
@@ -74,6 +76,8 @@ impl Prepared {
         pave_shoulders(&mut road, &chunk.terrain);
         let mut solid = road.clone();
         solid.append(&rail_walls(&chunk.rails));
+        let strips = strips_mesh(&chunk.objects);
+        solid.append(&strips);
         // Clockwise, like the drawn mesh.
         let flip = |tile: Vec<glam::Vec3>| -> Vec<Vector3> {
             tile.chunks_exact(3)
@@ -88,13 +92,14 @@ impl Prepared {
             .collect();
         let mut objects = Vec::new();
         for kind in ObjectKind::ALL {
-            let buffer = if kind.is_plant() || kind.is_tower() || is_drawn_near(kind) {
-                continue;
-            } else if kind.is_model() {
-                model_buffer(&chunk.objects, kind)
-            } else {
-                box_buffer(&chunk.objects, kind)
-            };
+            let buffer =
+                if kind.is_plant() || kind.is_tower() || kind.is_strip() || is_drawn_near(kind) {
+                    continue;
+                } else if kind.is_model() {
+                    model_buffer(&chunk.objects, kind)
+                } else {
+                    box_buffer(&chunk.objects, kind)
+                };
             objects.push((Drawn::Model(kind), buffer));
         }
         objects.push((Drawn::Pictures, picture_buffer(&chunk.objects, views)));
@@ -107,6 +112,10 @@ impl Prepared {
         if !rails.is_empty() {
             objects.push((Drawn::Rails, Vec::new()));
         }
+        let strips = Surface::from(&strips);
+        if !strips.is_empty() {
+            objects.push((Drawn::Strips, Vec::new()));
+        }
         let covered = Covered::new(&road, &chunk.objects);
         Self {
             terrain: Surface::from(&terrain),
@@ -115,6 +124,7 @@ impl Prepared {
             objects,
             wires,
             rails,
+            strips,
             covered,
             chunk,
         }
@@ -161,6 +171,7 @@ pub struct Look {
     pub terrain: Option<Gd<Material>>,
     road: Option<Gd<Material>>,
     plain: Option<Gd<Material>>,
+    strips: Option<Gd<Material>>,
     models: Models,
     pub landmarks: LandmarkModels,
 }
@@ -173,6 +184,7 @@ impl Look {
             terrain: load_material("res://materials/terrain.tres"),
             road: load_material("res://materials/road.tres"),
             plain: load_material("res://materials/car.tres"),
+            strips: load_material("res://materials/strip.tres"),
             models,
             landmarks: LandmarkModels::load()?,
         }))
@@ -449,6 +461,12 @@ impl Streamer {
                         let mut node = MeshInstance3D::new_alloc();
                         node.set_mesh(&live.data.rails.to_mesh());
                         node.set_material_override(models.rail.as_ref());
+                        live.root.add_child(&node);
+                    }
+                    Drawn::Strips => {
+                        let mut node = MeshInstance3D::new_alloc();
+                        node.set_mesh(&live.data.strips.to_mesh());
+                        node.set_material_override(self.look.strips.as_ref());
                         live.root.add_child(&node);
                     }
                     Drawn::Pictures => {

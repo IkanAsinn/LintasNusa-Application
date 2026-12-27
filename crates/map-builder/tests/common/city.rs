@@ -23,6 +23,9 @@ pub const TOO_THIN: i64 = 1_000_002;
 pub const NO_HEIGHT: i64 = 1_000_003;
 pub const NO_KIND: i64 = 1_000_005;
 pub const MOSQUE: i64 = 1_000_004;
+/// Low and large: a market with a number of storeys, a factory, and a stadium.
+/// The place of the first; the others follow every 130 m to the north.
+pub const LARGE: DVec2 = DVec2::new(-250.0, 2100.0);
 
 struct Sketch {
     corner: DVec2,
@@ -170,6 +173,10 @@ pub fn write(folder: &Path) -> PathBuf {
             );
             let away = (p.x - BOULEVARD).abs();
             let line = (p.y - FLYOVER).abs().min((p.y - STREET).abs());
+            let large = (p - DVec2::new(BOULEVARD, 130.0) - LARGE).abs();
+            if large.x < 70.0 && large.y < 190.0 {
+                continue;
+            }
             if away < 190.0 || line < 34.0 || hash01(row.into(), column.into(), 31) < 0.2 {
                 continue;
             }
@@ -208,6 +215,15 @@ pub fn write(folder: &Path) -> PathBuf {
         &[("building", "yes")],
     );
     let mosque = [("building", "mosque"), ("height", "40")];
+    let large: [&[(&str, &str)]; 3] = [
+        &[("building", "retail"), ("building:levels", "3")],
+        &[("building", "industrial")],
+        &[("building", "yes"), ("leisure", "stadium")],
+    ];
+    for (i, tags) in large.into_iter().enumerate() {
+        let p = on(LARGE.x, LARGE.y + 130.0 * i as f64);
+        s.block(1_000_010 + i as i64, p, DVec2::new(110.0, 80.0), 0.0, tags);
+    }
     s.block(MOSQUE, on(-182.0, 690.0), DVec2::splat(24.0), 0.0, &mosque);
 
     let projection = Island::Java.projection();
