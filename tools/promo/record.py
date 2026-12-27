@@ -88,6 +88,8 @@ def record(name, shot, clips, o):
     kmh = [float(p.split(",")[4]) for p in places]
     up = [float(p.split(",")[3]) for p in places]
     made = len(list(out.glob("c*.png")))
+    if made < len(range(0, shot["frames"], o.every)):
+        sys.exit(f"{name}: only {made} pictures, see {log}")
     print(f"{name}: {made} pictures, {min(kmh):.0f} to {max(kmh):.0f} km/h, "
           f"{up[0]:.0f} to {up[-1]:.0f} m up", flush=True)  # fmt: skip
 
@@ -104,6 +106,8 @@ def main():
     p.add_argument("--soft", action="store_true", help="for a computer without a graphics card")
     p.add_argument("--trial", action="store_true", help="--small --every 20, into clips_trial")
     o = p.parse_args()
+    # The game writes from its own folder.
+    o.out, o.maps = o.out.resolve(), o.maps.resolve()
     if o.trial:
         o.small, o.every = True, max(o.every, 20)
     shots = tomllib.loads((HERE / "shots.toml").read_text(encoding="utf-8"))

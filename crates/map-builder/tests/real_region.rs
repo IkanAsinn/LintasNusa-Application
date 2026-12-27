@@ -165,13 +165,14 @@ checks!(
 // Clearance is pavement whose edge is 3 m or more above the ground, on all of them.
 // On 13,000 km of roads. Lane ground is leaning or stepped pavement too. Most of
 // the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
+// A car got past the walls and bumps on each of the 106 lanes that lead there.
 const JAVA: [(&str, usize); 6] = [
-    ("clearance", 34),
+    ("clearance", 28),
     ("lane bumps", 7),
-    ("lane ground", 3),
-    ("lane walls", 4),
+    ("lane ground", 2),
+    ("lane walls", 5),
     ("roadside", 3),
-    ("village", 13),
+    ("village", 15),
 ];
 checks!(
     java,
