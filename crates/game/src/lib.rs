@@ -43,6 +43,7 @@ mod shape;
 mod showroom;
 mod signals;
 mod skyline;
+mod smoke;
 mod sound;
 mod start;
 mod stops;

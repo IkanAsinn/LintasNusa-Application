@@ -836,6 +836,19 @@ Aksesori di `parts.glb` dibuat untuk Raizan. Di kendaraan lain dulu hanya digese
 - Rumah roda belakang di kabin dibuka ke arah roda. Sejak kabin dibangun ulang, pelatnya menutupi roda belakang dari luar.
 - Dipertimbangkan: aksesori tersendiri per mobil. Itu 14 aksesori untuk 13 kendaraan, dan harus dibuat lagi untuk setiap mobil baru.
 
+## D98. Asap hitam dari knalpot diesel
+
+Pemain meminta asap knalpot untuk truk, bus, dan mobil diesel, yang bisa dimatikan.
+
+- Yang berasap ditentukan `fuel.name` di data kendaraan, bukan daftar baru. Tes memeriksa bahwa setiap mobil diesel punya data pipa, dan yang lain tidak.
+- **Tebalnya mengikuti turbo.** Asap hitam muncul kalau solar lebih banyak daripada udaranya, terutama sebelum turbo mengejar pedal ([RACV](https://www.racv.com.au/royalauto/transport/cars/why-diesel-car-engine-blowing-black-smoke.html), [Lubrizol](https://360.lubrizol.com/2013/Black-Smoke-Cause-Impact-and-Prevention)). Jadi kepulan paling hitam keluar saat mulai jalan dan sesudah pindah gigi, lalu menipis. Saat diam hampir tidak ada. Angkanya perkiraan untuk mata, bukan emisi terukur.
+- Beban kendaraan lain dihitung dari percepatan, tanjakan, laju, dan tenaganya, karena `traffic-core` tidak punya pedal gas.
+- **Ujung pipa ada di `godot/data/exhaust.toml`**, diukur dari model. `extras.tail` di `fit.toml` tidak cocok untuk pipa bawaan: letaknya di tengah belakang, sedangkan pipa truk berakhir di kiri di depan roda belakang. File `fit.toml` juga ditulis ulang oleh alat. Raizan tidak punya pipa yang terlihat, jadi letaknya perkiraan. Knalpot dari garasi dipindahkan dengan `seats::seat`, sama seperti modelnya.
+- Dibuat dengan `GPUParticles3D` dan shader partikel. Partikelnya diam terhadap dunia di dalam simpul yang ikut bergeser bersama titik asal, jadi asap tidak melompat. Debu ban tidak melakukan itu. Gumpalan asap lahir di sepanjang jalan pipa sejak frame sebelumnya, supaya tidak menggumpal saat laju.
+- Di bawah bak truk asap tidak naik, supaya tidak menembus lantainya.
+- Selain pemain, paling banyak 6 kendaraan terdekat yang berasap, sampai 90 m. Kendaraan di antrean feri dan di atas kapal belum. **Biayanya belum diukur di kartu grafis mana pun.**
+- Piksel yang tidak terkena cahaya tetap gelap, jadi asap tidak menyala di malam hari.
+
 ## D99. Nomor plat ditulis pemain
 
 Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller hurufnya diganti dengan D-pad. Paling panjang 11 tanda, hanya huruf A sampai Z, angka, dan spasi. Nomornya disimpan per kendaraan di berkas garasi yang sama, dan tidak berubah oleh "Paket jadi" atau "Acak semuanya".
@@ -844,7 +857,6 @@ Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller
 - Gambar plat dirakit dari `crates/game/assets/plate_letters.webp` di CPU, sekali setiap nomor dipasang.
 - Plat bawaan tetap "LN 2026 NUS, CONTOH". Plat buatan pemain memuat bulan dan tahun karangan, 12 · 31.
 - Lalu lintas tetap memakai `plates.webp`.
-- D98 dipakai untuk asap knalpot, yang dikerjakan di cabang lain.
 
 ## D100. Gedung tinggi dan lampu jalan kota
 
@@ -872,7 +884,7 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 
 ## D101. Nama kota dan kabupaten muncul saat dimasuki
 
-Saat pemain masuk ke kota atau kabupaten lain, namanya turun dari atas layar, diam sebentar, lalu naik lagi. Seluruhnya sekitar 3 detik. Di bawahnya tertulis "Kota di ..." atau "Kabupaten di ..." beserta provinsinya, karena Bogor, Bandung, dan Solok ada dua.
+Saat pemain masuk ke kota atau kabupaten lain, kartu kecil dengan namanya turun di tengah atas layar, diam sebentar, lalu naik lagi. Tulisan besar tanpa latar sudah dicoba dan ditolak pemilik proyek. Seluruhnya sekitar 3 detik. Di bawahnya tertulis "Kota di ..." atau "Kabupaten di ..." beserta provinsinya, karena Bogor, Bandung, dan Solok ada dua.
 
 - Batasnya dari relasi administrasi OpenStreetMap tingkat 5: 259 kota dan kabupaten, seluruh Jawa dan Sumatera. `tools/assets/make_areas.py` menuliskannya ke `crates/game/assets/areas.bin` sebagai petak 0,001 derajat, sekitar 110 m, 1,1 MB.
 - Berkas itu ikut program, bukan peta. Peta yang sudah terbit tidak perlu dibangun ulang.
@@ -880,4 +892,4 @@ Saat pemain masuk ke kota atau kabupaten lain, namanya turun dari atas layar, di
 - Nama baru muncul setelah 150 m di dalam kawasan, dan tidak diulang dalam 4 menit. Tanpa itu, jalan di sepanjang batas akan menampilkan dua nama bergantian.
 - Tidak muncul selama film feri, menu, garasi, foto, atau peta besar, dan tidak di peta contoh yang tempatnya buatan.
 - Dipertimbangkan: kecamatan. Datanya tidak lengkap, misalnya Lampung paling banyak punya 31, dan di kota namanya akan muncul terlalu sering.
-- D98, D100, dan D102 dipakai cabang lain.
+- D102 disediakan untuk orang di dalam mobil, yang dikerjakan di cabang lain.

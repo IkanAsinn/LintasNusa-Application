@@ -200,9 +200,11 @@ Jalan kaki:
 | N | D-pad atas | D-pad atas | Peta besar |
 | P | Y | △ | Mode foto |
 
-Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 mengganti kualitas grafis (di stik: D-pad bawah saat jalan kaki), F5 menyalakan atau mematikan blur gerak, F1 atau Start menampilkan bantuan.
+Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 mengganti kualitas grafis (di stik: D-pad bawah saat jalan kaki), F5 menyalakan atau mematikan blur gerak, F6 asap knalpot, F1 atau Start menampilkan bantuan.
 
 **Blur gerak.** Jalan, pinggir jalan, roda, dan kendaraan lain mengabur sesuai gerakannya saat mobil melaju atau kamera digerakkan. Mobil sendiri tetap tajam. Nyala dari awal, dimatikan dengan F5 atau lewat menu mobil, dan pilihannya tersimpan.
+
+**Asap knalpot.** Truk, bus, dan mobil diesel berasap hitam saat mulai jalan, saat gas diinjak dalam, dan di tanjakan, juga kendaraan lain di dekat pemain. Mobil bensin tidak. Nyala dari awal, dimatikan dengan F6 atau lewat menu mobil, dan pilihannya tersimpan.
 
 **Bahasa.** Indonesia dan Inggris. Gantinya di menu awal atau menu mobil, dan pilihannya tersimpan.
 

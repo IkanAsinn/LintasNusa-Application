@@ -42,6 +42,7 @@ pub enum Choice {
     /// More or fewer other vehicles.
     Traffic,
     MotionBlur,
+    Smoke,
     SleepTillMorning,
     Nap,
     CallForFuel,
@@ -256,6 +257,7 @@ impl Drive {
                 Choice::Traffic,
             ),
             (self.blur_title(), Choice::MotionBlur),
+            (self.smoke_title(), Choice::Smoke),
             (
                 OTHER_LANGUAGE[usize::from(is_english())].to_owned(),
                 Choice::Language,
@@ -328,6 +330,17 @@ impl Drive {
         self.outing.say(state);
     }
 
+    fn smoke_title(&self) -> String {
+        let state = if self.smoke.on { "nyala" } else { "mati" };
+        fill("Asap knalpot: {}", &[&tr(state)])
+    }
+
+    pub fn switch_smoke(&mut self) {
+        self.smoke.switch();
+        let state = self.smoke_title();
+        self.outing.say(state);
+    }
+
     /// The menu stays open after a setting, to try the next one.
     fn reopen_at(&mut self, setting: fn(&Choice) -> bool) {
         self.open_car_menu();
@@ -352,6 +365,10 @@ impl Drive {
             Choice::MotionBlur => {
                 self.blur.switch();
                 self.reopen_at(|c| matches!(c, Choice::MotionBlur));
+            }
+            Choice::Smoke => {
+                self.smoke.switch();
+                self.reopen_at(|c| matches!(c, Choice::Smoke));
             }
             Choice::SleepTillMorning => {
                 let hours = (WAKE_AT - self.atmosphere.hour).rem_euclid(24.0);

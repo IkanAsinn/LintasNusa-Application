@@ -221,6 +221,8 @@ const WORDS: &[(&str, &str)] = &[
     ("Lalu lintas: {}", "Traffic: {}"),
     ("Blur gerak: {}", "Motion blur: {}"),
     ("blur gerak", "motion blur"),
+    ("Asap knalpot: {}", "Exhaust smoke: {}"),
+    ("asap knalpot", "exhaust smoke"),
     ("Sepi", "Quiet"),
     ("Ramai", "Busy"),
     (

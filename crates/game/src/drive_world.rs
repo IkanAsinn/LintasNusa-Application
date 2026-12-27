@@ -25,6 +25,7 @@ use crate::road_signs::RoadSigns;
 use crate::route::Route;
 use crate::scenery::NearScenery;
 use crate::signals::Signals;
+use crate::smoke::Smoke;
 use crate::sound::Sound;
 use crate::start;
 use crate::stops::clock;
@@ -83,6 +84,7 @@ pub struct Drive {
     pub sound: Sound,
     pub effects: Effects,
     pub blur: MotionBlur,
+    pub smoke: Smoke,
     pub off_road: f32,
     pub last_view: WorldPos,
     pub filter: ControlFilter,
@@ -326,6 +328,7 @@ impl INode3D for DriveWorld {
             d.scenery.move_to_origin(d.origin.origin());
             d.others.shift(by);
             d.blur.shift(to_godot(by));
+            d.smoke.shift(by);
             d.signals.move_to_origin(d.origin.origin());
             d.tolls.move_to_origin(d.origin.origin());
             d.road_signs.move_to_origin(d.origin.origin());
@@ -581,6 +584,9 @@ impl INode3D for DriveWorld {
                 if d.inputs.pressed("motion_blur") {
                     d.switch_blur();
                 }
+                if d.inputs.pressed("exhaust_smoke") {
+                    d.switch_smoke();
+                }
             }
             if driving && !d.film() {
                 d.drive_buttons();
@@ -723,6 +729,10 @@ impl INode3D for DriveWorld {
             !sheltered && !still,
             dt as f32,
         );
+        let seen = eye.eye.to_local(origin);
+        let mut diesels = d.others.diesels(t, origin, seen, d.smoke.reach());
+        diesels.extend(d.own_smoke(t));
+        d.smoke.update(diesels, still, dt as f32);
         if d.started && !still {
             let (sin, cos) = eye.yaw.sin_cos();
             let right = Vec3::new(cos, 0.0, sin);
@@ -1324,6 +1334,7 @@ impl DriveWorld {
             car.vehicle.set_mode(j.shift_mode());
         }
         let effects = Effects::new(&mut parent, &mut car);
+        let smoke = Smoke::new(&mut parent)?;
         keep_out_of_bounce(&car.node().clone().upcast());
         let mut camera = CameraRig::new(&mut parent);
         camera.fit(&car.shape, car.is_bike());
@@ -1388,6 +1399,7 @@ impl DriveWorld {
             sound: Sound::new(&mut parent),
             effects,
             blur: MotionBlur::new(&mut self.environment),
+            smoke,
             off_road: 0.0,
             last_view: WorldPos::default(),
             filter: ControlFilter::default(),
