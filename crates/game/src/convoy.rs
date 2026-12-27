@@ -564,7 +564,9 @@ impl Convoy {
         let local = |p: DVec3| port.to_local(WorldPos::new(p.x, p.y, p.z));
         let comes = others.bumpers().find_map(|(id, front, rear)| {
             let (front, rear) = (local(front), local(rear));
-            let here = (150.0..166.0).contains(&front.z) && (-4.5..0.0).contains(&front.x);
+            // While the ship was away the road filled up, and whoever was
+            // overtaking then stands beside the others, in the way out.
+            let here = (150.0..166.0).contains(&front.z) && (-4.5..4.5).contains(&front.x);
             (here && rear.z > front.z + 1.0).then_some((id, front, rear))
         });
         let Some((id, nose, rear)) = comes else {
@@ -593,7 +595,8 @@ impl Convoy {
         let waiting = self.waiting();
         // Not everybody comes for the ship. With enough of them in the queue
         // the small ones only bring somebody, and turn round in the yard.
-        let stays = waiting < CROWD || others.vehicle_length(id) > 5.4;
+        // Whoever blocks the way out may not wait until it is clear.
+        let stays = waiting < CROWD || others.vehicle_length(id) > 5.4 || nose.x > 0.0;
         // One at a time, and nobody turns round where the ship unloads.
         let busy = |r: &Rider| match r.bound {
             Bound::Home => true,

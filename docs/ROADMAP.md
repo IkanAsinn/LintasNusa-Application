@@ -255,6 +255,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 ## Batasan yang sudah diketahui
 
 - Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
+- Di pelabuhan, badan dua kendaraan yang mengantre kadang bersentuhan atau sedikit menembus saat berpindah lajur di dekat loket. Di tes feri itu terjadi pada 5 dari 75 benih acak (`--traffic-seed`). Jalan keluar pelabuhan juga masih bisa tertutup sementara kalau mobil yang berhenti di sana melintang, atau antreannya sudah penuh (D95).
 - Simpang susun bertingkat di Jakarta belum sempurna: ada celah tipis di antara jembatan, undakan kecil, dan beberapa pagar yang melintang (D58).
 - Lebar bahu tol adalah nilai baku, bukan hasil ukur per ruas (D60).
 - Banyak lebar jalan di Banten adalah perkiraan orang di OSM, bukan hasil ukur. Yang tidak masuk akal diganti nilai baku (D56).

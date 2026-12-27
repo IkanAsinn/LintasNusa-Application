@@ -809,3 +809,11 @@ Uji pendek yang jaraknya cukup dan rute panjang di peta setelah D93 menemukan te
 - **Potongan 13 m dekat Yogyakarta (Java) ditinggalkan.** Tidak ada jalan yang menuju ke sana.
 - **Putaran balik di Pondok Indah (Merak) ditinggalkan**, seperti di peta Java (D91). Pelatnya menonjol di lajur kanan Jalan Margaguna Raya. Di potongan peta 48 dari 48 uji lulus, sebelumnya 46, dan miring paling jauh 9 derajat, sebelumnya 28.
 - Dipertimbangkan untuk Kartasura: mempersempit jalan (32 dari 38) dan bundaran satu lajur (38 dari 38). Yang kedua mengubah lebar jalan, padahal lebarnya harus mengikuti aslinya.
+
+## D95. Mobil yang menutup jalan keluar pelabuhan disuruh masuk antrean
+
+Kendaraan yang turun dari kapal kadang tidak bisa masuk ke jalan: 2 dari 35 kali di tes feri. Yang menutup adalah mobil lalu lintas yang menyalip selagi kapal berlayar. Semua di depannya sudah berhenti mengantre, jadi mobil itu berhenti di sebelah antrean, di lajur keluar, 1 m sebelum ujung jalan. Petugas pelabuhan hanya memanggil mobil di lajur masuk, dan mobil yang terlihat pemain tidak pernah dihapus.
+
+- Petugas sekarang juga memanggil mobil di lajur keluar, asal menghadap ke pelabuhan. Mobil itu selalu ikut mengantre, tidak putar balik di pelataran.
+- **Diukur:** satu mobil dipaksa berhenti di tempat itu, 14 benih acak yang sama. Tanpa perbaikan macet 11 dari 14, dengan perbaikan 1 dari 14. Yang satu itu motor yang melintang akibat paksaannya. Kegagalan aslinya terlalu jarang untuk dibandingkan: 2 dari 369.
+- Dipertimbangkan: melarang menyalip menjelang jalan buntu. Hasilnya lemah, dan mengubah seluruh lalu lintas.
