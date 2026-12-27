@@ -803,7 +803,9 @@ pub fn check_roadside(r: &Region) {
     println!("{booths} booths, lanes pass the islands with {narrowest:.2} m on each side");
     assert!(wrong.is_empty(), "islands in a lane: {wrong:#?}");
 
-    let mut roads: BTreeMap<ChunkId, Vec<([DVec2; 2], [f64; 2], f64)>> = BTreeMap::new();
+    // Both ends of a piece of road, half its width there, and its height.
+    type Piece = ([DVec2; 2], [f64; 2], f64);
+    let mut roads: BTreeMap<ChunkId, Vec<Piece>> = BTreeMap::new();
     for (id, chunk) in r.all() {
         for pair in chunk.roads.iter().flat_map(|s| s.stations.windows(2)) {
             let ends = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
