@@ -344,3 +344,28 @@ note = "Perkiraan, supaya muat di samping jalan utama"
 [ways."689810211"]
 width_m = 9.0
 note = "Perkiraan, supaya muat di samping jalan utama"
+
+# Jalan masuk tol di Jatiasih, Bekasi. Pangkalnya di jalan kota yang tidak ada di
+# peta ini, dan jembatannya menjorok 1,7 m di atas lajur luar tol JORR.
+[ways."166822588"]
+leave_out = true
+note = "Pangkalnya di jalan kota yang tidak ada di peta ini"
+
+[ways."1105547358"]
+leave_out = true
+note = "Gerbang tol dari jalan masuk yang sama"
+
+[ways."1105547359"]
+leave_out = true
+note = "Lanjutan dari gerbang yang sama"
+
+# Dua jembatan berdampingan di atas tol Cijago, Cimanggis, berjarak 18,5 m di OSM.
+# Dengan lebar 22 dan 15 m tepinya saling menindih, dan yang barat 0,5 m lebih
+# tinggi. Kedua lebar ini perkiraan, dengan lajur 3,25 sampai 3,6 m.
+[ways."1227572028"]
+width_m = 18.0
+note = "Perkiraan, supaya muat di samping jembatan sebelahnya"
+
+[ways."566598035"]
+width_m = 13.0
+note = "Perkiraan, supaya muat di samping jembatan sebelahnya"
