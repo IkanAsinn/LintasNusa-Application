@@ -170,11 +170,11 @@ checks!(
 // the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
 const JAVA: [(&str, usize); 6] = [
     ("clearance", 34),
-    ("lane bumps", 12),
-    ("lane ground", 5),
-    ("lane walls", 6),
-    ("roadside", 39),
-    ("village", 14),
+    ("lane bumps", 10),
+    ("lane ground", 3),
+    ("lane walls", 5),
+    ("roadside", 8),
+    ("village", 13),
 ];
 checks!(
     java,
