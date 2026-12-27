@@ -982,6 +982,8 @@ Pemilik proyek meminta bangunan khas tiap kota. Gelombang pertama ada di tempat 
 
 **Tinggi dek.** Jembatan panjang di peta lurus dari tepi ke tepi, sehingga Suramadu hanya 6,5 m di atas laut. `deck` di `[[ways]]` `overrides.toml` menaikkan bagian tengah sebuah way: `at` titik tengah, `up_m` tinggi di sana, `level_m` panjang bagian datar. Tanjakannya paling besar 3% dan halus di kedua ujung.
 
+**Jalan menuju ke sana.** Peta pulau hanya berisi tol dan jalan nasional, sehingga Monas berjarak 3,4 km dari jalan terdekat. `[[streets]]` di `region.toml` menyebut way OSM yang ikut dibangun apa pun kelasnya: Sudirman, Thamrin, Bundaran HI, dan lingkar Medan Merdeka di Jakarta, lalu jalan pendek ke Gedung Sate, Al Jabbar, Jam Gadang, dan Baiturrahman. Way-nya dipilih supaya setiap jalan bisa dimasuki dan ditinggalkan mengikuti arah di OSM; yang buntu dibuang, kecuali Jalan Pemuda yang berakhir di dekat Jam Gadang. Diuji di peta kecil di sekitar tiap tempat dengan `--drive-test`, sampai 6 km tanpa henti di sekeliling Monas.
+
 Model dimuat saat pertama kali dibutuhkan, dan dari kapal feri hanya tengara dalam 40 km dari pelabuhan yang dimuat.
 
 ## D105. Sungai, danau, dan tambak sebagai warna tanah
