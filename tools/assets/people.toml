@@ -2,6 +2,7 @@
 # Shapes are targets of the MakeHuman base mesh, with how much of each.
 
 [driver]
+sex = "male"
 # 1.0 is old and 0.0 is young, on the scale of the base mesh.
 old = 0.26
 races = { asian = 0.70, african = 0.20, caucasian = 0.10 }
@@ -39,6 +40,7 @@ height = 0.08   # -1 is short, 1 is tall
 
 [driver.wear]
 # Folders of the system assets of MakeHuman.
+skin = "middleage_asian_male"
 clothes = "male_casualsuit06"
 shoes = "shoes04"
 hair = "short04"
@@ -56,8 +58,8 @@ hair = [34, 29, 26]
 car = "akari_7"
 # Degrees each part of the back leans backwards.
 lean = { root = 24, spine05 = 18, spine04 = 9, spine03 = 1, spine02 = -4, spine01 = -6, neck01 = -9, neck02 = -6, head = -3 }
-# Middle of the eyes from the eyes of the car, metres.
-eyes = [0.0, 0.04, -0.105]
+# Hips from the eyes of the car, metres.
+hips = [-0.0105, -0.6577, 0.0822]
 shoulders_forward = 18.0
 # Hands on the rim: degrees above the middle of the wheel, left and right.
 hands = [-30.0, 22.0]
@@ -69,10 +71,25 @@ slant = [20.0, 26.0] # degrees the rim crosses the palm
 elbows_out = [34.0, 24.0]
 # How loosely each finger holds, from the first to the last, metres.
 loose = [[0.004, 0.001, 0.0, 0.003], [0.007, 0.002, 0.001, 0.004]]
+# The hand on the gear lever: degrees below the lower arm, and how straight the
+# elbow may be before the body leans over.
+# How wide the elbows are at home; the seat moves nearer or away for it.
+elbow = 130.0
+lever_pitch = 14.0
+# Its roll, how far the elbow swings out, and how loosely the fingers lie on.
+lever_roll = -10.0
+lever_swing = -30.0
+lever_loose = [0.002, 0.001, 0.001, 0.002]
+lever_elbow = 164.0
+# How far a manual lever goes to the side and ahead, of its length. The same
+# as THROW in driver.rs.
+throw = [0.11, 0.15]
 look = [4.0, 2.0]   # degrees the head turns to the right and tilts
 # Feet: ankle from the middle of the seat, and pitch of the sole in degrees.
 feet = [[-0.15, -0.165, -0.42], [0.06, -0.150, -0.50]]
 pitch = [12.0, 34.0]
+# The left ankle with the clutch down, like the feet.
+clutch = [-0.10, -0.140, -0.50]
 # The seat as lines of (z, y) in the car, after it moved forward.
 seat_forward = 0.20
 cushion = [[-0.02, 0.040], [0.39, 0.008]]
@@ -99,3 +116,125 @@ head = 0.015
 elbow = 138.0
 # A hand follows the wheel until the elbow is this wide, degrees.
 reach = 145.0
+
+# ------------------------------------------------------- the others
+
+[young_man]
+sex = "male"
+old = 0.0
+races = { asian = 0.80, african = 0.10, caucasian = 0.10 }
+muscle = 0.52
+weight = 0.42
+height = 0.06
+[young_man.shape]
+"nose/nose-scale-horiz-incr" = 0.2
+"head/head-oval" = 0.3
+"arms/l-lowerarm-muscle-incr" = 0.5
+"arms/r-lowerarm-muscle-incr" = 0.5
+"hands/l-hand-scale-decr" = 0.35
+"hands/r-hand-scale-decr" = 0.35
+"asym/asym-brown-1-l" = 0.2
+"expression/units/asian/mouth-compression" = 0.2
+[young_man.wear]
+skin = "young_asian_male"
+shoes = "shoes02"
+hair = "short04"
+brows = "eyebrow002"
+[young_man.colors]
+skin = [150, 100, 70]
+shirt = [122, 34, 32]
+trousers = [44, 50, 62]
+hair = [28, 24, 22]
+
+[woman]
+sex = "female"
+# The skin lies this deep under the cloth, up to this far from its edge, metres.
+tuck = [0.012, 0.020]
+old = 0.08
+races = { asian = 0.75, african = 0.15, caucasian = 0.10 }
+muscle = 0.46
+weight = 0.58
+height = 0.05
+[woman.shape]
+"nose/nose-scale-horiz-incr" = 0.25
+"cheek/l-cheek-bones-incr" = 0.25
+"cheek/r-cheek-bones-incr" = 0.25
+"asym/asym-jaw-1-r" = 0.2
+"expression/units/asian/mouth-compression" = 0.15
+[woman.wear]
+skin = "middleage_asian_female"
+clothes = "female_casualsuit01"
+shoes = "shoes02"
+hair = "ponytail01"
+brows = "eyebrow006"
+lashes = "eyelashes02"
+[woman.colors]
+skin = [152, 104, 74]
+stubble = 0.0
+shirt = [176, 122, 44]
+trousers = [44, 44, 52]
+hair = [30, 24, 21]
+
+[old_man]
+sex = "male"
+old = 0.85
+races = { asian = 0.72, african = 0.18, caucasian = 0.10 }
+muscle = 0.42
+weight = 0.48
+height = -0.05
+[old_man.shape]
+"nose/nose-scale-horiz-incr" = 0.4
+"nose/nose-flaring-incr" = 0.2
+"cheek/l-cheek-bones-incr" = 0.4
+"cheek/r-cheek-bones-incr" = 0.4
+"eyes/l-eye-bag-incr" = 0.5
+"eyes/r-eye-bag-incr" = 0.5
+"mouth/mouth-laugh-lines-in" = 0.6
+"hands/l-hand-scale-decr" = 0.4
+"hands/r-hand-scale-decr" = 0.4
+"arms/l-lowerarm-muscle-incr" = 0.3
+"arms/r-lowerarm-muscle-incr" = 0.3
+[old_man.wear]
+skin = "old_asian_male"
+shoes = "shoes03"
+hair = "short04"
+brows = "eyebrow001"
+[old_man.colors]
+skin = [124, 80, 54]
+shirt = [58, 32, 20]
+batik = [196, 150, 88]
+tile = 40.0
+trousers = [40, 38, 38]
+brows = [92, 88, 84]
+stubble = 0.0
+hair = [150, 148, 144]
+
+[trucker]
+sex = "male"
+old = 0.30
+races = { asian = 0.60, african = 0.30, caucasian = 0.10 }
+muscle = 0.62
+weight = 1.0
+height = 0.0
+[trucker.shape]
+"nose/nose-scale-horiz-incr" = 0.5
+"nose/nose-flaring-incr" = 0.4
+"head/head-round" = 0.4
+"head/head-fat-incr" = 0.8
+"stomach/stomach-pregnant-incr" = 0.25
+"cheek/l-cheek-volume-incr" = 0.5
+"cheek/r-cheek-volume-incr" = 0.5
+"eyes/l-eye-bag-incr" = 0.3
+"eyes/r-eye-bag-incr" = 0.3
+"hands/l-hand-scale-decr" = 0.3
+"hands/r-hand-scale-decr" = 0.3
+"asym/asym-jaw-1-r" = 0.3
+[trucker.wear]
+clothes = "male_casualsuit06"
+hair = "short01"
+brows = "eyebrow003"
+[trucker.colors]
+skin = [112, 70, 46]
+shirt = [150, 148, 138]
+trousers = [70, 62, 48]
+hair = [24, 21, 20]

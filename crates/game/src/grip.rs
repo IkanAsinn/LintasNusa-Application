@@ -4,8 +4,9 @@
 //! it. A hand turns with the rim until its arm has gone far enough, then lets
 //! go and takes hold again further back. One hand always holds on.
 
-use glam::{Mat3, Quat, Vec3};
+use glam::{Mat3, Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
+use vehicle_core::Gear;
 
 /// Seconds a hand needs to take hold somewhere else.
 const MOVE: f32 = 0.34;
@@ -46,16 +47,22 @@ impl Hands {
         }
     }
 
-    /// `wheel` is the angle of the steering wheel.
-    pub fn follow(&mut self, wheel: f32, dt: f32) {
+    /// Both hands are on the rim.
+    pub fn hold(&self) -> bool {
+        self.hands.iter().all(|h| h.moving.is_none())
+    }
+
+    /// `wheel` is the angle of the steering wheel. With `one` the left hand is
+    /// away, so the right one keeps its hold.
+    pub fn follow(&mut self, wheel: f32, one: bool, dt: f32) {
         // The angle may arrive wrapped to one turn.
         let turned = (wheel - self.wheel + PI).rem_euclid(TAU) - PI;
         self.wheel = wheel;
         let quiet = turned.abs() <= STILL * dt;
         self.still = if quiet { self.still + dt } else { 0.0 };
-        for i in 0..2 {
+        for i in usize::from(one)..2 {
             let [low, high] = self.reach[i];
-            let other_holds = self.hands[1 - i].moving.is_none();
+            let other_holds = !one && self.hands[1 - i].moving.is_none();
             let hand = &mut self.hands[i];
             if let Some((from, to, since)) = hand.moving {
                 let since = since + dt;
@@ -84,6 +91,126 @@ impl Hands {
     }
 }
 
+/// Seconds from the wheel to the gear lever, through its gate, there after
+/// that, and back.
+const GO: f32 = 0.24;
+const PUSH: f32 = 0.20;
+const LINGER: f32 = 0.07;
+const BACK: f32 = 0.30;
+/// Seconds the foot takes to press and to release the clutch.
+const PRESS: f32 = 0.16;
+const RELEASE: f32 = 0.32;
+
+/// The gear lever and the hand that moves it.
+#[derive(Clone, Debug, Default)]
+pub struct Shift {
+    /// 0 with the hand on the wheel, 1 on the lever.
+    way: f32,
+    /// The lever in its gate: right and ahead, from -1 to 1.
+    pub at: Vec2,
+    /// Start and end of a push, and how much of it is done.
+    push: Option<(Vec2, f32)>,
+    to: Option<Vec2>,
+    linger: f32,
+    clutch: f32,
+}
+
+impl Shift {
+    /// `free` when the hand may leave the wheel.
+    pub fn follow(&mut self, slot: Vec2, free: bool, dt: f32) {
+        // Whatever gear it starts in was chosen before.
+        if self.to.is_none() {
+            self.at = slot;
+        }
+        if self.to.replace(slot) != Some(slot) {
+            self.push = (self.at != slot).then_some((self.at, 0.0));
+        }
+        self.clutch += match self.push {
+            Some(_) if free || self.way > 0.0 => dt / PRESS,
+            _ => -dt / RELEASE,
+        };
+        self.clutch = self.clutch.clamp(0.0, 1.0);
+        let Some((from, done)) = &mut self.push else {
+            self.linger = (self.linger - dt).max(0.0);
+            if self.linger == 0.0 {
+                self.way = (self.way - dt / BACK).max(0.0);
+            }
+            return;
+        };
+        if self.way == 0.0 && !free {
+            return;
+        }
+        if self.way < 1.0 {
+            self.way = (self.way + dt / GO).min(1.0);
+            return;
+        }
+        *done = (*done + dt / PUSH).min(1.0);
+        self.at = through_gate(*from, slot, smooth(*done));
+        if *done == 1.0 {
+            self.push = None;
+            self.linger = LINGER;
+        }
+    }
+
+    /// The hand is not on the wheel.
+    pub fn away(&self) -> bool {
+        self.way > 0.0
+    }
+
+    /// The hand holds the lever.
+    pub fn there(&self) -> bool {
+        self.way == 1.0
+    }
+
+    /// How far the hand is on its way to the lever.
+    pub fn share(&self) -> f32 {
+        smooth(self.way)
+    }
+
+    /// How far the clutch is down.
+    pub fn clutch(&self) -> f32 {
+        smooth(self.clutch)
+    }
+}
+
+fn smooth(x: f32) -> f32 {
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Out of one gear, across, and into the other.
+fn through_gate(from: Vec2, to: Vec2, share: f32) -> Vec2 {
+    if from.x == to.x {
+        return from.lerp(to, share);
+    }
+    let stops = [from, Vec2::new(from.x, 0.0), Vec2::new(to.x, 0.0), to];
+    let mut left = share * stops.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+    for w in stops.windows(2) {
+        let long = w[0].distance(w[1]);
+        if left < long {
+            return w[0].lerp(w[1], left / long);
+        }
+        left -= long;
+    }
+    to
+}
+
+/// Where the lever stands in a gear: two gears in a row, first on the left and
+/// ahead, reverse after the last. An automatic one has drive at 0 and reverse
+/// at 1 in a straight line.
+pub fn slot(gear: Gear, gears: usize, manual: bool) -> Vec2 {
+    let place = match gear {
+        Gear::Neutral if manual => return Vec2::ZERO,
+        Gear::Forward(_) if !manual => return Vec2::ZERO,
+        Gear::Neutral => return Vec2::new(0.0, 0.5),
+        Gear::Reverse if !manual => return Vec2::Y,
+        Gear::Reverse => gears,
+        Gear::Forward(n) => usize::from(n.max(1)) - 1,
+    };
+    let last = (gears / 2).max(1);
+    let x = (place / 2) as f32 / last as f32 * 2.0 - 1.0;
+    Vec2::new(x, if place % 2 == 0 { 1.0 } else { -1.0 })
+}
+
 /// Joints of an arm while its hand rests on the wheel.
 #[derive(Clone, Copy, Debug)]
 pub struct Arm {
@@ -104,6 +231,25 @@ pub struct Bent {
 }
 
 impl Arm {
+    /// The arm of a body that turned around `hinge`.
+    pub fn swayed(&self, hinge: Vec3, sway: Quat) -> Self {
+        let moved = |p: Vec3| hinge + sway * (p - hinge);
+        Self {
+            shoulder: moved(self.shoulder),
+            elbow: moved(self.elbow),
+            wrist: moved(self.wrist),
+        }
+    }
+
+    /// The swing of `reach` that brings the elbow to `elbow`.
+    pub fn swing(&self, elbow: Vec3, wrist: Vec3) -> f32 {
+        let way = (wrist - self.shoulder).normalize();
+        let found = self.reach(wrist, Quat::IDENTITY, 0.0).elbow - self.shoulder;
+        let (a, b) = (found, elbow - self.shoulder);
+        let (a, b) = (a.reject_from_normalized(way), b.reject_from_normalized(way));
+        way.dot(a.cross(b)).atan2(a.dot(b))
+    }
+
     /// Brings the wrist to `goal` with the hand turned by `hand`. The elbow
     /// swings by `swing` radians around the line from shoulder to wrist.
     pub fn reach(&self, goal: Vec3, hand: Quat, swing: f32) -> Bent {
@@ -165,7 +311,7 @@ mod tests {
         let mut moves = 0;
         for n in 1..=steps {
             let before = hands.hands;
-            hands.follow(from + (to - from) * n as f32 / steps as f32, DT);
+            hands.follow(from + (to - from) * n as f32 / steps as f32, false, DT);
             assert!(
                 hands.hands.iter().any(|h| h.moving.is_none()),
                 "a hand holds"
@@ -210,7 +356,7 @@ mod tests {
         let mut hands = Hands::new(REACH);
         drive(&mut hands, 0.0, 4.0, 5.0);
         for _ in 0..240 {
-            hands.follow(4.0, DT);
+            hands.follow(4.0, false, DT);
         }
         assert!(
             hands
@@ -223,9 +369,70 @@ mod tests {
     #[test]
     fn a_wrapped_angle_is_no_jump() {
         let mut hands = Hands::new(REACH);
-        hands.follow(0.1, DT);
-        hands.follow(0.1 - TAU, DT);
+        hands.follow(0.1, false, DT);
+        hands.follow(0.1 - TAU, false, DT);
         assert!((hands.hands[0].angle - 0.1).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_shift_waits_for_the_other_hand_and_comes_back() {
+        let (first, second) = (
+            slot(Gear::Forward(1), 5, true),
+            slot(Gear::Forward(2), 5, true),
+        );
+        let mut shift = Shift::default();
+        shift.follow(first, true, DT);
+        assert!(!shift.away() && shift.at == first, "no move at the start");
+        for _ in 0..20 {
+            shift.follow(second, false, DT);
+            assert!(!shift.away() && shift.clutch() == 0.0);
+        }
+        let mut time = 0.0;
+        let mut moved = false;
+        while !moved || shift.away() {
+            let before = shift.at;
+            shift.follow(second, true, DT);
+            moved |= shift.away();
+            assert!(before == shift.at || shift.there(), "only a hand moves it");
+            assert!(
+                before == shift.at || shift.clutch() == 1.0,
+                "with the clutch down"
+            );
+            time += DT;
+            assert!(time < 1.0);
+        }
+        assert_eq!(shift.at, second);
+        assert!(time > 0.5);
+    }
+
+    #[test]
+    fn a_wheel_and_a_lever_never_lose_both_hands() {
+        let mut hands = Hands::new(REACH);
+        let mut shift = Shift::default();
+        for n in 0..1200 {
+            let time = n as f32 * DT;
+            let gear = Gear::Forward(1 + (time / 0.9) as u8 % 6);
+            shift.follow(slot(gear, 6, true), hands.hold(), DT);
+            hands.follow((time * 1.3).sin() * 7.0, shift.away(), DT);
+            let left = !shift.away() && hands.hands[0].moving.is_none();
+            assert!(left || hands.hands[1].moving.is_none(), "a hand holds");
+        }
+    }
+
+    #[test]
+    fn every_gear_has_its_own_place() {
+        for gears in 1..=9 {
+            let mut all: Vec<_> = (1..=gears).map(|n| Gear::Forward(n as u8)).collect();
+            all.extend([Gear::Reverse, Gear::Neutral]);
+            let places: Vec<_> = all.iter().map(|g| slot(*g, gears, true)).collect();
+            for (i, a) in places.iter().enumerate() {
+                assert!(a.abs().max_element() <= 1.0);
+                assert!(places[..i].iter().all(|b| a.distance(*b) > 0.2), "{gears}");
+            }
+        }
+        // As printed on the knob: 1 3 5 ahead, 2 4 R behind.
+        assert_eq!(slot(Gear::Reverse, 5, true), Vec2::new(1.0, -1.0));
+        assert_eq!(slot(Gear::Forward(3), 5, true), Vec2::new(0.0, 1.0));
     }
 
     fn arm() -> Arm {
@@ -241,6 +448,15 @@ mod tests {
         let bent = arm().reach(arm().wrist, Quat::IDENTITY, 0.0);
         for q in [bent.upper, bent.lower, bent.twist] {
             assert!(q.angle_between(Quat::IDENTITY) < 2e-3);
+        }
+    }
+
+    #[test]
+    fn the_elbow_swings_where_it_should() {
+        let goal = Vec3::new(-0.35, 0.1, -0.35);
+        for swing in [-0.9, 0.0, 0.6] {
+            let elbow = arm().reach(goal, Quat::IDENTITY, swing).elbow;
+            assert!((arm().swing(elbow, goal) - swing).abs() < 1e-3);
         }
     }
 
