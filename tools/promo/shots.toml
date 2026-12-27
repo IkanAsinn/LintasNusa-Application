@@ -36,7 +36,7 @@ args = "--drive-test --start=-6.2197,106.8145 --hour=10.5 --traffic=3 --warm=9 -
 size = [1080, 960]
 frames = 104
 map = "sitinjau"
-args = "--drive-test --start=-0.940557,100.531027 --hour=8.3 --vehicle=goriki_16 --look=Truk_pantura --exhaust=on --traffic=1 --warm=5 --cam=62:1.6:15:40:2.2:13:46"
+args = "--drive-test --start=-0.940113,100.531532 --hour=8.3 --vehicle=goriki_16 --look=Truk_pantura --exhaust=on --traffic=1 --warm=6 --cam=-32:1.5:13:-14:1.9:12:46"
 
 [o_hutan]
 size = [1080, 640]
