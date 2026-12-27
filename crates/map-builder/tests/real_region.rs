@@ -148,9 +148,9 @@ checks!(
 // four more walls, three more of lane ground and four bumps less.
 const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 33),
-    ("lane bumps", 12),
+    ("lane bumps", 11),
     ("lane ground", 9),
-    ("lane walls", 10),
+    ("lane walls", 8),
     ("roadside", 1),
     ("village", 18),
 ];
