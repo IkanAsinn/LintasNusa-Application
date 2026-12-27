@@ -953,7 +953,7 @@ Tes `lane walls` menemukan 12 titik di peta Merak-Jakarta tempat sesuatu berdiri
 - Peta kecil di sekitar titik itu tidak menampakkan kegagalannya, karena susunan lajurnya lain. Perbaikan seperti ini harus diuji di peta penuh.
 - Titik di luar peta Jakarta diuji di peta kecil di sekitarnya: 57 dari 59 lintasan sampai. Di Jatiasih, pangkal jalan masuk tol dari jalan kota yang tidak ada di peta menjorok 1,7 m di atas lajur JORR, jadi jalan masuk itu dibuang. Di Cimanggis, dua jembatan di atas Tol Cijago saling menindih, jadi keduanya dipersempit ke 18 dan 13 m (**perkiraan**).
 - Dari titik Cimanggis juga ketahuan bahwa jalan samping berpindah dari kemiringan jalan utama ke kemiringannya sendiri dalam satu langkah, sampai 8% dalam 3 m. Sekarang itu terjadi sepanjang 15 m, sama seperti ketinggiannya (`rest` di `junction.rs`).
-- Yang masih kasar: mulut jalan cabang di dekat Pasar Rebo (-346166, 109802). Mobil lewat, tetapi miring sampai 22°.
+- Mobil lewat tetapi oleng 17 sampai 27° di empat tempat, dan itu dirapikan lewat `overrides.toml`: Pasar Rebo (22° jadi 13°), Pandeglang (26° jadi 10°), Jalan Jampea di Cilincing (20° jadi 3°, dengan lajur ketiga di tempat dua jalan bergabung), dan jalan keluar tol di Pondok Aren (27° jadi 10°, hanya di peta Merak). Lebar dan lajurnya **perkiraan**. Angka diukur dengan `--drive-test` di peta kecil sekitar tiap tempat.
 
 ## D104. Dua belas tengara kota
 

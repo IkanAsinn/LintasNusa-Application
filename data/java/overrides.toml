@@ -380,3 +380,25 @@ note = "Bentang tengah setinggi aslinya"
 [ways."34156659"]
 deck = { at = { lat = -7.18548, lon = 112.78024 }, up_m = 37.5, level_m = 300.0 }
 note = "Bentang tengah setinggi aslinya"
+
+# Jalan yang masuk dari kiri bergabung di sini. Dengan dua lajur, lajurnya berjalan 35 cm
+# di bawah aspal jalan utama dan mobil oleng 20 derajat.
+[ways."761528750"]
+lanes = 3
+width_m = 10.5
+note = "Dua jalan dua lajur bergabung di sini. Lajur ketiganya perkiraan"
+
+# Potongan pendek di mulut jalan cabang dekat Pasar Rebo.
+[ways."13505784"]
+width_m = 5.0
+max_shift_m = 0.0
+note = "Lebar disempitkan supaya mobil tidak oleng 22 derajat"
+
+# Jembatan di Pandeglang dan jalan sesudahnya, yang bertemu dengan belokan.
+[ways."162506112"]
+width_m = 6.0
+note = "Lebar disempitkan supaya mobil tidak oleng 26 derajat"
+
+[ways."297913030"]
+max_shift_m = 0.0
+note = "Supaya sebaris dengan jembatannya"
