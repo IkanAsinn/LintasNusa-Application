@@ -6,8 +6,8 @@ const Kit := preload("res://scripts/ui_kit.gd")
 const TOP := 30.0
 const STAYS := 2.2
 
-var _name := Kit.label("", 28, Kit.CREAM, Kit.bold())
-var _line := Kit.label("", 16, Kit.SOFT)
+var _name := Kit.label("", 24, Kit.CREAM, Kit.bold())
+var _line := Kit.label("", 15, Kit.SOFT)
 var _count := 0
 var _tween: Tween
 
@@ -15,7 +15,10 @@ var _tween: Tween
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modulate.a = 0.0
-	add_theme_stylebox_override("panel", Kit.card(Kit.GOLD, SIDE_TOP, 12.0))
+	var card := Kit.card(Kit.GOLD, SIDE_TOP, 10.0)
+	card.content_margin_left = 20.0
+	card.content_margin_right = 20.0
+	add_theme_stylebox_override("panel", card)
 	var rows := VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", -2)
