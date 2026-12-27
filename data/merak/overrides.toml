@@ -201,3 +201,17 @@ note = "Lebar disempitkan di persimpangan dengan jalan keluar tol"
 lanes = 3
 width_m = 10.5
 note = "Dua jalan dua lajur bergabung di sini. Lajur ketiganya perkiraan"
+
+# Tiga tempat di dalam simpang susun Jakarta yang membuat mobil oleng 17 sampai 25 derajat.
+# Lebarnya perkiraan, supaya jalan yang bersebelahan tidak saling menindih.
+[ways."573467437"]
+width_m = 4.0
+note = "Jalan pendek dari jembatan di Kebon Jeruk"
+
+[ways."28197304"]
+width_m = 5.0
+note = "Jalan keluar di selatan Semanggi"
+
+[ways."688693586"]
+width_m = 9.0
+note = "Jembatan di Pondok Pinang"
