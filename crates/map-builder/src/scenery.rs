@@ -7,6 +7,7 @@ use crate::Result;
 use crate::build::yaw_units;
 use crate::config::Buildings;
 use crate::in_parallel_near;
+use crate::lamps::{Lamps, has_lamps};
 use crate::landmark;
 use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
@@ -15,6 +16,7 @@ use crate::port::{self, Harbours};
 use crate::road::Road;
 use crate::site::{Forecourts, Poi, PoiKind, qibla};
 use crate::terrain::{Ground, hash01};
+use crate::towers::Towers;
 use geo::{CHUNK_SIZE, ChunkId, Island, Mercator, WorldPos};
 use glam::DVec2;
 use map_format::*;
@@ -233,6 +235,8 @@ fn is_at_home(p: DVec2, home: Option<[DVec2; 2]>) -> bool {
 
 /// Shops are at most this far behind the edge of a road.
 const SHOP_DISTANCE: f64 = 16.0;
+/// Room around the foot of a lamp.
+const LAMP_FOOT: f64 = 1.2;
 /// Models are not stretched beyond this, in either direction.
 const STRETCH: [f64; 2] = [0.55, 1.45];
 /// Houses of a region keep more of their proportions.
@@ -291,6 +295,8 @@ pub struct Village {
     pub mapped: [usize; 5],
     /// How many of those have a look of the region.
     pub regional: usize,
+    pub towers: Towers,
+    pub lamps: Lamps,
 }
 
 impl Village {
@@ -317,11 +323,19 @@ impl Village {
         for &p in occupied {
             village.take(p, 2.5);
         }
+        // The largest first: smaller buildings are easier to do without.
+        village.towers = Towers::plan(seed, island, &mapped.buildings, wanted, ground);
+        village.lamps = Lamps::plan(net, roads, ground, &village.towers, occupied);
+        for i in 0..village.lamps.list.len() {
+            village.take(village.lamps.list[i].at, LAMP_FOOT);
+        }
         village.place_stops(projection, roads, ground, courts, pois);
         village.furnish_ports(projection, harbours);
+        let towers: BTreeSet<i64> = village.towers.list.iter().map(|t| t.id).collect();
         let buildings: Vec<&Footprint> = mapped
             .buildings
             .iter()
+            .filter(|f| !towers.contains(&f.id))
             .filter(|f| wanted.contains(&ChunkId::containing(island, f.at)))
             .collect();
         for some in buildings.chunks(AT_ONCE) {
@@ -369,6 +383,8 @@ impl Village {
             stops: 0,
             mapped: [0; 5],
             regional: 0,
+            towers: Towers::default(),
+            lamps: Lamps::default(),
         }
     }
 
@@ -844,7 +860,11 @@ impl Village {
         self.taken.entry(id).or_default().push((p, radius));
     }
 
+    /// Is a tower, a fence or something else this close?
     pub fn is_taken(&self, p: DVec2, margin: f64) -> bool {
+        if self.towers.is_near(p, margin) {
+            return true;
+        }
         let id = ChunkId::containing(self.island, p);
         (-1..=1).any(|dx| {
             (-1..=1).any(|dy| {
@@ -863,7 +883,7 @@ impl Village {
         if ground.port_distance(at) < PORT_CLEARANCE {
             return None;
         }
-        if self.near_house(at, 2.0 * HOUSE_CLEARANCE) {
+        if self.near_house(at, 2.0 * HOUSE_CLEARANCE) || self.towers.is_near(at, HOUSE_CLEARANCE) {
             return None;
         }
         let corners = [
@@ -916,7 +936,8 @@ impl Village {
             }
             next = s.along + POLE_SPACING;
             let index = self.poles.len();
-            let lit = ground.settled(p) > 0.25;
+            // Where masts with lamps line the road, poles have none.
+            let lit = ground.settled(p) > 0.25 && !has_lamps(attrs.class, ground, s.pos);
             self.poles.push((p, up - 0.1, yaw_units(s.forward()), lit));
             let id = ChunkId::containing(self.island, p);
             self.poles_in.entry(id).or_default().push(index);
@@ -1008,11 +1029,23 @@ pub fn scatter_plants(
                 mix[0] = 0.0;
                 mix[1] = 0.0;
             }
+            // Downtown the ground between buildings is paved, and what grows
+            // there is planted for shade.
+            let city = ground.city(p);
+            if city > 0.0 {
+                let kept = 1.0 - 0.75 * city;
+                trees *= kept;
+                bushes *= kept;
+                for i in [0, 1, 2] {
+                    mix[3] += mix[i] * city;
+                    mix[i] *= 1.0 - city;
+                }
+            }
             // People plant along roads and around their homes.
-            let home = ground.settled(p);
+            let home = ground.settled(p) * (1.0 - city);
             if trees > 0.0 && class != land::FOREST && from_road < 32.0 {
                 trees += 0.07 + 0.16 * home;
-                bushes += 0.10;
+                bushes += 0.10 * (1.0 - 0.7 * city);
             }
             let pick = random(3);
             let (kind, clearance) = if pick < trees {
@@ -1036,6 +1069,7 @@ pub fn scatter_plants(
                 continue;
             };
             if from_road < clearance
+                || village.towers.is_near(p, clearance)
                 || ground.landmark_distance(p) < landmark::CLEARING
                 || village.near_house(p, HOUSE_CLEARANCE)
                 || village.is_taken(p, 0.3)

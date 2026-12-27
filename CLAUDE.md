@@ -19,6 +19,7 @@ cargo run --release -p map-builder -- build --source data/merak --out data/build
 cargo run --release -p map-builder -- build --source data/java --out data/build/java   # semua tol dan jalan nasional, 30 menit, RAM 9 GB. Sama untuk data/sumatra, 55 menit
 cargo run --release -p map-builder -- pack --map data/build/sitinjau --out FOLDER   # chunk jadi beberapa file besar, untuk installer
 cargo test --release -p map-builder --test real_region -- --ignored   # memeriksa peta jadi di data/build, jadi bangun ulang dulu
+LINTAS_CITY=data/build/city cargo test -p map-builder --test city   # kota karangan dengan gedung tinggi dan jalan layang
 godot --path godot -- --map=../data/build/bakauheni
 godot --headless --path godot --fixed-fps 60 -- --pick=sitinjau --drive-test   # lewat layar awal, seperti pemain
 # Tes di engine, masing-masing sekitar 20 detik. Boleh dijalankan bersamaan.

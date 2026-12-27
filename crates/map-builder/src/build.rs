@@ -20,6 +20,7 @@ use crate::signs::{Board, SignRules, plan_signs, store_signs};
 use crate::site::{Forecourts, read_pois};
 use crate::terrain::Ground;
 use crate::tolls::place_gates;
+use crate::towers::{HeightFrom, Tower};
 use crate::{Result, in_file, in_parallel, in_parallel_near, osm, pbf};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
 use glam::DVec2;
@@ -30,6 +31,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 const FAR_FILE: &str = "far.lnf";
+const SKYLINE_FILE: &str = "skyline.lns";
 const REPORT_FILE: &str = "report.txt";
 /// Roads go on this far past the last chunk.
 const BORDER: f64 = 60.0;
@@ -48,6 +50,7 @@ pub struct Built {
     pub manifest: RegionManifest,
     pub chunks: Vec<Chunk>,
     pub far: FarTerrain,
+    pub skyline: Skyline,
     pub atlas: Atlas,
     pub report: String,
     pub roads: Vec<Road>,
@@ -338,6 +341,22 @@ fn build(
     let mut objects = place_objects(
         island, &network, &roads, &ground, &courts, &occupied, &rails,
     );
+    let mut skyline = Skyline {
+        island,
+        synthetic: source.synthetic,
+        towers: Vec::new(),
+    };
+    for (id, tower) in village.towers.placements(island) {
+        skyline.towers.push(([id.x, id.y], tower));
+        objects.entry(id).or_default().push(tower);
+    }
+    // Neighbours are drawn together.
+    skyline.towers.sort_by_key(|t| t.0);
+    for (id, lamp) in village.lamps.placements(island) {
+        if wanted.contains(&id) {
+            objects.entry(id).or_default().push(lamp);
+        }
+    }
     clock::mark("objects");
     let parts: Vec<Mutex<Parts>> = ids
         .iter()
@@ -425,6 +444,50 @@ fn build(
             village.regional
         );
     }
+    let towers = village.towers.count;
+    if towers != Default::default() {
+        let _ = writeln!(
+            report,
+            "Gedung tinggi dari peta: {} berdiri, {} dengan tinggi dari peta dan {} dari jumlah \
+             lantai, tertinggi {:.0} m. Tidak dibuat sebagai gedung tinggi: {} terlalu ramping, \
+             {} menutup jalan atau gedung lain, {} di tanah miring, {} dengan jumlah lantai yang \
+             meragukan",
+            towers.stand - towers.guessed,
+            towers.measured,
+            towers.stand - towers.guessed - towers.measured,
+            towers.highest,
+            towers.thin,
+            towers.blocked,
+            towers.steep,
+            towers.doubtful
+        );
+        let _ = writeln!(
+            report,
+            "Gedung dengan tinggi perkiraan: {}, di pusat kota, dari luas tapaknya",
+            towers.guessed
+        );
+        let mut highest: Vec<&Tower> = village.towers.list.iter().collect();
+        highest.sort_by(|a, b| b.height.total_cmp(&a.height).then(a.id.cmp(&b.id)));
+        for t in highest.iter().take(10) {
+            let at = projection.inverse(t.at);
+            let from = match t.from {
+                HeightFrom::Source => "tinggi dari peta",
+                HeightFrom::Levels => "dari jumlah lantai",
+                HeightFrom::Guess => "perkiraan",
+            };
+            let _ = writeln!(
+                report,
+                "  {:.0} m di {:.5},{:.5}, {from}, OSM {}",
+                t.height, at.lat, at.lon, t.id
+            );
+        }
+    }
+    let _ = writeln!(
+        report,
+        "Tiang lampu di jalan besar kota: {}, {} di jembatan dan jalan layang, letaknya tebakan",
+        village.lamps.list.len(),
+        village.lamps.on_bridges
+    );
     for l in &source.landmarks {
         let _ = writeln!(
             report,
@@ -477,6 +540,7 @@ fn build(
             english: source.english,
             spawn,
             far_terrain: FAR_FILE.into(),
+            skyline: (!skyline.towers.is_empty()).then(|| SKYLINE_FILE.into()),
             chunks: ids.iter().map(|id| [id.x, id.y]).collect(),
             ports: harbours.list.iter().map(|h| h.port.clone()).collect(),
             landmarks: landmarks.placed().cloned().collect(),
@@ -484,6 +548,7 @@ fn build(
         atlas: draw_atlas(&names, &network, &roads, places, &harbours),
         chunks: Vec::new(),
         far,
+        skyline,
         report,
         roads,
         network,
@@ -1102,6 +1167,9 @@ pub fn build_into(source_dir: &Path, defaults: &RoadDefaults, out: &Path) -> Res
         write(out, &chunk_file_name(chunk.id), &encode_chunk(&chunk))
     })?;
     write(out, FAR_FILE, &built.far.encode())?;
+    if let Some(name) = &built.manifest.skyline {
+        write(out, name, &built.skyline.encode())?;
+    }
     let atlas = toml::to_string(&built.atlas).map_err(|e| e.to_string())?;
     write(out, ATLAS_FILE, atlas.as_bytes())?;
     write(out, REPORT_FILE, built.report.as_bytes())?;
@@ -1161,7 +1229,11 @@ pub fn pack(map: &Path, out: &Path, limit: u32) -> Result<u32> {
         chunks.map(|c| ChunkId::new(manifest.island, c[0], c[1]))
     };
     let volumes = pack_chunks(out, limit, ids().map(|id| (id, source.read(id))))?;
-    for name in [MANIFEST_FILE, ATLAS_FILE, &manifest.far_terrain] {
+    let skyline = manifest.skyline.as_deref();
+    for name in [MANIFEST_FILE, ATLAS_FILE, &manifest.far_terrain]
+        .into_iter()
+        .chain(skyline)
+    {
         let (from, to) = (map.join(name), out.join(name));
         in_file(std::fs::copy(&from, &to), &from)?;
     }

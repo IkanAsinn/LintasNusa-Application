@@ -846,6 +846,30 @@ Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller
 - Lalu lintas tetap memakai `plates.webp`.
 - D98 dipakai untuk asap knalpot, yang dikerjakan di cabang lain.
 
+## D100. Gedung tinggi dan lampu jalan kota
+
+Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di tepi jalan protokol, dan lampu hanya di tiang listrik.
+
+**Gedung tinggi.** Bangunan OSM dengan `building:levels` 5 atau lebih, atau `height` 18 m atau lebih kalau jumlah lantainya kosong, menjadi gedung tinggi.
+
+- Dari data: letak, arah, luas tapak, dan tinggi. Tapaknya selalu persegi panjang, dikecilkan sampai luasnya sama dengan garis luar OSM.
+- Perkiraan: kalau hanya jumlah lantai yang ada, tingginya jumlah lantai dikali tinggi lantai tebakan (kaca 4,0 m, kantor 3,8 m, rumah susun 3,1 m, hotel 3,4 m). `height` yang tidak cocok dengan jumlah lantainya (di luar 2,2 sampai 7,5 m per lantai) atau di atas 400 m tidak dipakai. `report.txt` menulis berapa yang dari data dan berapa yang dari jumlah lantai.
+- **Tinggi perkiraan**: di pusat kota, bangunan `office`, `commercial`, `hotel`, `apartments`, dan `condominium` tanpa kedua tag itu, dengan tapak mulai 450 m² dan sisi pendek mulai 15 m, mendapat 5 sampai 22 lantai dari luas tapak dan nomor OSM-nya. Tinggi ini **buatan**. `report.txt` menghitungnya terpisah. Batas 22 lantai membuat gedung tertinggi sebuah kota selalu berasal dari data. Bangunan lain tanpa kedua tag itu tidak dibuat tinggi.
+- Angka janggal: lebih dari 90 lantai dianggap salah tulis. Gedung 20 lantai ke atas yang tidak punya `height`, dan tidak punya tetangga 8 lantai ke atas dalam 2 km, tidak dibuat tinggi. `report.txt` menulis jumlahnya, dan juga sepuluh gedung tertinggi dengan letak, nomor OSM, dan asal tingginya, supaya bisa diperiksa.
+- Karangan: bentuk, podium, mahkota, warna, jendela, dan garis lampunya. Tidak meniru gedung mana pun, tanpa nama dan logo. Jenisnya mengikuti kegunaan di OSM kalau ada.
+- Jarak ke aspal, termasuk jalan layang di atasnya, paling sedikit 3 m. Gedung yang menutup jalan digeser sampai 6 m atau dikecilkan sampai 0,7, dan kalau tetap menutup, ditinggalkan.
+
+**Cakrawala.** Semua gedung ada di `skyline.lns` dan digambar sampai 16 km dalam petak 2 km dengan MultiMesh. Satu gedung dekat hanya tiga badan sederhana, jendelanya dihitung shader. Balkon dan tiang fasad hanya ada dalam jarak 420 m. Lampu merah ada di gedung setinggi 45 m ke atas.
+
+**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik di jalan itu tidak lagi membawa lampu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
+
+**Tanaman.** Kelapa dan pohon hutan berkurang mengikuti bagian tanah yang tertutup bangunan di petak 256 m.
+
+- Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
+- Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
+- Dipertimbangkan: membiarkan gedung kantor tanpa tinggi tetap rendah. Ditolak, karena tinggi di OSM banyak yang kosong di sebagian kota, dan pusat kota seperti itu akan tampak seperti kampung.
+- Dites di kota karangan (`crates/map-builder/tests/common/city.rs`), 131 gedung dan 557 tiang lampu. **Belum dibangun dengan data Jakarta**, dan fps di RTX 2060 belum diukur.
+
 ## D101. Nama kota dan kabupaten muncul saat dimasuki
 
 Saat pemain masuk ke kota atau kabupaten lain, namanya turun dari atas layar, diam sebentar, lalu naik lagi. Seluruhnya sekitar 3 detik. Di bawahnya tertulis "Kota di ..." atau "Kabupaten di ..." beserta provinsinya, karena Bogor, Bandung, dan Solok ada dua.
