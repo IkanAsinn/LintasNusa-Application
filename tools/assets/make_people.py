@@ -418,10 +418,11 @@ def grip(bones, wheel, side, pose, fingers=True):
     print(f"  thumb {side} {found.x.round(2).tolist()} costs {found.fun:.2f}")
 
 
-def sit(bones, points, pose, cabin, home, down=0.0, knees=0.0, fingers=True):
+def sit(bones, points, pose, cabin, home, down=0.0, knees=(0.0, 0.0), fingers=True):
     """Puts the person in a car. The pose is written for the car `home`, and
     all cars have the seat and the pedals in the same place from the eyes.
-    `down` lowers the seat, and `knees` moves them apart, in degrees."""
+    `down` lowers the seat, and `knees` moves the left and the right one apart,
+    in degrees."""
     bones.turned = {}
     wheel = Wheel(cabin)
     for name, degrees in pose["lean"].items():
@@ -441,7 +442,7 @@ def sit(bones, points, pose, cabin, home, down=0.0, knees=0.0, fingers=True):
         goal = np.array(foot) + [want[0], cabin.floor - home.floor, moved[2]]
         one, two = reach(
             bones, f"upperleg01.{side}", f"lowerleg01.{side}", f"foot.{side}", goal,
-            knees * (-1 if side == "L" else 1), np.array([-0.12 if side == "L" else 0.10, 1.0, -0.2]),
+            -knees[0] if side == "L" else knees[1], np.array([-0.12 if side == "L" else 0.10, 1.0, -0.2]),
         )
         bones.turned[f"upperleg01.{side}"] = one
         bones.turned[f"upperleg02.{side}"] = one
@@ -512,18 +513,42 @@ def elbows(bones, wheel, side, angles):
 
 
 def over_legs(bones, wheel, points, weights):
-    """Room between the trousers and the lower half of the rim, metres."""
+    """Room between the trousers and the lower half of the rim, metres, on the
+    left and on the right."""
     legs = [i for i, b in enumerate(bones.names) if "leg" in b or b in ("root", "spine05")]
     mine = weights[:, legs].sum(1) > 0.7
     cloth = bones.bend(points[mine], weights[mine])
-    near = cKDTree(cloth[:, [0, 2]])
-    a = np.radians(np.arange(200, 341, 4))[:, None]
-    ring = wheel.middle + wheel.rim * (np.cos(a) * wheel.basis[:, 0] + np.sin(a) * wheel.basis[:, 1])
-    room = [
-        at[1] - wheel.tube - cloth[i, 1].max()
-        for at in ring if (i := near.query_ball_point(at[[0, 2]], 0.03))
-    ]
-    return min(room, default=1.0)
+    found = []
+    for angles in ((200, 270), (270, 341)):
+        thigh = cloth[(cloth[:, 0] < wheel.middle[0]) == (angles[0] < 270)]
+        near = cKDTree(thigh[:, [0, 2]])
+        a = np.radians(np.arange(*angles, 4))[:, None]
+        ring = np.cos(a) * wheel.basis[:, 0] + np.sin(a) * wheel.basis[:, 1]
+        room = [
+            at[1] - wheel.tube - thigh[i, 1].max()
+            for at in wheel.middle + wheel.rim * ring
+            if (i := near.query_ball_point(at[[0, 2]], 0.03))
+        ]
+        found.append(min(room, default=1.0))
+    return found
+
+
+def beside_seat(cabin, boxes):
+    """What is around the legs: the cabin without the seat of the driver."""
+    p = cabin.inside
+    seat = [((p > low - 0.02) & (p < high + 0.02)).all(1) for low, high in boxes.reshape(-1, 2, 3)]
+    return p[~np.any(seat, axis=0)]
+
+
+def beside_legs(bones, walls, side):
+    """Room between a leg and the console, dashboard and door, metres."""
+    _, p = bones.solve()
+    hip, knee, foot = (p[bones.index(f"{n}.{side}")] for n in ("upperleg01", "lowerleg01", "foot"))
+    room = []
+    for a, b, thick in ((hip + (knee - hip) * 0.4, knee, 0.068), (knee, knee + (foot - knee) * 0.75, 0.052)):
+        share = np.clip((walls - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None]
+        room.append(np.linalg.norm(walls - a - share * (b - a), axis=1).min() - thick)
+    return min(room)
 
 
 def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
@@ -534,19 +559,30 @@ def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
     least = np.ceil(max(limits["head"] - head, 0) * 100) / 100
     downs = np.arange(least, limits["down"] + 1e-6, 0.01)
     apart = np.arange(0, limits["knees"] + 1e-6, 3.0)
-    tries = [(d, k) for d in downs for k in apart]
-    tries.sort(key=lambda t: (t[0] / limits["down"]) ** 2 + (t[1] / limits["knees"]) ** 2)
+    walls = beside_seat(cabin, np.array(pose["seat_boxes"]) + cabin.eyes - home.eyes)
+    tries = [(d, k, q) for d in downs for k in apart for q in apart]
+    effort = lambda t: (t[0] / limits["down"]) ** 2 + (t[1] ** 2 + t[2] ** 2) / 2 / limits["knees"] ** 2
+    tries.sort(key=effort)
     best = None
-    for down, knees in tries:
-        wheel = sit(bones, points, pose, cabin, home, down, knees, fingers=False)
-        room = over_legs(bones, wheel, cloth, weights)
+    for down in downs:
+        # The knees do not matter to each other, so each side is looked at alone.
+        found = []
+        for knee in apart:
+            wheel = sit(bones, points, pose, cabin, home, down, (knee, knee), fingers=False)
+            rim = over_legs(bones, wheel, cloth, weights)
+            found.append([(rim[i], beside_legs(bones, walls, side)) for i, side in enumerate(SIDES)])
         wide = max(elbows(bones, wheel, side, [0])[0] for side in SIDES)
-        short = max(limits["room"] - room, 0) * 10 + max(wide - limits["elbow"], 0) / 20
-        if best is None or short < best[0] - 1e-9:
-            best = short, down, knees, room
-        if short == 0:
-            break
-    _, down, knees, room = best
+        for t in tries:
+            if t[0] != down:
+                continue
+            sides = [found[int(round(k / 3))][i] for i, k in enumerate(t[1:])]
+            rim, wall = min(x[0] for x in sides), min(x[1] for x in sides)
+            short = max(limits["room"] - rim, 0) * 10 + max(limits["wall"] - wall, 0) * 10
+            short += max(wide - limits["elbow"], 0) / 20
+            key = round(short, 6), effort(t)
+            if best is None or key < best[0]:
+                best = key, down, t[1:], rim, wall
+    _, down, knees, room, wall = best
     wheel = sit(bones, points, pose, cabin, home, down, knees)
     follow = []
     for side, (low, high) in zip(SIDES, pose["follow"]):
@@ -558,7 +594,7 @@ def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
         follow.append([float(far.min()), float(far.max())])
     wide = [elbows(bones, wheel, side, [0])[0] for side in SIDES]
     print(f"  room over the head {(head + down) * 100:.1f} cm")
-    print(f"  seat {down * 100:.0f} cm lower, knees {knees:.0f} degrees, room {room * 100:.1f} cm, elbows {np.round(wide)}, follow {follow}")
+    print(f"  seat {down * 100:.0f} cm lower, knees {knees[0]:.0f} and {knees[1]:.0f} degrees, rim {room * 100:.1f} cm and walls {wall * 100:.1f} cm away, elbows {np.round(wide)}, follow {follow}")
     return down, follow
 
 
