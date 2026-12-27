@@ -262,11 +262,57 @@ def half(a, b, share):
     return Slerp([0, 1], pair)(share).as_matrix()
 
 
+def read_part(path, name):
+    """Points of one part of a car, in the car."""
+    data = path.read_bytes()
+    size = struct.unpack("<I", data[12:16])[0]
+    g, blob = json.loads(data[20 : 20 + size]), data[28 + size :]
+    node = next(n for n in g["nodes"] if n.get("name") == name)
+    found = []
+    for primitive in g["meshes"][node["mesh"]]["primitives"]:
+        a = g["accessors"][primitive["attributes"]["POSITION"]]
+        v = g["bufferViews"][a["bufferView"]]
+        start = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        stride = (v.get("byteStride", 12), 4)
+        found.append(np.ndarray((a["count"], 3), "f4", blob, start, stride))
+    return np.concatenate(found) + node.get("translation", [0, 0, 0])
+
+
+class Cabin:
+    """What a driver touches in a car, measured in its model."""
+
+    def __init__(self, car):
+        folder = GODOT / "assets/cars" / car
+        fit = tomllib.loads((folder / "fit.toml").read_text())
+        self.eyes, self.middle = np.array(fit["eyes"]), np.array(fit["steering_wheel"])
+        ring = read_part(folder / "model.glb", "SteeringWheel")
+        # At the top, away from the spokes and the thick parts for the thumbs.
+        far = np.hypot(ring[:, 0], ring[:, 1])
+        top = (np.abs(ring[:, 0]) < 0.4 * ring[:, 1]) & (far > 0.14)
+        ring, far = ring[top], far[top]
+        self.tube = float(np.ptp(ring[far > far.max() - 0.03][:, 2]) / 2)
+        self.rim = float(far.max() - self.tube)
+        # The carpet is one thickness everywhere, so its underside will do.
+        inside = read_part(folder / "model.glb", "Cabin")
+        self.floor = float(inside[:, 1].min())
+        self.inside = np.concatenate([inside, read_part(folder / "model.glb", "Lining")])
+
+    def over_head(self, hair):
+        """Room above the hair, metres. Less than none if it is in the roof."""
+        top = hair[:, 1].max()
+        above = self.inside[self.inside[:, 1] > top - 0.25]
+        crown = hair[hair[:, 1] > top - 0.10]
+        near = cKDTree(above[:, [0, 2]]).query_ball_point(crown[:, [0, 2]], 0.05)
+        room = [above[i, 1].min() - at[1] for i, at in zip(near, crown) if i]
+        return min(room, default=1.0)
+
+
 class Wheel:
-    def __init__(self, fit, pose):
-        self.middle = np.array(fit["steering_wheel"])
+    def __init__(self, cabin):
+        self.middle = cabin.middle
         self.basis = turn([1, 0, 0], np.degrees(-0.42))
-        self.rim, self.tube = pose["rim"], pose["tube"]
+        # A little thicker than it is, for the soft skin.
+        self.rim, self.tube = cabin.rim + 0.001, cabin.tube + 0.0045
         self.normal = self.basis[:, 2]
 
     def away(self, points):
@@ -275,7 +321,7 @@ class Wheel:
         return np.hypot(np.hypot(q[..., 0], q[..., 1]) - self.rim, q[..., 2])
 
 
-def grip(bones, wheel, side, pose):
+def grip(bones, wheel, side, pose, fingers=True):
     sign = -1.0 if side == "L" else 1.0
     above = np.radians(pose["hands"][side == "R"])
     out = wheel.basis @ [sign * np.cos(above), np.sin(above), 0]
@@ -312,6 +358,8 @@ def grip(bones, wheel, side, pose):
     bones.turned[arm[2]] = half(np.eye(3), twist, 0.35) @ two
     bones.turned[arm[3]] = half(np.eye(3), twist, 0.80) @ two
     bones.turned[f"wrist.{side}"] = hand
+    if not fingers:
+        return
     bend = Rotation.from_matrix(hand @ (twist @ two).T).magnitude()
     print(f"  wrist {side} bends {np.degrees(bend):.0f} degrees")
 
@@ -370,8 +418,12 @@ def grip(bones, wheel, side, pose):
     print(f"  thumb {side} {found.x.round(2).tolist()} costs {found.fun:.2f}")
 
 
-def sit(bones, points, pose, fit):
-    wheel = Wheel(fit, pose)
+def sit(bones, points, pose, cabin, home, down=0.0, knees=0.0, fingers=True):
+    """Puts the person in a car. The pose is written for the car `home`, and
+    all cars have the seat and the pedals in the same place from the eyes.
+    `down` lowers the seat, and `knees` moves them apart, in degrees."""
+    bones.turned = {}
+    wheel = Wheel(cabin)
     for name, degrees in pose["lean"].items():
         if name in bones.names:
             bones.turned[name] = turn([1, 0, 0], degrees)
@@ -382,14 +434,14 @@ def sit(bones, points, pose, fit):
     eyes = to_car(points[14598:14742].mean(0))
     skin = bones.weights[14600]
     now = bones.bend(eyes[None], skin[None])[0]
-    want = np.array(fit["eyes"]) + pose["eyes"]
+    want = cabin.eyes + pose["eyes"] - [0, down, 0]
     bones.at = bones.at + want - now
-    print(f"  hips at {bones.at.round(3)}")
     for side, foot, pitch in zip(SIDES, pose["feet"], pose["pitch"]):
-        goal = np.array(foot) + [want[0], 0, 0]
+        moved = cabin.eyes - home.eyes
+        goal = np.array(foot) + [want[0], cabin.floor - home.floor, moved[2]]
         one, two = reach(
             bones, f"upperleg01.{side}", f"lowerleg01.{side}", f"foot.{side}", goal,
-            0.0, np.array([-0.12 if side == "L" else 0.10, 1.0, -0.2]),
+            knees * (-1 if side == "L" else 1), np.array([-0.12 if side == "L" else 0.10, 1.0, -0.2]),
         )
         bones.turned[f"upperleg01.{side}"] = one
         bones.turned[f"upperleg02.{side}"] = one
@@ -400,7 +452,7 @@ def sit(bones, points, pose, fit):
         ahead = turn([0, 1, 0], sign * pose["shoulders_forward"])
         r, _ = bones.solve()
         bones.turned[f"clavicle.{side}"] = ahead @ r[bones.index(f"clavicle.{side}")]
-        grip(bones, wheel, side, pose)
+        grip(bones, wheel, side, pose, fingers)
     return wheel
 
 
@@ -446,6 +498,68 @@ def bend_soft(bones, points, weights, faces, rounds):
     before, after = calm(points), calm(bent)
     detail = np.einsum("nji,nj->ni", frames_of(before, faces), points - before)
     return after + np.einsum("nij,nj->ni", frames_of(after, faces), detail)
+
+
+def elbows(bones, wheel, side, angles):
+    """How far the elbow opens with the hand turned so far around the wheel."""
+    _, p = bones.solve()
+    a, b, c = (p[bones.index(f"{n}.{side}")] for n in ("upperarm01", "lowerarm01", "wrist"))
+    long, short = np.linalg.norm(b - a), np.linalg.norm(c - b)
+    held = [turn(wheel.normal, x) @ (c - wheel.middle) + wheel.middle for x in angles]
+    far = np.linalg.norm(np.array(held) - a, axis=1)
+    cosine = (long**2 + short**2 - far**2) / (2 * long * short)
+    return np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+
+
+def over_legs(bones, wheel, points, weights):
+    """Room between the trousers and the lower half of the rim, metres."""
+    legs = [i for i, b in enumerate(bones.names) if "leg" in b or b in ("root", "spine05")]
+    mine = weights[:, legs].sum(1) > 0.7
+    cloth = bones.bend(points[mine], weights[mine])
+    near = cKDTree(cloth[:, [0, 2]])
+    a = np.radians(np.arange(200, 341, 4))[:, None]
+    ring = wheel.middle + wheel.rim * (np.cos(a) * wheel.basis[:, 0] + np.sin(a) * wheel.basis[:, 1])
+    room = [
+        at[1] - wheel.tube - cloth[i, 1].max()
+        for at in ring if (i := near.query_ball_point(at[[0, 2]], 0.03))
+    ]
+    return min(room, default=1.0)
+
+
+def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
+    """Sits as at home, with the seat lower and the knees apart if the wheel is
+    low. Takes the smallest change that leaves room."""
+    limits = pose["elsewhere"]
+    head = cabin.over_head(hair + cabin.eyes - home.eyes)
+    least = np.ceil(max(limits["head"] - head, 0) * 100) / 100
+    downs = np.arange(least, limits["down"] + 1e-6, 0.01)
+    apart = np.arange(0, limits["knees"] + 1e-6, 3.0)
+    tries = [(d, k) for d in downs for k in apart]
+    tries.sort(key=lambda t: (t[0] / limits["down"]) ** 2 + (t[1] / limits["knees"]) ** 2)
+    best = None
+    for down, knees in tries:
+        wheel = sit(bones, points, pose, cabin, home, down, knees, fingers=False)
+        room = over_legs(bones, wheel, cloth, weights)
+        wide = max(elbows(bones, wheel, side, [0])[0] for side in SIDES)
+        short = max(limits["room"] - room, 0) * 10 + max(wide - limits["elbow"], 0) / 20
+        if best is None or short < best[0] - 1e-9:
+            best = short, down, knees, room
+        if short == 0:
+            break
+    _, down, knees, room = best
+    wheel = sit(bones, points, pose, cabin, home, down, knees)
+    follow = []
+    for side, (low, high) in zip(SIDES, pose["follow"]):
+        angles = np.arange(low, high + 1)
+        bent = elbows(bones, wheel, side, angles) <= limits["reach"]
+        # Always enough to hold on through a bend.
+        bent |= np.abs(angles) <= 25
+        far = angles[bent]
+        follow.append([float(far.min()), float(far.max())])
+    wide = [elbows(bones, wheel, side, [0])[0] for side in SIDES]
+    print(f"  room over the head {(head + down) * 100:.1f} cm")
+    print(f"  seat {down * 100:.0f} cm lower, knees {knees:.0f} degrees, room {room * 100:.1f} cm, elbows {np.round(wide)}, follow {follow}")
+    return down, follow
 
 
 def press(points, pose, sink):
@@ -712,6 +826,36 @@ def thin(surface, share):
     return surface
 
 
+def write_seats(path, bones, points, pose, home, cloth, weights, hair):
+    """How the person sits in every car: turns of the bones from the model."""
+    rest, _ = bones.solve()
+    rows = ["# Written by tools/assets/make_people.py; do not edit."]
+    for car in sorted(p.parent.name for p in (GODOT / "assets/cars").glob("*/fit.toml")):
+        fit = tomllib.loads((GODOT / "assets/cars" / car / "fit.toml").read_text())
+        if "steering_wheel" not in fit:
+            continue
+        print(f" {car}")
+        cabin = Cabin(car)
+        down, follow = 0.0, pose["follow"]
+        if car == pose["car"]:
+            sit(bones, points, pose, home, home)
+        else:
+            down, follow = fit_in(bones, points, pose, cabin, home, cloth, weights, hair)
+        turned, places = bones.solve()
+        seat = np.array(pose["seat_boxes"]) + cabin.eyes - home.eyes
+        rows += [
+            "", f"[{car}]", f"hips = {places[0].round(4).tolist()}",
+            f"slide = {[0.0, round(0.0 - float(down), 4), -pose['seat_forward']]}",
+            f"seat = {seat.round(4).tolist()}", f"follow = {follow}", f"[{car}.turns]",
+        ]
+        for i, bone in enumerate(bones.names):
+            change = Rotation.from_matrix(turned[i] @ rest[i].T)
+            if change.magnitude() > 1e-3:
+                q = change.as_quat(canonical=True).round(4).tolist()
+                rows.append(f"{bone.replace('.', '_')} = {q}")
+    path.write_text("\n".join(rows) + "\n")
+
+
 def write_glb(path, meshes, bones, heads):
     blob, views, accessors, materials = b"", [], [], []
 
@@ -811,8 +955,8 @@ def make(name, who, assets, data, out, pictures):
     tall = np.ptp(points[:BODY_VERTICES, 1]) / 10
     print(f"  {tall:.3f} m tall")
     pose = who["pose"]
-    fit = tomllib.loads((GODOT / f"assets/cars/{pose['car']}/fit.toml").read_text())
-    sit(bones, points, pose, fit)
+    home = Cabin(pose["car"])
+    sit(bones, points, pose, home, home)
     wear = who["wear"]
     worn = {
         kind: Worn(assets / folder, item, points, bones.weights)
@@ -893,16 +1037,11 @@ def make(name, who, assets, data, out, pictures):
     }
     meshes["Hands"] = own_hands(bones, skin, shown, bent, faces, up, origin, pose)
     out.mkdir(parents=True, exist_ok=True)
-    corners = [np.round(c, 4).tolist() for c in pose["seat_boxes"]]
-    (out / f"{name}.toml").write_text(
-        "# Written by tools/assets/make_people.py; do not edit.\n"
-        f'vehicle = "{pose["car"]}"\n'
-        f"hips = {origin.round(4).tolist()}\n"
-        f"slide = {pose['seat_forward']}\n"
-        f"seat = {corners}\n"
-        f"follow = {pose['follow']}\n"
-    )
     write_glb(out / f"{name}.glb", meshes, bones, heads - origin)
+    hair = bones.bend(to_car(worn["hair"].points), worn["hair"].weights)
+    write_seats(
+        out / f"{name}.toml", bones, points, pose, home, clothes_at, clothes.weights, hair
+    )
     total = 0
     for part, surfaces in meshes.items():
         for s in surfaces:

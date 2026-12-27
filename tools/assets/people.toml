@@ -70,8 +70,6 @@ elbows_out = [34.0, 24.0]
 # How loosely each finger holds, from the first to the last, metres.
 loose = [[0.004, 0.001, 0.0, 0.003], [0.007, 0.002, 0.001, 0.004]]
 look = [4.0, 2.0]   # degrees the head turns to the right and tilts
-tube = 0.0205      # half the thickness of the rim
-rim = 0.183        # radius of the rim
 # Feet: ankle from the middle of the seat, and pitch of the sole in degrees.
 feet = [[-0.15, -0.165, -0.42], [0.06, -0.150, -0.50]]
 pitch = [12.0, 34.0]
@@ -86,3 +84,16 @@ keep = { head = 0.75, arms = 0.55, shoes = 0.35, hands = 0.8 }
 # What the driver sees of their own arms: solid up to the first length behind
 # the wrist and gone at the second, metres.
 seen = [0.045, 0.125]
+
+[driver.pose.elsewhere]
+# In other cars the seat may go down this far (metres) and the knees apart
+# (degrees), until the hair clears the roof, the rim is this far above the
+# legs (metres), and the elbows are no wider than this (degrees).
+down = 0.11
+knees = 33.0
+room = 0.003
+# Room between the hair and the roof, metres.
+head = 0.015
+elbow = 138.0
+# A hand follows the wheel until the elbow is this wide, degrees.
+reach = 145.0
