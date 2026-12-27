@@ -861,11 +861,28 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 
 **Cakrawala.** Semua gedung ada di `skyline.lns` dan digambar sampai 16 km dalam petak 2 km dengan MultiMesh. Satu gedung dekat hanya tiga badan sederhana, jendelanya dihitung shader. Balkon dan tiang fasad hanya ada dalam jarak 420 m. Lampu merah ada di gedung setinggi 45 m ke atas.
 
-**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik di jalan itu tidak lagi membawa lampu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
+**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik dan patok pengarah tidak ada di jalan itu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
 
-**Tanaman.** Kelapa dan pohon hutan berkurang mengikuti bagian tanah yang tertutup bangunan di petak 256 m.
+**Kota.** Seberapa kota sebuah tempat dihitung dari bagian tanah yang tertutup bangunan, di petak 256 m. Gedung bertingkat dihitung lebih, karena gedung tinggi berdiri berjauhan. Rata-rata petak di sekelilingnya ikut dihitung, supaya simpang susun di tengah kota tetap bagian kota. Aturannya sama untuk semua kota. Di pusat kota:
+
+- Tanah kosong menjadi beton dan paving (kelas lahan baru, 7), juga bahu jalan. Taman, lapangan, makam, dan hutan dari OSM tetap hijau.
+- Ruko dan rumah beratap datar jauh lebih sering daripada rumah genteng. Rupa rumah tetap tebakan.
+- Kelapa, pisang, dan semak hilang, dan pohon peneduh jarang-jarang.
+- Tanah di samping jalan ditarik ke tinggi jalan, paling banyak 9 m. Copernicus GLO-30 mengukur permukaan atap, jadi di antara gedung ada gundukan yang aslinya tidak ada. Karena sebab yang sama, gedung boleh berdiri di tanah yang beda tingginya sampai 16 m, dan lantai terbawahnya bisa tertimbun sebagian.
 
 - Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
 - Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
 - Dipertimbangkan: membiarkan gedung kantor tanpa tinggi tetap rendah. Ditolak, karena tinggi di OSM banyak yang kosong di sebagian kota, dan pusat kota seperti itu akan tampak seperti kampung.
-- Dites di kota karangan (`crates/map-builder/tests/common/city.rs`), 131 gedung dan 557 tiang lampu. **Belum dibangun dengan data Jakarta**, dan fps di RTX 2060 belum diukur.
+- Tes otomatisnya memakai kota karangan (`crates/map-builder/tests/common/city.rs`), jadi tidak butuh data unduhan.
+
+Diukur 27 Desember 2026 di container 4 inti tanpa GPU, peta `merak` (Merak sampai Jakarta):
+
+| Hal | Sebelum | Sesudah |
+|---|---|---|
+| Gedung tinggi dari data | 0 | 2.384: 303 dari `height`, 2.081 dari jumlah lantai |
+| Gedung dengan tinggi perkiraan | 0 | 346 |
+| Tiang lampu jalan besar | 0 | 38.147, 8.890 di antaranya di jembatan dan jalan layang |
+| Besar peta | 497,1 MB | 456,6 MB. `skyline.lns` 54 KB |
+| Cacat di `real_region` | 82 | 82, jenis dan jumlahnya sama |
+
+Build memakan 564 detik dan RAM puncak 3,8 GB, sambil tes lain berjalan. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java`, `sumatra`, dan `bakauheni` belum dibangun ulang dengan aturan ini.
