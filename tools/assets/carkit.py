@@ -964,11 +964,30 @@ def fit(d):
 
     cab_end = d.end - d.front_axle if d.behind else np.inf
     data["seats"] = old.seats(in_game, d.half, e["roof"][1:], e["wing"][1:], e["nose"][2], e["tail"][1:], cab_end, whole.end - d.front_axle)
+    # Pipes from the garage take the place of the car's own ones.
+    data["seats"]["pipe"], data["seats"]["stock"] = pipes(d, e["tail"], shift)
     if d.tandem:
         data["tandem"] = d.tandem
     if d.gate:
         data["gate"] = [round(v / 2048, 6) for v in d.gate[2:]]
     return data
+
+
+def pipes(d, tail, shift):
+    """Where twin pipes come out of the bumper on the right, and the car's own
+    ones: x, y, z and radius."""
+    own = [(x, h, d.rear(x, h), r) for x, h, r in d.exhaust]
+    at = [0.47, tail[1], tail[2]]
+    right = [(x, h) for x, h, _ in d.exhaust if x > 0]
+    if right and not d.behind:
+        x, h = min(right[0][0], 0.50), right[0][1]
+        # As far back as the bumper reaches around them.
+        a, b = np.meshgrid((x - 0.12, x, x + 0.12), np.linspace(h - 0.05, h + 0.065, 5))
+        z = d.rear(a, b)
+        z = z[np.isfinite(z) & (z > d.end - 1.0)]
+        at = [x, h + shift[1], max(float(z.max()) - 0.07 + shift[2], tail[2])]
+    stock = [[x, h + shift[1], float(z) + shift[2], r] for x, h, z, r in own]
+    return [round(float(v), 4) for v in at], [[round(float(v), 4) for v in s] for s in stock]
 
 
 def to_toml(data):

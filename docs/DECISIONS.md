@@ -833,6 +833,7 @@ Aksesori di `parts.glb` dibuat untuk Raizan. Di kendaraan lain dulu hanya digese
 - `carkit.py` mengukur atap, bagasi, dan dagu tiap model dan menulisnya sebagai `[seats]` di `fit.toml`. Untuk Raizan yang ditulis tangan, angkanya dari `make_car.py seats`.
 - `seats.rs` memindahkan setiap titik aksesori saat dimuat: kaki spoiler dan rak turun sampai ke bodi, boks memendek di atap pendek, dan bibir depan mengikuti lengkung bemper. Tesnya memeriksa semua kendaraan.
 - Sayap GT selebar 1,4 m dan berdiri 18 cm di atas bagasi, di bawah garis atap mobil rendah. Yang pertama (1,7 m, 32 cm) menurut pemilik proyek masih terlalu besar. Tiga tingkat selebar 1,5 m, dan yang teratas 34 cm di atas bagasi. Knalpot tinggi dipendekkan dari 2,2 m menjadi sekitar 0,8 m, setinggi tutup bagasi, dan berdiri di belakang bodi, tidak lagi menembus bagasi.
+- Knalpot ganda keluar dari bemper, di tempat knalpot bawaan (`pipe` dan `stock` di `[seats]`), dan knalpot bawaannya disembunyikan. Dulu keduanya tumpang tindih dan yang ganda tergantung di bawah lantai.
 - Rumah roda belakang di kabin dibuka ke arah roda. Sejak kabin dibangun ulang, pelatnya menutupi roda belakang dari luar.
 - Dipertimbangkan: aksesori tersendiri per mobil. Itu 14 aksesori untuk 13 kendaraan, dan harus dibuat lagi untuk setiap mobil baru.
 

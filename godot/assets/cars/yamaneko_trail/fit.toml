@@ -43,3 +43,5 @@ chin_low = -0.183
 chin_wide = 0.859
 load = [-0.0, 1.0]
 rear = 0.009
+pipe = [0.47, -0.1729, 2.0662]
+stock = []

@@ -24,6 +24,10 @@ pub struct Seats {
     pub load: [f32; 2],
     /// How far the body reaches behind the pipes, for tall ones that lean back.
     pub rear: f32,
+    /// Where twin pipes leave the bumper on the right.
+    pub pipe: Vec3,
+    /// The car's own pipes: x, y, z of the end and the radius.
+    pub stock: Vec<[f32; 4]>,
 }
 
 /// Between the values of a list, and the last ones outside it.
@@ -65,6 +69,14 @@ fn mount(extras: &Extras, name: &str) -> Vec3 {
 fn load(fit: &Fit) -> (f32, f32) {
     let [back, long] = fit.seats.load;
     (fit.extras.roof.z + 0.32 + back, BOX.1 * long)
+}
+
+/// Whether a point is of the car's own pipes, which others replace.
+pub fn is_stock_pipe(v: Vec3, car: &Fit) -> bool {
+    car.seats.stock.iter().any(|&[x, y, z, r]| {
+        let near = r + 0.008;
+        (v.x - x).hypot(v.y - y) < near && (-0.16..0.08).contains(&(v.z - z))
+    })
 }
 
 /// Where a point of an extra on the Raizan (`home`) lies on another car.
@@ -113,6 +125,12 @@ pub fn seat(name: &str, v: Vec3, home: &Fit, car: &Fit) -> Vec3 {
             if name == "RoofBar" && v.x.abs() > 0.5 {
                 p.y += foot(1.13, 1.06) * (sink(v.x, p.z, v.z) - lift);
             }
+        }
+        "PipesTwin" => {
+            let (from, to) = (home.seats.pipe, car.seats.pipe);
+            p.x = (v.x.abs() + to.x - from.x).copysign(v.x);
+            p.y = v.y + to.y - from.y;
+            p.z = v.z + to.z - from.z;
         }
         "PipesTall" => {
             // Under the car they only grow longer.
@@ -184,6 +202,23 @@ mod tests {
                     under > fit.seats.top(0.0, z) + 0.02,
                     "{id}: box in the roof"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn twin_pipes_leave_every_bumper_on_both_sides() {
+        let home = home();
+        for (id, _, fit) in cars() {
+            let end = |x: f32| seat("PipesTwin", Vec3::new(x, -0.30, 2.33), &home, &fit);
+            let (left, right) = (end(-0.54), end(0.54));
+            assert!((left.x + right.x).abs() < 1e-6, "{id}");
+            assert!(right.x < fit.size[0] / 2.0 - 0.1, "{id}: {right}");
+            for &[x, y, z, _] in &fit.seats.stock {
+                assert!(is_stock_pipe(Vec3::new(x, y, z), &fit), "{id}");
+                if x > 0.0 {
+                    assert!(right.z > z && (right.y - y).abs() < 0.01, "{id}: {right}");
+                }
             }
         }
     }

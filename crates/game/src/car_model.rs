@@ -3,14 +3,14 @@
 
 use crate::custom::{Look, Slot, TAILGATES};
 use crate::plate;
-use crate::seats::seat;
+use crate::seats::{is_stock_pipe, seat};
 use crate::vehicles::{self, Fit, Screen};
 use glam::{Vec2, Vec3};
 use godot::classes::base_material_3d::{CullMode, ShadingMode};
 use godot::classes::decal::DecalTexture;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::image::Format;
-use godot::classes::mesh::PrimitiveType;
+use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
     ArrayMesh, BoxMesh, Decal, Font, GeometryInstance3D, Image, ImageTexture, Label3D, Material,
     Mesh, MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial,
@@ -97,6 +97,9 @@ pub struct CarModel {
     pub rims: Gd<ShaderMaterial>,
     /// Slot, option and what it adds to the car.
     extras: Vec<(Slot, usize, Gd<MeshInstance3D>)>,
+    outside: Gd<MeshInstance3D>,
+    /// `outside` with the car's own pipes, and without them for others.
+    pipes: Option<[Gd<Mesh>; 2]>,
     roof_lamps: Gd<MeshInstance3D>,
     roof_beam: Gd<SpotLight3D>,
     key: Gd<MeshInstance3D>,
@@ -145,6 +148,32 @@ fn reshaped(mesh: &Gd<Mesh>, place: impl Fn(Vec3) -> Vec3) -> Gd<ArrayMesh> {
             *p = crate::convert::to_godot(place(Vec3::new(p.x, p.y, p.z)));
         }
         arrays.set(0, &points.to_variant());
+        new.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    }
+    new
+}
+
+/// A copy of a mesh without the triangles that lie wholly in `gone`.
+fn without(mesh: &Gd<Mesh>, gone: impl Fn(Vec3) -> bool) -> Gd<ArrayMesh> {
+    let mut new = ArrayMesh::new_gd();
+    for i in 0..mesh.get_surface_count() {
+        let mut arrays = mesh.surface_get_arrays(i);
+        let points: PackedVector3Array = arrays.at(ArrayType::VERTEX.ord() as usize).to();
+        let index = ArrayType::INDEX.ord() as usize;
+        let corners: PackedInt32Array = arrays.at(index).to();
+        let gone: Vec<bool> = points
+            .as_slice()
+            .iter()
+            .map(|p| gone(Vec3::new(p.x, p.y, p.z)))
+            .collect();
+        let kept: PackedInt32Array = corners
+            .as_slice()
+            .chunks_exact(3)
+            .filter(|t| !t.iter().all(|&c| gone[c as usize]))
+            .flatten()
+            .copied()
+            .collect();
+        arrays.set(index, &kept.to_variant());
         new.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
     }
     new
@@ -425,9 +454,8 @@ impl CarModel {
         lining.set_shader_parameter("lining", &true.to_variant());
         place("Lining", &lining);
         let parts = material("car_part");
-        for name in ["Outside", "Housings"] {
-            place(name, &parts);
-        }
+        place("Housings", &parts);
+        let outside = place("Outside", &parts);
         let inside = textured("car_cabin", "print", "cabin");
         for (name, file) in [
             ("cloth_color", "cabin_color"),
@@ -696,6 +724,12 @@ impl CarModel {
             coats,
             rims,
             extras,
+            pipes: (!fit.seats.stock.is_empty()).then(|| {
+                let own = outside.get_mesh().expect("car parts have a mesh");
+                let bare = without(&own, |p| is_stock_pipe(p, fit));
+                [own, bare.upcast()]
+            }),
+            outside,
             roof_lamps,
             roof_beam,
             key,
@@ -739,6 +773,10 @@ impl CarModel {
         rim_look(&mut self.rims, look);
         for (slot, option, node) in &mut self.extras {
             node.set_visible(look.get(*slot) == *option);
+        }
+        if let Some(own) = &self.pipes {
+            let mesh = &own[usize::from(look.get(Slot::Pipes) != 0)];
+            self.outside.set_mesh(mesh);
         }
         let words = match look.get(Slot::Sticker) {
             0 => "",
