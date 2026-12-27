@@ -130,12 +130,7 @@ macro_rules! checks {
 }
 
 // In the city of Bandar Lampung, on 1,400 km of roads. The rest has none.
-const BANDAR_LAMPUNG: [(&str, usize); 4] = [
-    ("clearance", 3),
-    ("lane bumps", 4),
-    ("lane ground", 1),
-    ("lane walls", 3),
-];
+const BANDAR_LAMPUNG: [(&str, usize); 3] = [("clearance", 3), ("lane bumps", 4), ("lane walls", 2)];
 checks!(
     bakauheni,
     ["lampung.osm.pbf"],
@@ -149,13 +144,15 @@ checks!(
 // higher or lower than the middle of the lane, and where a ramp leaves the road
 // it forks from at another height: -6.1980, 106.8559 is the steepest.
 // Lane walls are ramps that leave a viaduct while still beside it.
+// On the bare ground of D100 all heights are others: 85 in all, 82 before, with
+// four more walls, three more of lane ground and four bumps less.
 const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 33),
-    ("lane bumps", 17),
-    ("lane ground", 6),
+    ("lane bumps", 11),
+    ("lane ground", 9),
     ("lane walls", 8),
     ("roadside", 1),
-    ("village", 17),
+    ("village", 18),
 ];
 checks!(
     merak,
@@ -168,13 +165,14 @@ checks!(
 // Clearance is pavement whose edge is 3 m or more above the ground, on all of them.
 // On 13,000 km of roads. Lane ground is leaning or stepped pavement too. Most of
 // the bumps are steps where ramps join the toll viaducts of Jakarta, see above.
+// A car got past the walls and bumps on each of the 106 lanes that lead there.
 const JAVA: [(&str, usize); 6] = [
-    ("clearance", 34),
-    ("lane bumps", 7),
-    ("lane ground", 3),
+    ("clearance", 28),
+    ("lane bumps", 4),
+    ("lane ground", 2),
     ("lane walls", 4),
     ("roadside", 3),
-    ("village", 13),
+    ("village", 15),
 ];
 checks!(
     java,

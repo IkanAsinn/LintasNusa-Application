@@ -7,6 +7,7 @@
 use crate::convert::to_godot;
 use crate::graphics::Quality;
 use crate::streamer::{OBSTACLE_LAYER, Streamer};
+use crate::street_lamp::LAMP_POST_LENS;
 use geo::{CHUNK_SIZE, WorldPos};
 use glam::{DVec2, Vec2, Vec3};
 use godot::classes::geometry_instance_3d::{GiMode, ShadowCastingSetting};
@@ -32,11 +33,12 @@ const GRASS_CELL: f64 = 16.0;
 /// Shapes for things to bump into around the car and the walker.
 const OBSTACLES: usize = 60;
 const OBSTACLE_RADIUS: f64 = 30.0;
-/// How far the largest model reaches from its middle.
+/// How far the largest model reaches from its middle, and the largest tower.
 const LARGEST: f64 = 31.0;
+const LARGEST_TOWER: f64 = 220.0;
 /// Lamps of buildings are lit within this distance.
 const LAMP_REACH: f64 = 140.0;
-const LAMPS: usize = 48;
+const LAMPS: usize = 64;
 
 pub fn load_material(path: &str) -> Option<Gd<Material>> {
     ResourceLoader::singleton()
@@ -80,6 +82,12 @@ fn mesh_name(kind: ObjectKind) -> &'static str {
         ObjectKind::TreeWide => "tree_wide",
         ObjectKind::TreeTall => "tree_tall",
         ObjectKind::Bush => "bush",
+        // These are made in skyline.rs and street_lamp.rs.
+        ObjectKind::TowerGlass
+        | ObjectKind::TowerOffice
+        | ObjectKind::TowerFlats
+        | ObjectKind::TowerHotel => "Tower",
+        ObjectKind::LampPost => "LampPost",
     }
 }
 
@@ -192,6 +200,7 @@ impl Models {
             }
             scene.free();
         }
+        meshes.insert(ObjectKind::LampPost, crate::street_lamp::mesh());
         if let Some(missing) = ObjectKind::ALL
             .iter()
             .find(|k| k.is_model() && !meshes.contains_key(k))
@@ -373,8 +382,21 @@ fn lamp_spots(kind: ObjectKind) -> &'static [([f32; 3], f32, f32)] {
         ObjectKind::Kiosk => &[([0.0, 1.9, 0.3], 4.5, 0.6)],
         ObjectKind::GuardPost => &[([0.0, 2.15, 0.0], 4.5, 0.6)],
         ObjectKind::StreetLamp => &[([1.9, 6.9, 0.0], 14.0, 5.0)],
+        ObjectKind::LampPost => &[(LAMP_POST_LENS, 26.0, 9.0)],
         _ => &[],
     }
+}
+
+/// From the ground beside a building to its middle, for one that is a model, or
+/// to the nearest wall of a tower.
+fn distance_to(o: &ObjectPlacement, away: DVec2) -> f64 {
+    if !o.kind.is_tower() {
+        return away.length() - footprint(o.kind);
+    }
+    let front = DVec2::from_angle(-f64::from(yaw_angle(o.yaw))).perp();
+    let d = DVec2::new(away.perp_dot(front), away.dot(front)).abs();
+    let half = DVec2::new(o.size_cm[0].into(), o.size_cm[2].into()) / 200.0;
+    (d - half).max(DVec2::ZERO).length()
 }
 
 fn object_random(o: &ObjectPlacement) -> f32 {
@@ -548,6 +570,10 @@ impl Covered {
                 ObjectKind::PrayerRoom | ObjectKind::Surau => [5.4; 3],
                 ObjectKind::Restroom => [4.4; 3],
                 ObjectKind::Hall => [8.1, 6.1, 6.9],
+                kind if kind.is_tower() => {
+                    let [wide, _, long] = o.size_cm.map(|v| f32::from(v) / 200.0);
+                    [wide, long, long]
+                }
                 ObjectKind::Paving => {
                     let [wide, _, long] = o.size_cm.map(|v| f32::from(v) / 200.0);
                     [wide, long, long]
@@ -677,7 +703,7 @@ impl NearScenery {
         );
         let buildings = ObjectKind::ALL
             .into_iter()
-            .filter(|&kind| footprint(kind) > 0.0)
+            .filter(|&kind| footprint(kind) > 0.0 || kind.is_tower())
             .filter_map(|kind| {
                 let shape = models.meshes.get(&kind)?.create_trimesh_shape()?;
                 Some((kind, shape.upcast()))
@@ -780,7 +806,7 @@ impl NearScenery {
 
     fn place_obstacles(&mut self, streamer: &Streamer, active: [WorldPos; 2], origin: DVec2) {
         let [car, walker] = active.map(WorldPos::plane);
-        let reach = OBSTACLE_RADIUS + LARGEST;
+        let reach = OBSTACLE_RADIUS + LARGEST.max(LARGEST_TOWER);
         let mut near: Vec<(f64, WorldPos, &ObjectPlacement)> = streamer
             .objects_near((car + walker) / 2.0, reach + car.distance(walker) / 2.0)
             .filter(|(_, o)| {
@@ -797,7 +823,7 @@ impl NearScenery {
             .map(|(chunk, o)| {
                 let at = o.position.to_world(chunk.origin());
                 let p = at.plane();
-                let distance = p.distance(car).min(p.distance(walker)) - footprint(o.kind);
+                let distance = distance_to(o, car - p).min(distance_to(o, walker - p));
                 (distance, at, o)
             })
             .filter(|n| n.0 < OBSTACLE_RADIUS)
@@ -854,7 +880,7 @@ impl NearScenery {
             .iter()
             .flat_map(|(world, o)| lamp_spots(o.kind).iter().map(move |s| (world, o, s)));
         for (world, o, &(at, range, energy)) in spots.take(LAMPS) {
-            let street = o.kind == ObjectKind::StreetLamp;
+            let street = matches!(o.kind, ObjectKind::StreetLamp | ObjectKind::LampPost);
             let mut lamp: Gd<Light3D> = if street {
                 // Light nodes shine along -Z; this one down on the road.
                 let mut spot = SpotLight3D::new_alloc();
@@ -866,7 +892,10 @@ impl NearScenery {
                 OmniLight3D::new_alloc().upcast()
             };
             // Written with y towards the front; the engine has it at -Z.
-            let local = Vec3::new(at[0], at[1], -at[2]);
+            let mut local = Vec3::new(at[0], at[1], -at[2]);
+            if o.kind == ObjectKind::LampPost {
+                local *= f32::from(o.size_cm[1]) / 100.0;
+            }
             let p = world.to_local(origin) + glam::Quat::from_rotation_y(-yaw_angle(o.yaw)) * local;
             lamp.set_position(to_godot(p));
             lamp.set_param(Param::RANGE, range);
@@ -880,7 +909,9 @@ impl NearScenery {
                     | ObjectKind::Restroom
                     | ObjectKind::StreetLamp
             );
-            lamp.set_color(if cold {
+            lamp.set_color(if o.kind == ObjectKind::LampPost {
+                Color::from_rgb(1.0, 0.86, 0.62)
+            } else if cold {
                 Color::from_rgb(0.95, 0.97, 1.0)
             } else {
                 Color::from_rgb(1.0, 0.78, 0.50)
@@ -1039,7 +1070,9 @@ pub fn grass_buffer(
             land::SAND => (0.10, 0.35, 0.8, 0.0),
             _ => (0.0, 0.0, 0.0, 0.0),
         };
-        if up < 1.7 || random(3) >= share {
+        // Waves reach the lowest part of a beach.
+        let lowest = if class == land::SAND { 1.7 } else { 0.3 };
+        if up < lowest || random(3) >= share {
             continue;
         }
         let height = height * (0.55 + 0.9 * random(4) * random(5).max(0.35));
@@ -1068,6 +1101,21 @@ mod tests {
         assert!(!covered.at(28.0, 28.0));
         assert!(!covered.at(5.0, 12.0));
         assert!(covered.at(9.9, 15.0), "margin beside the edge");
+    }
+
+    #[test]
+    fn a_tower_is_as_far_as_its_wall() {
+        let tower = ObjectPlacement {
+            kind: ObjectKind::TowerOffice,
+            position: QPoint::default(),
+            // Its front looks east.
+            yaw: 16_384,
+            size_cm: [6000, 9000, 2000],
+        };
+        let distance = |x, y| distance_to(&tower, DVec2::new(x, y));
+        assert!((distance(15.0, 0.0) - 5.0).abs() < 1e-3);
+        assert!((distance(0.0, 32.0) - 2.0).abs() < 1e-3);
+        assert_eq!(distance(9.0, -29.0), 0.0);
     }
 
     #[test]

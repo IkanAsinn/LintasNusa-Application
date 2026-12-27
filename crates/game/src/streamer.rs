@@ -8,6 +8,7 @@ use crate::far_ground::FarGround;
 use crate::island::Island;
 use crate::landmark::{LandmarkModels, Monument};
 use crate::scenery::*;
+use crate::skyline::City;
 use geo::{CHUNK_SIZE, ChunkId, WorldPos};
 use glam::DVec2;
 use godot::classes::geometry_instance_3d::GiMode;
@@ -70,6 +71,7 @@ impl Prepared {
         for patch in &chunk.junctions {
             road.append(&junction_mesh(patch));
         }
+        pave_shoulders(&mut road, &chunk.terrain);
         let mut solid = road.clone();
         solid.append(&rail_walls(&chunk.rails));
         // Clockwise, like the drawn mesh.
@@ -86,7 +88,7 @@ impl Prepared {
             .collect();
         let mut objects = Vec::new();
         for kind in ObjectKind::ALL {
-            let buffer = if kind.is_plant() || is_drawn_near(kind) {
+            let buffer = if kind.is_plant() || kind.is_tower() || is_drawn_near(kind) {
                 continue;
             } else if kind.is_model() {
                 model_buffer(&chunk.objects, kind)
@@ -172,7 +174,7 @@ impl Look {
             road: load_material("res://materials/road.tres"),
             plain: load_material("res://materials/car.tres"),
             models,
-            landmarks: LandmarkModels::load()?,
+            landmarks: LandmarkModels::new(),
         }))
     }
 }
@@ -184,6 +186,7 @@ pub struct Streamer {
     requested: HashSet<ChunkId>,
     far: FarGround,
     landmarks: Vec<Monument>,
+    city: Option<City>,
     pub look: Rc<Look>,
     parent: Gd<Node3D>,
     space: Rid,
@@ -216,6 +219,21 @@ pub fn read_far(dir: &Path, manifest: &RegionManifest) -> Result<FarTerrain, Str
     std::fs::read(&path)
         .map_err(|e| e.to_string())
         .and_then(|b| FarTerrain::decode(&b).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn read_skyline(dir: &Path, manifest: &RegionManifest) -> Result<Skyline, String> {
+    let Some(name) = &manifest.skyline else {
+        return Ok(Skyline {
+            island: manifest.island,
+            synthetic: manifest.synthetic,
+            towers: Vec::new(),
+        });
+    };
+    let path = dir.join(name);
+    std::fs::read(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|b| Skyline::decode(&b).map_err(|e| e.to_string()))
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -260,18 +278,21 @@ impl Streamer {
             .collect();
         let material = look.terrain.clone();
         let far = FarGround::new(island.clone(), parent.clone(), material, origin);
-        let mut landmarks: Vec<Monument> = manifest
-            .landmarks
-            .iter()
-            .map(|l| {
-                let mut monument = Monument::new(l, &look.landmarks, &mut parent, &|p| p);
-                monument.make_solid(&look.landmarks, space);
-                monument
-            })
-            .collect();
+        let mut landmarks = Vec::new();
+        let mut errors = Vec::new();
+        for l in &manifest.landmarks {
+            match Monument::new(l, &look.landmarks, &mut parent, &|p| p) {
+                Ok(mut monument) => {
+                    monument.make_solid(space);
+                    landmarks.push(monument);
+                }
+                Err(e) => errors.push(e),
+            }
+        }
         for landmark in &mut landmarks {
             landmark.move_to_origin(origin);
         }
+        let city = City::new(&island.skyline, manifest.island, parent.clone(), origin);
         Self {
             island,
             known,
@@ -279,6 +300,7 @@ impl Streamer {
             requested: HashSet::new(),
             far,
             landmarks,
+            city,
             look,
             parent,
             space,
@@ -286,7 +308,7 @@ impl Streamer {
             done,
             workers,
             times: StepTimes::default(),
-            errors: Vec::new(),
+            errors,
         }
     }
 
@@ -318,6 +340,9 @@ impl Streamer {
 
         let here = focus.plane();
         self.far.update(here);
+        if let Some(city) = &mut self.city {
+            city.update(here);
+        }
         let mut near = self.nearby(here, VISUAL_RADIUS);
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         for &(_, id) in &near {
@@ -497,6 +522,9 @@ impl Streamer {
             }
         }
         self.far.move_to_origin(origin);
+        if let Some(city) = &mut self.city {
+            city.move_to_origin(origin);
+        }
         for landmark in &mut self.landmarks {
             landmark.move_to_origin(origin);
         }
@@ -509,6 +537,9 @@ impl Streamer {
             live.root.queue_free();
         }
         self.far.close();
+        if let Some(city) = self.city.take() {
+            city.close();
+        }
         for landmark in self.landmarks.drain(..) {
             landmark.close();
         }
@@ -740,12 +771,15 @@ fn box_meshes() -> HashMap<ObjectKind, Gd<Mesh>> {
     post.block([-0.5, 0.0, -0.5], [0.5, 0.75, 0.5], [0.85, 0.85, 0.82]);
     post.block([-0.5, 0.75, -0.5], [0.5, 0.92, 0.5], [0.65, 0.10, 0.08]);
     post.block([-0.5, 0.92, -0.5], [0.5, 1.0, 0.5], [0.85, 0.85, 0.82]);
+    let towers = ObjectKind::ALL.into_iter().filter(|k| k.is_tower());
+    let tower = crate::skyline::body_mesh();
     [
         (ObjectKind::BridgePier, pier),
         (ObjectKind::GuidePost, post),
     ]
     .into_iter()
     .map(|(kind, shape)| (kind, Surface::from(&shape.mesh).to_mesh().upcast()))
+    .chain(towers.map(|kind| (kind, tower.clone())))
     .collect()
 }
 

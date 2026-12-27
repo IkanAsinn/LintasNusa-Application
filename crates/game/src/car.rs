@@ -5,7 +5,9 @@ use crate::car_model::{CarModel, Lights, Wipers};
 use crate::convert::*;
 use crate::convoy::Mount;
 use crate::custom::Look;
+use crate::driver::{self, Driver};
 use crate::machine::{Machine, Params};
+use crate::plate;
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use crate::synth::Motor;
 use crate::traffic::TRAFFIC_LAYER;
@@ -84,6 +86,13 @@ impl Model {
         }
     }
 
+    pub fn set_plate(&mut self, number: &str) {
+        match self {
+            Self::Car(m) => m.set_plate(number),
+            Self::Bike(m) => m.set_plate(number),
+        }
+    }
+
     pub fn set_look(&mut self, look: &Look) {
         match self {
             Self::Car(m) => m.set_look(look),
@@ -125,6 +134,10 @@ pub struct Car {
     hull: Rid,
     ray: Gd<PhysicsRayQueryParameters3D>,
     model: Model,
+    /// The person at the wheel; a motorcycle has its own rider.
+    driver: Option<Driver>,
+    /// Seconds since the last picture.
+    drawn: f32,
     brake: f32,
     compression: [f32; WHEELS],
     senses: Senses,
@@ -138,6 +151,14 @@ pub struct Car {
     /// As it leaves the factory.
     pub params: Params,
     pub look: Look,
+    /// The number on it.
+    pub plate: String,
+}
+
+fn sit(who: usize, id: &str, gears: usize, car: &mut Gd<Node3D>) -> Option<Driver> {
+    Driver::sit(driver::PEOPLE[who].0, id, gears, car)
+        .inspect_err(|e| godot_error!("{e}"))
+        .ok()
 }
 
 impl Car {
@@ -154,6 +175,10 @@ impl Car {
         }
         let (mut model, shape) = Model::load(id, &params)?;
         parent.add_child(&*model.root());
+        let driver = match &mut model {
+            Model::Car(m) => sit(driver::saved_choice(), id, params.gears(), &mut m.root),
+            Model::Bike(_) => None,
+        };
 
         let mut server = PhysicsServer3D::singleton();
         let hull = server.box_shape_create();
@@ -197,12 +222,15 @@ impl Car {
             shape,
             frozen: None,
             look: Look::stock(),
+            plate: plate::FACTORY.into(),
             vehicle: Machine::new(&params),
             params,
             body,
             hull,
             ray,
             model,
+            driver,
+            drawn: 0.0,
             brake: 0.0,
             compression: [0.0; WHEELS],
             senses: Senses::default(),
@@ -213,6 +241,11 @@ impl Car {
         })
     }
 
+    pub fn set_plate(&mut self, number: String) {
+        self.model.set_plate(&number);
+        self.plate = number;
+    }
+
     pub fn set_look(&mut self, look: Look) {
         self.look = look;
         self.vehicle.refit(&self.params, &look);
@@ -221,6 +254,7 @@ impl Car {
 
     /// Lamps and toys that move by themselves.
     pub fn animate(&mut self, dt: f32, head: bool, night: f32) {
+        self.drawn += dt;
         self.model
             .animate(dt, head && self.vehicle.ignition(), night);
     }
@@ -281,6 +315,17 @@ impl Car {
         self.write(&state);
     }
 
+    /// Another person takes the wheel, by their place in `driver::PEOPLE`.
+    pub fn set_driver(&mut self, who: usize) {
+        let Model::Car(m) = &mut self.model else {
+            return;
+        };
+        if let Some(old) = self.driver.take() {
+            old.get_out();
+        }
+        self.driver = sit(who, self.id, self.params.gears(), &mut m.root);
+    }
+
     /// The driver gets out, or in again.
     pub fn leave(&mut self, out: bool) {
         let state = ChassisState {
@@ -299,6 +344,9 @@ impl Car {
         self.vehicle.switch(!out);
         if let Model::Bike(m) = &mut self.model {
             m.leave(out);
+        }
+        if let Some(driver) = &mut self.driver {
+            driver.leave(out);
         }
         self.brake = 0.0;
         self.before = self.now;
@@ -333,6 +381,9 @@ impl Car {
         match &mut self.model {
             Model::Bike(m) => m.first_person(on),
             Model::Car(m) => m.look_through(on),
+        }
+        if let Some(driver) = &mut self.driver {
+            driver.first_person(on);
         }
     }
 
@@ -514,6 +565,11 @@ impl Car {
                 m.pose_steering_wheel(a.steering_wheel + (b.steering_wheel - a.steering_wheel) * t);
             }
             Model::Bike(m) => m.pose_rider(self.vehicle.foot_down(), self.vehicle.lean()),
+        }
+        let dt = std::mem::take(&mut self.drawn);
+        if let Some(driver) = &mut self.driver {
+            driver.gear(self.vehicle.telemetry().gear);
+            driver.animate(dt);
         }
     }
 

@@ -173,3 +173,45 @@ note = "Jalan penghubung di samping Jalan MT Haryono, Cawang"
 [ways."229062378"]
 leave_out = true
 note = "Putaran balik di Pondok Indah"
+
+# Di timur Cempaka Putih jalan keluar dan jalan utama tol layang hanya berjarak 9
+# sampai 10 m. Dengan tiga lajur 3,3 m, tepi yang satu menggantung di atas lajur
+# yang lain, dan mobil uji terguling di sana. Lebar 9 m adalah perkiraan.
+[ways."414070804"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan keluarnya"
+
+[ways."449703677"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan utama"
+
+[ways."689810211"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan utama"
+
+# Potongan 20 m tempat jalan keluar tol masuk ke jalan utama. Selebar aslinya,
+# lajurnya naik 60 cm dalam 8 m dan mobil oleng 27 derajat.
+[ways."574289501"]
+width_m = 5.5
+note = "Lebar disempitkan di persimpangan dengan jalan keluar tol"
+
+# Jalan yang masuk dari kiri bergabung di sini. Dengan dua lajur, lajurnya berjalan 35 cm
+# di bawah aspal jalan utama dan mobil oleng 20 derajat.
+[ways."761528750"]
+lanes = 3
+width_m = 10.5
+note = "Dua jalan dua lajur bergabung di sini. Lajur ketiganya perkiraan"
+
+# Tiga tempat di dalam simpang susun Jakarta yang membuat mobil oleng 17 sampai 25 derajat.
+# Lebarnya perkiraan, supaya jalan yang bersebelahan tidak saling menindih.
+[ways."573467437"]
+width_m = 4.0
+note = "Jalan pendek dari jembatan di Kebon Jeruk"
+
+[ways."28197304"]
+width_m = 5.0
+note = "Jalan keluar di selatan Semanggi"
+
+[ways."688693586"]
+width_m = 9.0
+note = "Jembatan di Pondok Pinang"

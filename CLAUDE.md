@@ -13,12 +13,14 @@ godot --headless --path godot --import        # sekali setelah clone atau aset b
 godot --headless --path godot res://scenes/empty.tscn -- --smoke
 cargo run --release -p map-builder -- build   # kedua pulau contoh ke data/build
 godot --path godot                            # main
+godot --path godot res://scenes/showroom.tscn -- --vehicle=akari_7 --driver --out=/abs/prefix   # sopir. --turn=0.3 membelokkan setir, --sweep=240 merekam gambar berurutan. --driver=old_man memilih orang lain, --shift merekam ganti gigi
 # Ruas asli. `fetch --source data/X` mengunduh bahannya ke data/raw. --start=LAT,LON memilih titik mulai.
 cargo run --release -p map-builder -- build --source data/bakauheni --out data/build/bakauheni
 cargo run --release -p map-builder -- build --source data/merak --out data/build/merak   # Merak sampai Jakarta, ujung feri di Jawa
 cargo run --release -p map-builder -- build --source data/java --out data/build/java   # semua tol dan jalan nasional, 30 menit, RAM 9 GB. Sama untuk data/sumatra, 55 menit
 cargo run --release -p map-builder -- pack --map data/build/sitinjau --out FOLDER   # chunk jadi beberapa file besar, untuk installer
 cargo test --release -p map-builder --test real_region -- --ignored   # memeriksa peta jadi di data/build, jadi bangun ulang dulu
+LINTAS_CITY=data/build/city cargo test -p map-builder --test city   # kota karangan dengan gedung tinggi dan jalan layang
 godot --path godot -- --map=../data/build/bakauheni
 godot --headless --path godot --fixed-fps 60 -- --pick=sitinjau --drive-test   # lewat layar awal, seperti pemain
 # Tes di engine, masing-masing sekitar 20 detik. Boleh dijalankan bersamaan.

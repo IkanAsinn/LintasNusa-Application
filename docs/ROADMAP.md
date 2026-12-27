@@ -13,7 +13,7 @@ Status: Milestone 0 dan 1 selesai. Yang asli dan sudah bisa dikendarai: Bakauhen
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Jadi dan lolos tes otomatis: Bakauheni sampai Bandar Lampung dan Merak sampai Jakarta dengan jalan sampai kelas tertier, dan semua jalan tol serta jalan nasional di Jawa dan Sumatera (D69). Di persimpangan rapat dalam kota masih ada tempat yang salah, lihat batasan. Belum dicek manusia |
-| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Rilis pertama belum dibuat, dan belum dicoba manusia |
+| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Peta rilis `maps-1` sudah terbit dan lulus uji. Game `v0.1.0` masih draf, dan belum dicoba manusia |
 
 ## Milestone 7: rilis
 
@@ -30,10 +30,23 @@ Diukur 25 Desember 2026.
 | Mulai, kembali ke layar awal, pindah peta, dan keluar | Lolos | `start_test.tscn`, headless di Linux |
 | Perjalanan tersimpan sendiri dan dilanjutkan di tempat, arah, bensin, jam, dan cuaca yang sama | Lolos | `start_test.tscn`, headless di Linux |
 
+Rilis peta `maps-1` dibuat 27 Desember 2026: lima peta, 9,65 GB, dibangun GitHub dari commit afcd966. Yang diuji adalah file yang diunduh dari rilis itu, bukan hasil bangun sendiri.
+
+| Peta | Tes peta di GitHub | Rute autopilot | Melenceng paling jauh |
+|---|---|---|---|
+| Sitinjau Lauik | 4 dari 4 | 2 dari 2, 34 km | 1,13 m |
+| Bakauheni | 4 dari 4 | 9 dari 9, 284 km | 1,87 m |
+| Merak-Jakarta | 4 dari 4 | 18 dari 18, 394 km | 1,78 m |
+| Jawa | 4 dari 4 | 26 dari 26, 2.092 km | 1,75 m |
+| Sumatera | 4 dari 4 | 20 dari 20, 1.204 km | 1,71 m |
+
+Caranya: headless `--fixed-fps 60` di mesin cloud 4 inti. Batasnya 1,5 m, atau 2,5 m di bawah 20 km/jam. Dua titik mulai di Jawa dan dua di Sumatera ternyata menempuh jalur yang sama. Feri antara Merak dan Bakauheni di peta rilis lulus 4 dari 4, bagian `real` dan `travel` dari kedua pelabuhan.
+
+Draf `v0.1.0` dibuat 27 Desember 2026 dari commit 75bbef3. Installernya 1,12 GB dengan tiga peta di dalamnya. Di Windows milik GitHub, pilihan **Ringkas** dipasang, game menempuh 1,7 km di Sitinjau Lauik, lalu dipasang ulang dan dilepas dengan bersih. Pilihan **Lengkap** belum dicoba dengan peta Jawa dan Sumatera yang asli: alamat semua filenya diperiksa, dan pengunduhannya diuji dengan peta kecil.
 
 **Yang masih perlu:**
 
-- Rilis pertama: `maps-1` dan draf `v0.1.0` disetujui pemilik proyek 26 Desember 2026. Drafnya diterbitkan pemilik proyek setelah mencobanya.
+- Rilis pertama: draf `v0.1.1` dengan peta `maps-2` dibuat menggantikan draf `v0.1.0`, lalu diterbitkan pemilik proyek setelah mencobanya. Isinya yang baru: gedung tinggi di kota besar, dua belas tengara, sungai dan danau, sopir, nomor pelat sendiri, dan nama daerah.
 - Coba installer di Windows sungguhan dengan GPU: jendela installer, ukuran unduhan, gambar, dan suara. Mesin GitHub tidak punya GPU, jadi di sana game hanya dijalankan tanpa layar.
 - Sebelum rilis umum: tinjau nama mobil asli di teks "real life".
 - Tanda tangan digital installer, kalau peringatan Windows SmartScreen mau dihilangkan. Sertifikatnya berbayar.
@@ -256,6 +269,8 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 
 - Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
 - Di pelabuhan, badan dua kendaraan yang mengantre kadang bersentuhan atau sedikit menembus saat berpindah lajur di dekat loket. Di tes feri itu terjadi pada 5 dari 75 benih acak (`--traffic-seed`). Jalan keluar pelabuhan juga masih bisa tertutup sementara kalau mobil yang berhenti di sana melintang, atau antreannya sudah penuh (D95).
+- Tinggi gedung yang kosong di OSM ditebak dari luas tapaknya, hanya di pusat kota dan paling banyak 22 lantai. Tapak gedung selalu persegi panjang. Letak tiang lampu jalan kota tebakan (D100). Peta yang sudah terbit belum memilikinya.
+- Mal, gudang, dan bangunan rendah lain yang sangat luas belum punya model, jadi tanahnya kosong (D100).
 - Simpang susun bertingkat di Jakarta belum sempurna: ada celah tipis di antara jembatan, undakan kecil, dan beberapa pagar yang melintang (D58).
 - Lebar bahu tol adalah nilai baku, bukan hasil ukur per ruas (D60).
 - Banyak lebar jalan di Banten adalah perkiraan orang di OSM, bukan hasil ukur. Yang tidak masuk akal diganti nilai baku (D56).
@@ -271,6 +286,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Beberapa jalan pendek dari OSM ditinggalkan karena menutup jalan yang lebih penting atau tidak bisa dilewati: tanjakan dari Jalan Yos Sudarso di Kelapa Gading, putaran balik di Jalan Daan Mogot, Tangerang, penyeberangan ke Jalan Gubernur Bastari, Palembang, potongan buntu dekat Yogyakarta, dua cabang di Pondok Indah, dan jalan penghubung di samping Jalan MT Haryono, Cawang (D90, D91). Alasannya tertulis di `overrides.toml` tiap peta. Jalan penghubung yang terlalu curam juga tidak dibuat, dan tercatat di `report.txt`.
 - Di peta seluruh pulau beberapa jalan nasional berakhir sebelum jalan nasional berikutnya, karena sambungannya jalan provinsi atau kota. Di sana mobil diputar balik. Contohnya jalan lintas selatan di Malang dan di Kebumen. Di Sumatera delapan bagian, 321,5 km, tidak tersambung sama sekali dan tidak dibuat.
 - Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
+- Di Jalan Pakubuwono VI, Jakarta (-6.2343, 106.7925), ada undakan 0,5 m. Mobil autopilot lewat 91 km/jam dan miring 26°, lalu jalan terus. Ulangi dengan `--drive-test --other-way --distance=600 --start=-6.233458,106.794080`.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.
@@ -279,6 +295,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Gerbang tol: jumlah gardu mengikuti jumlah lajur di OSM, jadi biasanya lebih sedikit dari aslinya. Tidak ada pembayaran, dan lalu lintas hanya melambat tanpa berhenti (D61).
 - Rambu: tidak ada rambu gantung di atas jalan, dan tidak ada rambu larangan atau prioritas. Letak rambu tikungan perkiraan, dan patok kilometer teliti sampai sekitar 1 km (D62).
 - Menara Siger dan rumah khas daerah: arah menara, terasnya, dan lampu malamnya tebakan. Jalan naik ke menara (way OSM 381413131) belum dibangun, jadi ke sana hanya bisa jalan kaki. Tipe rumah tiap bangunan juga tebakan.
+- Tengara kota: hanya dua belas, dan hiasan serta lampunya tebakan (D104). Sungai dan danau hanya digambar di atas tanah yang tetap padat (D105).
 - Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.

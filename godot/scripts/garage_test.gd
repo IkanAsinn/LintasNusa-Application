@@ -5,6 +5,7 @@ extends Node
 
 const FILE := "user://raizan.txt"
 const VEHICLE := "user://vehicle.txt"
+const DRIVER := "user://driver.txt"
 const LANGUAGE := "user://language.txt"
 
 @onready var world: DriveWorld = $Drive/World
@@ -17,6 +18,7 @@ func _ready() -> void:
 	# The player's own car comes back at the end.
 	var own := FileAccess.get_file_as_string(FILE) if FileAccess.file_exists(FILE) else ""
 	var chosen := FileAccess.get_file_as_string(VEHICLE) if FileAccess.file_exists(VEHICLE) else ""
+	var person := FileAccess.get_file_as_string(DRIVER) if FileAccess.file_exists(DRIVER) else ""
 	var spoken := FileAccess.get_file_as_string(LANGUAGE) if FileAccess.file_exists(LANGUAGE) else ""
 	while not world.has_begun():
 		await get_tree().process_frame
@@ -58,24 +60,28 @@ func _ready() -> void:
 	_check("Right brings the car back", world.hud().menu_items[0] == first, world.hud().menu_items[0])
 	await _own_horn()
 	await _tap(KEY_DOWN)
+	await _choose_driver()
+	await _tap(KEY_DOWN)
 
 	# Ready-made looks: the seventh is as low as it goes.
 	for i in 6:
 		await _press(JOY_BUTTON_DPAD_RIGHT)
 	await _seconds(1.5)
 	v = world.hud()
-	_check("D-pad right changes the look", v.menu_items[1].contains("Geng langit"), v.menu_items[1])
+	_check("D-pad right changes the look", v.menu_items[2].contains("Geng langit"), v.menu_items[2])
 	var lower: float = height - v.altitude
 	_check("the car really sits lower", lower > 0.075 and lower < 0.105, lower)
 	await _tap(KEY_DOWN)
-	var color: String = world.hud().menu_items[2]
+	var color: String = world.hud().menu_items[3]
 	await _tap(KEY_LEFT)
-	_check("Left changes the paint", world.hud().menu_items[2] != color, color)
-	color = world.hud().menu_items[2]
+	_check("Left changes the paint", world.hud().menu_items[3] != color, color)
+	color = world.hud().menu_items[3]
+	await _number_plate()
 	await _tap(KEY_ESCAPE)
 	await _seconds(0.5)
 	_check("Esc leaves the garage", world.hud().mode == "car")
 	_check("the look is remembered", FileAccess.get_file_as_string(FILE).contains("Geng") == false and FileAccess.get_file_as_string(FILE).contains("Tiga tingkat"))
+	_check("and so is the number", FileAccess.get_file_as_string(FILE).contains("Nomor plat = B 1234 WQF\n"))
 	Input.parse_input_event(_key(KEY_W, true))
 	await _seconds(4.0)
 	_check("the changed car drives", world.hud().speed_kmh > 25.0, world.hud().speed_kmh)
@@ -134,19 +140,78 @@ func _ready() -> void:
 
 	_put_back(FILE, own)
 	_put_back(VEHICLE, chosen)
+	_put_back(DRIVER, person)
 	_put_back(LANGUAGE, spoken)
 	print("garage test: %s" % ("passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures else 0)
 
 
+## The second row. Everyone has one body, one seat and one gear lever.
+func _choose_driver() -> void:
+	var cabin: Node = world.find_child("Cabin", true, false)
+	var car := cabin.get_parent()
+	var first: String = world.hud().menu_items[1]
+	_check("the second row is the driver", first.begins_with("Sopir:"), first)
+	var seen := {}
+	for i in 5:
+		await _tap(KEY_RIGHT)
+		await _seconds(0.1)
+		seen[world.hud().menu_items[1]] = true
+		var people := car.find_children("Driver*", "Node3D", false, false).size()
+		var levers := cabin.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D).size()
+		if people != 1 or levers != 1:
+			_check("the old driver got out", false, [people, levers])
+	_check("five people can drive", seen.size() == 5, seen.keys())
+	_check("and the list goes around", world.hud().menu_items[1] == first, world.hud().menu_items[1])
+	await _tap(KEY_LEFT)
+	_check("the choice is remembered", FileAccess.get_file_as_string(DRIVER) == "trucker" or first != "Sopir:  ‹ Abang berkaus biru ›", FileAccess.get_file_as_string(DRIVER))
+	await _seconds(0.7)
+	var face: Vector3 = (car.find_child("Driver", false, false) as Node3D).global_position + Vector3.UP * 0.6
+	_check("the camera looks at the driver from near", _camera().global_position.distance_to(face) < 2.8, _camera().global_position.distance_to(face))
+
+
 ## The horn is the third row from the end, and the player's file its last option.
+## W, Q, F and Space do something else in the garage when nothing is typed.
+func _number_plate() -> void:
+	var row: int = world.hud().menu_selected
+	while not world.hud().menu_items[world.hud().menu_selected].begins_with("Nomor plat"):
+		await _tap(KEY_DOWN)
+	var at: int = world.hud().menu_selected
+	await _tap(KEY_ENTER)
+	_check("Enter opens the number plate", world.hud().menu_items[at].contains("|"), world.hud().menu_items[at])
+	for letter in "b 1234 wqfx":
+		await _type(letter)
+	await _tap(KEY_BACKSPACE)
+	var v := world.hud()
+	_check("letters are typed and not obeyed", v.mode == "garage" and v.menu_selected == at and v.menu_items[at].contains("B 1234 WQF|"), v.menu_items[at])
+	await _tap(KEY_ENTER)
+	await _seconds(0.1)
+	_check("Enter puts it on", world.hud().menu_items[at].contains("‹ B 1234 WQF ›"), world.hud().menu_items[at])
+	await _tap(KEY_ENTER)
+	await _type("z")
+	await _tap(KEY_ESCAPE)
+	await _seconds(0.1)
+	v = world.hud()
+	_check("Esc keeps the old one and the garage", v.mode == "garage" and v.menu_items[at].contains("‹ B 1234 WQF ›"), v.menu_items[at])
+	while world.hud().menu_selected != row:
+		await _tap(KEY_UP)
+
+
+func _type(letter: String) -> void:
+	for down in [true, false]:
+		var event := _key(OS.find_keycode_from_string("Space" if letter == " " else letter.to_upper()), down)
+		event.unicode = letter.unicode_at(0)
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+
+
 func _own_horn() -> void:
 	for ending: String in ["mp3", "ogg", "wav"]:
 		if FileAccess.file_exists("user://klakson." + ending):
 			print("skip  there is a horn of the player already")
 			return
-	var row := func() -> String: return world.hud().menu_items[-3]
-	for i in 3:
+	var row := func() -> String: return world.hud().menu_items[-4]
+	for i in 4:
 		await _tap(KEY_UP)
 	await _tap(KEY_LEFT)
 	await _seconds(0.2)
@@ -162,7 +227,7 @@ func _own_horn() -> void:
 	DirAccess.remove_absolute("user://klakson.wav")
 	await _tap(KEY_RIGHT)
 	_check("and the plain horn comes after it", row.call().contains("Standar"), row.call())
-	for i in 3:
+	for i in 4:
 		await _tap(KEY_DOWN)
 
 
@@ -184,6 +249,7 @@ func _hold(code: Key, seconds: float) -> void:
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
 		event.physical_keycode = code
+		event.keycode = code
 		event.pressed = pressed
 		Input.parse_input_event(event)
 		if pressed:
@@ -229,5 +295,6 @@ func _camera() -> Camera3D:
 func _key(code: Key, pressed: bool) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
+	event.keycode = code
 	event.pressed = pressed
 	return event

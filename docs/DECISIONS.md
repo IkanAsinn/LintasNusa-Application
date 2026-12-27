@@ -732,7 +732,7 @@ Tiga aturan terakhir baru terasa di dalam kota. Di potongan Cawang-Matraman deng
 
 Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan layang Jalan Gubernur Bastari, Palembang, semuanya gagal. OSM menyambung tanjakan jalan layang dengan jalan di sampingnya 80 m sebelum jembatan, saat tanjakan aslinya baru mulai. Tanjakan kita lebih panjang, jadi di titik itu sudah 3 m lebih tinggi. Penghubung 12 m itu menjadi tebing, dan dindingnya berdiri di lajur Jalan Lintas Timur.
 
-- **Penghubung yang harus naik lebih dari 25% di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
+- **Penghubung yang harus naik lebih dari 18% (dulu 25%, lihat D100) di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
 - Dipertimbangkan: tanjakan yang lebih pendek dan curam, atau jembatan yang mulai rendah. Itu lebih mirip aslinya, tetapi mengubah semua jalan layang di semua peta.
 - **Uji baru:** `cargo run --release -p map-builder --example approaches` mencetak titik mulai di setiap lajur menuju sebuah tempat, dan `--drive-test --distance=250` menyetir melewatinya. Rute panjang hanya memilih satu cabang di tiap simpang, jadi tidak pernah melewati sebagian besar lajur di simpang susun.
 - Uji itu lalu menemukan sebab lain, yang juga dibetulkan:
@@ -825,3 +825,175 @@ Workflow **Maps** dan **Installer** merilis kalau dijalankan dengan pilihan `rel
 - Dulu rilis dimulai dengan mendorong tag. Sesi cloud yang mengerjakan proyek ini tidak boleh mendorong tag, tetapi boleh menjalankan workflow.
 - Pemicu tag dihapus, supaya hanya ada satu cara merilis. Kalau tidak, menerbitkan draf akan membuat tag dan menjalankan pembuatan installer sekali lagi.
 - Rilis yang sudah ada tidak ditimpa: workflow berhenti dan meminta nomornya dinaikkan.
+
+## D97. Aksesori garasi mengikuti bentuk tiap kendaraan
+
+Aksesori di `parts.glb` dibuat untuk Raizan. Di kendaraan lain dulu hanya digeser dan dilebarkan, jadi boks atap mengambang, bibir depan menggantung di depan bemper, dan spoiler tiga tingkat selebar 2,16 m lebih lebar dari mobilnya.
+
+- `carkit.py` mengukur atap, bagasi, dan dagu tiap model dan menulisnya sebagai `[seats]` di `fit.toml`. Untuk Raizan yang ditulis tangan, angkanya dari `make_car.py seats`.
+- `seats.rs` memindahkan setiap titik aksesori saat dimuat: kaki spoiler dan rak turun sampai ke bodi, boks memendek di atap pendek, dan bibir depan mengikuti lengkung bemper. Tesnya memeriksa semua kendaraan.
+- Sayap GT selebar 1,4 m dan berdiri 18 cm di atas bagasi, di bawah garis atap mobil rendah. Yang pertama (1,7 m, 32 cm) menurut pemilik proyek masih terlalu besar. Tiga tingkat selebar 1,5 m, dan yang teratas 34 cm di atas bagasi. Knalpot tinggi dipendekkan dari 2,2 m menjadi sekitar 0,8 m, setinggi tutup bagasi, dan berdiri di belakang bodi, tidak lagi menembus bagasi.
+- Knalpot ganda keluar dari bemper, di tempat knalpot bawaan (`pipe` dan `stock` di `[seats]`), dan knalpot bawaannya disembunyikan. Dulu keduanya tumpang tindih dan yang ganda tergantung di bawah lantai.
+- Rumah roda belakang di kabin dibuka ke arah roda. Sejak kabin dibangun ulang, pelatnya menutupi roda belakang dari luar.
+- Dipertimbangkan: aksesori tersendiri per mobil. Itu 14 aksesori untuk 13 kendaraan, dan harus dibuat lagi untuk setiap mobil baru.
+
+## D98. Asap hitam dari knalpot diesel
+
+Pemain meminta asap knalpot untuk truk, bus, dan mobil diesel, yang bisa dimatikan.
+
+- Yang berasap ditentukan `fuel.name` di data kendaraan, bukan daftar baru. Tes memeriksa bahwa setiap mobil diesel punya data pipa, dan yang lain tidak.
+- **Tebalnya mengikuti turbo.** Asap hitam muncul kalau solar lebih banyak daripada udaranya, terutama sebelum turbo mengejar pedal ([RACV](https://www.racv.com.au/royalauto/transport/cars/why-diesel-car-engine-blowing-black-smoke.html), [Lubrizol](https://360.lubrizol.com/2013/Black-Smoke-Cause-Impact-and-Prevention)). Jadi kepulan paling hitam keluar saat mulai jalan dan sesudah pindah gigi, lalu menipis. Saat diam hampir tidak ada. Angkanya perkiraan untuk mata, bukan emisi terukur.
+- Beban kendaraan lain dihitung dari percepatan, tanjakan, laju, dan tenaganya, karena `traffic-core` tidak punya pedal gas.
+- **Ujung pipa ada di `godot/data/exhaust.toml`**, diukur dari model. `extras.tail` di `fit.toml` tidak cocok untuk pipa bawaan: letaknya di tengah belakang, sedangkan pipa truk berakhir di kiri di depan roda belakang. File `fit.toml` juga ditulis ulang oleh alat. Raizan tidak punya pipa yang terlihat, jadi letaknya perkiraan. Knalpot dari garasi dipindahkan dengan `seats::seat`, sama seperti modelnya.
+- Dibuat dengan `GPUParticles3D` dan shader partikel. Partikelnya diam terhadap dunia di dalam simpul yang ikut bergeser bersama titik asal, jadi asap tidak melompat. Debu ban tidak melakukan itu. Gumpalan asap lahir di sepanjang jalan pipa sejak frame sebelumnya, supaya tidak menggumpal saat laju.
+- Di bawah bak truk asap tidak naik, supaya tidak menembus lantainya.
+- Selain pemain, paling banyak 6 kendaraan terdekat yang berasap, sampai 90 m. Kendaraan di antrean feri dan di atas kapal belum. **Biayanya belum diukur di kartu grafis mana pun.**
+- Piksel yang tidak terkena cahaya tetap gelap, jadi asap tidak menyala di malam hari.
+
+## D99. Nomor plat ditulis pemain
+
+Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller hurufnya diganti dengan D-pad. Paling panjang 11 tanda, hanya huruf A sampai Z, angka, dan spasi. Nomornya disimpan per kendaraan di berkas garasi yang sama, dan tidak berubah oleh "Paket jadi" atau "Acak semuanya".
+
+- Selama menulis, semua tombol lain diam. Kalau tidak, huruf W, Q, atau F ikut menggerakkan menu.
+- Gambar plat dirakit dari `crates/game/assets/plate_letters.webp` di CPU, sekali setiap nomor dipasang.
+- Plat bawaan tetap "LN 2026 NUS, CONTOH". Plat buatan pemain memuat bulan dan tahun karangan, 12 · 31.
+- Lalu lintas tetap memakai `plates.webp`.
+
+## D100. Gedung tinggi dan lampu jalan kota
+
+Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di tepi jalan protokol, dan lampu hanya di tiang listrik.
+
+**Gedung tinggi.** Bangunan OSM dengan `building:levels` 5 atau lebih, atau `height` 18 m atau lebih kalau jumlah lantainya kosong, menjadi gedung tinggi.
+
+- Dari data: letak, arah, luas tapak, dan tinggi. Tapaknya selalu persegi panjang, dikecilkan sampai luasnya sama dengan garis luar OSM.
+- Perkiraan: kalau hanya jumlah lantai yang ada, tingginya jumlah lantai dikali tinggi lantai tebakan (kaca 4,0 m, kantor 3,8 m, rumah susun 3,1 m, hotel 3,4 m). `height` yang tidak cocok dengan jumlah lantainya (di luar 2,2 sampai 7,5 m per lantai) atau di atas 400 m tidak dipakai. `report.txt` menulis berapa yang dari data dan berapa yang dari jumlah lantai.
+- **Tinggi perkiraan**: di pusat kota, bangunan `office`, `commercial`, `hotel`, `apartments`, dan `condominium` tanpa kedua tag itu, dengan tapak mulai 450 m² dan sisi pendek mulai 15 m, mendapat 5 sampai 22 lantai dari luas tapak dan nomor OSM-nya. Tinggi ini **buatan**. `report.txt` menghitungnya terpisah. Batas 22 lantai membuat gedung tertinggi sebuah kota selalu berasal dari data. Bangunan lain tanpa kedua tag itu tidak dibuat tinggi.
+- Angka janggal: lebih dari 90 lantai dianggap salah tulis. Gedung 20 lantai ke atas yang tidak punya `height`, dan tidak punya tetangga 8 lantai ke atas dalam 2 km, tidak dibuat tinggi. `report.txt` menulis jumlahnya, dan juga sepuluh gedung tertinggi dengan letak, nomor OSM, dan asal tingginya, supaya bisa diperiksa.
+- Karangan: bentuk, podium, mahkota, warna, jendela, dan garis lampunya. Tidak meniru gedung mana pun, tanpa nama dan logo. Jenisnya mengikuti kegunaan di OSM kalau ada.
+- Jarak ke aspal, termasuk jalan layang di atasnya, paling sedikit 3 m. Gedung yang menutup jalan digeser sampai 6 m atau dikecilkan sampai 0,7, dan kalau tetap menutup, ditinggalkan.
+
+**Cakrawala.** Semua gedung ada di `skyline.lns` dan digambar sampai 16 km dalam petak 2 km dengan MultiMesh. Satu gedung dekat hanya tiga badan sederhana, jendelanya dihitung shader. Balkon dan tiang fasad hanya ada dalam jarak 420 m. Lampu merah ada di gedung setinggi 45 m ke atas.
+
+**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik dan patok pengarah tidak ada di jalan itu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
+
+**Kota.** Seberapa kota sebuah tempat dihitung dari bagian tanah yang tertutup bangunan, di petak 256 m. Gedung bertingkat dihitung lebih, karena gedung tinggi berdiri berjauhan. Rata-rata petak di sekelilingnya ikut dihitung, supaya simpang susun di tengah kota tetap bagian kota. Aturannya sama untuk semua kota. Di pusat kota:
+
+- Tanah kosong menjadi beton dan paving (kelas lahan baru, 7), juga bahu jalan. Taman, lapangan, makam, dan hutan dari OSM tetap hijau.
+- Ruko dan rumah beratap datar jauh lebih sering daripada rumah genteng. Rupa rumah tetap tebakan.
+- Kelapa, pisang, dan semak hilang, dan pohon peneduh jarang-jarang.
+- Tanah di samping jalan ditarik ke tinggi jalan, paling banyak 9 m. Gedung boleh berdiri di tanah yang beda tingginya sampai 16 m.
+
+**Tanah di bawah kota.** Copernicus GLO-30 mengukur permukaan, termasuk atap. Jakarta yang datar menjadi berbukit: di Sudirman nilainya -6 sampai 50 m. Di tempat yang padat bangunan, tanahnya **diperkirakan** (`bare.rs`):
+
+- Dari contoh setiap 32 m diambil persentil 15 dalam radius 160 m, lalu persentil 85 dari hasilnya, lalu dihaluskan 128 m. Langkah kedua mengembalikan lereng, jadi hanya benda yang lebih sempit dari itu yang hilang: atap, dan lubang yang salah ukur.
+- Hasilnya dicampur dengan data asli menurut kepadatan kota. Di luar kota tidak ada yang berubah.
+- Kalau tanah perkiraannya sendiri naik turun lebih dari 14 m dalam radius 512 m, pengaruhnya berkurang, dan mulai 28 m data asli dipakai utuh. Jadi kota berbukit tidak diratakan. Diperiksa pada data tinggi Bogor, Sentul, dan Puncak: bukitnya tetap.
+- Jalan, gedung, dan rumah memakai tanah yang sama. `report.txt` menulis luas yang diperkirakan.
+- Setelah medannya rata, beberapa penghubung yang dulu dibuang karena curam sedikit di bawah batas 25%, dan dindingnya masuk ke lajur. Batasnya sekarang 18%, untuk semua peta. Pagar di tepi simpangan juga tidak berdiri lagi di bawah jembatan yang kurang dari 4 m di atasnya.
+
+- Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
+- Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
+- Dipertimbangkan: membiarkan gedung kantor tanpa tinggi tetap rendah. Ditolak, karena tinggi di OSM banyak yang kosong di sebagian kota, dan pusat kota seperti itu akan tampak seperti kampung.
+- Tes otomatisnya memakai kota karangan (`crates/map-builder/tests/common/city.rs`), jadi tidak butuh data unduhan.
+
+Diukur 27 Desember 2026 di container 4 inti tanpa GPU, peta `merak` (Merak sampai Jakarta):
+
+| Hal | Sebelum | Sesudah |
+|---|---|---|
+| Gedung tinggi dari data | 0 | 2.405: 313 dari `height`, 2.092 dari jumlah lantai |
+| Gedung dengan tinggi perkiraan | 0 | 318 |
+| Gedung ditolak karena tanah miring | | 0. Sebelum tanahnya diperkirakan 33, dan 690 dengan batas miring yang pertama |
+| Tiang lampu jalan besar | 0 | 33.513, 7.808 di antaranya di jembatan dan jalan layang |
+| Tanah yang diperkirakan | 0 | 898 km² |
+| Ruas jalan di tanah yang tanjakan terbesarnya di atas 4% | 50% panjangnya | 27% |
+| Sudirman, 3 km, tanjakan per 30 m | median 2,2%, persentil 95 8,3% | median 0,8%, persentil 95 4,7% |
+| Besar peta | 497,1 MB | 434,2 MB. `skyline.lns` 53 KB |
+| Cacat di `real_region` | 82 | 85: dinding di lajur 8 menjadi 12, tanah di lajur 6 menjadi 9, pagar atau benda di jalan 17 menjadi 18, tonjolan 17 menjadi 13, jarak ke tanah 33 menjadi 32 |
+
+Angka tanjakan "sebelum" diambil dari cabang ini sebelum tanahnya diperkirakan. Tambahan cacatnya ada di simpang susun yang memang belum rapi, yaitu cabang yang meninggalkan jalan layang saat masih menempel di sampingnya. Peta `bakauheni` (Bandar Lampung) turun dari 11 menjadi 9 cacat, dan `sitinjau` tetap tanpa cacat.
+
+Build memakan 689 detik dan RAM puncak 3,8 GB, sambil tes lain berjalan. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java` dan `sumatra` belum dibangun ulang dengan aturan ini, jadi jumlah cacat yang tercatat untuk keduanya bisa berubah.
+
+## D101. Nama kota dan kabupaten muncul saat dimasuki
+
+Saat pemain masuk ke kota atau kabupaten lain, kartu kecil dengan namanya turun di tengah atas layar, diam sebentar, lalu naik lagi. Tulisan besar tanpa latar sudah dicoba dan ditolak pemilik proyek. Seluruhnya sekitar 3 detik. Di bawahnya tertulis "Kota di ..." atau "Kabupaten di ..." beserta provinsinya, karena Bogor, Bandung, dan Solok ada dua.
+
+- Batasnya dari relasi administrasi OpenStreetMap tingkat 5: 259 kota dan kabupaten, seluruh Jawa dan Sumatera. `tools/assets/make_areas.py` menuliskannya ke `crates/game/assets/areas.bin` sebagai petak 0,001 derajat, sekitar 110 m, 1,1 MB.
+- Berkas itu ikut program, bukan peta. Peta yang sudah terbit tidak perlu dibangun ulang.
+- Potongan data terputus di laut utara Riau, jadi batasnya ditutup dengan garis lurus di sana. Satu nama yang salah ketik di sumber dan satu kota tanpa keterangan dibetulkan di alat itu.
+- Nama baru muncul setelah 150 m di dalam kawasan, dan tidak diulang dalam 4 menit. Tanpa itu, jalan di sepanjang batas akan menampilkan dua nama bergantian.
+- Tidak muncul selama film feri, menu, garasi, foto, atau peta besar, dan tidak di peta contoh yang tempatnya buatan.
+- Dipertimbangkan: kecamatan. Datanya tidak lengkap, misalnya Lampung paling banyak punya 31, dan di kota namanya akan muncul terlalu sering.
+
+## D102. Sopir dari MakeHuman, disusun sendiri dari datanya
+
+Mobil, truk, dan bus pemain dikemudikan orang yang terlihat. Modelnya dibuat oleh `tools/assets/make_people.py` dari data CC0 MakeHuman, dengan resep di `tools/assets/people.toml`. Orangnya fiktif. Di showroom ia muncul dengan `--driver`. Motor tetap memakai pengendaranya sendiri, dan kendaraan lain di jalan belum punya sopir.
+
+- Skrip membaca berkas data saja. Kode MPFB berlisensi GPL, jadi tidak dijalankan dan tidak disalin.
+- Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan mengikuti setir dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
+- Letak tangan dihitung dari setir di `fit.toml`: jari menekuk sampai menyentuh lingkar setir. Kiri dan kanan sengaja berbeda, karena yang simetris terlihat kaku.
+- Satu model untuk 13 kendaraan. `seats.toml` di folder tiap orang menyimpan putaran tulang lengan, jari, dan kaki per kendaraan, dihitung dari setir, lantai, dan atap di `model.glb`. **Setelah kabin, setir, atau kursi sebuah mobil diubah, jalankan lagi `make_people.py`.** Mobil baru tanpa pose membuat tes `everyone_can_drive_every_car` gagal.
+- Semua kursi terlalu jauh dari setir untuk orang setinggi 1,71 m. Kursi sopir digeser 20 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). Kalau setirnya rendah atau atapnya pendek, kursi juga turun sampai 9 cm dan lutut kanan melebar, selama kaki tidak masuk ke konsol, dasbor, atau pintu (batasnya di `[driver.pose.elsewhere]`). File mobil tidak berubah.
+- Tekstur orang dikompresi untuk GPU dengan mipmap. Tanpa itu memuatnya sekitar 0,8 detik di llvmpipe; sekarang sekitar 0,4 detik, diukur saat dua proses berjalan bersamaan.
+- Tangan ikut berputar bersama setir, lalu lepas dan memegang lagi di tempat baru setelah batas `follow` di `people.toml` (paling jauh 80° searah jarum jam dan 35° sebaliknya, lebih sempit di mobil dengan setir rendah). Lebih jauh dari itu siku menjadi lurus dan lengan terlihat panjang. Satu tangan selalu memegang; pada putaran yang sangat cepat lingkar setir bergeser di dalam genggaman. Hitungannya di `crates/game/src/grip.rs`, tanpa mesin game, dan sudutnya dibaca dari setir mobil.
+- Dari pandangan sopir sendiri hanya tangan dan sedikit lengan yang terlihat, atas permintaan pemilik proyek: lengan yang utuh terlihat terlalu panjang dari dekat. Lengan memudar 4,5 sampai 12,5 cm di belakang pergelangan (`seen` di `people.toml`). Bayangan orangnya tetap utuh.
+- Potongan yang memudar dipisah dari tangan. Transparansi yang ikut menulis kedalaman (`ALPHA_HASH`, `ALPHA_DEPTH_PRE_PASS`) membuat render llvmpipe macet di sini; di GPU belum dicoba.
+- Saat gigi berubah, tangan kiri lepas dari setir, menggenggam tuas, mendorongnya lewat gerbang, lalu kembali: sekitar 0,8 detik. Laju mobil tidak ikut berubah; perpindahan gigi di fisika tetap secepat semula. Tangan kiri menunggu kalau salah satu tangan sedang pindah pegangan, jadi selalu ada satu tangan di setir. Kaki kiri menginjak kopling. Mobil matik hanya digerakkan tuasnya antara maju dan mundur. Badan condong kalau tuasnya jauh, terutama di bus.
+- Tuasnya menyatu dengan mesh kabin. `driver.rs` memisahkannya saat mobil dimuat, memakai kotak dari `seats.toml`, dan melenturkannya dengan dua blend shape supaya karet di kakinya ikut. `find_lever` di `make_people.py` mengikuti ukuran di `cabinkit.py`; **kalau tuas di sana diubah, ubah juga di sini.** Pola gigi di kenop dicetak untuk lima gigi, sedangkan tuas bergerak sebanyak gigi mobilnya.
+- Ada lima orang di `people.toml`: `driver`, `young_man`, `woman`, `old_man`, `trucker`. Empat yang baru hanya menulis bedanya dari yang pertama. Jarak kursi mengikuti panjang lengan masing-masing. Pemain memilihnya di baris "Sopir" di garasi, dan kamera mendekat ke jendela sopir selama baris itu dipilih. Satu pilihan berlaku untuk semua mobil, truk, dan bus, disimpan di `user://driver.txt`. Di motor barisnya disembunyikan. "Acak semuanya" tidak mengganti sopir. Daftarnya `PEOPLE` di `driver.rs`; orang baru ditambahkan di sana dan di `people.toml`. Sepatu `shoes05` tidak dipakai karena garisnya mirip merek asli.
+- Kemeja lengan panjang belum bisa: dari pandangan sopir lengannya hilang, karena `Hands` hanya berisi kulit.
+
+## D103. Lebar dua jalan tol di Cempaka Putih, dan cacat simpang susun yang dibiarkan
+
+Tes `lane walls` menemukan 12 titik di peta Merak-Jakarta tempat sesuatu berdiri di lajur. Sebagian besar bukan pagar, melainkan tepi aspal jalan sebelah: jalan cabang sudah turun, padahal badannya masih menempel di jalan layang. Tes itu sekarang menulis jenis dan letaknya (`step`, `railing`, `guard rail`, `junction step`).
+
+- Tiap titik dilewati mobil uji di setiap lajur menuju ke sana, dengan `approaches` dan `--drive-test --traffic=0`: 64 dari 65 lintasan sampai. Yang gagal terguling di jalan keluar tol layang di timur Cempaka Putih (-6.1650, 106.8799).
+- Di sana jalan utama dan jalan keluarnya hanya berjarak 9 sampai 10 m di OSM, dan masing-masing dibuat 10 m. `width_m = 9` untuk ketiga way-nya, di `data/merak` dan `data/java`. **Angka itu perkiraan, bukan hasil ukur.** Setelah peta dibangun ulang, 66 dari 66 lintasan sampai, dan cacat `lane walls` turun dari 12 ke 11.
+- Sebelas titik lain dibiarkan. Penyebabnya berbeda di tiap simpang susun, dan mobil bisa lewat.
+- Peta kecil di sekitar titik itu tidak menampakkan kegagalannya, karena susunan lajurnya lain. Perbaikan seperti ini harus diuji di peta penuh.
+- Titik di luar peta Jakarta diuji di peta kecil di sekitarnya: 57 dari 59 lintasan sampai. Di Jatiasih, pangkal jalan masuk tol dari jalan kota yang tidak ada di peta menjorok 1,7 m di atas lajur JORR, jadi jalan masuk itu dibuang. Di Cimanggis, dua jembatan di atas Tol Cijago saling menindih, jadi keduanya dipersempit ke 18 dan 13 m (**perkiraan**).
+- Dari titik Cimanggis juga ketahuan bahwa jalan samping berpindah dari kemiringan jalan utama ke kemiringannya sendiri dalam satu langkah, sampai 8% dalam 3 m. Sekarang itu terjadi sepanjang 15 m, sama seperti ketinggiannya (`rest` di `junction.rs`).
+- Mobil lewat tetapi oleng 17 sampai 27° di tujuh tempat, dan itu dirapikan lewat `overrides.toml`: Pasar Rebo (22° jadi 13°), Pandeglang (26° jadi 10°), Jalan Jampea di Cilincing (20° jadi 3°, dengan lajur ketiga di tempat dua jalan bergabung), dan jalan keluar tol di Pondok Aren (27° jadi 10°). Di peta Merak juga: selatan Semanggi (18° jadi 10°), Pondok Pinang (17° jadi 8°), dan Kebon Jeruk (25° jadi 19°, masih yang paling kasar). Lebar dan lajurnya **perkiraan**. Angka diukur dengan `--drive-test` di peta kecil sekitar tiap tempat.
+
+## D104. Dua belas tengara kota
+
+Pemilik proyek meminta bangunan khas tiap kota. Gelombang pertama ada di tempat yang dilewati jalan di peta: Monas, Patung Dirgantara, JIS (Jakarta), Gedung Sate dan Masjid Al Jabbar (Bandung), Monumen Jogja Kembali dan Candi Prambanan (Yogyakarta), Masjid Al-Akbar dan Jembatan Suramadu (Surabaya), Jembatan Ampera (Palembang), Jam Gadang (Bukittinggi), dan Masjid Raya Baiturrahman (Banda Aceh).
+
+- Caranya sama dengan Menara Siger (D63): `[[landmarks]]` di `region.toml`, tiga tingkat kerincian, lampu sorot dihitung sekali. Modelnya dibuat dari nol oleh `tools/assets/make_landmarks.py`, tanpa model atau foto orang lain. `--quick` melewati perhitungan cahaya, untuk melihat bentuknya saja.
+- Tempat dan arah berasal dari OSM; nomor way ada di `note` tiap tengara. "Masjid Al Jabbar" di OSM ada dua: way 331745962 adalah masjid lain di Jatinangor, yang dipakai way 761092783 di Gedebage.
+- Bangunannya disederhanakan. Ukuran utama dari sumber di bawah; hiasan, jendela, tangga, tinggi tingkat, warna, dan lampu malam **tebakan**.
+
+| Tengara | Ukuran yang dipakai | Sumber |
+|---|---|---|
+| Monas | 132 m, cawan 45 x 45 m di 17 m, pelataran puncak 115 m, lidah api 14 x 6 m | [Wikipedia](https://en.wikipedia.org/wiki/National_Monument_(Indonesia)), [Jakarta Post](https://www.thejakartapost.com/travel/2018/06/19/interesting-facts-about-the-national-monument.html) |
+| Patung Dirgantara | patung 11 m di atas tiang 27 m, tangan ke utara | [Wikipedia](https://en.wikipedia.org/wiki/Dirgantara_Monument) |
+| JIS | tinggi 73 m, fasad belang harimau | [StadiumDB](https://stadiumdb.com/news/2020/05/new_design_construction_the_giant_from_north_jakarta) |
+| Al Jabbar | 99 x 99 m, menara 99 m, dikelilingi kolam. Tinggi atap tebakan | [Wikipedia](https://en.wikipedia.org/wiki/Al-Jabbar_Grand_Mosque) |
+| Gedung Sate | enam ornamen di puncak. Tinggi menara tebakan | [Wikipedia](https://en.wikipedia.org/wiki/Gedung_Sate) |
+| Monjali | kerucut 31,8 m. Lebar kolam tebakan | [Wikipedia](https://en.wikipedia.org/wiki/Monumen_Jogja_Kembali) |
+| Prambanan | Candi Siwa 47 m di alas 34 m, candi wahana 22 dan 25 m. Halaman 110 m dan tinggi 33 m untuk Brahma dan Wisnu **tidak ditemukan sumbernya** | [World History Encyclopedia](https://www.worldhistory.org/Prambanan/), [Wikipedia](https://en.wikipedia.org/wiki/Prambanan) |
+| Al-Akbar | 147 x 128 m, kubah 27 m di atas 54 x 54 m, menara 99 m | [Wikipedia](https://en.wikipedia.org/wiki/Al-Akbar_Mosque) |
+| Suramadu | bentang 192 + 434 + 192 m, lebar 30 m, menara 146 m, ruang bebas 35 m. Jumlah kabel tebakan. Liputan6 menyebut menaranya 140 m | [Wikipedia](https://en.wikipedia.org/wiki/Suramadu_Bridge), [Structurae](https://structurae.net/structures/suramadu-bridge) |
+| Ampera | dua menara 63 m berjarak 75 m, lebar 22 m, 11,5 m di atas air | [Bina Marga](https://binamarga.pu.go.id/balai-kjtk/berita/pemeriksaan-bersama-menara-jembatan-ampera) |
+| Jam Gadang | tinggi 26 m, muka jam 80 cm (di model dibuat 2,5 m supaya terbaca). Denah yang banyak dikutip, 13 x 4 m, tidak dipakai karena menaranya persegi | [Wikipedia](https://en.wikipedia.org/wiki/Jam_Gadang), [Antara](https://www.antaranews.com/berita/5124160/jam-gadang-sang-penunjuk-waktu-ikon-bukittinggi/) |
+| Baiturrahman | tujuh kubah, delapan menara, menara utama 35 m. Payung di halaman tidak dibuat | [Wikipedia](https://en.wikipedia.org/wiki/Masjid_Raya_Baiturrahman), [GNFI](https://www.goodnewsfromindonesia.id/2023/01/12/masjid-baiturrahman-aceh-arsitektur-saksi-sejarah-pembakaran-belanda-hingga-tsunami) |
+
+**Jembatan tidak punya pelataran.** Model Ampera dan Suramadu hanya menara, kabel, gelagar, dan pilar di sekeliling jalan. Aspal dan pagarnya tetap dari peta, jadi mobil berjalan di jalan yang sama seperti di tempat lain. Pembangun map tidak menaruh pilar buatannya di bentang itu (`Landmarks::carries`).
+
+**Tinggi dek.** Jembatan panjang di peta lurus dari tepi ke tepi, sehingga Suramadu hanya 6,5 m di atas laut. `deck` di `[[ways]]` `overrides.toml` menaikkan bagian tengah sebuah way: `at` titik tengah, `up_m` tinggi di sana, `level_m` panjang bagian datar. Tanjakannya paling besar 3% dan halus di kedua ujung.
+
+**Jalan menuju ke sana.** Peta pulau hanya berisi tol dan jalan nasional, sehingga Monas berjarak 3,4 km dari jalan terdekat. `[[streets]]` di `region.toml` menyebut way OSM yang ikut dibangun apa pun kelasnya: Sudirman, Thamrin, Bundaran HI, dan lingkar Medan Merdeka di Jakarta, lalu jalan pendek ke Gedung Sate, Al Jabbar, Jam Gadang, dan Baiturrahman. Way-nya dipilih supaya setiap jalan bisa dimasuki dan ditinggalkan mengikuti arah di OSM; yang buntu dibuang, kecuali Jalan Pemuda yang berakhir di dekat Jam Gadang. Diuji di peta kecil di sekitar tiap tempat dengan `--drive-test`, sampai 6 km tanpa henti di sekeliling Monas.
+
+Model dimuat saat pertama kali dibutuhkan, dan dari kapal feri hanya tengara dalam 40 km dari pelabuhan yang dimuat.
+
+## D105. Sungai, danau, dan tambak sebagai warna tanah
+
+Di bawah Ampera ternyata hanya ada pasir: pembangun map mengenal laut, tetapi melewatkan perairan darat. Sekarang `natural=water` dan `landuse` `reservoir`, `basin`, `salt_pond`, `aquaculture` menjadi kelas lahan 8, dan shader tanah menggambarnya sebagai air keruh dengan riak dan pantulan.
+
+- **Hanya digambar, bukan air sungguhan.** Tanahnya tetap padat dan mengikuti model elevasi, jadi mobil yang keluar jalan bisa berjalan di atasnya. Membuat dasar sungai dan muka air sendiri butuh tinggi air yang tidak ada di data.
+- Tidak digambar di tanah yang lebih curam dari 25% atau dalam 3 m dari jalan yang menapak tanah. Jalan di atas jembatan tidak dihitung.
+- Tidak ada rumah, pohon, atau rumput di atasnya. Sungai yang di OSM hanya berupa garis (`waterway`) tidak ikut.
+- Sungai Musi adalah satu relasi dengan 318 garis, dan garis luarnya 35.665 titik. `Ring` di `mapped.rs` mengelompokkan sisi garis luar panjang per 64 m, supaya pencariannya tidak memeriksa semuanya.
+- Versi format tetap 8: tata letak chunk tidak berubah. Game lama menolak chunk dengan kelas 8, tetapi ia sudah tidak bisa membaca `region.toml` dengan tengara baru.
+
+**Pantai hanya di dekat laut.** Tanah di bawah sekitar 2,5 m tadinya selalu pasir. Di pesisir utara Jawa itu berarti padang pasir berkilo-kilometer di tengah kota, tanpa rumah. Sekarang pasir hanya ada kalau laut berjarak paling jauh 90 m (`is_near_sea`), dan shader mengikuti kelas lahan itu, bukan ketinggian saja.

@@ -2,16 +2,19 @@
 //! `tools/assets/carkit.py`.
 
 use crate::custom::{Look, Slot, TAILGATES};
-use crate::vehicles::{self, Extras, Fit, Screen};
+use crate::plate;
+use crate::seats::{is_stock_pipe, seat};
+use crate::vehicles::{self, Fit, Screen};
 use glam::{Vec2, Vec3};
 use godot::classes::base_material_3d::{CullMode, ShadingMode};
 use godot::classes::decal::DecalTexture;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::image::Format;
+use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
-    BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, MeshInstance3D,
-    OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
-    StandardMaterial3D, Texture2D, TextureLayered,
+    ArrayMesh, BoxMesh, Decal, Font, GeometryInstance3D, Image, ImageTexture, Label3D, Material,
+    Mesh, MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial,
+    SpotLight3D, StandardMaterial3D, Texture2D, TextureLayered,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -94,10 +97,14 @@ pub struct CarModel {
     pub rims: Gd<ShaderMaterial>,
     /// Slot, option and what it adds to the car.
     extras: Vec<(Slot, usize, Gd<MeshInstance3D>)>,
+    outside: Gd<MeshInstance3D>,
+    /// `outside` with the car's own pipes, and without them for others.
+    pipes: Option<[Gd<Mesh>; 2]>,
     roof_lamps: Gd<MeshInstance3D>,
     roof_beam: Gd<SpotLight3D>,
     key: Gd<MeshInstance3D>,
     sticker: Gd<Label3D>,
+    plate: Gd<ShaderMaterial>,
     strips: [Gd<MeshInstance3D>; 2],
     strip_paint: Gd<ShaderMaterial>,
     under_lights: Vec<Gd<OmniLight3D>>,
@@ -131,16 +138,45 @@ pub const CAR_PART: u32 = 4;
 /// Layer only a camera that looks for nothing but the car sees.
 pub const CAR_ALONE: u32 = 1 << 10;
 
-/// Where an extra is mounted.
-fn mount(extras: &Extras, name: &str) -> Vec3 {
-    match name {
-        n if n.starts_with("Wing") => extras.wing,
-        n if n.starts_with("Pipes") => extras.tail,
-        n if n.starts_with("Bumper") => extras.nose,
-        "OrnamentHorns" => extras.bonnet,
-        "OrnamentKey" => extras.key,
-        _ => extras.roof,
+/// A copy of a mesh with every point moved.
+fn reshaped(mesh: &Gd<Mesh>, place: impl Fn(Vec3) -> Vec3) -> Gd<ArrayMesh> {
+    let mut new = ArrayMesh::new_gd();
+    for i in 0..mesh.get_surface_count() {
+        let mut arrays = mesh.surface_get_arrays(i);
+        let mut points: PackedVector3Array = arrays.at(0).to();
+        for p in points.as_mut_slice() {
+            *p = crate::convert::to_godot(place(Vec3::new(p.x, p.y, p.z)));
+        }
+        arrays.set(0, &points.to_variant());
+        new.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
     }
+    new
+}
+
+/// A copy of a mesh without the triangles that lie wholly in `gone`.
+fn without(mesh: &Gd<Mesh>, gone: impl Fn(Vec3) -> bool) -> Gd<ArrayMesh> {
+    let mut new = ArrayMesh::new_gd();
+    for i in 0..mesh.get_surface_count() {
+        let mut arrays = mesh.surface_get_arrays(i);
+        let points: PackedVector3Array = arrays.at(ArrayType::VERTEX.ord() as usize).to();
+        let index = ArrayType::INDEX.ord() as usize;
+        let corners: PackedInt32Array = arrays.at(index).to();
+        let gone: Vec<bool> = points
+            .as_slice()
+            .iter()
+            .map(|p| gone(Vec3::new(p.x, p.y, p.z)))
+            .collect();
+        let kept: PackedInt32Array = corners
+            .as_slice()
+            .chunks_exact(3)
+            .filter(|t| !t.iter().all(|&c| gone[c as usize]))
+            .flatten()
+            .copied()
+            .collect();
+        arrays.set(index, &kept.to_variant());
+        new.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    }
+    new
 }
 
 pub fn load<T: Inherits<godot::classes::Resource>>(path: &str) -> Option<Gd<T>> {
@@ -164,6 +200,10 @@ pub fn textured(shader: &str, parameter: &str, texture: &str) -> Gd<ShaderMateri
     let texture = load::<Texture2D>(&format!("res://assets/car/{texture}.webp"));
     m.set_shader_parameter(parameter, &texture.to_variant());
     m
+}
+
+pub fn plate_of_the_factory() -> Option<Gd<Texture2D>> {
+    load("res://assets/car/plate.webp")
 }
 
 /// Everything of the car that is drawn.
@@ -225,6 +265,20 @@ pub fn head_beam() -> Gd<SpotLight3D> {
     }
     beam.set_visible(false);
     beam
+}
+
+/// Stickers that look like the name of a team.
+const RACING: [&str; 3] = ["RAIZAN SPORT", "TOUGE SPIRIT", "DRIFT TAXI"];
+
+/// "TAK PULANG" as "Tak Pulang": a brush does not write whole words in capitals.
+fn capitals_only_first(words: &str) -> String {
+    let mut inside = false;
+    let change = |c: char| {
+        let c = if inside { c.to_ascii_lowercase() } else { c };
+        inside = c.is_alphanumeric();
+        c
+    };
+    words.chars().map(change).collect()
 }
 
 /// A tailgate wider than this many times its height gets the low picture.
@@ -400,9 +454,8 @@ impl CarModel {
         lining.set_shader_parameter("lining", &true.to_variant());
         place("Lining", &lining);
         let parts = material("car_part");
-        for name in ["Outside", "Housings"] {
-            place(name, &parts);
-        }
+        place("Housings", &parts);
+        let outside = place("Outside", &parts);
         let inside = textured("car_cabin", "print", "cabin");
         for (name, file) in [
             ("cloth_color", "cabin_color"),
@@ -433,7 +486,8 @@ impl CarModel {
             place("Cargo", &m);
             m
         });
-        place("Plates", &textured("car_plate", "print", "plate"));
+        let plate = textured("car_plate", "print", "plate");
+        place("Plates", &plate);
         // Petrol engines turn faster, and so do their cars.
         let (face, speed, rpm) = if max_rpm < 4900.0 {
             ("dials", 180.0f32, 5000.0f32)
@@ -533,14 +587,10 @@ impl CarModel {
         let mut add = |name: &str, material: &Gd<ShaderMaterial>| {
             let mut node = MeshInstance3D::new_alloc();
             let mesh = extra.get_node_as::<MeshInstance3D>(name).get_mesh();
-            node.set_mesh(&mesh.expect("extras have a mesh"));
+            let mesh = mesh.expect("extras have a mesh");
+            node.set_mesh(&reshaped(&mesh, |p| seat(name, p, &home, fit)));
             node.set_material_override(&material.clone().upcast::<Material>());
             node.set_visible(false);
-            let moved = mount(&fit.extras, name) - mount(&home.extras, name);
-            node.set_position(crate::convert::to_godot(moved));
-            if !name.starts_with("Ornament") {
-                node.set_scale(Vector3::new(fit.extras.wide, 1.0, 1.0));
-            }
             root.add_child(&node);
             node
         };
@@ -558,9 +608,8 @@ impl CarModel {
         extras.push((Slot::Roof, 2, roof_lamps.clone()));
         extra.free();
         let mut roof_beam = SpotLight3D::new_alloc();
-        roof_beam.set_position(crate::convert::to_godot(
-            fit.extras.roof + Vec3::new(0.0, 0.086, -0.65),
-        ));
+        let beam = seat("RoofLamps", Vec3::new(0.0, 1.17, -0.25), &home, fit);
+        roof_beam.set_position(crate::convert::to_godot(beam));
         roof_beam.set_rotation(Vector3::new(-0.09, 0.0, 0.0));
         roof_beam.set("spot_range", &120.0.to_variant());
         roof_beam.set("spot_angle", &42.0.to_variant());
@@ -572,10 +621,17 @@ impl CarModel {
         let mut sticker = Label3D::new_alloc();
         sticker.set_position(crate::convert::to_godot(fit.sticker.at));
         sticker.set_rotation(Vector3::new(-fit.sticker.lean, 0.0, 0.0));
-        sticker.set_pixel_size(0.0015);
-        sticker.set_font_size(64);
-        sticker.set_outline_size(14);
-        sticker.set_width(700.0);
+        // One line on the board above the picture of a truck, else up to three.
+        let truck = fit.gate != [0.0; 2];
+        sticker.set_pixel_size(if truck { 0.0013 } else { 0.0015 });
+        sticker.set_font_size(if truck { 92 } else { 72 });
+        sticker.set_outline_size(if truck { 20 } else { 14 });
+        if truck {
+            // The colours of the titles in `tailgates.py`.
+            sticker.set_modulate(Color::from_rgb(0.98, 0.80, 0.25));
+            sticker.set_outline_modulate(Color::from_rgb(0.55, 0.05, 0.03));
+        }
+        sticker.set_width(if truck { 1420.0 } else { 700.0 });
         sticker.set("vertical_alignment", &2.to_variant());
         sticker.set("autowrap_mode", &2.to_variant());
         sticker.set("shaded", &true.to_variant());
@@ -668,10 +724,17 @@ impl CarModel {
             coats,
             rims,
             extras,
+            pipes: (!fit.seats.stock.is_empty()).then(|| {
+                let own = outside.get_mesh().expect("car parts have a mesh");
+                let bare = without(&own, |p| is_stock_pipe(p, fit));
+                [own, bare.upcast()]
+            }),
+            outside,
             roof_lamps,
             roof_beam,
             key,
             sticker,
+            plate,
             strips,
             strip_paint,
             under_lights,
@@ -697,6 +760,11 @@ impl CarModel {
         }
     }
 
+    pub fn set_plate(&mut self, number: &str) {
+        self.plate
+            .set_shader_parameter("print", &plate::picture(number).to_variant());
+    }
+
     pub fn set_look(&mut self, look: &Look) {
         self.look = *look;
         for m in &mut self.coats {
@@ -706,11 +774,26 @@ impl CarModel {
         for (slot, option, node) in &mut self.extras {
             node.set_visible(look.get(*slot) == *option);
         }
+        if let Some(own) = &self.pipes {
+            let mesh = &own[usize::from(look.get(Slot::Pipes) != 0)];
+            self.outside.set_mesh(mesh);
+        }
         let words = match look.get(Slot::Sticker) {
             0 => "",
             _ => look.option(Slot::Sticker),
         };
-        self.sticker.set_text(words);
+        // Racing teams in slanted capitals, wisdom of the road by brush.
+        let racing = RACING.contains(&words);
+        let font = if racing { "RacingSansOne" } else { "Lobster" };
+        self.sticker.set(
+            "font",
+            &load::<Font>(&format!("res://assets/fonts/{font}-Regular.ttf")).to_variant(),
+        );
+        if racing {
+            self.sticker.set_text(words);
+        } else {
+            self.sticker.set_text(&capitals_only_first(words));
+        }
         for strip in &mut self.strips {
             strip.set_visible(look.get(Slot::Glow) > 0);
         }

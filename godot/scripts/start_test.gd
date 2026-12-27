@@ -31,6 +31,8 @@ func _ready() -> void:
 	_check("the last place is ready to go", _focus() == StartChoice.words("Kaki tanjakan"), _focus())
 	await _tap(KEY_ENTER)
 	await _drives("Sitinjau")
+	await _seconds(2.0)
+	_check("the city has its name on the screen", _world().hud().get("area") == "PADANG", _world().hud().get("area"))
 
 	await _choose("Menu awal")
 	await _seconds(1.0)
@@ -51,6 +53,9 @@ func _ready() -> void:
 	await _drives("Bakauheni")
 	var place: Vector2 = Vector2(_world().hud().latitude, _world().hud().longitude)
 	_check("in the city that was chosen", place.distance_to(Vector2(-5.4290, 105.2620)) < 0.03, place)
+
+	await _seconds(2.0)
+	_check("and so has this one", _world().hud().get("area") == "BANDAR LAMPUNG", _world().hud().get("area"))
 
 	await _journey()
 

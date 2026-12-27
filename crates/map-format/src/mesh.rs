@@ -23,20 +23,20 @@ const FAR_SKIRT_DEPTH: f32 = 60.0;
 #[derive(Clone, Copy)]
 struct Paint {
     color: [f32; 3],
-    blend: [f32; 5],
+    blend: [f32; 6],
 }
 
 const VERGE: Paint = Paint {
     color: [0.47, 0.42, 0.31],
-    blend: [0.0, 0.0, 0.0, 0.0, 1.0],
+    blend: [0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
 };
 const ROAD_VERGE: Paint = Paint {
     color: VERGE.color,
-    blend: [0.0; 5],
+    blend: [0.0; 6],
 };
 const CONCRETE: Paint = Paint {
     color: [0.60, 0.59, 0.56],
-    blend: [0.0, 1.0, 0.0, 0.0, 0.0],
+    blend: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
 };
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -52,7 +52,7 @@ pub struct MeshData {
     /// Terrain: metres east and north in the chunk. Road: metres right of the
     /// centre line and metres along the road.
     pub uvs: Vec<[f32; 2]>,
-    /// Terrain: weight of bare earth, unused. Road: half pavement width, and
+    /// Terrain: weight of bare earth, and of paving. Road: half pavement width, and
     /// 1.0 inside a junction, where no lines are drawn.
     pub uv2s: Vec<[f32; 2]>,
     /// Road only: metres past the nearest stop line in driving direction, 1.0
@@ -74,7 +74,7 @@ impl MeshData {
     fn push(&mut self, p: Vec3, n: Vec3, paint: Paint, uv: [f32; 2], uv2: [f32; 2]) -> u32 {
         self.positions.push(p);
         self.normals.push(n);
-        let [a, b, c, d, _] = paint.blend;
+        let [a, b, c, d, ..] = paint.blend;
         self.colors.push(paint.color);
         self.blend.push([a, b, c, d]);
         self.uvs.push(uv);
@@ -133,7 +133,7 @@ impl MeshData {
 
 fn land_paint(class: u8) -> Paint {
     let paint = |color, weight: usize| {
-        let mut blend = [0.0; 5];
+        let mut blend = [0.0; 6];
         if let Some(w) = blend.get_mut(weight) {
             *w = 1.0;
         }
@@ -146,6 +146,12 @@ fn land_paint(class: u8) -> Paint {
         land::FOREST => paint([0.25, 0.36, 0.19], 1),
         land::FARMLAND => paint([0.50, 0.55, 0.30], 0),
         land::ROCK => paint([0.40, 0.37, 0.32], 3),
+        land::PAVED => paint([0.52, 0.51, 0.48], 5),
+        // Water has no weight of its own: it is the opposite of pavement.
+        land::WATER => Paint {
+            color: [0.20, 0.24, 0.17],
+            blend: [0.0, 0.0, 0.0, 0.0, 0.0, -1.0],
+        },
         _ => VERGE,
     }
 }
@@ -166,7 +172,7 @@ pub fn terrain_mesh(tile: &TerrainTile) -> MeshData {
             normal,
             paint,
             [e as f32, n as f32],
-            [paint.blend[4], 0.0],
+            [paint.blend[4], paint.blend[5]],
         )
     };
     let unit = UNIT as f32;
@@ -302,15 +308,15 @@ fn surface_paint(surface: RoadSurface, lines: f32) -> Paint {
     match surface {
         RoadSurface::Asphalt => Paint {
             color: [0.33, 0.33, 0.33],
-            blend: [1.0, 0.0, 0.0, lines, 0.0],
+            blend: [1.0, 0.0, 0.0, lines, 0.0, 0.0],
         },
         RoadSurface::Concrete => Paint {
             color: [0.45, 0.45, 0.43],
-            blend: [0.0, 1.0, 0.0, lines, 0.0],
+            blend: [0.0, 1.0, 0.0, lines, 0.0, 0.0],
         },
         RoadSurface::Gravel => Paint {
             color: [0.42, 0.38, 0.31],
-            blend: [0.0, 0.0, 1.0, 0.0, 0.0],
+            blend: [0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
         },
         RoadSurface::Dirt => ROAD_VERGE,
     }
@@ -321,7 +327,7 @@ fn surface_paint(surface: RoadSurface, lines: f32) -> Paint {
 fn shoulder_paint(outer: bool) -> Paint {
     let alpha = if outer { 0.5 } else { 1.0 };
     Paint {
-        blend: [0.0, 0.0, 0.0, alpha, 0.0],
+        blend: [0.0, 0.0, 0.0, alpha, 0.0, 0.0],
         ..ROAD_VERGE
     }
 }
@@ -389,6 +395,28 @@ fn section(s: &Station) -> Section {
         points: all.map(|(lateral, rise, _)| at(lateral, rise)),
         lateral: all.map(|p| p.0),
         margins: all.map(|p| p.2),
+    }
+}
+
+/// Weight of gravel that tells the shader of a shoulder that it is paved.
+const PAVED_SHOULDER: f32 = 0.25;
+
+/// In a city the shoulders of `road` are paved like the ground beside them.
+pub fn pave_shoulders(road: &mut MeshData, ground: &TerrainTile) {
+    for (p, blend) in road.positions.iter().zip(&mut road.blend) {
+        let [asphalt, concrete, _, depth] = *blend;
+        if asphalt > 0.0 || concrete > 0.0 || depth < 0.4 {
+            continue;
+        }
+        let cell = |v: f32| {
+            (f64::from(v) / BASE_SPACING)
+                .round()
+                .clamp(0.0, BASE_CELLS as f64)
+        };
+        let (x, y) = (cell(p.x) as usize, cell(-p.z) as usize);
+        if ground.classes[y * BASE_VERTS + x] == land::PAVED {
+            blend[2] = PAVED_SHOULDER;
+        }
     }
 }
 
@@ -709,7 +737,7 @@ pub fn far_tile_mesh(far: &FarBlock, x: usize, y: usize) -> MeshData {
             normal.normalize(),
             paint,
             [e, n],
-            [paint.blend[4], 0.0],
+            [paint.blend[4], paint.blend[5]],
         )
     };
     let mut top = [[0; N + 1]; N + 1];

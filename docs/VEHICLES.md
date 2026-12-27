@@ -160,8 +160,8 @@ Sumber:
 ## Yang belum
 
 1. **Bus dan truk.** Roda belakang ganda dihitung sebagai satu roda, dua sumbu belakang Daitetsu dihitung sebagai satu, muatan tidak bergeser dan beratnya tetap, dan rem angin belum dibedakan dari rem biasa.
-2. **Raizan dan mobil lain** belum punya penumpang atau sopir yang terlihat. Motor punya pengendara.
-3. **Kabin.** Bentuknya karangan dan tidak meniru mobil tertentu. Tombol dan layar tengah tidak bisa dipakai, dan tuas gigi dan pedal tidak bergerak, hanya setir.
+2. **Penumpang** belum ada. Mobil pemain punya sopir (D102) dan motor punya pengendara; kendaraan lain di jalan belum punya sopir.
+3. **Kabin.** Bentuknya karangan dan tidak meniru mobil tertentu. Tombol dan layar tengah tidak bisa dipakai, dan pedal tidak bergerak. Setir dan tuas gigi bergerak (D102).
 4. **Kaca spion** menampilkan pantulan langit dan lingkungan, bukan pemandangan di belakang.
 5. **Collision** berupa satu kotak per kendaraan. Bagian tambahan dari garasi tidak ikut.
 6. Rasa menyetir setiap kendaraan perlu dicek manusia.

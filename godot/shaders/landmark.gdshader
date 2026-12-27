@@ -1,6 +1,7 @@
 // Landmarks, seen near and from kilometres away. UV2.x = layer, and behind it
 // how much light of the floodlights arrives; UV2.y = kind of surface as in
-// building.gdshader: 1 painted metal, 4 floor tiles, 12 lamp, 16 window glass.
+// building.gdshader: 1 painted metal, 4 floor tiles, 12 lamp, 16 window glass;
+// 2 is a pond.
 shader_type spatial;
 
 #include "surface.gdshaderinc"
@@ -43,6 +44,11 @@ void fragment() {
 		vec2 line = smoothstep(vec2(0.0), pixel, abs(fract(cell + 0.5) - 0.5) - 0.012);
 		float shade = fract(sin(dot(floor(cell), vec2(12.99, 78.23))) * 43758.5);
 		albedo *= (0.88 + 0.14 * shade) * mix(0.6, 1.0, line.x * line.y);
+	}
+	if (kind == 2) {
+		albedo = COLOR.rgb * COLOR.rgb;
+		roughness = 0.07;
+		specular = 0.5;
 	}
 	AO = COLOR.a;
 	albedo *= mix(vec3(1.12, 1.0, 0.84), vec3(1.0), COLOR.a);

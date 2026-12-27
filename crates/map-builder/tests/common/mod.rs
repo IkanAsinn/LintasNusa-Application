@@ -1,6 +1,7 @@
 //! Both sample regions, built once per test program.
 #![allow(dead_code)]
 
+pub mod city;
 pub mod port;
 
 use geo::ChunkId;
@@ -101,6 +102,16 @@ pub fn both() -> [&'static Region; 2] {
 }
 
 impl Region {
+    pub fn new(manifest: RegionManifest, atlas: Atlas, chunks: BTreeMap<ChunkId, Chunk>) -> Self {
+        Self {
+            manifest,
+            atlas,
+            chunks,
+            around: BTreeMap::new(),
+            built: None,
+        }
+    }
+
     pub fn built(&self) -> &Built {
         self.built.as_ref().expect("a region built by this program")
     }
@@ -458,15 +469,20 @@ pub fn check_lane_walls(r: &Region) {
     const HALF_CAR: f64 = 0.9;
     const CELL: f64 = 8.0;
     let cell = |p: DVec3| ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64);
-    let mut cells: HashMap<(i64, i64), Vec<[DVec3; 3]>> = HashMap::new();
+    type Wall = (&'static str, [DVec3; 3]);
+    let mut cells: HashMap<(i64, i64), Vec<Wall>> = HashMap::new();
     let mut walls = 0;
     for (id, chunk) in r.all() {
-        let sides = chunk.roads.iter().map(bridge_sides_mesh);
-        let rails = sides.chain([rail_walls(&chunk.rails)]);
-        let roads = chunk.roads.iter().map(road_mesh);
-        let roads = roads.chain(chunk.junctions.iter().map(junction_mesh));
+        let sides = chunk
+            .roads
+            .iter()
+            .map(|r| ("railing", bridge_sides_mesh(r)));
+        let rails = sides.chain([("guard rail", rail_walls(&chunk.rails))]);
+        let roads = chunk.roads.iter().map(|r| ("step", road_mesh(r)));
+        let patches = chunk.junctions.iter();
+        let roads = roads.chain(patches.map(|j| ("junction step", junction_mesh(j))));
         let meshes = rails.map(|m| (m, false)).chain(roads.map(|m| (m, true)));
-        for (mesh, only_upright) in meshes {
+        for ((kind, mesh), only_upright) in meshes {
             for t in mesh.triangles() {
                 let n = (t[1] - t[0]).cross(t[2] - t[0]);
                 if only_upright && n.y.abs() > 0.2 * n.length() {
@@ -480,7 +496,7 @@ pub fn check_lane_walls(r: &Region) {
                 let high = cell(t[0].max(t[1]).max(t[2]));
                 for x in low.0..=high.0 {
                     for y in low.1..=high.1 {
-                        cells.entry((x, y)).or_default().push(t);
+                        cells.entry((x, y)).or_default().push((kind, t));
                     }
                 }
                 walls += 1;
@@ -512,16 +528,23 @@ pub fn check_lane_walls(r: &Region) {
                 let touches = |a: DVec3, b: DVec3| {
                     let near = [a, b].map(cell);
                     let mut near = near.iter().filter_map(|c| cells.get(c)).flatten();
-                    near.any(|t| crosses(a, b, t))
+                    near.find(|(_, t)| crosses(a, b, t)).map(|(kind, _)| *kind)
                 };
                 let [left, right] = [-right, right];
-                if touches(w[0], w[1]) {
-                    hit.push((1.0, w[0].truncate()));
-                } else if touches(w[0] + left, w[1] + left)
-                    || touches(w[0] + right, w[1] + right)
-                    || touches(w[0] + left, w[0] + right)
-                {
-                    hit.push((HALF_CAR, w[0].truncate()));
+                let middle = touches(w[0], w[1]).map(|kind| (1.0, kind));
+                let side = || {
+                    touches(w[0] + left, w[1] + left)
+                        .or_else(|| touches(w[0] + right, w[1] + right))
+                        .or_else(|| touches(w[0] + left, w[0] + right))
+                        .map(|kind| (HALF_CAR, kind))
+                };
+                if let Some((size, kind)) = middle.or_else(side) {
+                    let p = w[0];
+                    println!(
+                        "{kind} across a lane at {:.1},{:.1}, {:.1} m up",
+                        p.x, p.y, p.z
+                    );
+                    hit.push((size, p.truncate()));
                 }
             }
         }
@@ -636,6 +659,10 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
         FenceWall | FenceWood => [6.2, 0.2, 0.3],
         Bench => [1.7, 0.4, 0.4],
         Banner => [0.9, 0.3, 0.3],
+        // Their size is that of the whole building.
+        TowerGlass | TowerOffice | TowerFlats | TowerHotel => [0.5; 3],
+        // Those on a bridge stand on its railing.
+        LampPost => [0.05; 3],
         // The pole; the arm hangs over the road on purpose.
         StreetLamp => [0.2, 0.2, 0.2],
         Paving => {
@@ -685,10 +712,15 @@ pub fn check_village(r: &Region) -> usize {
             let ahead = DVec2::new(turn.sin(), turn.cos());
             let right = DVec2::new(ahead.y, -ahead.x);
             let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
+            let tower = o.kind.is_tower();
+            // A tower is in the way of roads above it as well.
+            let top = if tower { f64::INFINITY } else { LEVEL };
+            let reach = 60.0 + if tower { half.hypot(back) } else { 0.0 };
             let near: Vec<_> = around
                 .filter_map(|id| roads.get(&id))
                 .flatten()
-                .filter(|r| r.0.distance(at) < 60.0 && (r.3 - foot.up).abs() < LEVEL)
+                .filter(|r| r.0.distance(at) < reach)
+                .filter(|r| (-LEVEL..top).contains(&(r.3 - foot.up)))
                 .collect();
             let mut gap = f64::INFINITY;
             for i in 0..=8 {
@@ -704,8 +736,10 @@ pub fn check_village(r: &Region) -> usize {
                 }
             }
             closest = closest.min(gap);
-            if gap < 0.0 {
-                on_road.push((-gap, at));
+            // Room for people on foot.
+            let least = if tower { 2.8 } else { 0.0 };
+            if gap < least {
+                on_road.push((least - gap, at));
             }
         }
     }

@@ -491,7 +491,9 @@ pub struct Along<'a> {
 
 /// Outlines of land and water are often larger than the strip along a road.
 fn is_land(tags: &Tags) -> bool {
-    tags.contains_key("natural") || tags.contains_key("landuse")
+    ["natural", "landuse", "leisure"]
+        .iter()
+        .any(|key| tags.contains_key(key))
 }
 
 /// Size of a square of the strip along the roads, in degrees.

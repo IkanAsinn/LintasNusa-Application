@@ -1478,7 +1478,7 @@ impl SteepLink {
 /// are longer, and the link would be a cliff with its foot in the lanes of the
 /// street. Both roads go on past it, so only a way to change over is lost.
 pub fn steep_links(net: &Network, roads: &[Road]) -> Vec<SteepLink> {
-    const STEEPEST: f64 = 0.25;
+    const STEEPEST: f64 = 0.18;
     /// For those that run beside the lower road first: their side stands in its
     /// lanes much earlier.
     const STEEPEST_BESIDE: f64 = 0.15;
@@ -1639,7 +1639,40 @@ fn solve_heights(
             heights[road.from_end(end, k)] = *h;
         }
     }
+    raise_decks(&mut heights, road, attrs);
     (heights, profile.grade_excess)
+}
+
+/// Long bridges rise to their high middle with an even curve on both sides.
+fn raise_decks(heights: &mut [f64], road: &Road, attrs: &[WayAttrs]) {
+    const GRADE: f64 = 0.03;
+    let mut start = 0;
+    while start < road.intervals.len() {
+        let deck_of = |i: usize| Some(&attrs[road.intervals[i].0]).filter(|a| a.bridge)?.deck;
+        let same = |i: &usize| deck_of(*i) == deck_of(start);
+        let end = (start..road.intervals.len()).take_while(same).count() + start;
+        if let Some(deck) = deck_of(start) {
+            let away = |i: usize| road.stations[i].pos.distance_squared(deck.at);
+            let middle = (start..=end).min_by(|a, b| away(*a).total_cmp(&away(*b)));
+            let middle = middle.expect("a way has stations");
+            let along = |i: usize| road.stations[i].along;
+            let rise = deck.up - heights[middle];
+            for side in [start, end] {
+                let room = (along(side) - along(middle)).abs() - deck.level / 2.0;
+                let slope = (1.5 * rise.abs() / GRADE).min(room).max(1.0);
+                for i in side.min(middle)..=side.max(middle) {
+                    if i == middle && side == end {
+                        continue;
+                    }
+                    let out = (along(i) - along(middle)).abs() - deck.level / 2.0;
+                    let t = (out / slope).clamp(0.0, 1.0);
+                    let high = 1.0 - t * t * (3.0 - 2.0 * t);
+                    heights[i] += (deck.up - heights[i]) * high;
+                }
+            }
+        }
+        start = end;
+    }
 }
 
 /// Cuttings go straight through where there is a hill. In flat country they are
@@ -1925,6 +1958,48 @@ mod tests {
         let (roads, _) = build_roads(&net, &field, &[]);
         let longest = |a: &Road, b: &Road| a.length().total_cmp(&b.length());
         roads.into_iter().max_by(longest).unwrap().stations
+    }
+
+    #[test]
+    fn a_long_bridge_rises_to_its_high_middle() {
+        let projection = Island::Java.projection();
+        let mut osm = OsmData::default();
+        for (id, x) in [(1, -3000.0), (2, -2500.0), (3, 2500.0), (4, 3000.0)] {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, 0.0)));
+        }
+        for (id, bridge) in [(1, "no"), (2, "yes"), (3, "no")] {
+            let tags = [("highway", "trunk"), ("bridge", bridge)];
+            osm.ways.push(Way {
+                id,
+                nodes: vec![id, id + 1],
+                tags: tags.map(|(k, v)| (k.to_string(), v.to_string())).into(),
+            });
+        }
+        let defaults = RoadDefaults::load(None).unwrap();
+        let mut overrides = Overrides::default();
+        let deck = crate::config::Deck {
+            at: projection.inverse(DVec2::new(0.0, 15.0)),
+            up_m: 37.0,
+            level_m: 400.0,
+        };
+        let fix = crate::config::WayOverride {
+            deck: Some(deck),
+            ..Default::default()
+        };
+        overrides.ways.insert("2".into(), fix);
+        let all = Selection::default();
+        let net = build_network(&osm, &projection, &defaults, &overrides, &all).unwrap();
+        let far = DVec2::splat(4000.0);
+        let field = HeightField::from_fn(-far, far, 0, |_| Some(5.0));
+        let (roads, _) = build_roads(&net, &field, &[]);
+        assert_eq!(roads.len(), 1);
+        for w in roads[0].stations.windows(2) {
+            let (x, up) = (w[0].pos.x.abs(), w[0].up);
+            assert!(x > 190.0 || (up - 37.0).abs() < 0.01, "{up} at {x}");
+            assert!(x < 2500.0 || (up - 5.0).abs() < 0.6, "{up} at {x}");
+            let grade = (w[1].up - up).abs() / (w[1].along - w[0].along);
+            assert!(grade < 0.031, "{grade} at {x}");
+        }
     }
 
     #[test]

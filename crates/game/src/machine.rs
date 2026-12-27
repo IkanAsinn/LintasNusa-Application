@@ -42,6 +42,11 @@ impl Params {
         format!("{name} (real life: {})", real.join(", "))
     }
 
+    /// How many there are forward.
+    pub fn gears(&self) -> usize {
+        of!(self, gearbox).forward.len()
+    }
+
     pub fn air_horns(&self) -> bool {
         matches!(self, Self::Car(p) if p.air_horns)
     }

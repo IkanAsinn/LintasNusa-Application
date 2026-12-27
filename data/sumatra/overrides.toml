@@ -52,3 +52,13 @@ note = "Dari jalan masuk pelabuhan ke pelataran Dermaga 6"
 [ways."829062791"]
 leave_out = true
 note = "Dari Jalan Lintas Timur ke Jalan Gubernur Bastari, Palembang"
+
+# Jembatan Ampera: dek 11,5 m di atas air (Balai Keamanan Jembatan PUPR), air di sini
+# 0,6 m di atas laut. Tanpa ini garis lurus antara tepinya hanya 7 m.
+[ways."43106892"]
+deck = { at = { lat = -2.991694, lon = 104.763501 }, up_m = 12.0, level_m = 110.0 }
+note = "Bagian tengah setinggi aslinya"
+
+[ways."43106894"]
+deck = { at = { lat = -2.991694, lon = 104.763501 }, up_m = 12.0, level_m = 110.0 }
+note = "Bagian tengah setinggi aslinya"

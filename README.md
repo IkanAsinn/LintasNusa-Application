@@ -200,15 +200,19 @@ Jalan kaki:
 | N | D-pad atas | D-pad atas | Peta besar |
 | P | Y | △ | Mode foto |
 
-Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 mengganti kualitas grafis (di stik: D-pad bawah saat jalan kaki), F5 menyalakan atau mematikan blur gerak, F1 atau Start menampilkan bantuan.
+Di mana saja: V atau D-pad kiri mengganti cuaca, T atau D-pad kanan memajukan satu jam, F4 mengganti kualitas grafis (di stik: D-pad bawah saat jalan kaki), F5 menyalakan atau mematikan blur gerak, F6 asap knalpot, F1 atau Start menampilkan bantuan.
 
 **Blur gerak.** Jalan, pinggir jalan, roda, dan kendaraan lain mengabur sesuai gerakannya saat mobil melaju atau kamera digerakkan. Mobil sendiri tetap tajam. Nyala dari awal, dimatikan dengan F5 atau lewat menu mobil, dan pilihannya tersimpan.
+
+**Asap knalpot.** Truk, bus, dan mobil diesel berasap hitam saat mulai jalan, saat gas diinjak dalam, dan di tanjakan, juga kendaraan lain di dekat pemain. Mobil bensin tidak. Nyala dari awal, dimatikan dengan F6 atau lewat menu mobil, dan pilihannya tersimpan.
 
 **Bahasa.** Indonesia dan Inggris. Gantinya di menu awal atau menu mobil, dan pilihannya tersimpan.
 
 SPBU contoh ada sekitar 200 m di depan titik mulai, di sisi kiri. Tiap mobil hanya menerima bahan bakarnya sendiri: solar, atau bensin 92 (real life: Pertamax). Raizan, Emperion, Hakobi, bus Tenryu Liner, dan ketiga truk memakai solar, sisanya bensin.
 
 **Garasi.** Baris pertama mengganti kendaraan: Raizan, Kazeno, Emperion, Akari 7, Akatsuki RS, Ryusei GT, Yamaneko Trail, Tanuki 1500, minibus Hakobi, bus Tenryu Liner, truk Goriki 6, Goriki 16, dan Daitetsu 26, dan motor Suzume 125, Raiko 250RR, Ryujin 1000RR. Sebelum jalan, game bertanya apakah mau memilih dulu. Atas dan bawah memilih baris, kiri dan kanan mengganti isinya, mouse atau stik kanan memutar kamera. Ada sepuluh paket jadi, dari "Touge malam" yang rapi sampai "Norak maksimal", dan 15 bagian yang bisa diatur sendiri. Truk punya satu lagi: lukisan di belakang bak, dari kucing bos sampai astronot yang mudik. Ceper benar-benar menurunkan mobil dan mengeraskan suspensi, roda yang miring berlebihan mengurangi cengkeraman. Pilihan tersimpan untuk permainan berikutnya.
+
+**Sopir.** Baris kedua garasi memilih siapa yang menyetir mobil, truk, dan bus: abang berkaus biru, pemuda berkaus merah, mbak berkuncir, kakek berbatik, atau sopir truk. Kamera mendekat ke jendelanya. Motor punya pengendara sendiri.
 
 **Klakson.** Bus memakai telolet, dan garasi punya enam polanya untuk kendaraan apa pun. Untuk memakai suaramu sendiri, pilih "Klakson sendiri" di garasi lalu tekan Enter: folder data game terbuka. Taruh di sana file bernama `klakson.mp3`, `klakson.ogg`, atau `klakson.wav`, paling lama 30 detik. Tekan klakson sekali untuk memutar, sekali lagi untuk berhenti. File itu hanya ada di komputermu.
 

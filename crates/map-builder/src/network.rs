@@ -12,6 +12,14 @@ use glam::DVec2;
 use map_format::{RoadClass, RoadSurface, estimated};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// [`crate::config::Deck`] on the plane of the island.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HighDeck {
+    pub at: DVec2,
+    pub up: f64,
+    pub level: f64,
+}
+
 /// Attributes of one OSM way after filling in defaults and overrides.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WayAttrs {
@@ -27,6 +35,7 @@ pub struct WayAttrs {
     pub paved: [f64; 2],
     pub speed_kmh: u8,
     pub max_grade: f64,
+    pub deck: Option<HighDeck>,
     pub max_shift: f64,
     pub curve_smoothing: f64,
     pub profile_smoothing: f64,
@@ -122,6 +131,8 @@ pub struct Crossing {
 #[derive(Clone, Debug, Default)]
 pub struct Selection {
     pub classes: Option<Vec<RoadClass>>,
+    /// Ways to build whatever their class.
+    pub also: BTreeSet<i64>,
     /// South-west and north-east corner; roads are cut off there.
     pub area: Option<[DVec2; 2]>,
     /// Neighbouring nodes, the smaller one first, that nothing connects.
@@ -396,6 +407,7 @@ pub fn way_attrs(way: &Way, defaults: &RoadDefaults, overrides: &Overrides) -> O
             .unwrap_or(base.profile_smoothing_m),
         bridge,
         tunnel,
+        deck: None,
         cutting: false,
         oneway,
         roundabout: way.tag("junction") == Some("roundabout"),
@@ -433,18 +445,22 @@ pub fn build_network(
         {
             return Err(format!("override for way {id}: unknown class '{class}'"));
         }
-        if !osm.ways.iter().any(|w| w.id.to_string() == *id) {
-            return Err(format!(
-                "override for way {id}, which is not in the OSM data"
-            ));
-        }
+    }
+    let known: BTreeSet<String> = osm.ways.iter().map(|w| w.id.to_string()).collect();
+    let missing = overrides.ways.keys().filter(|id| !known.contains(*id));
+    let missing: Vec<&str> = missing.map(String::as_str).collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "override for way {}, which is not in the OSM data",
+            missing.join(", ")
+        ));
     }
     let mut net = Network::default();
     let mut places: BTreeMap<i64, DVec2> = BTreeMap::new();
     let mut ways = Vec::new();
     let mut closed = Vec::new();
     for way in &osm.ways {
-        let Some(attrs) = way_attrs(way, defaults, overrides) else {
+        let Some(mut attrs) = way_attrs(way, defaults, overrides) else {
             continue;
         };
         // Whoever gives a way a class, or draws one, wants to see it.
@@ -452,7 +468,14 @@ pub fn build_network(
         if fix.is_some_and(|f| f.leave_out) {
             continue;
         }
-        let named = way.id < 0 || fix.is_some_and(|f| f.class.is_some());
+        attrs.deck = fix.and_then(|f| f.deck).map(|d| HighDeck {
+            at: projection.forward(d.at),
+            up: d.up_m,
+            level: d.level_m,
+        });
+        let named = way.id < 0
+            || selection.also.contains(&way.id)
+            || fix.is_some_and(|f| f.class.is_some());
         let wanted = |classes: &Vec<RoadClass>| named || classes.contains(&attrs.class);
         if !selection.classes.as_ref().is_none_or(wanted) {
             continue;

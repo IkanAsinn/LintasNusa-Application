@@ -9,6 +9,7 @@ data/build/<region>/
 ├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk, pelabuhan, tengara
 ├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah, pelabuhan
 ├── far.lnf            # medan jauh untuk seluruh region
+├── skyline.lns        # semua gedung tinggi, hanya ada kalau region punya gedung tinggi
 ├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
 └── chunks/<pulau>_<x>_<y>.lnc
 ```
@@ -69,13 +70,13 @@ Di `atlas.toml` pelabuhan adalah tempat berjenis `port`, di tengah pelataran.
 
 | Kolom | Isi |
 |---|---|
-| `kind` | Model. Baru ada `siger_tower` |
+| `kind` | Model: `siger_tower`, `national_monument`, `airman_statue`, `jakarta_stadium`, `al_jabbar`, `gedung_sate`, `monumen_jogja`, `prambanan`, `al_akbar`, `suramadu_bridge`, `ampera_bridge`, `clock_tower`, `baiturrahman` |
 | `name` | Nama |
 | `east`, `north` | Tengah bangunan, meter di bidang pulau |
 | `up` | Tinggi pelatarannya di atas laut |
 | `heading_deg` | Arah sisi depannya, searah jarum jam dari utara bidang pulau |
 
-Pembangun map sudah meratakan tanah di bawah pelataran, 0,12 m di bawahnya.
+Pembangun map sudah meratakan tanah di bawah pelataran, 0,12 m di bawahnya. Jembatan tidak punya pelataran: modelnya mengelilingi jalan di peta, dan `up` adalah tinggi jalannya.
 
 ## Pembungkus file
 
@@ -104,7 +105,7 @@ Isi chunk adalah deretan bagian: tag 4 byte, panjang `u32`, lalu data. Tag yang 
 |---|---|
 | 65 x 65 tinggi | Selisih antar-titik sebagai varint zigzag, baris dari selatan ke utara |
 | 65 x 65 normal | 2 x i8: komponen timur dan utara, dikali 127 |
-| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan |
+| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan, 7 beton atau paving di kota, 8 sungai, danau, atau tambak (digambar di atas tanah, tetap padat) |
 | Mask 66 x 66 bit | Sel 8 m mana yang dirinci, termasuk cincin satu sel di luar chunk |
 | Daftar petak rinci | Sel (2 x u8), 5 x 5 tinggi, 5 x 5 normal. Jarak titik 2 m |
 
@@ -177,10 +178,14 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 21, 22, 23, 24 | bangunan SPBU, musholla, musholla bergonjong (surau), toilet umum |
 | 25 | aula, gudang, atau pasar |
 | 26 sampai 32 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
+| 33, 34, 35, 36 | gedung tinggi: kaca, kantor beton, rumah susun, hotel |
+| 37 | tiang lampu jalan besar |
 
-Untuk nomor 0, 1, dan 17 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
+Untuk nomor 0, 1, 17, dan 33 sampai 36 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
 
-Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah membacanya.
+Untuk gedung tinggi, tinggi itu termasuk fondasi 5 m di bawah tanah.
+
+Jenis baru cukup menambah nomor di akhir. Versi format naik kalau pembaca lama akan salah membacanya. Game yang lebih lama menolak chunk dengan nomor yang tidak dikenalnya, jadi peta baru butuh game yang sama barunya. Peta lama tetap terbuka di game baru.
 
 ### `RAIL`: pagar pengaman
 
@@ -213,6 +218,12 @@ Kaki tiang awal dan kaki tiang akhir, masing-masing 3 x i32, lalu arah kedua tia
 ## Medan jauh (`far.lnf`)
 
 Isi: jumlah chunk u16 x u16, grid tinggi berjarak 64 m (varint seperti di atas), lalu grid kelas lahan. Game menggambar medan jauh sebuah chunk selama chunk rincinya belum tampil, digabung per 8 x 8 chunk. Tepi petak punya dinding ke bawah supaya sambungannya tidak bolong.
+
+## Gedung tinggi (`skyline.lns`)
+
+Kepala filenya sama dengan chunk, dengan tanda `LNSK`. Isinya jumlah gedung, lalu per gedung nomor chunk (2 x i32) dan objeknya, persis seperti di `OBJS` chunk itu. Game menggambar gedung dari file ini, karena terlihat jauh di luar chunk yang dimuat. Tumbukan dan jarak ke rumput memakai objek di chunk.
+
+`region.toml` menyebut file ini di kolom `skyline`. Kolom itu boleh tidak ada, jadi peta lama tetap terbuka.
 
 ## Determinisme
 

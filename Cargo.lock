@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "game"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "geo",
  "glam 0.34.4",
@@ -85,7 +85,7 @@ checksum = "a3763f374bb52743d5786f0da05fe73702bd0d324ca19a9ff1100e4f754038b0"
 
 [[package]]
 name = "geo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glam 0.34.4",
  "libm",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "map-builder"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "geo",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "map-format"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "geo",
@@ -489,7 +489,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "traffic-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "geo",
  "glam 0.34.4",
@@ -507,7 +507,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "vehicle-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glam 0.34.4",
  "serde",

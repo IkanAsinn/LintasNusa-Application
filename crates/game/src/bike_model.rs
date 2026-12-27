@@ -134,6 +134,7 @@ pub struct BikeModel {
     beam: Gd<SpotLight3D>,
     pub coats: Vec<Gd<ShaderMaterial>>,
     pub rims: Gd<ShaderMaterial>,
+    plate: Gd<ShaderMaterial>,
     glow: Vec<Gd<OmniLight3D>>,
     ground_shade: Gd<Decal>,
     look: Look,
@@ -218,11 +219,8 @@ impl BikeModel {
             node
         };
         on("Glass", clear.upcast(), fit.lamp_turns);
-        on(
-            "Plates",
-            textured("car_plate", "print", "plate").upcast(),
-            false,
-        );
+        let plate = textured("car_plate", "print", "plate");
+        on("Plates", plate.clone().upcast(), false);
         let (face, speed, rpm) = if max_rpm < 12_000.0 {
             ("dials_moped", 140.0f32, 10_000.0f32)
         } else {
@@ -305,6 +303,7 @@ impl BikeModel {
             rims,
             glow,
             ground_shade,
+            plate,
             look: Look::stock(),
             clock: 0.0,
             steering: Quat::IDENTITY,
@@ -396,6 +395,11 @@ impl BikeModel {
         self.rider.helmet.set_visible(!on);
     }
 
+    pub fn set_plate(&mut self, number: &str) {
+        self.plate
+            .set_shader_parameter("print", &crate::plate::picture(number).to_variant());
+    }
+
     pub fn set_look(&mut self, look: &Look) {
         self.look = *look;
         for (i, m) in self.coats.iter_mut().enumerate() {
@@ -419,7 +423,7 @@ impl BikeModel {
         ));
         // Folded up along the frame while riding.
         self.stand
-            .set_rotation(Vector3::new(-1.35 * (1.0 - self.parked), 0.0, 0.0));
+            .set_rotation(Vector3::new(-1.80 * (1.0 - self.parked), 0.0, 0.0));
         let glow = self.look.get(Slot::Glow);
         for light in &mut self.glow {
             light.set_visible(glow > 0 && night > 0.02);

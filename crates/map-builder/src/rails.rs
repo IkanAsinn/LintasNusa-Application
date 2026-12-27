@@ -202,7 +202,7 @@ impl Rails {
             nearby.around(p).any(|(r, k)| {
                 let n = roads[r].nearest_on(k, p);
                 n.distance < roads[r].half_width(&n) - 0.1
-                    && (roads[r].surface(&n) - up).abs() < ONE_LEVEL
+                    && (-ONE_LEVEL..BELOW_DECK).contains(&(roads[r].surface(&n) - up))
             })
         };
         let edges = mouths.iter().enumerate();
@@ -306,6 +306,8 @@ fn start_of(lane: &Lane) -> DVec2 {
 
 /// Roads further above or below than this do not touch.
 const ONE_LEVEL: f64 = 2.5;
+/// A bridge has to be this far above the edge of a junction for a rail there.
+const BELOW_DECK: f64 = 4.0;
 
 const SIDES: [f64; 2] = [-1.0, 1.0];
 

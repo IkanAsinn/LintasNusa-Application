@@ -329,3 +329,76 @@ note = "Putaran balik di Karangkamulyan"
 [ways."1493908645"]
 leave_out = true
 note = "Potongan buntu di dekat Yogyakarta"
+
+# Di timur Cempaka Putih jalan keluar dan jalan utama tol layang hanya berjarak 9
+# sampai 10 m. Dengan tiga lajur 3,3 m, tepi yang satu menggantung di atas lajur
+# yang lain, dan mobil uji terguling di sana. Lebar 9 m adalah perkiraan.
+[ways."414070804"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan keluarnya"
+
+[ways."449703677"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan utama"
+
+[ways."689810211"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan utama"
+
+# Jalan masuk tol di Jatiasih, Bekasi. Pangkalnya di jalan kota yang tidak ada di
+# peta ini, dan jembatannya menjorok 1,7 m di atas lajur luar tol JORR.
+[ways."166822588"]
+leave_out = true
+note = "Pangkalnya di jalan kota yang tidak ada di peta ini"
+
+[ways."1105547358"]
+leave_out = true
+note = "Gerbang tol dari jalan masuk yang sama"
+
+[ways."1105547359"]
+leave_out = true
+note = "Lanjutan dari gerbang yang sama"
+
+# Dua jembatan berdampingan di atas tol Cijago, Cimanggis, berjarak 18,5 m di OSM.
+# Dengan lebar 22 dan 15 m tepinya saling menindih, dan yang barat 0,5 m lebih
+# tinggi. Kedua lebar ini perkiraan, dengan lajur 3,25 sampai 3,6 m.
+[ways."1227572028"]
+width_m = 18.0
+note = "Perkiraan, supaya muat di samping jembatan sebelahnya"
+
+[ways."566598035"]
+width_m = 13.0
+note = "Perkiraan, supaya muat di samping jembatan sebelahnya"
+
+# Jembatan Suramadu. Di peta ini jembatan adalah garis lurus dari tepi ke tepi, jadi
+# deknya hanya 6,5 m di atas laut. Ruang bebas aslinya 35 m (Wikipedia, Structurae);
+# 37,5 m dengan tebal dek, yang ditebak. Panjang bagian datarnya juga tebakan.
+[ways."34156658"]
+deck = { at = { lat = -7.18548, lon = 112.78024 }, up_m = 37.5, level_m = 300.0 }
+note = "Bentang tengah setinggi aslinya"
+
+[ways."34156659"]
+deck = { at = { lat = -7.18548, lon = 112.78024 }, up_m = 37.5, level_m = 300.0 }
+note = "Bentang tengah setinggi aslinya"
+
+# Jalan yang masuk dari kiri bergabung di sini. Dengan dua lajur, lajurnya berjalan 35 cm
+# di bawah aspal jalan utama dan mobil oleng 20 derajat.
+[ways."761528750"]
+lanes = 3
+width_m = 10.5
+note = "Dua jalan dua lajur bergabung di sini. Lajur ketiganya perkiraan"
+
+# Potongan pendek di mulut jalan cabang dekat Pasar Rebo.
+[ways."13505784"]
+width_m = 5.0
+max_shift_m = 0.0
+note = "Lebar disempitkan supaya mobil tidak oleng 22 derajat"
+
+# Jembatan di Pandeglang dan jalan sesudahnya, yang bertemu dengan belokan.
+[ways."162506112"]
+width_m = 6.0
+note = "Lebar disempitkan supaya mobil tidak oleng 26 derajat"
+
+[ways."297913030"]
+max_shift_m = 0.0
+note = "Supaya sebaris dengan jembatannya"

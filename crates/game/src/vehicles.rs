@@ -2,6 +2,7 @@
 //! `data/vehicles/ID.toml`, and a model with `fit.toml` in `assets/cars/ID`.
 
 use crate::machine::Params;
+use crate::seats::Seats;
 use glam::Vec3;
 use godot::classes::file_access::ModeFlags;
 use godot::classes::{FileAccess, ResourceLoader};
@@ -108,6 +109,7 @@ pub struct Fit {
     pub sticker: Sticker,
     pub tubes: Tubes,
     pub extras: Extras,
+    pub seats: Seats,
 }
 
 /// The windscreen.
@@ -215,7 +217,7 @@ pub fn save_choice(id: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::machine::Machine;
 
@@ -235,7 +237,7 @@ mod tests {
         toml::from_str(&std::fs::read_to_string(file).expect(id)).expect(id)
     }
 
-    fn cars() -> impl Iterator<Item = (&'static str, Params, Fit)> {
+    pub fn cars() -> impl Iterator<Item = (&'static str, Params, Fit)> {
         let cars = VEHICLES.into_iter().filter(|id| !data(id).is_bike());
         cars.map(|id| (id, data(id), place(id)))
     }
