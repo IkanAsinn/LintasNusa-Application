@@ -503,9 +503,21 @@ mod tests {
         ];
         let hotel = read(&hotel).unwrap();
         assert_eq!((hotel.usage, hotel.height), (Usage::Hotel, Some(91.5)));
-        // A house, a building without any number, a minaret and a wrong height.
+        // A house, a minaret, and buildings that nothing is known of.
         assert_eq!(read(&[("building", "yes"), ("building:levels", "4")]), None);
-        assert_eq!(read(&[("building", "office")]), None);
+        assert_eq!(read(&[("building", "yes")]), None);
+        assert_eq!(read(&[("building", "house")]), None);
+        // An office without any number may be tall, unless it says it is low.
+        assert!(!read(&[("building", "office")]).unwrap().is_known());
+        assert_eq!(
+            read(&[("building", "office"), ("building:levels", "2")]),
+            None
+        );
+        // A slip of the keyboard, and a height in feet.
+        assert_eq!(
+            read(&[("building", "office"), ("building:levels", "123")]),
+            None
+        );
         assert_eq!(read(&[("building", "mosque"), ("height", "60")]), None);
         let feet = [
             ("building", "yes"),
