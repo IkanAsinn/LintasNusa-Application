@@ -16,6 +16,7 @@ mod crossing;
 mod custom;
 mod drive_test;
 mod drive_world;
+mod driver;
 mod effects;
 mod far_ground;
 mod ferry;

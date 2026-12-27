@@ -825,3 +825,13 @@ Workflow **Maps** dan **Installer** merilis kalau dijalankan dengan pilihan `rel
 - Dulu rilis dimulai dengan mendorong tag. Sesi cloud yang mengerjakan proyek ini tidak boleh mendorong tag, tetapi boleh menjalankan workflow.
 - Pemicu tag dihapus, supaya hanya ada satu cara merilis. Kalau tidak, menerbitkan draf akan membuat tag dan menjalankan pembuatan installer sekali lagi.
 - Rilis yang sudah ada tidak ditimpa: workflow berhenti dan meminta nomornya dinaikkan.
+
+## D97. Contoh sopir dari MakeHuman, disusun sendiri dari datanya
+
+Sopir contoh di showroom (`--driver`) dibuat oleh `tools/assets/make_people.py` dari data CC0 MakeHuman, dengan resep di `tools/assets/people.toml`. Ini **contoh untuk dinilai**, belum fitur untuk pemain. Orangnya fiktif.
+
+- Skrip membaca berkas data saja. Kode MPFB berlisensi GPL, jadi tidak dijalankan dan tidak disalin.
+- Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan bisa mengikuti setir nanti dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
+- Letak tangan dihitung dari setir di `fit.toml`: jari menekuk sampai menyentuh lingkar setir. Kiri dan kanan sengaja berbeda, karena yang simetris terlihat kaku.
+- Kursi `akari_7` terlalu jauh dari setir untuk orang setinggi 1,71 m. Dengan `--driver`, kursi sopir digeser 16 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). File mobil tidak berubah.
+- Kepala terpisah dari badan, supaya bisa disembunyikan dari pandangan sopir sendiri.
