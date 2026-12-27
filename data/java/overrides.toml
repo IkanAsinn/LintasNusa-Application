@@ -329,3 +329,18 @@ note = "Putaran balik di Karangkamulyan"
 [ways."1493908645"]
 leave_out = true
 note = "Potongan buntu di dekat Yogyakarta"
+
+# Di timur Cempaka Putih jalan keluar dan jalan utama tol layang hanya berjarak 9
+# sampai 10 m. Dengan tiga lajur 3,3 m, tepi yang satu menggantung di atas lajur
+# yang lain, dan mobil uji terguling di sana. Lebar 9 m adalah perkiraan.
+[ways."414070804"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan keluarnya"
+
+[ways."449703677"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan utama"
+
+[ways."689810211"]
+width_m = 9.0
+note = "Perkiraan, supaya muat di samping jalan utama"
