@@ -188,3 +188,9 @@ note = "Perkiraan, supaya muat di samping jalan utama"
 [ways."689810211"]
 width_m = 9.0
 note = "Perkiraan, supaya muat di samping jalan utama"
+
+# Potongan 20 m tempat jalan keluar tol masuk ke jalan utama. Selebar aslinya,
+# lajurnya naik 60 cm dalam 8 m dan mobil oleng 27 derajat.
+[ways."574289501"]
+width_m = 5.5
+note = "Lebar disempitkan di persimpangan dengan jalan keluar tol"

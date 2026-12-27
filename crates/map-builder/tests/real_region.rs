@@ -147,10 +147,10 @@ checks!(
 // On the bare ground of D100 all heights are others: 85 in all, 82 before, with
 // four more walls, three more of lane ground and four bumps less.
 const JAKARTA: [(&str, usize); 6] = [
-    ("clearance", 32),
+    ("clearance", 33),
     ("lane bumps", 13),
     ("lane ground", 9),
-    ("lane walls", 11),
+    ("lane walls", 10),
     ("roadside", 1),
     ("village", 18),
 ];
