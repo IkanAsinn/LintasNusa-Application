@@ -1,0 +1,99 @@
+# The shots of the promo video. `frames` pictures at 24 per second.
+# `blur` makes every picture out of that many frames of the game, over `shutter`
+# of its time, as a real camera does; the game's own blur is off for those.
+# `dark` is a gamma: above 1 is darker. Everything else is for the game and film.gd.
+
+[o_drone]
+size = [1080, 1920]
+frames = 164
+map = "sitinjau"
+args = "--drive-test --start=-0.952,100.504 --hour=7.0 --vehicle=kazeno --look=Pabrikan,Warna_cat=Putih_mutiara --warm=7 --rise=-22:-6:34:112:30:62:46 --shade=220"
+
+[o_ex]
+size = [1080, 1920]
+frames = 108
+blur = 16
+shutter = 0.5
+map = "bakauheni"
+args = "--drive-test --start=-5.8700,105.7500 --other-way --hour=17.45 --vehicle=akatsuki_rs --look=Pabrikan,Warna_cat=Putih_mutiara,Lapisan=Mutiara,Warna_velg=Abu_semen,Knalpot=Racing_ganda,Kaki-kaki=Ceper --traffic=1 --warm=8 --rig=1.20:-0.37:4.45:0.0:0.12:-2:62"
+
+[o_motor]
+size = [1080, 1920]
+frames = 110
+blur = 16
+shutter = 1.0
+dark = 1.45
+map = "merak"
+args = "--drive-test --start=-6.2130,106.8195 --pace=128 --hour=19.2 --vehicle=raiko_250rr --look=Pabrikan,Warna_cat=Hijau_stabilo,Warna_velg=Hitam --traffic=1 --warm=11 --cam=90:0.85:14:90:0.85:14:54:0:2.55"
+
+[o_top]
+size = [1080, 1920]
+frames = 150
+map = "merak"
+args = "--drive-test --start=-6.2197,106.8145 --hour=10.5 --traffic=3 --warm=9 --shade=900 --top=-150:30:760"
+
+[o_naik]
+size = [1080, 960]
+frames = 104
+map = "sitinjau"
+args = "--drive-test --start=-0.940557,100.531027 --hour=8.3 --vehicle=goriki_16 --look=Truk_pantura --exhaust=on --traffic=1 --warm=5 --cam=62:1.6:15:40:2.2:13:46"
+
+[o_hutan]
+size = [1080, 640]
+frames = 210
+map = "sitinjau"
+args = "--drive-test --start=-0.952,100.504 --hour=8.0 --vehicle=tenryu_liner --traffic=1 --warm=9 --cam=218:2.4:18:192:3.6:23:42"
+
+[o_feri]
+size = [1080, 640]
+frames = 130
+map = "merak"
+args = "--hour=17.2 --deck=0:0 --sail=2400 --subject=Ferry --blur=off --cam=158:9:104:122:7.5:92:42"
+
+[o_kota]
+size = [1080, 640]
+frames = 112
+map = "merak"
+args = "--drive-test --start=-6.24297,106.84185 --hour=17.4 --vehicle=akatsuki_rs --look=Pabrikan,Warna_cat=Putih_mutiara --traffic=3 --warm=8 --cam=20:3.2:10:-10:6.0:16:54"
+
+[o_bensin]
+size = [1080, 640]
+frames = 128
+map = "bakauheni"
+args = "--start=-5.37716,105.19568 --hour=18.6 --vehicle=ryusei_gt --look=Touge_malam --park=FuelStation:3.0:7.7 --warm=4 --blur=off --screenshot=never.png --frames=1000000 --lift=1.2 --cam=205:1.2:7.2:168:1.1:6.4:42"
+
+[o_musala]
+size = [1080, 640]
+frames = 116
+map = "bakauheni"
+args = "--start=-5.37716,105.19568 --hour=17.75 --vehicle=akatsuki_rs --look=Pabrikan,Warna_cat=Putih_mutiara,Lapisan=Mutiara,Warna_velg=Abu_semen --park=PrayerRoom:-2.5:7.5 --warm=4 --blur=off --screenshot=never.png --frames=1000000 --lift=1.25 --cam=88:1.5:9.0:122:1.7:8.2:42:0"
+
+[o_hujan]
+size = [1080, 640]
+frames = 104
+map = "bakauheni"
+args = "--drive-test --start=-5.795553,105.727908 --hour=17.35 --vehicle=yamaneko_trail --weather=storm --traffic=2 --warm=8 --lift=1.35 --cam=158:1.1:7.5:174:1.3:6.8:42"
+
+[gt]
+size = [1080, 1920]
+frames = 46
+map = "bakauheni"
+args = "--port=-12:-75:0 --vehicle=ryusei_gt --look=Touge_malam --hour=17.0 --warm=4 --blur=off --screenshot=never.png --frames=1000000 --cam=172:1.0:8.8:153:0.8:8.0:46"
+
+[rs]
+size = [1080, 1920]
+frames = 30
+map = "bakauheni"
+args = "--port=-12:-75:0 --vehicle=akatsuki_rs --look=Hitam_doff --hour=17.0 --warm=4 --blur=off --screenshot=never.png --frames=1000000 --cam=318:1.3:9.8:338:1.0:8.8:46"
+
+[jip]
+size = [1080, 1920]
+frames = 30
+map = "bakauheni"
+args = "--port=-12:-75:0 --vehicle=yamaneko_trail --look=Penjelajah --hour=17.0 --warm=4 --blur=off --screenshot=never.png --frames=1000000 --cam=200:0.8:8.6:172:1.1:7.8:46"
+
+[bak]
+size = [1080, 1920]
+frames = 44
+map = "bakauheni"
+args = "--port=-12:-75:0 --vehicle=goriki_16 --look=Truk_pantura --hour=17.0 --warm=4 --blur=off --screenshot=never.png --frames=1000000 --cam=335:1.6:14.5:366:2.2:11.5:46"

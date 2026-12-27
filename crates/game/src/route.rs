@@ -26,8 +26,14 @@ impl Route {
     /// lanes not driven yet, so the route covers the whole loop of the sample
     /// and comes back to where it began. `other_way` picks the last choice
     /// instead of the first at each junction, which turns the loop around.
-    /// `start` begins on the lane nearest to a place instead.
-    pub fn cover(chunks: &[Chunk], other_way: bool, start: Option<DVec2>) -> Option<Self> {
+    /// `start` begins on the lane nearest to a place instead. `pace` is the top
+    /// speed in m/s instead of the highest limit around.
+    pub fn cover(
+        chunks: &[Chunk],
+        other_way: bool,
+        start: Option<DVec2>,
+        pace: Option<f64>,
+    ) -> Option<Self> {
         let mut pieces: Pieces = BTreeMap::new();
         for chunk in chunks {
             for lane in &chunk.lanes {
@@ -97,17 +103,16 @@ impl Route {
                 None => break,
             }
         }
-        Some(Self::with_speeds(points, &slow, &pieces))
+        let limits = pieces
+            .values()
+            .map(|(_, l)| f64::from(l.speed_limit_kmh) / 3.6);
+        let limit = pace.unwrap_or_else(|| limits.fold(0.0, f64::max));
+        Some(Self::with_speeds(points, &slow, limit))
     }
 
     /// `slow` has a limit of its own for every point.
-    fn with_speeds(points: Vec<WorldPos>, slow: &[f64], pieces: &Pieces) -> Self {
+    fn with_speeds(points: Vec<WorldPos>, slow: &[f64], limit: f64) -> Self {
         let n = points.len();
-        let limit = pieces
-            .values()
-            .map(|(_, l)| f64::from(l.speed_limit_kmh))
-            .fold(0.0, f64::max)
-            / 3.6;
         let mut along = vec![0.0; n];
         for i in 1..n {
             along[i] = along[i - 1] + points[i].plane().distance(points[i - 1].plane());

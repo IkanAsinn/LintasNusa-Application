@@ -1227,7 +1227,10 @@ impl DriveWorld {
                     .map(|id| read_chunk(&island.chunks, id))
                     .collect::<Result<Vec<_>, _>>()?;
                 let other_way = argument("other-way").is_some();
-                Some(Route::cover(&chunks, other_way, wanted).ok_or("map has no lanes")?)
+                // --pace=KMH for films; a motorcycle takes four fifths of it.
+                let pace = argument("pace").and_then(|v| v.parse::<f64>().ok());
+                let route = Route::cover(&chunks, other_way, wanted, pace.map(|v| v / 3.6));
+                Some(route.ok_or("map has no lanes")?)
             }
         };
         let place = route.as_ref().map(|r| {
