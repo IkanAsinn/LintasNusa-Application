@@ -423,7 +423,7 @@ impl BikeModel {
         ));
         // Folded up along the frame while riding.
         self.stand
-            .set_rotation(Vector3::new(-1.35 * (1.0 - self.parked), 0.0, 0.0));
+            .set_rotation(Vector3::new(-1.80 * (1.0 - self.parked), 0.0, 0.0));
         let glow = self.look.get(Slot::Glow);
         for light in &mut self.glow {
             light.set_visible(glow > 0 && night > 0.02);
