@@ -55,13 +55,11 @@ func _ready() -> void:
 		view.material.shader = LAYERS
 	_show_picture(picture, _index)
 	old.visible = false
-	var name_label := Kit.label("LINTAS NUSA", 58, Kit.CREAM, Kit.bold(0.14))
 	var motto := Kit.label(world.words("Jawa dan Sumatera, satu banding satu"), 22, Kit.GOLD, Kit.bold())
-	for words: Label in [name_label, motto]:
-		# Readable on a white wall too.
-		words.add_theme_color_override("font_outline_color", Color(Kit.INK, 0.75))
-		words.add_theme_constant_override("outline_size", 8)
-		$Screen/Title.add_child(words)
+	# Readable on a white wall too.
+	motto.add_theme_color_override("font_outline_color", Color(Kit.INK, 0.75))
+	motto.add_theme_constant_override("outline_size", 8)
+	$Screen/Title.add_child(Kit.logo(116.0, motto))
 	for words: Label in [_vehicle, _real_life]:
 		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		words.add_theme_color_override("font_outline_color", Color(Kit.INK, 0.75))
