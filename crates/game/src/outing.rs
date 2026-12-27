@@ -854,6 +854,7 @@ impl Drive {
             let f = self.car.forward();
             return Some(g.shot(
                 self.car.pose().position,
+                self.car.beside(self.car.shape.eyes),
                 f.x.atan2(-f.z),
                 self.car.shape.size,
             ));

@@ -155,6 +155,12 @@ pub struct Car {
     pub plate: String,
 }
 
+fn sit(who: usize, id: &str, gears: usize, car: &mut Gd<Node3D>) -> Option<Driver> {
+    Driver::sit(driver::PEOPLE[who].0, id, gears, car)
+        .inspect_err(|e| godot_error!("{e}"))
+        .ok()
+}
+
 impl Car {
     /// One of [`vehicles::VEHICLES`].
     /// `full` is the share of the tank to start with.
@@ -170,9 +176,7 @@ impl Car {
         let (mut model, shape) = Model::load(id, &params)?;
         parent.add_child(&*model.root());
         let driver = match &mut model {
-            Model::Car(m) => Driver::sit(driver::PLAYER, id, params.gears(), &mut m.root)
-                .inspect_err(|e| godot_error!("{e}"))
-                .ok(),
+            Model::Car(m) => sit(driver::saved_choice(), id, params.gears(), &mut m.root),
             Model::Bike(_) => None,
         };
 
@@ -309,6 +313,17 @@ impl Car {
             ..self.state()
         };
         self.write(&state);
+    }
+
+    /// Another person takes the wheel, by their place in `driver::PEOPLE`.
+    pub fn set_driver(&mut self, who: usize) {
+        let Model::Car(m) = &mut self.model else {
+            return;
+        };
+        if let Some(old) = self.driver.take() {
+            old.get_out();
+        }
+        self.driver = sit(who, self.id, self.params.gears(), &mut m.root);
     }
 
     /// The driver gets out, or in again.

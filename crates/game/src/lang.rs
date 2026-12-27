@@ -474,6 +474,12 @@ const WORDS: &[(&str, &str)] = &[
         "Esc frees the mouse, click to use it again.",
     ),
     // The garage.
+    ("Sopir", "Driver"),
+    ("Abang berkaus biru", "Man in a blue shirt"),
+    ("Pemuda berkaus merah", "Young man in a red shirt"),
+    ("Mbak berkuncir", "Woman with a ponytail"),
+    ("Kakek berbatik", "Grandfather in batik"),
+    ("Sopir truk", "Trucker"),
     ("Paket jadi", "Ready-made"),
     ("Racikan sendiri", "Your own mix"),
     ("Acak semuanya", "Surprise me"),
