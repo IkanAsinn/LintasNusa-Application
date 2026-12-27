@@ -1,0 +1,5 @@
+# Written by tools/assets/make_people.py; do not edit.
+vehicle = "akari_7"
+hips = [0.3495, 0.0516, 0.2022]
+slide = 0.16
+seat = [[0.122, -0.258, -0.12], [0.612, 0.1, 0.708], [0.122, 0.1, 0.36], [0.612, 0.81, 0.708]]
