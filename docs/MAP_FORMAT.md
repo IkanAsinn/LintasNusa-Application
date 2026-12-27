@@ -9,6 +9,7 @@ data/build/<region>/
 ├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk, pelabuhan, tengara
 ├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah, pelabuhan
 ├── far.lnf            # medan jauh untuk seluruh region
+├── skyline.lns        # semua gedung tinggi, hanya ada kalau region punya gedung tinggi
 ├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
 └── chunks/<pulau>_<x>_<y>.lnc
 ```
@@ -177,10 +178,14 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 21, 22, 23, 24 | bangunan SPBU, musholla, musholla bergonjong (surau), toilet umum |
 | 25 | aula, gudang, atau pasar |
 | 26 sampai 32 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
+| 33, 34, 35, 36 | gedung tinggi: kaca, kantor beton, rumah susun, hotel |
+| 37 | tiang lampu jalan besar |
 
-Untuk nomor 0, 1, dan 17 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
+Untuk nomor 0, 1, 17, dan 33 sampai 36 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
 
-Jenis baru cukup menambah nomor. Versi format naik kalau pembaca lama akan salah membacanya.
+Untuk gedung tinggi, tinggi itu termasuk fondasi 5 m di bawah tanah.
+
+Jenis baru cukup menambah nomor di akhir. Versi format naik kalau pembaca lama akan salah membacanya. Game yang lebih lama menolak chunk dengan nomor yang tidak dikenalnya, jadi peta baru butuh game yang sama barunya. Peta lama tetap terbuka di game baru.
 
 ### `RAIL`: pagar pengaman
 
@@ -213,6 +218,12 @@ Kaki tiang awal dan kaki tiang akhir, masing-masing 3 x i32, lalu arah kedua tia
 ## Medan jauh (`far.lnf`)
 
 Isi: jumlah chunk u16 x u16, grid tinggi berjarak 64 m (varint seperti di atas), lalu grid kelas lahan. Game menggambar medan jauh sebuah chunk selama chunk rincinya belum tampil, digabung per 8 x 8 chunk. Tepi petak punya dinding ke bawah supaya sambungannya tidak bolong.
+
+## Gedung tinggi (`skyline.lns`)
+
+Kepala filenya sama dengan chunk, dengan tanda `LNSK`. Isinya jumlah gedung, lalu per gedung nomor chunk (2 x i32) dan objeknya, persis seperti di `OBJS` chunk itu. Game menggambar gedung dari file ini, karena terlihat jauh di luar chunk yang dimuat. Tumbukan dan jarak ke rumput memakai objek di chunk.
+
+`region.toml` menyebut file ini di kolom `skyline`. Kolom itu boleh tidak ada, jadi peta lama tetap terbuka.
 
 ## Determinisme
 

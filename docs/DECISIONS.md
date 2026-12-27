@@ -845,3 +845,26 @@ Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller
 - Plat bawaan tetap "LN 2026 NUS, CONTOH". Plat buatan pemain memuat bulan dan tahun karangan, 12 · 31.
 - Lalu lintas tetap memakai `plates.webp`.
 - D98 dipakai untuk asap knalpot, yang dikerjakan di cabang lain.
+
+## D100. Gedung tinggi dan lampu jalan kota
+
+Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di tepi jalan protokol, dan lampu hanya di tiang listrik.
+
+**Gedung tinggi.** Bangunan OSM dengan `building:levels` 5 atau lebih, atau `height` 18 m atau lebih kalau jumlah lantainya kosong, menjadi gedung tinggi.
+
+- Dari data: letak, arah, luas tapak, dan tinggi. Tapaknya selalu persegi panjang, dikecilkan sampai luasnya sama dengan garis luar OSM.
+- Perkiraan: kalau hanya jumlah lantai yang ada, tingginya jumlah lantai dikali tinggi lantai tebakan (kaca 4,0 m, kantor 3,8 m, rumah susun 3,1 m, hotel 3,4 m). `height` yang tidak cocok dengan jumlah lantainya (di luar 2,2 sampai 7,5 m per lantai) atau di atas 400 m tidak dipakai. `report.txt` menulis berapa yang dari data dan berapa yang dari jumlah lantai.
+- Bangunan tanpa tinggi dan tanpa jumlah lantai **tidak** dibuat tinggi. Jadi gedung yang belum diisi tingginya di OSM tetap rendah atau tidak ada.
+- Karangan: bentuk, podium, mahkota, warna, jendela, dan garis lampunya. Tidak meniru gedung mana pun, tanpa nama dan logo. Jenisnya mengikuti kegunaan di OSM kalau ada.
+- Jarak ke aspal, termasuk jalan layang di atasnya, paling sedikit 3 m. Gedung yang menutup jalan digeser sampai 6 m atau dikecilkan sampai 0,7, dan kalau tetap menutup, ditinggalkan.
+
+**Cakrawala.** Semua gedung ada di `skyline.lns` dan digambar sampai 16 km dalam petak 2 km dengan MultiMesh. Satu gedung dekat hanya tiga badan sederhana, jendelanya dihitung shader. Balkon dan tiang fasad hanya ada dalam jarak 420 m. Lampu merah ada di gedung setinggi 45 m ke atas.
+
+**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik di jalan itu tidak lagi membawa lampu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
+
+**Tanaman.** Kelapa dan pohon hutan berkurang mengikuti bagian tanah yang tertutup bangunan di petak 256 m.
+
+- Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
+- Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
+- Dipertimbangkan: menebak tinggi gedung yang kosong dari luas tapaknya. Ditolak, karena hasilnya kota karangan yang tampak seperti data.
+- Dites di kota karangan (`crates/map-builder/tests/common/city.rs`), 130 gedung dan 557 tiang lampu. **Belum dibangun dengan data Jakarta**, dan fps di RTX 2060 belum diukur.
