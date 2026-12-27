@@ -1,0 +1,88 @@
+# "Akari 7": fictional seven-seat family MPV with front-wheel drive.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, track, kerb weight, tyres
+# (195/60 R16), power and peak torque.
+# Everything else (inertia, springs, dampers, tyre stiffness, drag, centre of
+# mass, brakes, shift points) is an engineering estimate, tuned for calm driving.
+
+name = "Akari 7"
+real_life = ["Avanza", "Xenia"]
+
+[size]
+length_m = 4.395
+width_m = 1.73
+height_m = 1.7
+
+[body]
+mass_kg = 1140.0
+inertia = { roll = 480.0, yaw = 1700.0, pitch = 1560.0 }
+drag_area_m2 = 0.8
+box_size_m = [1.71, 1.17, 4.21]
+box_center_m = [0.0, 0.31, 0.19]
+
+[geometry]
+front_axle_m = 1.21
+rear_axle_m = 1.54
+track_m = 1.5
+wheel_radius_m = 0.31
+wheel_width_m = 0.195
+hub_top_m = -0.24
+max_steer_deg = 35.0
+
+[suspension]
+travel_m = 0.2
+front = { spring = 26500.0, bump = 1700.0, rebound = 2500.0, anti_roll = 11000.0 }
+rear = { spring = 22500.0, bump = 1400.0, rebound = 2050.0, anti_roll = 7000.0 }
+
+[tires]
+grip = 0.92
+load_sensitivity = 0.1
+cornering_stiffness = 15.0
+longitudinal_stiffness = 18.0
+relaxation_m = 0.38
+wheel_inertia = 1.1
+rolling_resistance = 0.012
+
+[engine]
+cylinders = 4
+litres = 1.5
+turbo = false
+torque_curve = [
+  [800.0, 85.0], [1500.0, 108.0], [2600.0, 126.0], [4200.0, 138.0],
+  [5200.0, 134.0], [6000.0, 124.0], [6600.0, 95.0],
+]
+idle_rpm = 800.0
+max_rpm = 6300.0
+inertia = 0.13
+drag_nm = 12.0
+drag_per_krpm_nm = 5.5
+
+[fuel]
+name = "petrol"
+tank_l = 43.0
+start_l = 24.0
+density_kg_per_l = 0.745
+grams_per_kwh = 235.0
+
+[gearbox]
+# The real one has a CVT. Its ratios were not found; these steps imitate it.
+forward = [2.8, 1.95, 1.42, 1.07, 0.82, 0.65, 0.54]
+reverse = 2.6
+final_drive = 5.2
+efficiency = 0.81
+front_share = 1.0
+shift_time_s = 0.25
+converter_torque_nm = 165.0
+converter_rpm = 2400.0
+converter_multiplication = 1.8
+upshift_rpm = [1900.0, 5900.0]
+downshift_rpm = [1150.0, 2700.0]
+
+[brakes]
+total_torque_nm = 4600.0
+front_share = 0.66
+handbrake_torque_nm = 1550.0
+
+[assists]
+abs = true
+traction_control = true

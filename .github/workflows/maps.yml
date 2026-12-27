@@ -1,0 +1,80 @@
+# Builds the maps that players get, packs them, and puts them into a release of
+# their own: a new version of the game does not need new maps. See docs/RELEASE.md.
+#
+# Runs for a tag like maps-1. A change to this file on a branch is tried out
+# without publishing anything.
+name: Maps
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["maps-*"]
+    paths: [".github/workflows/maps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" \
+            --prerelease --title "Peta ${GITHUB_REF_NAME#maps-}" \
+            --notes "Berkas peta untuk installer Lintas Nusa. Pemain tidak perlu mengunduhnya sendiri: installer yang melakukannya. Data jalan © kontributor OpenStreetMap (ODbL). Ketinggian: Copernicus DEM."
+
+  build:
+    needs: release
+    # The release is skipped when a branch is tried out.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [merak, bakauheni, sitinjau, java, sumatra]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h / ; free -m
+      - run: cargo build --release -p map-builder
+      - name: Download the raw data
+        run: target/release/map-builder fetch --source data/${{ matrix.map }}
+      - name: Build
+        run: target/release/map-builder build --source data/${{ matrix.map }} --out data/build/${{ matrix.map }}
+      # Newer data than the last time can bring new faults. They are shown here
+      # but do not stop the release: read this before publishing the installer.
+      - name: Look for faults
+        continue-on-error: true
+        run: "cargo test --release -p map-builder --test real_region -- --ignored --nocapture ${{ matrix.map }}::"
+      - name: Pack
+        run: |
+          rm -rf data/raw/osm data/raw/dem
+          df -h /
+          target/release/map-builder pack --map data/build/${{ matrix.map }} --out packed/${{ matrix.map }}
+          python3 tools/release/maps.py list packed/${{ matrix.map }} out
+          ls -l out
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The list goes last, so a map with a list is whole.
+          gh release upload "$GITHUB_REF_NAME" out/*--* --clobber
+          gh release upload "$GITHUB_REF_NAME" out/${{ matrix.map }}.json --clobber

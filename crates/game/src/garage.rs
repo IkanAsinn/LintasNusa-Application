@@ -1,0 +1,249 @@
+//! Choosing a vehicle and changing its looks: the list of choices, the turning camera and
+//! the file that remembers them.
+
+use crate::custom::{Look, OWN_HORN, PRESETS, SLOTS, Slot};
+use crate::drive_world::Drive;
+use crate::interlude::Shot;
+use crate::lang::tr;
+use crate::machine::Params;
+use crate::own_horn::{self, OwnHorn};
+use crate::vehicles::{self, VEHICLES};
+use geo::WorldPos;
+use godot::classes::FileAccess;
+use godot::classes::file_access::ModeFlags;
+use godot::prelude::*;
+use std::f32::consts::TAU;
+
+/// Rows before the first slot.
+const VEHICLE: usize = 0;
+const PRESET: usize = 1;
+const FIRST_SLOT: usize = 2;
+const RANDOM: usize = FIRST_SLOT + SLOTS.len();
+const DONE: usize = RANDOM + 1;
+const ROWS: usize = DONE + 1;
+
+/// Whether a row can change anything on this vehicle.
+fn fits(row: usize, params: &Params, id: &str) -> bool {
+    let slot = row.checked_sub(FIRST_SLOT).and_then(|i| SLOTS.get(i));
+    if slot.is_some_and(|s| s.0 == Slot::Tailgate) {
+        return vehicles::has_pictures(id);
+    }
+    !params.is_bike()
+        || slot.is_none_or(|(slot, ..)| {
+            matches!(
+                slot,
+                Slot::Paint
+                    | Slot::Accent
+                    | Slot::Finish
+                    | Slot::Pattern
+                    | Slot::Rims
+                    | Slot::Pipes
+                    | Slot::Glow
+                    | Slot::Horn
+            )
+        })
+}
+
+pub struct Garage {
+    row: usize,
+    preset: usize,
+    dice: u64,
+    turn: f32,
+    height: f32,
+    /// Seconds the horn may still sound, to try it.
+    pub honk: f32,
+}
+
+/// The ready-made look that this one is.
+fn preset_of(look: &Look, air_horns: bool) -> Option<usize> {
+    PRESETS
+        .iter()
+        .position(|p| Look::preset(p.0).map(|l| l.with_air_horns(air_horns)) == Some(*look))
+}
+
+impl Garage {
+    pub fn new(look: &Look, air_horns: bool) -> Self {
+        Self {
+            row: VEHICLE,
+            preset: preset_of(look, air_horns).unwrap_or(0),
+            dice: 1,
+            turn: 0.6,
+            height: 1.1,
+            honk: 0.0,
+        }
+    }
+
+    fn preset_look(&self, air_horns: bool) -> Look {
+        Look::preset(PRESETS[self.preset].0)
+            .unwrap_or_else(Look::stock)
+            .with_air_horns(air_horns)
+    }
+
+    /// Camera on a circle around the car, which stands beside the list.
+    pub fn shot(&self, car: WorldPos, heading: f32, size: [f32; 3]) -> Shot {
+        let away = heading + self.turn;
+        let distance =
+            (4.1 + size[2] / 2.0).min(1.7 + size[2] * 1.1) + (size[1] - 1.9).max(0.0) * 1.2;
+        let eye = WorldPos::new(
+            car.east + f64::from(away.sin() * distance),
+            car.north + f64::from(away.cos() * distance),
+            car.up + f64::from(self.height),
+        );
+        Shot {
+            eye,
+            yaw: away + TAU / 2.0 - 0.27,
+            pitch: -((self.height - 0.25) / distance).atan(),
+            fov: 52.0,
+        }
+    }
+
+    /// Lines for the HUD and the chosen one.
+    pub fn rows(
+        &self,
+        id: &str,
+        params: &Params,
+        look: &Look,
+        own_horn: OwnHorn,
+    ) -> (Vec<String>, usize) {
+        let pair = |title, value| format!("{}:  ‹ {} ›", tr(title), tr(value));
+        let car = format!("{}:  ‹ {} ›", tr("Kendaraan"), params.title());
+        let mut rows = vec![
+            car,
+            pair(
+                "Paket jadi",
+                preset_of(look, params.air_horns()).map_or("Racikan sendiri", |i| PRESETS[i].0),
+            ),
+        ];
+        rows.extend(
+            SLOTS
+                .iter()
+                .map(|(slot, title, _)| match look.option(*slot) {
+                    OWN_HORN => format!("{}:  ‹ {} ›", tr(title), own_horn.describe()),
+                    option => pair(title, option),
+                }),
+        );
+        rows.push(tr("Acak semuanya").into());
+        rows.push(tr("Selesai, siap jalan").into());
+        let shown = |row: &usize| fits(*row, params, id);
+        let selected = (0..self.row).filter(shown).count();
+        let rows = rows.into_iter().enumerate();
+        (
+            rows.filter(|(i, _)| shown(i)).map(|(_, r)| r).collect(),
+            selected,
+        )
+    }
+
+    /// Colour beside each line; transparent where the choice is no colour.
+    pub fn swatches(&self, id: &str, params: &Params, look: &Look) -> PackedColorArray {
+        let none = Color::from_rgba(0.0, 0.0, 0.0, 0.0);
+        let mut colors = vec![none; ROWS];
+        for (i, (slot, ..)) in SLOTS.iter().enumerate() {
+            if matches!(slot, Slot::Paint | Slot::Accent | Slot::Rims) {
+                let [r, g, b] = look.color(*slot);
+                colors[FIRST_SLOT + i] = Color::from_rgb(r, g, b).linear_to_srgb();
+            }
+        }
+        let colors = colors.into_iter().enumerate();
+        colors
+            .filter(|(i, _)| fits(*i, params, id))
+            .map(|(_, c)| c)
+            .collect()
+    }
+}
+
+fn look_file(id: &str) -> String {
+    format!("user://{id}.txt")
+}
+
+/// The look this vehicle got last time.
+pub fn saved_look(id: &str) -> Option<Look> {
+    let path = look_file(id);
+    if !FileAccess::file_exists(&path) {
+        return None;
+    }
+    Some(Look::from_text(
+        &FileAccess::get_file_as_string(&path).to_string(),
+    ))
+}
+
+fn save_look(id: &str, look: Look) {
+    if let Some(mut file) = FileAccess::open(&look_file(id), ModeFlags::WRITE) {
+        file.store_string(&look.to_text());
+    }
+}
+
+impl Drive {
+    pub fn use_garage(&mut self, dt: f32) {
+        let Some(mut g) = self.outing.garage.take() else {
+            return;
+        };
+        g.honk -= dt;
+        let [right, up] = self.inputs.look_around_car(dt);
+        g.turn = (g.turn - right + 0.10 * dt).rem_euclid(TAU);
+        g.height = (g.height + up).clamp(0.0, 3.2);
+
+        let pressed = |action: &str| self.inputs.pressed(action);
+        for (action, step) in [("menu_up", ROWS - 1), ("menu_down", 1)] {
+            if pressed(action) {
+                g.row = (g.row + step) % ROWS;
+                while !fits(g.row, &self.car.params, self.car.id) {
+                    g.row = (g.row + step) % ROWS;
+                }
+            }
+        }
+        let by = isize::from(pressed("menu_right")) - isize::from(pressed("menu_left"));
+        let ok = pressed("menu_ok");
+        let mut leave = pressed("menu_back");
+        if g.row == VEHICLE && (by != 0 || ok) {
+            let at = VEHICLES.iter().position(|id| *id == self.car.id);
+            let next = at.unwrap_or(0) as isize + if ok { 1 } else { by };
+            save_look(self.car.id, self.car.look);
+            self.change_car(VEHICLES[next.rem_euclid(VEHICLES.len() as isize) as usize]);
+            g.preset = preset_of(&self.car.look, self.car.params.air_horns()).unwrap_or(0);
+        }
+        let mut look = self.car.look;
+        let air_horns = self.car.params.air_horns();
+        match g.row {
+            PRESET if by != 0 => {
+                let count = PRESETS.len() as isize;
+                g.preset = (g.preset as isize + by).rem_euclid(count) as usize;
+                look = g.preset_look(air_horns);
+            }
+            PRESET if ok => look = g.preset_look(air_horns),
+            RANDOM if ok || by != 0 => {
+                g.dice = g
+                    .dice
+                    .wrapping_add(1 + (self.atmosphere.hour * 3.6e6) as u64);
+                look = Look::random(g.dice);
+            }
+            DONE => leave |= ok,
+            row if ok
+                && SLOTS
+                    .get(row.wrapping_sub(FIRST_SLOT))
+                    .is_some_and(|s| s.0 == Slot::Horn)
+                && look.option(Slot::Horn) == OWN_HORN =>
+            {
+                own_horn::show_folder();
+            }
+            row if (FIRST_SLOT..RANDOM).contains(&row) => {
+                let by = if ok { 1 } else { by };
+                look.step(row - FIRST_SLOT, by);
+                if by != 0 && SLOTS[row - FIRST_SLOT].0 == Slot::Horn {
+                    g.honk = 0.8;
+                }
+            }
+            _ => {}
+        }
+        if look != self.car.look {
+            self.car.set_look(look);
+        }
+        if leave {
+            save_look(self.car.id, look);
+            vehicles::save_choice(self.car.id);
+            self.inputs.walk(false);
+            self.camera.snap(self.car.pose().orientation);
+        } else {
+            self.outing.garage = Some(g);
+        }
+    }
+}

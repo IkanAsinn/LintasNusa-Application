@@ -1,0 +1,17 @@
+# Written by tools/assets/make_cars.py; do not edit.
+size = [0.74, 1.14, 2.1]
+ground = -0.6201
+head = [0.0, 0.2319, -0.4255]
+swing = [0.0, -0.1901, 0.169]
+stand = [-0.15, -0.3501, 0.109]
+hubs = [[0.0, -0.3281, -0.711], [0.0, -0.3051, 0.739]]
+beam = [0.0, 0.2009, -0.871]
+lamp_turns = false
+
+[rider]
+hip = [0.0, 0.3199, 0.254]
+lean = 0.8
+head = 0.28
+grip = [0.305, 0.2659, -0.4224]
+peg = [0.185, -0.1761, 0.344]
+helmet = "HelmetFull"

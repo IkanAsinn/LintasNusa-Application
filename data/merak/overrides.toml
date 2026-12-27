@@ -1,0 +1,175 @@
+# Jalan di dalam pelabuhan bertanda "service" di OSM dan biasanya tidak dibangun.
+# Yang di bawah ini membentuk jalan masuk truk dan jalan keluar Dermaga 5.
+
+[ways."663160578"]
+class = "secondary"
+note = "Gerbang pelabuhan"
+
+[ways."542836864"]
+class = "secondary"
+note = "Jalan masuk truk"
+
+[ways."542836867"]
+class = "secondary"
+note = "Gerbang truk"
+
+[ways."578284299"]
+class = "secondary"
+note = "Gerbang truk"
+
+[ways."542836861"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+[ways."808753542"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+[ways."809152640"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+# Mengikuti way 908370704 dan 663160572, tanpa belokan sempit di loketnya. Titik
+# kedua membuatnya lepas searah jalan utama, yang menikung tepat di gerbang.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    6207701238,
+    { lat = -5.9322694, lon = 105.9990754 },
+    14049225809,
+    14094384257,
+    14049225821,
+    4231273923,
+]
+note = "Dari gerbang pelabuhan ke jalan masuk"
+
+# Jembatan di ujung jalan keluar (way 809152639 dan 423536138) tertutup untuk mobil.
+# Jalan di bawahnya (way 663160576 dan 663160575) bertemu jalan utama dengan belokan
+# 120 derajat di loket. Sambungan ini beberapa meter di sebelahnya, tanpa belokan itu,
+# dan menyilang jalan masuk di titik yang sama dengan titik kedua di atas.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    6207701234,
+    14094384259,
+    { lat = -5.9322694, lon = 105.9990754 },
+    4231273893,
+]
+note = "Dari jalan keluar ke jalan utama"
+
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [5248724798, { lat = -5.9284442, lon = 105.9953700 }]
+note = "Dari gerbang truk ke depan pelataran"
+
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+width_m = 7.0
+points = [
+    { lat = -5.9284442, lon = 105.9953700 },
+    { lat = -5.9281418, lon = 105.9950981 },
+    { lat = -5.9278729, lon = 105.9948564 },
+]
+note = "Ke pelataran Dermaga 5. Di peta bagian ini berupa lapangan antrean"
+
+# Jalan keluar yang asli (way 542836860) memutar lewat tempat pelataran.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    { lat = -5.9284442, lon = 105.9953700 },
+    { lat = -5.9286721, lon = 105.9953198 },
+    { lat = -5.9289705, lon = 105.9953937 },
+    { lat = -5.9292542, lon = 105.9955515 },
+    4231273938,
+]
+note = "Dari pelataran ke jalan keluar"
+
+# Simpang tol Cilegon Barat. Dua jalan penghubung berakhir di jalan kecil ini,
+# yang di OSM bertanda "unclassified" dan biasanya tidak dibangun.
+[ways."663274928"]
+class = "tertiary"
+note = "Simpang tol Cilegon Barat"
+
+[ways."692942075"]
+class = "tertiary"
+note = "Simpang tol Cilegon Barat"
+
+[ways."692942076"]
+class = "tertiary"
+note = "Simpang tol Cilegon Barat"
+
+# Sambungan 16 m di Balaraja. OSM memperkirakan lebarnya 6,5 m untuk empat
+# lajur. Untuk jalan biasa itu terlalu sempit, tetapi di sini lebarnya cocok.
+[ways."1227356326"]
+width_m = 6.5
+lanes = 2
+note = "Sambungan pendek ke jalan masuk tol Balaraja Barat"
+
+# Jalur bawah Jalan Yos Sudarso dan tanjakan ke jalan layangnya hanya 2,3 m
+# terpisah di OSM, jadi dinding tanjakan berdiri di satu-satunya lajur jalan nasional.
+[ways."453477943"]
+leave_out = true
+note = "Tanjakan dari Jalan Yos Sudarso, Kelapa Gading"
+
+# Lajur kanan Jalan Cawang Underpass adalah lajur Transjakarta (psv:lanes di OSM).
+# Mulut jalan bawah ini hanya punya tempat untuk satu lajur di samping jalan layang
+# Jalan D.I. Panjaitan. Lebar aspalnya tetap.
+[ways."1331515345"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+[ways."98425818"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+# Putaran balik kecil di tengah jalan penghubung 60 m. Dengan simpangan ini jalan
+# penghubungnya terbagi dua dan tidak sempat naik 2,8 m ke Jalan Daan Mogot.
+[ways."1203874238"]
+leave_out = true
+note = "Putaran balik di Jalan Daan Mogot, Tangerang"
+
+# OSM menulis dua lajur di jalan selebar 3 m. Itu hanya muat satu mobil, dan mobil di
+# tepinya menabrak pagar jembatan layang di sebelahnya.
+[ways."502330757"]
+lanes = 1
+width_m = 3.0
+note = "Jalan Pangeran Tubagus Angke, naik ke jembatan layang"
+
+[ways."1487817851"]
+lanes = 1
+width_m = 3.0
+note = "Jalan Pangeran Tubagus Angke, turun dari jembatan layang"
+
+# Penghubung 16 m ini naik 2 m dari jalan bawah ke jalan layang. Dengan lebar 8 m
+# dindingnya masuk ke satu lajur Jalan Gatot Subroto.
+[ways."1294793531"]
+lanes = 2
+width_m = 6.0
+note = "Jalan Palmerah Utara, Slipi. Dipersempit dari 8 m"
+
+# Kedua cabang ini naik atau turun terlalu curam di jarak sependek itu, dan mobil
+# terguling di semua lajurnya. Jalan utama di sebelahnya tetap ada.
+[ways."123085454"]
+leave_out = true
+note = "Cabang ke Jalan Margaguna Raya, Pondok Indah"
+
+[ways."758619246"]
+leave_out = true
+note = "Jalan penghubung di samping Jalan MT Haryono, Cawang"
+
+# Putaran balik satu lajur di atas lintas bawah. Pelatnya menonjol sampai 0,5 m di
+# lajur kanan Jalan Margaguna Raya, dan mobil di sana macet atau terguling.
+[ways."229062378"]
+leave_out = true
+note = "Putaran balik di Pondok Indah"

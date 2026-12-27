@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c8321f"/><stop offset=".55" stop-color="#fa9a2c"/><stop offset="1" stop-color="#ffd27a"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26344b"/><stop offset="1" stop-color="#0e1622"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="16" y="16" width="480" height="480" rx="96"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <circle cx="356" cy="168" r="58" fill="#fff2db"/>
+    <path d="M-10 340 L150 168 Q176 146 202 168 L300 270 L352 226 L530 352 V520 H-10Z" fill="#5a2a3a"/>
+    <path d="M-10 356 Q256 300 522 356 V520 H-10Z" fill="#1d6b5e"/>
+    <path d="M232 332 Q300 372 236 412 Q170 452 96 520 H424 Q400 440 326 404 Q262 372 262 332Z" fill="url(#road)"/>
+    <path d="M250 340 Q292 372 270 404" fill="none" stroke="#fff2db" stroke-width="7" stroke-dasharray="16 12"/>
+    <path d="M268 412 Q256 452 260 512" fill="none" stroke="#fff2db" stroke-width="15" stroke-dasharray="34 22"/>
+  </g>
+</svg>

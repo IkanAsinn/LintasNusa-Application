@@ -1,0 +1,50 @@
+name = "Sitinjau Lauik"
+synthetic = false
+island = "sumatra"
+attribution = "Jalan dan bangunan © kontributor OpenStreetMap (ODbL). Tinggi tanah: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Pihak yang bertanggung jawab atas program Copernicus tidak menanggung akibat apa pun dari pemakaian data ini."
+facts = [
+    "Dari jembatan sebelum Panorama 1 sampai Panorama 2, jalan naik sekitar 470 meter dalam 4,8 kilometer.",
+    "Peta ini menggambarkan jalan lama. Jalan layang Sitinjau Lauik masih dibangun menurut data Desember 2026.",
+    "Kalau jalan menanjak terlalu sempit untuk berpapasan, kendaraan yang turun memberi jalan kepada yang naik.",
+    "Truk dan bus butuh hampir seluruh lebar jalan di tikungan jepit, jadi beri mereka ruang.",
+]
+osm = ["../raw/osm/west_sumatra.osm.pbf"]
+dem = [
+    "../raw/dem/Copernicus_DSM_COG_10_S01_00_E100_00_DEM.tif",
+]
+overrides = "overrides.toml"
+max_hole_cells = 600
+seed = 5
+roads = ["motorway", "trunk", "primary", "secondary", "tertiary"]
+corridor_m = 900.0
+
+[english]
+attribution = "Roads and buildings © OpenStreetMap contributors (ODbL). Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30."
+facts = [
+    "From the bridge before Panorama 1 to Panorama 2 the road climbs about 470 metres in 4.8 kilometres.",
+    "This map shows the old road. In the data of December 2026 the Sitinjau Lauik flyover is still being built.",
+    "Where a hill is too narrow to pass, the vehicle going down gives way to the one going up.",
+    "Trucks and buses need nearly the whole road in a hairpin, so leave them room.",
+]
+
+[bounds]
+south = -0.989
+west = 100.4600
+north = -0.911
+east = 100.572
+
+[spawn]
+heading_deg = 60.0
+
+[spawn.at]
+lat = -0.9494
+lon = 100.4885
+
+# Rupa rumah adalah tebakan; OSM hanya punya garis luarnya. Angka ini peluang sebuah
+# model dipilih di antara yang muat, sebelum dikalikan kecocokan ukurannya. Rumah
+# bergonjong jarang, tetapi terlihat di hampir setiap nagari.
+[buildings]
+horned_prayer_rooms = 0.5
+
+[buildings.share]
+house_minang = 0.05

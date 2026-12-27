@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/plant_view.gdshader" id="1"]
+[ext_resource type="CompressedTexture2D" path="res://assets/plants/views_color.webp" id="2"]
+[ext_resource type="CompressedTexture2D" path="res://assets/plants/views_normal.webp" id="3"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/color_map = ExtResource("2")
+shader_parameter/normal_map = ExtResource("3")

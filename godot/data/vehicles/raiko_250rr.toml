@@ -1,0 +1,99 @@
+# "Raiko 250RR": fictional 250 cc sport motorcycle with four cylinders.
+#
+# From sources in docs/VEHICLES.md: size, wheelbase, kerb weight, rake,
+# tyres (110/70R17 and 150/60R17), power, peak torque, tank and all gear
+# ratios.
+# Everything else (inertia, springs, dampers, tyres, drag, centre of mass, clutch,
+# brakes, shift points) is an engineering estimate, tuned for calm riding.
+# Pairs in square brackets are front, rear.
+
+name = "Raiko 250RR"
+real_life = ["Ninja ZX-25R"]
+
+[size]
+length_m = 1.98
+width_m = 0.75
+height_m = 1.11
+
+[body]
+# 184 kg kerb weight and a rider of 70 kg.
+mass_kg = 254.0
+inertia = { roll = 19.0, yaw = 49.0, pitch = 56.5 }
+drag_area_m2 = 0.42
+box_size_m = [0.36, 0.95, 1.73]
+box_center_m = [0.0, 0.21, 0.0]
+
+[rider]
+mass_kg = 70.0
+max_lean_deg = 45.0
+lean_rate_deg = 65.0
+eagerness = 3.4
+
+[geometry]
+front_axle_m = 0.69
+rear_axle_m = 0.69
+wheel_radius_m = [0.286, 0.298]
+wheel_width_m = [0.11, 0.15]
+hub_top_m = [-0.276, -0.257]
+max_steer_deg = 33.0
+rake_deg = 24.2
+
+[suspension]
+travel_m = [0.12, 0.116]
+front = { spring = 20100.0, bump = 890.0, rebound = 1340.0 }
+rear = { spring = 24300.0, bump = 980.0, rebound = 1480.0 }
+
+[tires]
+grip = 1.2
+load_sensitivity = 0.04
+cornering_stiffness = 18.0
+longitudinal_stiffness = 20.0
+relaxation_m = 0.25
+wheel_inertia = 0.4
+rolling_resistance = 0.014
+
+[engine]
+cylinders = 4
+litres = 0.25
+turbo = false
+torque_curve = [
+  [1500.0, 9.0], [3000.0, 13.5], [6000.0, 17.5], [9000.0, 20.0],
+  [12500.0, 21.0], [14500.0, 20.7], [16000.0, 20.3], [17500.0, 15.0],
+]
+idle_rpm = 1500.0
+max_rpm = 17000.0
+inertia = 0.004
+drag_nm = 0.8
+drag_per_krpm_nm = 0.3
+
+[fuel]
+name = "petrol"
+tank_l = 15.0
+start_l = 10.0
+density_kg_per_l = 0.745
+grams_per_kwh = 270.0
+
+[gearbox]
+forward = [2.928, 2.055, 1.619, 1.333, 1.153, 1.037]
+# The rider walks it backwards.
+reverse = 0.0
+# Primary and chain together.
+final_drive = 10.356
+efficiency = 0.92
+front_share = 0.0
+shift_time_s = 0.15
+clutch_rpm = 3000.0
+converter_torque_nm = 34.0
+converter_rpm = 7000.0
+converter_multiplication = 1.0
+upshift_rpm = [6500.0, 15800.0]
+downshift_rpm = [3400.0, 8500.0]
+
+[brakes]
+total_torque_nm = 870.0
+front_share = 0.8
+handbrake_torque_nm = 305.0
+
+[assists]
+abs = true
+traction_control = true

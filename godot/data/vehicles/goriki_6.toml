@@ -1,0 +1,93 @@
+# "Goriki 6": fictional six-wheeled cab-over truck with a high-sided cargo bed.
+#
+# From sources in docs/VEHICLES.md: length and overhangs of the chassis,
+# wheelbase, tyres (7.50-16), power, torque, tank, first and last gear, and the
+# final drive. The chassis alone weighs about 2200 kg and the limit is 8250 kg.
+# Everything else (weight of bed and load, inertia, springs, dampers, tyre
+# stiffness, drag, centre of mass, brakes, shift points) is an engineering
+# estimate, tuned for calm driving. The dual rear wheels count as one each.
+
+name = "Goriki 6"
+real_life = ["Canter", "Isuzu Elf"]
+
+[size]
+length_m = 6.05
+width_m = 2.04
+height_m = 2.78
+
+[body]
+# Estimate: chassis, bed and about two tonnes of rice.
+mass_kg = 5400.0
+inertia = { roll = 3600.0, yaw = 15200.0, pitch = 14800.0 }
+drag_area_m2 = 3.4
+box_size_m = [2.02, 2.16, 5.90]
+box_center_m = [0.0, 0.53, -0.14]
+
+[geometry]
+front_axle_m = 2.0
+rear_axle_m = 1.345
+track_m = 1.68
+wheel_radius_m = 0.39
+wheel_width_m = 0.205
+hub_top_m = -0.50
+max_steer_deg = 38.0
+
+[suspension]
+travel_m = 0.24
+front = { spring = 98000.0, bump = 6400.0, rebound = 9300.0, anti_roll = 62000.0 }
+rear = { spring = 146000.0, bump = 9400.0, rebound = 13600.0, anti_roll = 84000.0 }
+
+[tires]
+grip = 0.76
+load_sensitivity = 0.05
+cornering_stiffness = 11.5
+longitudinal_stiffness = 14.0
+relaxation_m = 0.48
+wheel_inertia = 7.0
+rolling_resistance = 0.010
+
+[engine]
+cylinders = 4
+litres = 3.9
+turbo = true
+torque_curve = [
+  [600.0, 220.0], [1000.0, 350.0], [1500.0, 422.0], [2000.0, 415.0],
+  [2500.0, 382.0], [2800.0, 280.0], [3000.0, 150.0],
+]
+idle_rpm = 650.0
+max_rpm = 2900.0
+inertia = 0.75
+drag_nm = 36.0
+drag_per_krpm_nm = 24.0
+
+[fuel]
+name = "diesel"
+tank_l = 100.0
+start_l = 60.0
+density_kg_per_l = 0.84
+grams_per_kwh = 195.0
+
+[gearbox]
+# The middle gears are estimates. The "converter" acts as a clutch: it does not
+# multiply torque.
+forward = [5.38, 3.05, 1.68, 1.0, 0.722]
+reverse = 5.38
+final_drive = 6.333
+efficiency = 0.9
+front_share = 0.0
+shift_time_s = 0.55
+clutch_rpm = 750.0
+converter_torque_nm = 550.0
+converter_rpm = 1300.0
+converter_multiplication = 1.0
+upshift_rpm = [1450.0, 2550.0]
+downshift_rpm = [900.0, 1400.0]
+
+[brakes]
+total_torque_nm = 16500.0
+front_share = 0.52
+handbrake_torque_nm = 7500.0
+
+[assists]
+abs = true
+traction_control = false

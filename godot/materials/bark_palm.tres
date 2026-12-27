@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/bark.gdshader" id="1"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/bark_color.webp" id="2"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/textures/bark_detail.webp" id="3"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/color_map = ExtResource("2")
+shader_parameter/detail_map = ExtResource("3")
+shader_parameter/layer = 0.0

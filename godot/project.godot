@@ -1,0 +1,86 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Lintas Nusa"
+config/icon="res://icon.svg"
+run/main_scene="res://scenes/start.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[lintas_nusa]
+
+map_folder="res://../data/build/sample"
+input/steering_device="auto"
+input/mouse_speed=1.0
+graphics/quality="high"
+audio/volume=0.8
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+3d/default_gravity=9.81
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=12
+common/physics_jitter_fix=0.0
+
+[rendering]
+
+reflections/specular_occlusion/enabled=false
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+
+[shader_globals]
+
+rain_fall={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+eye_motion={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+surface_noise={
+"type": "sampler2D",
+"value": "res://assets/textures/noise.png"
+}
+day_hour={
+"type": "float",
+"value": 7.5
+}
+wetness={
+"type": "float",
+"value": 0.0
+}
+rain={
+"type": "float",
+"value": 0.0
+}
+eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+tree_distance={
+"type": "float",
+"value": 75.0
+}
+grass_distance={
+"type": "float",
+"value": 45.0
+}
+wind={
+"type": "float",
+"value": 0.35
+}
+night={
+"type": "float",
+"value": 0.0
+}

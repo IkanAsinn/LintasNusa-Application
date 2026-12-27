@@ -1,0 +1,96 @@
+# "Raizan": fictional ladder-frame diesel SUV. The numbers are typical for the
+# class and tuned for calm driving. They do not describe any real car.
+
+name = "Raizan"
+# Shown to the player so they know the class. Shape and logo stay fictional.
+real_life = ["Pajero Sport", "Fortuner"]
+
+[size]
+length_m = 4.785
+width_m = 1.815
+height_m = 1.805
+
+[body]
+mass_kg = 1950.0
+# Resistance to roll, yaw and pitch.
+inertia = { roll = 900.0, yaw = 3400.0, pitch = 3200.0 }
+drag_area_m2 = 1.15
+# Collision box: width, height, length, and its centre relative to the centre of mass.
+box_size_m = [1.84, 1.18, 4.60]
+box_center_m = [0.0, 0.36, 0.05]
+
+[geometry]
+# Distances from the centre of mass.
+front_axle_m = 1.32
+rear_axle_m = 1.43
+track_m = 1.58
+wheel_radius_m = 0.37
+wheel_width_m = 0.25
+# Wheel centre height relative to the centre of mass at full compression.
+hub_top_m = -0.18
+max_steer_deg = 35.0
+
+[suspension]
+travel_m = 0.24
+front = { spring = 45000.0, bump = 2700.0, rebound = 4000.0, anti_roll = 16000.0 }
+rear = { spring = 42000.0, bump = 2600.0, rebound = 3800.0, anti_roll = 9000.0 }
+
+[tires]
+grip = 0.95
+# Grip lost per doubling of the load.
+load_sensitivity = 0.10
+# Sideways and lengthwise stiffness per newton of load, per unit of slip.
+cornering_stiffness = 15.0
+longitudinal_stiffness = 18.0
+relaxation_m = 0.40
+wheel_inertia = 1.6
+rolling_resistance = 0.013
+
+[engine]
+cylinders = 4
+litres = 2.4
+turbo = true
+# Full-throttle torque at the crankshaft: rpm, newton-metres.
+torque_curve = [
+  [700.0, 170.0], [1200.0, 260.0], [1600.0, 350.0], [2600.0, 350.0],
+  [3200.0, 310.0], [3800.0, 260.0], [4400.0, 160.0],
+]
+idle_rpm = 750.0
+max_rpm = 4300.0
+inertia = 0.28
+# Closed-throttle braking torque: constant, and per 1000 rpm.
+drag_nm = 25.0
+drag_per_krpm_nm = 18.0
+
+[fuel]
+name = "diesel"
+tank_l = 80.0
+start_l = 34.0
+density_kg_per_l = 0.84
+# Fuel for the work in the cylinders, before friction.
+grams_per_kwh = 185.0
+
+[gearbox]
+forward = [4.10, 2.25, 1.45, 1.00, 0.75, 0.62]
+reverse = 3.80
+final_drive = 3.60
+efficiency = 0.90
+# Share of drive torque sent to the front axle.
+front_share = 0.40
+shift_time_s = 0.25
+# The converter passes this torque at this engine speed, and less below it.
+converter_torque_nm = 380.0
+converter_rpm = 2300.0
+converter_multiplication = 1.7
+# Automatic shift points at closed and at full throttle.
+upshift_rpm = [1900.0, 3700.0]
+downshift_rpm = [1050.0, 2000.0]
+
+[brakes]
+total_torque_nm = 9500.0
+front_share = 0.62
+handbrake_torque_nm = 3200.0
+
+[assists]
+abs = true
+traction_control = true

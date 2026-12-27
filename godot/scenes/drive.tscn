@@ -1,0 +1,77 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Material" path="res://materials/ocean.tres" id="3"]
+[ext_resource type="PackedScene" path="res://ui/hud.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://ui/loading.tscn" id="5"]
+[ext_resource type="Shader" path="res://shaders/sky.gdshader" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/noise.png" id="7"]
+[ext_resource type="Texture3D" path="res://assets/textures/cloud_noise.png" id="8"]
+
+[sub_resource type="ShaderMaterial" id="sky_material"]
+shader = ExtResource("6")
+shader_parameter/noise = ExtResource("7")
+shader_parameter/billows = ExtResource("8")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_material")
+process_mode = 3
+radiance_size = 3
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_white = 12.0
+ssao_enabled = true
+ssao_radius = 1.6
+ssao_intensity = 2.2
+ssao_light_affect = 0.15
+ssil_radius = 4.0
+ssr_max_steps = 48
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.02
+glow_blend_mode = 1
+glow_hdr_threshold = 1.4
+fog_enabled = true
+fog_density = 0.0001
+fog_aerial_perspective = 0.45
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 0.98
+
+[sub_resource type="PlaneMesh" id="sea"]
+size = Vector2(64000, 64000)
+
+[node name="Drive" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, 35, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.25
+shadow_enabled = true
+directional_shadow_max_distance = 320.0
+directional_shadow_blend_splits = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.0
+light_angular_distance = 0.5
+
+[node name="Ocean" type="MeshInstance3D" parent="."]
+mesh = SubResource("sea")
+material_override = ExtResource("3")
+cast_shadow = 0
+custom_aabb = AABB(-32000, -1, -32000, 64000, 2, 64000)
+
+[node name="World" type="DriveWorld" parent="." node_paths=PackedStringArray("ocean", "sun", "environment")]
+ocean = NodePath("../Ocean")
+sun = NodePath("../Sun")
+environment = NodePath("../Environment")
+
+[node name="Hud" parent="." instance=ExtResource("4")]
+
+[node name="Loading" parent="." instance=ExtResource("5")]

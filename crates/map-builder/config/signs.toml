@@ -1,0 +1,40 @@
+# Traffic signs. Names, exit numbers and speeds come from OSM (`destination`,
+# `motorway_junction`, `maxspeed`, `minspeed`); distances are measured along the
+# road. The numbers here are estimates: they only choose where a sign stands.
+
+# Boards before an exit, in metres ahead of the ramp.
+exit_ahead_m = [1000, 500]
+# Boards before a toll gate; on a ramp only the furthest one that fits.
+toll_ahead_m = [1000, 500, 300, 200, 100]
+# After an exit, the distances to the ones that follow.
+distances_after_m = 700
+distances_most = 3
+# Speed limits stand this far behind the place where they begin and are
+# repeated after this many metres.
+limit_after_m = 20
+limit_again_m = 5000
+# A bend gets a warning if driving through it at the speed limit pushes
+# sideways with more than this, in m/s², and it turns by at least this angle.
+bend_push = 2.4
+bend_least_deg = 18
+# The warning stands this many seconds before the bend.
+bend_lead_s = 5
+# Exit numbers of toll roads are kilometres. They have to agree this well, in
+# kilometres, before kilometre posts are counted from them.
+km_agree = 1.1
+
+# What is no place, or the name of a company or an institution.
+drop = [
+    "yes",
+    "Krakatau Steel",
+    "Ponpes Gontor",
+]
+
+# Typing errors and names with a company in them.
+[rename]
+"Kota Bandur Lampung" = "Bandar Lampung"
+"Kota Bandar Lampung" = "Bandar Lampung"
+"Balajaja Timur" = "Balaraja Timur"
+"Pelabuhan ASDP" = "Pelabuhan"
+"Pelabuhan Penyeberangan ASDP" = "Pelabuhan"
+"Pelabuhan Penyeberangan Bakauheni" = "Pelabuhan Bakauheni"

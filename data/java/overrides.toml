@@ -1,0 +1,331 @@
+# Jalan di dalam pelabuhan bertanda "service" di OSM dan biasanya tidak dibangun.
+# Yang di bawah ini membentuk jalan masuk truk dan jalan keluar Dermaga 5.
+
+[ways."663160578"]
+class = "secondary"
+note = "Gerbang pelabuhan"
+
+[ways."542836864"]
+class = "secondary"
+note = "Jalan masuk truk"
+
+[ways."542836867"]
+class = "secondary"
+note = "Gerbang truk"
+
+[ways."578284299"]
+class = "secondary"
+note = "Gerbang truk"
+
+[ways."542836861"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+[ways."808753542"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+[ways."809152640"]
+class = "secondary"
+note = "Jalan keluar pelabuhan"
+
+# Mengikuti way 908370704 dan 663160572, tanpa belokan sempit di loketnya. Titik
+# kedua membuatnya lepas searah jalan utama, yang menikung tepat di gerbang.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    6207701238,
+    { lat = -5.9322694, lon = 105.9990754 },
+    14049225809,
+    14094384257,
+    14049225821,
+    4231273923,
+]
+note = "Dari gerbang pelabuhan ke jalan masuk"
+
+# Jembatan di ujung jalan keluar (way 809152639 dan 423536138) tertutup untuk mobil.
+# Jalan di bawahnya (way 663160576 dan 663160575) bertemu jalan utama dengan belokan
+# 120 derajat di loket. Sambungan ini beberapa meter di sebelahnya, tanpa belokan itu,
+# dan menyilang jalan masuk di titik yang sama dengan titik kedua di atas.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    6207701234,
+    14094384259,
+    { lat = -5.9322694, lon = 105.9990754 },
+    4231273893,
+]
+note = "Dari jalan keluar ke jalan utama"
+
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [5248724798, { lat = -5.9284442, lon = 105.9953700 }]
+note = "Dari gerbang truk ke depan pelataran"
+
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+width_m = 7.0
+points = [
+    { lat = -5.9284442, lon = 105.9953700 },
+    { lat = -5.9281418, lon = 105.9950981 },
+    { lat = -5.9278729, lon = 105.9948564 },
+]
+note = "Ke pelataran Dermaga 5. Di peta bagian ini berupa lapangan antrean"
+
+# Jalan keluar yang asli (way 542836860) memutar lewat tempat pelataran.
+[[links]]
+name = "Pelabuhan Merak"
+class = "secondary"
+oneway = true
+points = [
+    { lat = -5.9284442, lon = 105.9953700 },
+    { lat = -5.9286721, lon = 105.9953198 },
+    { lat = -5.9289705, lon = 105.9953937 },
+    { lat = -5.9292542, lon = 105.9955515 },
+    4231273938,
+]
+note = "Dari pelataran ke jalan keluar"
+
+# Jalan Lintas Selatan terputus-putus kalau hanya jalan nasional yang diambil.
+# Jalan provinsi dan kabupaten di bawah ini menyambungnya lagi ke jaringan
+# utama. Dipilih dengan mencari jalan terpendek dari tiap bagian yang terlepas.
+
+[ways."25006102"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."701222372"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."701222373"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."705063131"]
+class = "secondary"
+note = "Penyambung Jalan Daendels di Kulon Progo"
+
+[ways."24814273"]
+class = "secondary"
+note = "Penyambung Jalan Lintas Selatan di Parangtritis"
+
+[ways."449162863"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."1022825820"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."1022825819"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."449162870"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."449162868"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."683866293"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."159265159"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."270788993"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."270789010"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."1271180943"]
+class = "secondary"
+note = "Durenan - Bandung - Campurdarat, ke Jalan Lintas Selatan Tulungagung"
+
+[ways."705323483"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."97209514"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."97209589"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."719680785"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."730996036"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."719680784"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."731245304"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."798289204"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."731245303"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."97753290"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."681054357"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."681054356"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732821781"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1015076547"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1015076548"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732821778"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732821780"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732837548"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."732837549"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1155708445"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."514742805"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1108935935"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1123494147"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."1108935937"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+[ways."514742802"]
+class = "secondary"
+note = "Jalan Raya Wonokerto dan sekitarnya, ke Jalan Lintas Selatan Malang"
+
+# Jalur bawah Jalan Yos Sudarso dan tanjakan ke jalan layangnya hanya 2,3 m
+# terpisah di OSM, jadi dinding tanjakan berdiri di satu-satunya lajur jalan nasional.
+[ways."453477943"]
+leave_out = true
+note = "Tanjakan dari Jalan Yos Sudarso, Kelapa Gading"
+
+# Dari Jalan Wonokromo, Surabaya, yang lurus terus adalah jalan layangnya, dan jalan
+# di bawahnya yang keluar ke samping. Di OSM keduanya jalan nasional, dan jalan
+# bawah lebih lurus, jadi jalan layangnya ikut turun dulu lalu naik 33%.
+[ways."298811699"]
+class = "trunk_link"
+lanes = 2
+width_m = 7.0
+note = "Jalan Wonokromo di samping jalan layang. Jumlah lajur dan lebar ini nilai baku jalan nasional"
+
+# Lajur kanan Jalan Cawang Underpass adalah lajur Transjakarta (psv:lanes di OSM).
+# Mulut jalan bawah ini hanya punya tempat untuk satu lajur di samping jalan layang
+# Jalan D.I. Panjaitan. Lebar aspalnya tetap.
+[ways."1331515345"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+[ways."98425818"]
+lanes = 1
+width_m = 7.0
+note = "Jalan Cawang Underpass"
+
+# Dua way pendek, 71 m, yang tidak bersambung ke jalan lain di peta ini.
+[ways."1536605406"]
+leave_out = true
+note = "Potongan buntu di dekat Yogyakarta"
+
+[ways."1536605407"]
+leave_out = true
+note = "Potongan buntu di dekat Yogyakarta"
+
+# Jalan samping ini 8,7 m dari garis tengah tol di OSM. Dengan lebar 9 m, seperti
+# tertulis di OSM, tepinya menumpang di lajur kiri Tol Lingkar Dalam.
+[ways."1104818769"]
+lanes = 2
+width_m = 7.0
+note = "Jalan D.I. Panjaitan di samping Tol Lingkar Dalam. Dipersempit dari 9 m"
+
+# Putaran balik ini lewat tepat di atas mulut lintas bawah, dan dindingnya
+# menutup lajur kiri Jalan Sultan Iskandar Muda.
+[ways."229062378"]
+leave_out = true
+note = "Putaran balik di Jalan Sultan Iskandar Muda, Pondok Indah"
+
+# Menuju Jalan Margaguna Raya, jalan kota yang tidak ada di peta ini.
+[ways."123085454"]
+leave_out = true
+note = "Cabang ke Jalan Margaguna Raya, Pondok Indah"
+
+# Jalan keluar bundaran Kartasura ke arah Yogyakarta. Bundarannya 1,1 m lebih tinggi
+# dari awal Jalan Jenderal Ahmad Yani. Sebagai jalan utama, pelat simpangannya
+# menjulur ke lajur kanan jalan itu dan melempar mobil.
+[ways."300751596"]
+class = "trunk_link"
+note = "Bundaran Kartasura"
+
+# Putaran balik di antara kedua jalur. Belokannya ke arah Banjar terlalu rapat, dan
+# mobil selalu macet di sana.
+[ways."801503715"]
+leave_out = true
+note = "Putaran balik di Karangkamulyan"
+
+# Potongan 13 m dekat Yogyakarta yang tidak bisa dicapai dari jalan lain di peta ini.
+[ways."1493908645"]
+leave_out = true
+note = "Potongan buntu di dekat Yogyakarta"

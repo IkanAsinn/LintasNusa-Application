@@ -1,0 +1,92 @@
+# "Goriki 16": fictional two-axle truck (4x2) with a high wooden bed.
+#
+# From sources in docs/VEHICLES.md: length and width of the chassis with its
+# cab, and the wheelbase. Everything else is an engineering estimate for a truck
+# of this class: engine, gears, weights, inertia, springs, dampers, tyre
+# stiffness, drag, centre of mass, brakes and shift points. The dual rear
+# wheels count as one each.
+
+name = "Goriki 16"
+real_life = ["Hino 500", "Fuso Fighter"]
+air_brakes = true
+
+[size]
+length_m = 7.65
+width_m = 2.49
+height_m = 3.40
+
+[body]
+# Estimate: chassis, bed and about five tonnes of vegetables.
+mass_kg = 10500.0
+inertia = { roll = 11500.0, yaw = 54000.0, pitch = 52500.0 }
+drag_area_m2 = 5.4
+box_size_m = [2.46, 2.70, 7.55]
+box_center_m = [0.0, 0.66, -0.36]
+
+[geometry]
+front_axle_m = 2.75
+rear_axle_m = 1.58
+track_m = 1.89
+wheel_radius_m = 0.500
+wheel_width_m = 0.275
+hub_top_m = -0.62
+max_steer_deg = 40.0
+
+[suspension]
+travel_m = 0.27
+front = { spring = 152000.0, bump = 10900.0, rebound = 15700.0, anti_roll = 160000.0 }
+rear = { spring = 265000.0, bump = 18900.0, rebound = 27200.0, anti_roll = 190000.0 }
+
+[tires]
+grip = 0.72
+load_sensitivity = 0.045
+cornering_stiffness = 11.0
+longitudinal_stiffness = 14.0
+relaxation_m = 0.55
+wheel_inertia = 24.0
+rolling_resistance = 0.009
+
+[engine]
+cylinders = 6
+litres = 7.7
+turbo = true
+torque_curve = [
+  [600.0, 410.0], [1000.0, 640.0], [1400.0, 740.0], [1700.0, 740.0],
+  [2200.0, 680.0], [2500.0, 625.0], [2700.0, 380.0], [2820.0, 0.0],
+]
+idle_rpm = 600.0
+max_rpm = 2750.0
+inertia = 1.7
+drag_nm = 62.0
+drag_per_krpm_nm = 36.0
+
+[fuel]
+name = "diesel"
+tank_l = 200.0
+start_l = 130.0
+density_kg_per_l = 0.84
+grams_per_kwh = 195.0
+
+[gearbox]
+# The "converter" acts as a clutch: it does not multiply torque.
+forward = [6.2, 3.9, 2.5, 1.6, 1.0, 0.76]
+reverse = 6.4
+final_drive = 6.4
+efficiency = 0.88
+front_share = 0.0
+shift_time_s = 0.5
+clutch_rpm = 700.0
+converter_torque_nm = 950.0
+converter_rpm = 1200.0
+converter_multiplication = 1.0
+upshift_rpm = [1350.0, 2350.0]
+downshift_rpm = [850.0, 1300.0]
+
+[brakes]
+total_torque_nm = 40000.0
+front_share = 0.42
+handbrake_torque_nm = 19000.0
+
+[assists]
+abs = true
+traction_control = false
