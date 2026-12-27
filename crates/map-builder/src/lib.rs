@@ -6,6 +6,7 @@
 //! (chunks on disk).
 
 pub mod alignment;
+mod bare;
 pub mod build;
 mod clear;
 pub mod clock;
