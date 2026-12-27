@@ -88,6 +88,130 @@ channel = [{ lat = -5.9200, lon = 105.9840 }]
 lat = -5.9268648
 lon = 105.9939499
 
+# Jalan kota yang ikut dibangun walaupun bukan jalan nasional, supaya tengara di
+# bawah bisa didekati dengan mobil (D104). Nomor way dari OSM.
+[[streets]]
+name = "Jalan Sudirman dan Thamrin, dari Semanggi sampai Monas"
+ways = [
+    11591853, 11670523, 28216593, 28704893, 29713020, 121869998, 365762682, 416531705,
+    427813407, 449551281, 449551290, 449551295, 449551297, 449551298, 449551299,
+    449551300, 449551306, 449551309, 449551312, 449551329, 449551330, 449551337,
+    449551349, 449551357, 450695537, 450695539, 450695540, 450695541, 450695542,
+    450695543, 450695544, 450695556, 450711235, 453253805, 453253807, 453253808,
+    453253810, 453253818, 453253820, 453253825, 453253826, 453253827, 453253828,
+    453439707, 453439708, 453439709, 453439710, 453439711, 453439712, 453439713,
+    453439714, 453439715, 453455939, 453455941, 458897473, 496830370, 496830371,
+    499207014, 521425771, 521425772, 521425773, 535178029, 537067560, 540378478,
+    594116154, 629731294, 629731296, 630493200, 630498224, 652174845, 652543126,
+    652543127, 652543128, 652543129, 652543130, 652543131, 653513198, 657501850,
+    659449459, 659449460, 674361331, 681332272, 681332273, 681332274, 681332275,
+    687345075, 689908508, 692808096, 693283198, 693283199, 696144790, 717459258,
+    737743535, 745242450, 745242451, 745246305, 749318782, 749672157, 751491398,
+    751491399, 751649670, 751672034, 755079400, 759477372, 759507492, 759658440,
+    759658441, 760202859, 760202860, 760615600, 764070766, 812423076, 812423077,
+    812423078, 812423079, 845235177, 901296049, 954631967, 954631968, 1058776741,
+    1058786384, 1075646689, 1075646690, 1075646691, 1086152178, 1088046098, 1092811622,
+    1105764508, 1105764510, 1105764513, 1106958128, 1107211034, 1107211035, 1122236619,
+    1135359162, 1147376957, 1229594668, 1234373201, 1239781918, 1239781919, 1249398756,
+    1249895892, 1249895894, 1249895911, 1249895912, 1250860522, 1252511139, 1252750432,
+    1252834551, 1252846325, 1252888132, 1252888133, 1252899185, 1263520649, 1263558123,
+    1263558126, 1263586497, 1263586498, 1263586499, 1263630843, 1263664032, 1263664033,
+    1263664034, 1263664035, 1267260702, 1288769140, 1288769143, 1289648021, 1370010728,
+    1370010731, 1370010732, 1378151562, 1457108249, 1457108250, 1457108253, 1457108254,
+    1474355701, 1474355703, 1498070527, 1502749450, 1504956866, 1595291750,
+]
+
+[[streets]]
+name = "Dari Jalan Surapati ke Gedung Sate"
+ways = [
+    1537034993, 1201404096, 1416113527, 1537271400, 153319330, 1540168178, 1384730969,
+    1000979252,
+]
+
+[[streets]]
+name = "Dari Jalan Soekarno-Hatta ke Masjid Al Jabbar"
+ways = [
+    269468430, 1315137974, 1315137970, 1196988802, 1110317469,
+]
+
+# Tengara kota. Tempat, arah, dan garis luarnya dari OSM, ukurannya dari sumber
+# terbitan, dan modelnya buatan sendiri (tools/assets/make_landmarks.py). Sumber dan
+# tebakannya ada di docs/DECISIONS.md D104. level_m dibaca dari model elevasi, yang
+# ikut menghitung atap dan pohon, jadi bisa meleset beberapa meter.
+[[landmarks]]
+kind = "national_monument"
+name = "Monumen Nasional"
+at = { lat = -6.1754, lon = 106.82716 }
+heading_deg = 0.0
+level_m = 4.5
+note = "Tempat dari OSM (way 1159084257), tinggi pelataran perkiraan"
+
+[[landmarks]]
+kind = "airman_statue"
+name = "Patung Dirgantara"
+at = { lat = -6.24308, lon = 106.84356 }
+heading_deg = 0.0
+level_m = 23.75
+note = "Tempat dari OSM (node 318076794), menunjuk ke utara"
+
+[[landmarks]]
+kind = "jakarta_stadium"
+name = "Jakarta International Stadium"
+at = { lat = -6.12512, lon = 106.86021 }
+heading_deg = 0.0
+level_m = 1.6
+note = "Tempat dan garis luar dari OSM (way 881957189)"
+
+[[landmarks]]
+kind = "al_jabbar"
+name = "Masjid Raya Al Jabbar"
+at = { lat = -6.94811, lon = 107.70352 }
+heading_deg = 115.0
+level_m = 664.9
+note = "Tempat, arah, dan keempat menara dari OSM (way 761092783)"
+
+[[landmarks]]
+kind = "gedung_sate"
+name = "Gedung Sate"
+at = { lat = -6.90249, lon = 107.61877 }
+heading_deg = 358.5
+level_m = 734.0
+note = "Tempat dan arah dari OSM (way 634270768), tinggi pelataran perkiraan"
+
+[[landmarks]]
+kind = "monumen_jogja"
+name = "Monumen Jogja Kembali"
+at = { lat = -7.74963, lon = 110.36966 }
+heading_deg = 0.0
+level_m = 156.6
+note = "Tempat dari OSM (way 120381029)"
+
+[[landmarks]]
+kind = "prambanan"
+name = "Candi Prambanan"
+at = { lat = -7.752, lon = 110.49117 }
+heading_deg = 90.0
+level_m = 155.6
+note = "Tempat dari garis luar candinya di OSM. Hanya halaman dalam"
+
+[[landmarks]]
+kind = "al_akbar"
+name = "Masjid Al-Akbar Surabaya"
+at = { lat = -7.33653, lon = 112.715186 }
+heading_deg = 116.6
+level_m = 7.8
+note = "Tempat, arah, dan menara dari OSM (way 35603368), tinggi pelataran perkiraan"
+
+# Bagian jembatan yang digantung pada kabel. Jalannya sendiri dari peta; tinggi
+# deknya diatur di overrides.toml (way 34156658 dan 34156659).
+[[landmarks]]
+kind = "suramadu_bridge"
+name = "Jembatan Suramadu"
+at = { lat = -7.18548, lon = 112.780255 }
+heading_deg = 3.74
+level_m = 37.5
+note = "Pilon di antara kedua pulau fondasi di OSM (way 1474875101 dan 1474875102)"
+
 # Rupa rumah adalah tebakan; OSM hanya punya garis luarnya. Angka ini peluang sebuah
 # model dipilih di antara yang muat, sebelum dikalikan kecocokan ukurannya. Kotak di
 # `only_in` kira-kira mengikuti batas provinsi asal rumah itu.

@@ -159,6 +159,48 @@ heading_deg = 110.0
 level_m = 60.0
 note = "Tempat dari OSM (node 11007638844), arah dan tinggi pelataran perkiraan"
 
+# Jalan kota yang ikut dibangun walaupun bukan jalan nasional, supaya tengara di
+# bawah bisa didekati dengan mobil (D104). Nomor way dari OSM.
+[[streets]]
+name = "Dari jalan nasional ke Jam Gadang"
+ways = [
+    46578500, 816453063, 816453064, 1242388779,
+]
+
+[[streets]]
+name = "Ke Masjid Raya Baiturrahman"
+ways = [
+    275517320, 43324089, 275515297, 654539676, 43175657, 654539677, 43175158, 507492706,
+]
+
+# Tengara kota. Tempat, arah, dan garis luarnya dari OSM, ukurannya dari sumber
+# terbitan, dan modelnya buatan sendiri (tools/assets/make_landmarks.py). Sumber dan
+# tebakannya ada di docs/DECISIONS.md D104. level_m dibaca dari model elevasi, yang
+# ikut menghitung atap dan pohon, jadi bisa meleset beberapa meter.
+[[landmarks]]
+kind = "ampera_bridge"
+name = "Jembatan Ampera"
+at = { lat = -2.991698, lon = 104.763495 }
+heading_deg = 326.1
+level_m = 12.0
+note = "Di tengah kedua menara di OSM (way 880873103 dan 880873104). Tinggi dek diatur di overrides.toml"
+
+[[landmarks]]
+kind = "clock_tower"
+name = "Jam Gadang"
+at = { lat = -0.3052, lon = 100.36954 }
+heading_deg = 40.0
+level_m = 936.3
+note = "Tempat dan arah dari OSM (way 1375076612)"
+
+[[landmarks]]
+kind = "baiturrahman"
+name = "Masjid Raya Baiturrahman"
+at = { lat = 5.553646, lon = 95.317172 }
+heading_deg = 110.6
+level_m = 5.2
+note = "Tempat, arah, dan kubah dari OSM (way 61164428)"
+
 # Rupa rumah adalah tebakan; OSM hanya punya garis luarnya. Angka ini peluang sebuah
 # model dipilih di antara yang muat, sebelum dikalikan kecocokan ukurannya. Kotak di
 # `only_in` kira-kira mengikuti batas provinsi asal rumah itu.

@@ -26,6 +26,8 @@ pub const FERRY_NAME: &str = "KMP Selat Mayang";
 /// While under way, people and vehicles aboard touch a copy of the ship that
 /// lies still, far below the map. There is nothing else down there.
 const STILL: f64 = -600.0;
+/// Landmarks of the other island this far from its port are seen on the way.
+const IN_SIGHT: f64 = 40_000.0;
 /// Raised ramps stand almost upright.
 /// The light of its own lamps is painted on the ship, so the lamps leave out
 /// whatever is drawn on this layer.
@@ -611,6 +613,7 @@ impl Harbour {
             let (there, here) = (island.manifest.island.projection(), self.here);
             let to_here = |p: DVec2| here.forward(there.inverse(p));
             let quay = Quay::from(port).mapped(to_here);
+            let quay_at = port_at(&island.manifest.ports);
             let mut hills = Vec::new();
             for id in island.blocks_near(port_at(&island.manifest.ports)) {
                 let Some(mesh) = island.mesh(id) else {
@@ -628,8 +631,9 @@ impl Harbour {
             }
             let landmarks = island.manifest.landmarks.iter();
             let landmarks = landmarks
+                .filter(|l| DVec2::new(l.east, l.north).distance(quay_at) < IN_SIGHT)
                 .map(|l| Monument::new(l, &self.look.landmarks, &mut self.parent, &to_here))
-                .collect();
+                .collect::<Result<_, _>>()?;
             if !self.islands.iter().any(|i| i.folder == folder) {
                 self.islands.insert(0, island.clone());
             }

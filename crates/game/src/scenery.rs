@@ -1070,7 +1070,9 @@ pub fn grass_buffer(
             land::SAND => (0.10, 0.35, 0.8, 0.0),
             _ => (0.0, 0.0, 0.0, 0.0),
         };
-        if up < 1.7 || random(3) >= share {
+        // Waves reach the lowest part of a beach.
+        let lowest = if class == land::SAND { 1.7 } else { 0.3 };
+        if up < lowest || random(3) >= share {
             continue;
         }
         let height = height * (0.55 + 0.9 * random(4) * random(5).max(0.35));

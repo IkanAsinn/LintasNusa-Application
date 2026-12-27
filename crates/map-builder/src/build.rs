@@ -105,6 +105,7 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
     clock::mark("city ground");
     let mut selection = Selection {
         classes: source.road_classes()?,
+        also: source.also(),
         area: source.roads.is_some().then(|| [min - BORDER, max + BORDER]),
         ..Selection::default()
     };
@@ -168,10 +169,13 @@ fn read_osm(
     let corners = [min - 2.0 * BORDER, max + 2.0 * BORDER];
     let area = osm::Area(corners.map(|p| projection.inverse(p)));
     let classes = source.road_classes()?;
+    let also = source.also();
     let is_road = |id: i64, tags: &osm::Tags| {
         let class = tags.get("highway").and_then(|c| named_class(c));
         let chosen = |c| classes.as_ref().is_none_or(|all| all.contains(&c));
-        overrides.ways.contains_key(&id.to_string()) || class.is_some_and(chosen)
+        also.contains(&id)
+            || overrides.ways.contains_key(&id.to_string())
+            || class.is_some_and(chosen)
     };
     let is_left_out = |id: i64, tags: &osm::Tags| {
         let class = tags.get("highway").and_then(|c| named_class(c));
@@ -901,7 +905,8 @@ fn place_objects(
                     let foot = ground.height(s.pos) - 1.0;
                     // Top ends inside the 1.1 m deep deck.
                     let height = s.up - 0.6 - foot;
-                    let blocked = ground.distance_below(s.pos) < PIER_CLEARANCE;
+                    let blocked = ground.distance_below(s.pos) < PIER_CLEARANCE
+                        || ground.on_landmark_bridge(s.pos);
                     if height > 1.0 && !blocked {
                         let width = 2.0 * s.half_width - 1.0;
                         let size = [width, height, 1.2];

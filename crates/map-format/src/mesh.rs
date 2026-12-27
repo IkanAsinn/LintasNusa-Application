@@ -147,6 +147,11 @@ fn land_paint(class: u8) -> Paint {
         land::FARMLAND => paint([0.50, 0.55, 0.30], 0),
         land::ROCK => paint([0.40, 0.37, 0.32], 3),
         land::PAVED => paint([0.52, 0.51, 0.48], 5),
+        // Water has no weight of its own: it is the opposite of pavement.
+        land::WATER => Paint {
+            color: [0.20, 0.24, 0.17],
+            blend: [0.0, 0.0, 0.0, 0.0, 0.0, -1.0],
+        },
         _ => VERGE,
     }
 }

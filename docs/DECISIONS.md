@@ -954,3 +954,44 @@ Tes `lane walls` menemukan 12 titik di peta Merak-Jakarta tempat sesuatu berdiri
 - Titik di luar peta Jakarta diuji di peta kecil di sekitarnya: 57 dari 59 lintasan sampai. Di Jatiasih, pangkal jalan masuk tol dari jalan kota yang tidak ada di peta menjorok 1,7 m di atas lajur JORR, jadi jalan masuk itu dibuang. Di Cimanggis, dua jembatan di atas Tol Cijago saling menindih, jadi keduanya dipersempit ke 18 dan 13 m (**perkiraan**).
 - Dari titik Cimanggis juga ketahuan bahwa jalan samping berpindah dari kemiringan jalan utama ke kemiringannya sendiri dalam satu langkah, sampai 8% dalam 3 m. Sekarang itu terjadi sepanjang 15 m, sama seperti ketinggiannya (`rest` di `junction.rs`).
 - Yang masih kasar: mulut jalan cabang di dekat Pasar Rebo (-346166, 109802). Mobil lewat, tetapi miring sampai 22°.
+
+## D104. Dua belas tengara kota
+
+Pemilik proyek meminta bangunan khas tiap kota. Gelombang pertama ada di tempat yang dilewati jalan di peta: Monas, Patung Dirgantara, JIS (Jakarta), Gedung Sate dan Masjid Al Jabbar (Bandung), Monumen Jogja Kembali dan Candi Prambanan (Yogyakarta), Masjid Al-Akbar dan Jembatan Suramadu (Surabaya), Jembatan Ampera (Palembang), Jam Gadang (Bukittinggi), dan Masjid Raya Baiturrahman (Banda Aceh).
+
+- Caranya sama dengan Menara Siger (D63): `[[landmarks]]` di `region.toml`, tiga tingkat kerincian, lampu sorot dihitung sekali. Modelnya dibuat dari nol oleh `tools/assets/make_landmarks.py`, tanpa model atau foto orang lain. `--quick` melewati perhitungan cahaya, untuk melihat bentuknya saja.
+- Tempat dan arah berasal dari OSM; nomor way ada di `note` tiap tengara. "Masjid Al Jabbar" di OSM ada dua: way 331745962 adalah masjid lain di Jatinangor, yang dipakai way 761092783 di Gedebage.
+- Bangunannya disederhanakan. Ukuran utama dari sumber di bawah; hiasan, jendela, tangga, tinggi tingkat, warna, dan lampu malam **tebakan**.
+
+| Tengara | Ukuran yang dipakai | Sumber |
+|---|---|---|
+| Monas | 132 m, cawan 45 x 45 m di 17 m, pelataran puncak 115 m, lidah api 14 x 6 m | [Wikipedia](https://en.wikipedia.org/wiki/National_Monument_(Indonesia)), [Jakarta Post](https://www.thejakartapost.com/travel/2018/06/19/interesting-facts-about-the-national-monument.html) |
+| Patung Dirgantara | patung 11 m di atas tiang 27 m, tangan ke utara | [Wikipedia](https://en.wikipedia.org/wiki/Dirgantara_Monument) |
+| JIS | tinggi 73 m, fasad belang harimau | [StadiumDB](https://stadiumdb.com/news/2020/05/new_design_construction_the_giant_from_north_jakarta) |
+| Al Jabbar | 99 x 99 m, menara 99 m, dikelilingi kolam. Tinggi atap tebakan | [Wikipedia](https://en.wikipedia.org/wiki/Al-Jabbar_Grand_Mosque) |
+| Gedung Sate | enam ornamen di puncak. Tinggi menara tebakan | [Wikipedia](https://en.wikipedia.org/wiki/Gedung_Sate) |
+| Monjali | kerucut 31,8 m. Lebar kolam tebakan | [Wikipedia](https://en.wikipedia.org/wiki/Monumen_Jogja_Kembali) |
+| Prambanan | Candi Siwa 47 m di alas 34 m, candi wahana 22 dan 25 m. Halaman 110 m dan tinggi 33 m untuk Brahma dan Wisnu **tidak ditemukan sumbernya** | [World History Encyclopedia](https://www.worldhistory.org/Prambanan/), [Wikipedia](https://en.wikipedia.org/wiki/Prambanan) |
+| Al-Akbar | 147 x 128 m, kubah 27 m di atas 54 x 54 m, menara 99 m | [Wikipedia](https://en.wikipedia.org/wiki/Al-Akbar_Mosque) |
+| Suramadu | bentang 192 + 434 + 192 m, lebar 30 m, menara 146 m, ruang bebas 35 m. Jumlah kabel tebakan. Liputan6 menyebut menaranya 140 m | [Wikipedia](https://en.wikipedia.org/wiki/Suramadu_Bridge), [Structurae](https://structurae.net/structures/suramadu-bridge) |
+| Ampera | dua menara 63 m berjarak 75 m, lebar 22 m, 11,5 m di atas air | [Bina Marga](https://binamarga.pu.go.id/balai-kjtk/berita/pemeriksaan-bersama-menara-jembatan-ampera) |
+| Jam Gadang | tinggi 26 m, muka jam 80 cm (di model dibuat 2,5 m supaya terbaca). Denah yang banyak dikutip, 13 x 4 m, tidak dipakai karena menaranya persegi | [Wikipedia](https://en.wikipedia.org/wiki/Jam_Gadang), [Antara](https://www.antaranews.com/berita/5124160/jam-gadang-sang-penunjuk-waktu-ikon-bukittinggi/) |
+| Baiturrahman | tujuh kubah, delapan menara, menara utama 35 m. Payung di halaman tidak dibuat | [Wikipedia](https://en.wikipedia.org/wiki/Masjid_Raya_Baiturrahman), [GNFI](https://www.goodnewsfromindonesia.id/2023/01/12/masjid-baiturrahman-aceh-arsitektur-saksi-sejarah-pembakaran-belanda-hingga-tsunami) |
+
+**Jembatan tidak punya pelataran.** Model Ampera dan Suramadu hanya menara, kabel, gelagar, dan pilar di sekeliling jalan. Aspal dan pagarnya tetap dari peta, jadi mobil berjalan di jalan yang sama seperti di tempat lain. Pembangun map tidak menaruh pilar buatannya di bentang itu (`Landmarks::carries`).
+
+**Tinggi dek.** Jembatan panjang di peta lurus dari tepi ke tepi, sehingga Suramadu hanya 6,5 m di atas laut. `deck` di `[[ways]]` `overrides.toml` menaikkan bagian tengah sebuah way: `at` titik tengah, `up_m` tinggi di sana, `level_m` panjang bagian datar. Tanjakannya paling besar 3% dan halus di kedua ujung.
+
+Model dimuat saat pertama kali dibutuhkan, dan dari kapal feri hanya tengara dalam 40 km dari pelabuhan yang dimuat.
+
+## D105. Sungai, danau, dan tambak sebagai warna tanah
+
+Di bawah Ampera ternyata hanya ada pasir: pembangun map mengenal laut, tetapi melewatkan perairan darat. Sekarang `natural=water` dan `landuse` `reservoir`, `basin`, `salt_pond`, `aquaculture` menjadi kelas lahan 8, dan shader tanah menggambarnya sebagai air keruh dengan riak dan pantulan.
+
+- **Hanya digambar, bukan air sungguhan.** Tanahnya tetap padat dan mengikuti model elevasi, jadi mobil yang keluar jalan bisa berjalan di atasnya. Membuat dasar sungai dan muka air sendiri butuh tinggi air yang tidak ada di data.
+- Tidak digambar di tanah yang lebih curam dari 25% atau dalam 3 m dari jalan yang menapak tanah. Jalan di atas jembatan tidak dihitung.
+- Tidak ada rumah, pohon, atau rumput di atasnya. Sungai yang di OSM hanya berupa garis (`waterway`) tidak ikut.
+- Sungai Musi adalah satu relasi dengan 318 garis, dan garis luarnya 35.665 titik. `Ring` di `mapped.rs` mengelompokkan sisi garis luar panjang per 64 m, supaya pencariannya tidak memeriksa semuanya.
+- Versi format tetap 8: tata letak chunk tidak berubah. Game lama menolak chunk dengan kelas 8, tetapi ia sudah tidak bisa membaca `region.toml` dengan tengara baru.
+
+**Pantai hanya di dekat laut.** Tanah di bawah sekitar 2,5 m tadinya selalu pasir. Di pesisir utara Jawa itu berarti padang pasir berkilo-kilometer di tengah kota, tanpa rumah. Sekarang pasir hanya ada kalau laut berjarak paling jauh 90 m (`is_near_sea`), dan shader mengikuti kelas lahan itu, bukan ketinggian saja.

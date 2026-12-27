@@ -31,8 +31,13 @@ struct Site {
 }
 
 impl Site {
+    /// Distance from its paving, below 0 on it.
     fn distance(&self, p: DVec2) -> f64 {
-        let [x, y] = self.landmark.kind.yard();
+        let yard = self.landmark.kind.yard();
+        yard.map_or(f64::INFINITY, |half| self.outside(half, p))
+    }
+
+    fn outside(&self, [x, y]: [f64; 2], p: DVec2) -> f64 {
         let d = p - self.at;
         signed_distance(
             DVec2::new(d.dot(self.right), d.dot(self.front)),
@@ -81,6 +86,15 @@ impl Landmarks {
         all.fold(f64::INFINITY, f64::min)
     }
 
+    /// Whether the model of a bridge carries the road here.
+    pub fn carries(&self, p: DVec2) -> bool {
+        let spans = self
+            .list
+            .iter()
+            .filter_map(|s| Some((s, s.landmark.kind.span()?)));
+        spans.into_iter().any(|(s, half)| s.outside(half, p) < 0.0)
+    }
+
     /// Limits for the ground around every landmark within `reach`.
     pub fn earthworks(&self, p: DVec2, reach: f64) -> impl Iterator<Item = Earthwork> + '_ {
         self.list.iter().filter_map(move |s| {
@@ -118,7 +132,7 @@ mod tests {
             note: String::new(),
         };
         let landmarks = Landmarks::read(&[source], &projection);
-        let [half_long, half_deep] = LandmarkKind::SigerTower.yard();
+        let [half_long, half_deep] = LandmarkKind::SigerTower.yard().unwrap();
         let middle = projection.forward(at);
         // It looks east, so its length lies north and south.
         assert_eq!(
@@ -135,5 +149,25 @@ mod tests {
         let (low, high) = limits(beside).unwrap();
         assert!(low < 57.0 && high == 59.88, "{low} {high}");
         assert_eq!(limits(middle + DVec2::X * 200.0), None);
+    }
+
+    #[test]
+    fn a_bridge_leaves_the_ground_alone_and_carries_the_road() {
+        let projection = Island::Sumatra.projection();
+        let at = LatLon::new(-2.99, 104.76);
+        let source = LandmarkSource {
+            kind: LandmarkKind::AmperaBridge,
+            name: "Uji".into(),
+            at,
+            heading_deg: 90.0,
+            level_m: 12.0,
+            note: String::new(),
+        };
+        let landmarks = Landmarks::read(&[source], &projection);
+        let middle = projection.forward(at);
+        assert_eq!(landmarks.distance(middle), f64::INFINITY);
+        assert_eq!(landmarks.earthworks(middle, 45.0).count(), 0);
+        assert!(landmarks.carries(middle + DVec2::X * 100.0));
+        assert!(!landmarks.carries(middle + DVec2::Y * 100.0));
     }
 }

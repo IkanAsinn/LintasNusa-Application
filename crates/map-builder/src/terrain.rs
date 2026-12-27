@@ -35,6 +35,12 @@ const MOUNTAIN: f64 = 250.0;
 const ROAD_CUT: f64 = 14.0;
 /// Steeper ground than this is bare, if no forest holds it.
 const STEEP: f64 = 0.62;
+/// Rivers and ponds are drawn only on ground flatter than this, and this many
+/// metres from the pavement.
+const WATER_SLOPE: f64 = 0.25;
+const BANK: f64 = 3.0;
+/// Low ground is a beach if the sea is this many metres away.
+const BEACH: [f64; 2] = [35.0, 90.0];
 /// Steepest fill and cut close to the road.
 const FILL_SLOPE: f64 = 0.55;
 const CUT_SLOPE: f64 = 0.8;
@@ -410,6 +416,11 @@ impl<'a> Ground<'a> {
         self.harbours.distance(p)
     }
 
+    /// See [`Landmarks::carries`].
+    pub fn on_landmark_bridge(&self, p: DVec2) -> bool {
+        self.landmarks.carries(p)
+    }
+
     /// Distance from the paving around the nearest landmark, 0 on it.
     pub fn landmark_distance(&self, p: DVec2) -> f64 {
         self.landmarks.distance(p)
@@ -509,6 +520,25 @@ impl<'a> Ground<'a> {
         }
     }
 
+    /// Is this the beach? Plains can be as low as one far inland.
+    fn is_near_sea(&self, p: DVec2) -> bool {
+        BEACH.iter().any(|&away| {
+            (0..8).any(|i| {
+                let turn = f64::from(i) * std::f64::consts::FRAC_PI_4;
+                self.field.sample(p + DVec2::from_angle(turn) * away) < 0.0
+            })
+        })
+    }
+
+    /// No road, port or paving on this ground. A bridge above does not count.
+    fn is_open(&self, p: DVec2) -> bool {
+        let yard = self.harbours.distance(p).min(self.landmarks.distance(p));
+        self.distance_below(p)
+            .min(yard)
+            .min(self.courts.distance(p))
+            > BANK
+    }
+
     /// Is the ground between the buildings here paved? Downtown nearly all of it
     /// is, at the edge of a city in patches.
     fn is_paved(&self, p: DVec2) -> bool {
@@ -527,7 +557,10 @@ impl<'a> Ground<'a> {
         let patchy = value_noise(p / 90.0) + 0.5 * value_noise(p / 31.0);
         if h < -0.3 {
             land::SEA_FLOOR
-        } else if h < 1.8 + patchy {
+        } else if steep < WATER_SLOPE && self.mapped.land(p) == Some(land::WATER) && self.is_open(p)
+        {
+            land::WATER
+        } else if h < 1.8 + patchy && self.is_near_sea(p) {
             land::SAND
         } else if self.road_distance(p) < 2.0 {
             if self.is_paved(p) {
@@ -540,6 +573,8 @@ impl<'a> Ground<'a> {
         } else if let Some(class) = self.mapped.land(p) {
             match class {
                 land::PAVED if !self.is_paved(p) => land::GRASS,
+                // Too steep for it: a bank.
+                land::WATER => land::GRASS,
                 _ => class,
             }
         } else if self.is_paved(p) {

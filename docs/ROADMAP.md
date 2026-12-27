@@ -295,6 +295,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Gerbang tol: jumlah gardu mengikuti jumlah lajur di OSM, jadi biasanya lebih sedikit dari aslinya. Tidak ada pembayaran, dan lalu lintas hanya melambat tanpa berhenti (D61).
 - Rambu: tidak ada rambu gantung di atas jalan, dan tidak ada rambu larangan atau prioritas. Letak rambu tikungan perkiraan, dan patok kilometer teliti sampai sekitar 1 km (D62).
 - Menara Siger dan rumah khas daerah: arah menara, terasnya, dan lampu malamnya tebakan. Jalan naik ke menara (way OSM 381413131) belum dibangun, jadi ke sana hanya bisa jalan kaki. Tipe rumah tiap bangunan juga tebakan.
+- Tengara kota: hanya dua belas, dan hiasan serta lampunya tebakan (D104). Sungai dan danau hanya digambar di atas tanah yang tetap padat (D105).
 - Jenis lahan dari OSM hanya ada untuk sebagian kecil area, dan sisanya ditebak dari tinggi dan lereng.
 - Pejalan belum punya tubuh yang terlihat, dan tidak ada animasi memegang selang, makan, atau gerakan sholat selain gerak kamera.
 - Isi rumah tidak ada. Yang bisa dimasuki hanya toilet, musholla, dan warung.

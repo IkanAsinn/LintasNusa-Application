@@ -574,5 +574,7 @@ pub mod land {
     pub const VERGE: u8 = 6;
     /// Concrete and paving stones between the buildings of a city.
     pub const PAVED: u8 = 7;
-    pub const COUNT: u8 = 8;
+    /// Rivers, lakes and ponds: painted on the ground, which stays solid.
+    pub const WATER: u8 = 8;
+    pub const COUNT: u8 = 9;
 }

@@ -4,7 +4,7 @@ use geo::{Island, LatLon, Mercator};
 use glam::DVec2;
 use map_format::{LandmarkKind, RegionText, RoadClass, RoadSurface};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const BUILT_IN_DEFAULTS: &str = include_str!("../config/road_defaults.toml");
@@ -245,8 +245,20 @@ pub struct WayOverride {
     /// How far bumps of the elevation data are averaged along the road. Less
     /// keeps short steep pieces.
     pub profile_smoothing_m: Option<f64>,
+    /// For a bridge that rises above the straight line between its banks.
+    pub deck: Option<Deck>,
     #[serde(default)]
     pub note: String,
+}
+
+/// The high middle of a long bridge.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deck {
+    pub at: LatLon,
+    pub up_m: f64,
+    /// How much of it lies at that height, along the road.
+    pub level_m: f64,
 }
 
 /// The input description of one region, next to its source files.
@@ -276,6 +288,9 @@ pub struct RegionSource {
     /// if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<Vec<String>>,
+    /// Built as well, whatever their class.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streets: Vec<Streets>,
     /// Only chunks this near to a road are built. The whole area if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corridor_m: Option<f64>,
@@ -326,6 +341,11 @@ pub struct LandmarkSource {
 }
 
 impl RegionSource {
+    /// All of [`Self::streets`].
+    pub fn also(&self) -> BTreeSet<i64> {
+        self.streets.iter().flat_map(|s| &s.ways).copied().collect()
+    }
+
     pub fn road_classes(&self) -> Result<Option<Vec<RoadClass>>> {
         let Some(names) = &self.roads else {
             return Ok(None);
@@ -336,6 +356,15 @@ impl RegionSource {
         };
         names.iter().map(class).collect::<Result<_>>().map(Some)
     }
+}
+
+/// Streets that lead somewhere worth seeing, off the big roads.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Streets {
+    pub name: String,
+    /// Their numbers in OSM.
+    pub ways: Vec<i64>,
 }
 
 /// A ferry port as people write it down. See [`map_format::Port`].

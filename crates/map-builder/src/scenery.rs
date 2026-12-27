@@ -897,7 +897,9 @@ impl Village {
     /// Floor height, if the ground is dry, even and free enough for a house.
     fn building_ground(&self, at: DVec2, ground: &Ground, lowest: f64) -> Option<f64> {
         let class = ground.land_class(at, [0, 0]);
-        if class == land::SAND || class == land::SEA_FLOOR || ground.road_distance(at) < 5.0 {
+        if [land::SAND, land::SEA_FLOOR, land::WATER].contains(&class)
+            || ground.road_distance(at) < 5.0
+        {
             return None;
         }
         if ground.port_distance(at) < PORT_CLEARANCE {

@@ -148,8 +148,8 @@ struct Area {
     class: u8,
     /// Corners of the rectangle around it.
     extent: [DVec2; 2],
-    outline: Vec<DVec2>,
-    holes: Vec<Vec<DVec2>>,
+    outline: Ring,
+    holes: Vec<Ring>,
 }
 
 /// Share of the ground under buildings, by [`LAND_CELL`], see [`CITY`].
@@ -341,8 +341,8 @@ impl Mapped {
         self.areas.push(Area {
             class,
             extent,
-            outline,
-            holes,
+            outline: Ring::new(outline),
+            holes: holes.into_iter().map(Ring::new).collect(),
         });
     }
 
@@ -354,8 +354,8 @@ impl Mapped {
         let mut areas = list.iter().rev().map(|&i| &self.areas[i as usize]);
         let inside = |a: &&Area| {
             p.clamp(a.extent[0], a.extent[1]) == p
-                && contains(&a.outline, p)
-                && !a.holes.iter().any(|hole| contains(hole, p))
+                && a.outline.contains(p)
+                && !a.holes.iter().any(|hole| hole.contains(p))
         };
         areas.find(inside).map(|a| a.class)
     }
@@ -458,6 +458,7 @@ fn land_of(tags: &Tags) -> Option<u8> {
             "grassland" | "scrub" | "heath" => land::GRASS,
             "sand" | "beach" => land::SAND,
             "bare_rock" => land::ROCK,
+            "water" => land::WATER,
             _ => return None,
         });
     }
@@ -470,19 +471,66 @@ fn land_of(tags: &Tags) -> Option<u8> {
         "residential" | "industrial" | "commercial" | "retail" => land::PAVED,
         "grass" | "meadow" | "cemetery" | "recreation_ground" | "village_green" => land::GRASS,
         "quarry" => land::ROCK,
+        "reservoir" | "basin" | "salt_pond" | "aquaculture" => land::WATER,
         _ => return None,
     })
 }
 
-fn contains(outline: &[DVec2], p: DVec2) -> bool {
-    let mut inside = false;
-    for (i, a) in outline.iter().enumerate() {
-        let b = outline[(i + 1) % outline.len()];
-        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
-            inside = !inside;
+/// A closed outline. A river has tens of thousands of corners, so its sides are
+/// also listed by the rows of [`ROW`] metres that they reach.
+struct Ring {
+    points: Vec<DVec2>,
+    /// Number of the southernmost row.
+    first: i32,
+    rows: Vec<Vec<u32>>,
+}
+
+const ROW: f64 = 64.0;
+/// With fewer corners than this it is quicker to look at all sides.
+const MANY: usize = 64;
+
+impl Ring {
+    fn new(points: Vec<DVec2>) -> Self {
+        let row = |p: DVec2| (p.y / ROW).floor() as i32;
+        let mut ring = Self {
+            first: points.iter().map(|&p| row(p)).min().unwrap_or(0),
+            rows: Vec::new(),
+            points,
+        };
+        if ring.points.len() < MANY {
+            return ring;
         }
+        for i in 0..ring.points.len() {
+            let [a, b] = ring.side(i).map(|p| (row(p) - ring.first) as usize);
+            for r in a.min(b)..=a.max(b) {
+                if ring.rows.len() <= r {
+                    ring.rows.resize_with(r + 1, Vec::new);
+                }
+                ring.rows[r].push(i as u32);
+            }
+        }
+        ring
     }
-    inside
+
+    fn side(&self, i: usize) -> [DVec2; 2] {
+        [self.points[i], self.points[(i + 1) % self.points.len()]]
+    }
+
+    fn contains(&self, p: DVec2) -> bool {
+        let crosses = |i: usize| {
+            let [a, b] = self.side(i);
+            (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)
+        };
+        let count = if self.points.len() < MANY {
+            (0..self.points.len()).filter(|&i| crosses(i)).count()
+        } else {
+            let row = (p.y / ROW).floor() as i32 - self.first;
+            let row = usize::try_from(row).ok().and_then(|r| self.rows.get(r));
+            let sides = row.into_iter().flatten();
+            sides.filter(|&&i| crosses(i as usize)).count()
+        };
+        count % 2 == 1
+    }
 }
 
 /// One side of it always lies along a side of the outline (for the convex
@@ -659,6 +707,32 @@ mod tests {
         assert_eq!(m.land(DVec2::splat(250.0)), Some(land::FOREST));
         assert_eq!(m.land(DVec2::splat(420.0)), None);
         assert_eq!(m.land(DVec2::splat(700.0)), None);
+        // A pond with a dyke around it shows what is on top.
+        m.add_area(land::WATER, square(0.0, 50.0), Vec::new());
+        assert_eq!(m.land(DVec2::splat(25.0)), Some(land::WATER));
+    }
+
+    #[test]
+    fn a_long_outline_is_the_same_area_by_rows() {
+        // A star with many corners, once with rows and once side by side.
+        let star = |i: usize| {
+            let (sin, cos) = (i as f64 / 200.0 * std::f64::consts::TAU).sin_cos();
+            DVec2::new(cos, sin) * if i.is_multiple_of(2) { 900.0 } else { 400.0 }
+        };
+        let long = Ring::new((0..200).map(star).collect());
+        assert!(!long.rows.is_empty());
+        let mut inside = 0;
+        for i in 0..2500 {
+            let p = DVec2::new(f64::from(i % 50), f64::from(i / 50)) * 41.0 - 1003.0;
+            let sides = (0..200).filter(|&i| {
+                let [a, b] = long.side(i);
+                (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)
+            });
+            let expected = sides.count() % 2 == 1;
+            assert_eq!(long.contains(p), expected, "{p}");
+            inside += usize::from(expected);
+        }
+        assert!((200..2300).contains(&inside), "{inside}");
     }
 
     #[test]

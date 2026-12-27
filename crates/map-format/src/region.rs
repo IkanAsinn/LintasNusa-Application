@@ -49,15 +49,51 @@ pub struct Landmark {
 pub enum LandmarkKind {
     /// Menara Siger, the crown of Lampung above the port of Bakauheni.
     SigerTower,
+    /// Monumen Nasional, Jakarta.
+    NationalMonument,
+    /// Patung Dirgantara at Pancoran, Jakarta.
+    AirmanStatue,
+    JakartaStadium,
+    AlJabbar,
+    GedungSate,
+    /// Monumen Jogja Kembali.
+    MonumenJogja,
+    Prambanan,
+    AlAkbar,
+    SuramaduBridge,
+    AmperaBridge,
+    /// Jam Gadang, Bukittinggi.
+    ClockTower,
+    Baiturrahman,
 }
 
 impl LandmarkKind {
-    pub const ALL: [Self; 1] = [Self::SigerTower];
-
-    /// Half the length and half the depth of its paving, in metres.
-    pub fn yard(self) -> [f64; 2] {
-        match self {
+    /// Half the length and half the depth of its paving, in metres. A bridge
+    /// has none; it stands around a road of the map.
+    pub fn yard(self) -> Option<[f64; 2]> {
+        Some(match self {
             Self::SigerTower => [29.5, 17.0],
+            Self::NationalMonument => [47.0, 47.0],
+            Self::AirmanStatue => [3.5, 3.5],
+            Self::JakartaStadium => [142.0, 152.0],
+            Self::AlJabbar => [94.0, 94.0],
+            Self::GedungSate => [58.0, 58.0],
+            Self::MonumenJogja => [41.0, 41.0],
+            Self::Prambanan => [55.0, 55.0],
+            Self::AlAkbar => [108.0, 88.0],
+            Self::ClockTower => [7.0, 7.0],
+            Self::Baiturrahman => [50.0, 58.0],
+            Self::SuramaduBridge | Self::AmperaBridge => return None,
+        })
+    }
+
+    /// Half the width and half the length of a bridge whose model brings its own
+    /// piers.
+    pub fn span(self) -> Option<[f64; 2]> {
+        match self {
+            Self::SuramaduBridge => Some([15.0, 409.0]),
+            Self::AmperaBridge => Some([12.0, 108.0]),
+            _ => None,
         }
     }
 }

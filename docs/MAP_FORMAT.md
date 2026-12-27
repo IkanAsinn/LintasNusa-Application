@@ -70,13 +70,13 @@ Di `atlas.toml` pelabuhan adalah tempat berjenis `port`, di tengah pelataran.
 
 | Kolom | Isi |
 |---|---|
-| `kind` | Model. Baru ada `siger_tower` |
+| `kind` | Model: `siger_tower`, `national_monument`, `airman_statue`, `jakarta_stadium`, `al_jabbar`, `gedung_sate`, `monumen_jogja`, `prambanan`, `al_akbar`, `suramadu_bridge`, `ampera_bridge`, `clock_tower`, `baiturrahman` |
 | `name` | Nama |
 | `east`, `north` | Tengah bangunan, meter di bidang pulau |
 | `up` | Tinggi pelatarannya di atas laut |
 | `heading_deg` | Arah sisi depannya, searah jarum jam dari utara bidang pulau |
 
-Pembangun map sudah meratakan tanah di bawah pelataran, 0,12 m di bawahnya.
+Pembangun map sudah meratakan tanah di bawah pelataran, 0,12 m di bawahnya. Jembatan tidak punya pelataran: modelnya mengelilingi jalan di peta, dan `up` adalah tinggi jalannya.
 
 ## Pembungkus file
 
@@ -105,7 +105,7 @@ Isi chunk adalah deretan bagian: tag 4 byte, panjang `u32`, lalu data. Tag yang 
 |---|---|
 | 65 x 65 tinggi | Selisih antar-titik sebagai varint zigzag, baris dari selatan ke utara |
 | 65 x 65 normal | 2 x i8: komponen timur dan utara, dikali 127 |
-| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan, 7 beton atau paving di kota |
+| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan, 7 beton atau paving di kota, 8 sungai, danau, atau tambak (digambar di atas tanah, tetap padat) |
 | Mask 66 x 66 bit | Sel 8 m mana yang dirinci, termasuk cincin satu sel di luar chunk |
 | Daftar petak rinci | Sel (2 x u8), 5 x 5 tinggi, 5 x 5 normal. Jarak titik 2 m |
 

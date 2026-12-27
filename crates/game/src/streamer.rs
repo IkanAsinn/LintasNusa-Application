@@ -174,7 +174,7 @@ impl Look {
             road: load_material("res://materials/road.tres"),
             plain: load_material("res://materials/car.tres"),
             models,
-            landmarks: LandmarkModels::load()?,
+            landmarks: LandmarkModels::new(),
         }))
     }
 }
@@ -278,15 +278,17 @@ impl Streamer {
             .collect();
         let material = look.terrain.clone();
         let far = FarGround::new(island.clone(), parent.clone(), material, origin);
-        let mut landmarks: Vec<Monument> = manifest
-            .landmarks
-            .iter()
-            .map(|l| {
-                let mut monument = Monument::new(l, &look.landmarks, &mut parent, &|p| p);
-                monument.make_solid(&look.landmarks, space);
-                monument
-            })
-            .collect();
+        let mut landmarks = Vec::new();
+        let mut errors = Vec::new();
+        for l in &manifest.landmarks {
+            match Monument::new(l, &look.landmarks, &mut parent, &|p| p) {
+                Ok(mut monument) => {
+                    monument.make_solid(space);
+                    landmarks.push(monument);
+                }
+                Err(e) => errors.push(e),
+            }
+        }
         for landmark in &mut landmarks {
             landmark.move_to_origin(origin);
         }
@@ -306,7 +308,7 @@ impl Streamer {
             done,
             workers,
             times: StepTimes::default(),
-            errors: Vec::new(),
+            errors,
         }
     }
 

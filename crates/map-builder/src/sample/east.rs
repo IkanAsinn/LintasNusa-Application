@@ -167,6 +167,7 @@ pub(super) fn write(dir: &Path) -> Result<()> {
             heading_deg: 350.0,
         },
         roads: None,
+        streets: Vec::new(),
         corridor_m: None,
         ports: vec![PORT.source(&canvas, "Pelabuhan Contoh Timur", WEST)],
         landmarks: Vec::new(),
