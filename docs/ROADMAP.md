@@ -270,7 +270,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Merak dan Bakauheni: hanya satu dermaga per pelabuhan. Dermaga lain, gerbang tol, lapangan parkir, dan gedung terminal asli tidak ada. Jalan antara gerbang dan pelataran sebagian buatan (D45).
 - Di pelabuhan, badan dua kendaraan yang mengantre kadang bersentuhan atau sedikit menembus saat berpindah lajur di dekat loket. Di tes feri itu terjadi pada 5 dari 75 benih acak (`--traffic-seed`). Jalan keluar pelabuhan juga masih bisa tertutup sementara kalau mobil yang berhenti di sana melintang, atau antreannya sudah penuh (D95).
 - Tinggi gedung yang kosong di OSM ditebak dari luas tapaknya, hanya di pusat kota dan paling banyak 22 lantai. Tapak gedung selalu persegi panjang. Letak tiang lampu jalan kota tebakan (D100). Peta yang sudah terbit belum memilikinya.
-- Mal, gudang, dan bangunan rendah lain yang sangat luas belum punya model, jadi tanahnya kosong (D100).
+- Stadion, masjid besar, dan atap lebar belum punya model, jadi tanahnya kosong (D100). Lahan parkir belum punya marka dan mobil.
 - Simpang susun bertingkat di Jakarta belum sempurna: ada celah tipis di antara jembatan, undakan kecil, dan beberapa pagar yang melintang (D58).
 - Lebar bahu tol adalah nilai baku, bukan hasil ukur per ruas (D60).
 - Banyak lebar jalan di Banten adalah perkiraan orang di OSM, bukan hasil ukur. Yang tidak masuk akal diganti nilai baku (D56).

@@ -9,7 +9,7 @@ data/build/<region>/
 ├── region.toml        # indeks: nama, pulau, titik mulai, fakta, daftar chunk, pelabuhan, tengara
 ├── atlas.toml        # garis tengah dan nama semua jalan, tempat singgah, pelabuhan
 ├── far.lnf            # medan jauh untuk seluruh region
-├── skyline.lns        # semua gedung tinggi, hanya ada kalau region punya gedung tinggi
+├── skyline.lns        # semua gedung tinggi dan bangunan besar yang rendah, hanya ada kalau region punya
 ├── report.txt         # ringkasan jalan dan tanjakan, untuk manusia
 └── chunks/<pulau>_<x>_<y>.lnc
 ```
@@ -180,10 +180,14 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 26 sampai 32 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
 | 33, 34, 35, 36 | gedung tinggi: kaca, kantor beton, rumah susun, hotel |
 | 37 | tiang lampu jalan besar |
+| 38, 39 | bangunan besar yang rendah: pertokoan, pabrik atau gudang |
+| 40, 41 | potongan trotoar, potongan jalur tanaman |
 
-Untuk nomor 0, 1, 17, dan 33 sampai 36 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
+Untuk nomor 0, 1, 17, 33 sampai 36, 38, dan 39 ukuran berarti lebar, tinggi, dan dalam dalam cm. Untuk yang lain ukuran berarti skala model dalam persen (100 = ukuran asli model). Bangunan dari peta punya skala berbeda di tiap sumbu.
 
-Untuk gedung tinggi, tinggi itu termasuk fondasi 5 m di bawah tanah.
+Untuk gedung tinggi dan bangunan besar yang rendah, tinggi itu termasuk fondasi 5 m di bawah tanah.
+
+Untuk nomor 40 dan 41 ukuran berarti lebar, beda tinggi dari ujung belakang ke ujung depan ditambah 32.768, dan panjang mendatar, dalam cm. Titiknya di tengah permukaan atas. Baca lewat `ObjectPlacement::strip_m`.
 
 Jenis baru cukup menambah nomor di akhir. Versi format naik kalau pembaca lama akan salah membacanya. Game yang lebih lama menolak chunk dengan nomor yang tidak dikenalnya, jadi peta baru butuh game yang sama barunya. Peta lama tetap terbuka di game baru.
 

@@ -24,6 +24,8 @@ const HEDGE: f64 = 1.2;
 /// further than this from it, sideways or in height.
 const LONGEST: usize = 4;
 const OFF: f64 = 0.06;
+/// Pieces are straight, and yet stay this far from the asphalt of any road.
+const OFF_ASPHALT: f64 = 0.12;
 /// The ground at its outer edge may be so much lower or higher than its top.
 const LOWER: f64 = 0.8;
 const HIGHER: f64 = 0.10;
@@ -126,7 +128,7 @@ impl Side<'_> {
                 [from, from + wide / 2.0, from + wide].iter().all(|&d| {
                     let p = self.point(a, d).lerp(self.point(b, d), t);
                     let up = self.top(a) + (self.top(b) - self.top(a)) * t;
-                    self.ground.is_beside_widest(p, Some(up), 0.03)
+                    self.ground.is_beside_widest(p, Some(up), OFF_ASPHALT)
                 })
             })
         };

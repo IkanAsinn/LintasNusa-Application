@@ -878,6 +878,15 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 - Jalan, gedung, dan rumah memakai tanah yang sama. `report.txt` menulis luas yang diperkirakan.
 - Setelah medannya rata, beberapa penghubung yang dulu dibuang karena curam sedikit di bawah batas 25%, dan dindingnya masuk ke lajur. Batasnya sekarang 18%, untuk semua peta. Pagar di tepi simpangan juga tidak berdiri lagi di bawah jembatan yang kurang dari 4 m di atasnya.
 
+**Lahan di antara menara.** Pusat kota tampak kosong: bangunan yang terlalu besar untuk model kampung dilewati, dan tepi jalannya hanya beton. Sekarang diisi:
+
+- *Bangunan besar yang rendah* (`BlockShops`, `BlockWorks`, atau kantor dan rumah susun rendah). Letak, arah, dan luasnya dari OSM. Jumlah lantainya dari OSM kalau ada, kalau tidak **tebakan** (1 sampai 4), dan `report.txt` menghitungnya terpisah. Bangunan tanpa jenis di OSM ditebak jenisnya menurut kepadatan kota. Etalase, papan warna, dan pintu gudang karangan, tanpa tulisan. Stadion, tempat ibadah, dan atap tanpa dinding tidak dibuat, karena kotak tidak mirip. Yang lebih rendah dari 23 m hanya digambar sampai 5 km.
+- *Trotoar* selebar 2,2 m dengan kerb 15 cm, di jalan trunk dan primary di kota, dan di secondary dan tertiary di pusat kota. Tidak ada di tol, jembatan, simpangan, sisi median, atau di tempat yang tanahnya lebih dari 0,8 m di bawah jalan. Di jalan itu tidak ada patok pengarah.
+- *Jalur tanaman* berpagar hidup dengan pohon peneduh di belakang trotoar dan di tepi median, dengan celah 7 m setiap 34 m. Sebagian ruas mendapat tembok pagar kalau di dekatnya ada gedung.
+- *Taman*: tanah kota yang di OSM tidak punya bangunan dalam kira-kira 14 sampai 28 m menjadi rumput dengan pohon, sebagian tetap halaman beton. Tanah kota tidak lagi menjadi sawah.
+- Trotoar, tanaman, pagar, dan taman **semuanya tebakan**. OSM hampir tidak punya datanya. Letaknya hanya mengisi tempat yang bebas dari jalan, bangunan, dan tiang.
+- Potongan trotoar dan tanaman disimpan sebagai objek (`Walk`, `Hedge`), dan bentuknya dibuat `strips_mesh`. Game memakai bentuk yang sama untuk tumbukan. Dipertimbangkan: menambahkannya ke penampang jalan. Ditolak, karena semua bit tanda di `Station` sudah terpakai dan format harus tetap 8.
+
 - Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
 - Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
 - Dipertimbangkan: membiarkan gedung kantor tanpa tinggi tetap rendah. Ditolak, karena tinggi di OSM banyak yang kosong di sebagian kota, dan pusat kota seperti itu akan tampak seperti kampung.
@@ -892,11 +901,14 @@ Diukur 27 Desember 2026 di container 4 inti tanpa GPU, peta `merak` (Merak sampa
 | Gedung ditolak karena tanah miring | | 0. Sebelum tanahnya diperkirakan 33, dan 690 dengan batas miring yang pertama |
 | Tiang lampu jalan besar | 0 | 33.513, 7.808 di antaranya di jembatan dan jalan layang |
 | Tanah yang diperkirakan | 0 | 898 km² |
+| Bangunan besar yang rendah | 0 | 21.336, 17.726 di antaranya dengan jumlah lantai tebakan |
+| Trotoar | 0 | 2.855 km |
+| Jalur tanaman | 0 | 1.609 km, 123.335 pohon, 16.247 tembok pagar |
 | Ruas jalan di tanah yang tanjakan terbesarnya di atas 4% | 50% panjangnya | 27% |
 | Sudirman, 3 km, tanjakan per 30 m | median 2,2%, persentil 95 8,3% | median 0,8%, persentil 95 4,7% |
-| Besar peta | 497,1 MB | 434,2 MB. `skyline.lns` 53 KB |
+| Besar peta | 497,1 MB | 448,0 MB. `skyline.lns` 464 KB |
 | Cacat di `real_region` | 82 | 85: dinding di lajur 8 menjadi 12, tanah di lajur 6 menjadi 9, pagar atau benda di jalan 17 menjadi 18, tonjolan 17 menjadi 13, jarak ke tanah 33 menjadi 32 |
 
 Angka tanjakan "sebelum" diambil dari cabang ini sebelum tanahnya diperkirakan. Tambahan cacatnya ada di simpang susun yang memang belum rapi, yaitu cabang yang meninggalkan jalan layang saat masih menempel di sampingnya. Peta `bakauheni` (Bandar Lampung) turun dari 11 menjadi 9 cacat, dan `sitinjau` tetap tanpa cacat.
 
-Build memakan 689 detik dan RAM puncak 3,8 GB, sambil tes lain berjalan. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java` dan `sumatra` belum dibangun ulang dengan aturan ini, jadi jumlah cacat yang tercatat untuk keduanya bisa berubah.
+Build memakan 690 detik dan RAM puncak 4,0 GB, sambil tes lain berjalan. Bangunan OSM yang masih dilewati karena terlalu besar turun dari 57.538 menjadi 36.202. Di sekitar Semanggi hampir semuanya petak selebar 2 sampai 5 m, sisanya saling menumpuk atau jenis yang memang dilewati. Karena bangunan besar sekarang berdiri, 15.376 bangunan kecil yang bertumpuk dengannya tidak lagi dibuat. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java` dan `sumatra` belum dibangun ulang dengan aturan ini, jadi jumlah cacat yang tercatat untuk keduanya bisa berubah.
