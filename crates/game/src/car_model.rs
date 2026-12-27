@@ -2,15 +2,17 @@
 //! `tools/assets/carkit.py`.
 
 use crate::custom::{Look, Slot, TAILGATES};
-use crate::vehicles::{self, Extras, Fit, Screen};
+use crate::seats::seat;
+use crate::vehicles::{self, Fit, Screen};
 use glam::{Vec2, Vec3};
 use godot::classes::base_material_3d::{CullMode, ShadingMode};
 use godot::classes::decal::DecalTexture;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::image::Format;
+use godot::classes::mesh::PrimitiveType;
 use godot::classes::{
-    BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, MeshInstance3D,
-    OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
+    ArrayMesh, BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, Mesh,
+    MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
     StandardMaterial3D, Texture2D, TextureLayered,
 };
 use godot::prelude::*;
@@ -131,16 +133,19 @@ pub const CAR_PART: u32 = 4;
 /// Layer only a camera that looks for nothing but the car sees.
 pub const CAR_ALONE: u32 = 1 << 10;
 
-/// Where an extra is mounted.
-fn mount(extras: &Extras, name: &str) -> Vec3 {
-    match name {
-        n if n.starts_with("Wing") => extras.wing,
-        n if n.starts_with("Pipes") => extras.tail,
-        n if n.starts_with("Bumper") => extras.nose,
-        "OrnamentHorns" => extras.bonnet,
-        "OrnamentKey" => extras.key,
-        _ => extras.roof,
+/// A copy of a mesh with every point moved.
+fn reshaped(mesh: &Gd<Mesh>, place: impl Fn(Vec3) -> Vec3) -> Gd<ArrayMesh> {
+    let mut new = ArrayMesh::new_gd();
+    for i in 0..mesh.get_surface_count() {
+        let mut arrays = mesh.surface_get_arrays(i);
+        let mut points: PackedVector3Array = arrays.at(0).to();
+        for p in points.as_mut_slice() {
+            *p = crate::convert::to_godot(place(Vec3::new(p.x, p.y, p.z)));
+        }
+        arrays.set(0, &points.to_variant());
+        new.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
     }
+    new
 }
 
 pub fn load<T: Inherits<godot::classes::Resource>>(path: &str) -> Option<Gd<T>> {
@@ -533,14 +538,10 @@ impl CarModel {
         let mut add = |name: &str, material: &Gd<ShaderMaterial>| {
             let mut node = MeshInstance3D::new_alloc();
             let mesh = extra.get_node_as::<MeshInstance3D>(name).get_mesh();
-            node.set_mesh(&mesh.expect("extras have a mesh"));
+            let mesh = mesh.expect("extras have a mesh");
+            node.set_mesh(&reshaped(&mesh, |p| seat(name, p, &home, fit)));
             node.set_material_override(&material.clone().upcast::<Material>());
             node.set_visible(false);
-            let moved = mount(&fit.extras, name) - mount(&home.extras, name);
-            node.set_position(crate::convert::to_godot(moved));
-            if !name.starts_with("Ornament") {
-                node.set_scale(Vector3::new(fit.extras.wide, 1.0, 1.0));
-            }
             root.add_child(&node);
             node
         };
@@ -558,9 +559,8 @@ impl CarModel {
         extras.push((Slot::Roof, 2, roof_lamps.clone()));
         extra.free();
         let mut roof_beam = SpotLight3D::new_alloc();
-        roof_beam.set_position(crate::convert::to_godot(
-            fit.extras.roof + Vec3::new(0.0, 0.086, -0.65),
-        ));
+        let beam = seat("RoofLamps", Vec3::new(0.0, 1.17, -0.25), &home, fit);
+        roof_beam.set_position(crate::convert::to_godot(beam));
         roof_beam.set_rotation(Vector3::new(-0.09, 0.0, 0.0));
         roof_beam.set("spot_range", &120.0.to_variant());
         roof_beam.set("spot_angle", &42.0.to_variant());

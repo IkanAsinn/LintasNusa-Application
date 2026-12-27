@@ -79,9 +79,9 @@ class Kit:
 
     # --- Shapes ------------------------------------------------------------------
 
-    def add(self, f, low, high, cell, count, color, rough, metal=0.0, kind=GRAIN, by=None, wide=1.0, gap=None):
+    def add(self, f, low, high, cell, count, color, rough, metal=0.0, kind=GRAIN, by=None, wide=1.0, gap=None, drop=None):
         """A field in the axes of the seat or dashboard. `gap` cuts it that far
-        inside the body."""
+        inside the body. `drop` picks triangles to leave out by their middle."""
         by = self.nothing if by is None else by
         size = np.array([wide, 1, 1])
 
@@ -96,6 +96,8 @@ class Kit:
             where = sys._getframe(1).f_code.co_name
             print(f"cabin: {where}: nothing left of a part at {np.round((np.array(low) + high) / 2, 2)}")
             return g
+        if drop is not None:
+            t = t[~drop(p[t].mean(1))]
         self.part.raw(p, t, n, color, rough, metal, uv=np.tile((4.0 * kind, 0.0), (len(p), 1)))
         return g
 
@@ -620,9 +622,11 @@ class Kit:
         if axle - d.arch < d.end and k["style"] not in ("work", "coach"):
             house = mirrored(cylinder((inner + 0.10, d.wheel_r, axle), 0, d.arch + 0.055, 0.44, 0.05))
             inside = lambda p: np.maximum(house(p), d.body(p) + 0.030)
+            # Open to the wheel, or its lid would hide the wheel from outside.
+            lid = lambda c: (np.hypot(c[:, 1] - d.wheel_r, c[:, 2] - axle) < d.arch + 0.030) & (np.abs(c[:, 0]) > inner - 0.20)
             for s in (-1, 1):
                 x0, x1 = sorted((s * (inner - 0.42), s * (d.half + 0.02)))
-                self.add(inside, (x0, up, axle - d.arch - 0.09), (x1, d.wheel_r + d.arch + 0.09, min(axle + d.arch + 0.09, d.end + 0.1)), 0.022, 900, k["carpet"], 0.97, kind=CARPET)
+                self.add(inside, (x0, up, axle - d.arch - 0.09), (x1, d.wheel_r + d.arch + 0.09, min(axle + d.arch + 0.09, d.end + 0.1)), 0.022, 900, k["carpet"], 0.97, kind=CARPET, drop=lid)
         z = self.dash[2] - 0.62
         # The bulkhead rises to the front.
         toe = capsule((-2, up + 0.10, z - 0.20), (2, up + 0.10, z - 0.20), 0.13)

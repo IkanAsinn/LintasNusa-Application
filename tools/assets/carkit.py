@@ -955,6 +955,15 @@ def fit(d):
             "wide": round(d.half / 0.90, 3),
         },
     }
+    e = data["extras"]
+    shift = np.array([0, d.ground, -d.front_axle])
+
+    def in_game(axis, sign, a, b):
+        u, v = shift[[i for i in range(3) if i != axis]]
+        return d.surface(axis, sign, np.asarray(a) - u, np.asarray(b) - v) + shift[axis]
+
+    cab_end = d.end - d.front_axle if d.behind else np.inf
+    data["seats"] = old.seats(in_game, d.half, e["roof"][1:], e["wing"][1:], e["nose"][2], e["tail"][1:], cab_end, whole.end - d.front_axle)
     if d.tandem:
         data["tandem"] = d.tandem
     if d.gate:

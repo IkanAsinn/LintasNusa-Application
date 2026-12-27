@@ -36,6 +36,7 @@ mod port_hooks;
 mod road_signs;
 mod route;
 mod scenery;
+mod seats;
 mod shape;
 mod showroom;
 mod signals;

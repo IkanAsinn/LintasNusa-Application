@@ -285,7 +285,6 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di peta seluruh pulau beberapa jalan nasional berakhir sebelum jalan nasional berikutnya, karena sambungannya jalan provinsi atau kota. Di sana mobil diputar balik. Contohnya jalan lintas selatan di Malang dan di Kebumen. Di Sumatera delapan bagian, 321,5 km, tidak tersambung sama sekali dan tidak dibuat.
 - Di jembatan layang Jakarta (-6.1980, 106.8559) jalan cabang 2,5 m lebih tinggi daripada jalan yang ditinggalkannya. Aspalnya jadi tanjakan curam sekitar 10 m. Mobil autopilot lewat 83 km/jam dan miring 19°, tidak keluar lajur.
 - Di Jalan Pakubuwono VI, Jakarta (-6.2343, 106.7925), ada undakan 0,5 m. Mobil autopilot lewat 91 km/jam dan miring 26°, lalu jalan terus. Ulangi dengan `--drive-test --other-way --distance=600 --start=-6.233458,106.794080`.
-- Boks atap di gaya "Mudik Lebaran" tampak melayang di mobil sport Ryusei GT, karena boksnya lurus dan atap mobilnya melengkung. Mobil lain belum diperiksa.
 - Larangan belok dari OSM belum dipakai, jadi kendaraan lain bisa berbelok di tempat yang aslinya dilarang (D74).
 - Peta seluruh pulau hanya berisi jalan tol dan jalan nasional. Jalan provinsi dan jalan kota tidak ada, dan bangunan hanya dibuat di dekat jalan yang ada.
 - Bakauheni-Panjang: tinggi tanah berasal dari titik berjarak 30 m, jadi galian dan timbunan tol bisa lebih dalam dari aslinya (sampai sekitar 30 m di perbukitan, dan 51 m di satu jalan desa yang curam). Tiga simpangan melewati batas tanjakan kelas jalannya, paling besar 1,27 kali.

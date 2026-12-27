@@ -2,6 +2,7 @@
 bumpers and ornaments.
 
 usage: python tools/assets/make_parts.py   (same needs as make_car.py)
+The game seats them on other cars by the "seats" of their fit.toml.
 Writes godot/assets/car/parts.glb. Axes and surface codes as in make_car.py; a
 roughness of 0 marks what takes the colour of the car.
 """
@@ -34,14 +35,14 @@ def wings():
     gt.add(ends, (-0.88, 1.24, 1.77), (0.88, 1.46, 2.20), 0.008, 900, DARK, 0.35)
     gt.make()
 
-    # Far more wing than anyone needs.
+    # More wing than anyone needs, but no wider than the car.
     huge = Part("WingHuge")
-    legs = mirrored(union(box((0.46, 1.30, 1.90), (0.014, 0.300, 0.075), 0.008, turn=-0.30), box((0.20, 1.30, 1.90), (0.014, 0.300, 0.075), 0.008, turn=-0.30)))
-    huge.add(legs, (-0.5, 0.96, 1.66), (0.5, 1.64, 2.14), 0.0065, 3000, STEEL, 0.3, 0.9)
-    for y, z in ((1.50, 1.98), (1.78, 2.08), (2.06, 2.18)):
-        huge.add(box((0, y, z), (1.06, 0.020, 0.200), 0.016, turn=0.22), (-1.1, y - 0.10, z - 0.25), (1.1, y + 0.10, z + 0.25), 0.012, 1600, WHITE, PAINT)
-    ends = mirrored(box((1.070, 1.78, 2.08), (0.012, 0.400, 0.300), 0.010, turn=0.25))
-    huge.add(ends, (-1.1, 1.25, 1.62), (1.1, 2.32, 2.54), 0.013, 1400, WHITE, PAINT)
+    legs = mirrored(union(box((0.46, 1.20, 1.90), (0.012, 0.230, 0.055), 0.007, turn=-0.30), box((0.20, 1.20, 1.90), (0.012, 0.230, 0.055), 0.007, turn=-0.30)))
+    huge.add(legs, (-0.5, 0.94, 1.72), (0.5, 1.46, 2.10), 0.0060, 3000, STEEL, 0.3, 0.9)
+    for y, z in ((1.25, 1.96), (1.40, 2.01), (1.55, 2.06)):
+        huge.add(box((0, y, z), (0.83, 0.015, 0.150), 0.012, turn=0.20), (-0.86, y - 0.08, z - 0.19), (0.86, y + 0.08, z + 0.19), 0.010, 1600, WHITE, PAINT)
+    ends = mirrored(box((0.840, 1.40, 2.01), (0.010, 0.215, 0.205), 0.008, turn=0.22))
+    huge.add(ends, (-0.87, 1.12, 1.74), (0.87, 1.68, 2.28), 0.010, 1400, WHITE, PAINT)
     huge.make()
 
 
@@ -52,25 +53,28 @@ def pipes():
     twin.add(mirrored(minus(outer, inner, r=0.003)), (-0.62, -0.38, 2.05), (0.62, -0.22, 2.35), 0.006, 5000, CHROME, 0.14, 1.0)
     twin.make()
 
-    # After the pipes of Japanese street gangs: straight up into the sky.
+    # After the pipes of Japanese street gangs, up to the roof. The game moves
+    # what is behind z = 2.30 to the back of each car.
     tall = Part("PipesTall")
     shapes, holes = [], []
-    for x, top in ((0.30, 1.30), (0.42, 1.62), (0.54, 1.94)):
-        end = np.array((x + 0.04, top, 2.58 + 0.20 * top))
-        bend = np.array((x, -0.26, 2.46))
-        shapes.append(pipe([(x, -0.30, 2.05), tuple(bend), tuple(end)], 0.034))
+    for x, top in ((0.43, 0.42), (0.53, 0.60), (0.63, 0.78)):
+        bend = np.array((x, -0.27, 2.40))
+        end = np.array((x + 0.02, top, bend[2] + 0.20 * (top - bend[1])))
+        shapes.append(pipe([(x, -0.30, 2.05), tuple(bend), tuple(end)], 0.032))
         along = (end - bend) / np.linalg.norm(end - bend)
-        holes.append(capsule(tuple(end - along * 0.05), tuple(end + along * 0.2), 0.027))
+        holes.append(capsule(tuple(end - along * 0.05), tuple(end + along * 0.2), 0.026))
         # Cut at a slant, like bamboo.
         holes.append(box((end[0], end[1] + 0.055, end[2] + 0.02), (0.06, 0.06, 0.12), 0.002, turn=0.9))
-    tall.add(mirrored(minus(union(*shapes), *holes, r=0.002)), (-0.66, -0.36, 1.98), (0.66, 2.05, 3.05), 0.008, 12000, CHROME, 0.12, 1.0)
+    tall.add(mirrored(minus(union(*shapes), *holes, r=0.002)), (-0.72, -0.36, 1.98), (0.72, 0.90, 2.72), 0.007, 9000, CHROME, 0.12, 1.0)
     tall.make()
 
 
 def roof():
     bars = mirrored(union(capsule((0.0, 1.150, 0.28), (0.61, 1.140, 0.28), 0.014), capsule((0.0, 1.150, 1.16), (0.61, 1.135, 1.16), 0.014)))
+    # Feet, which the game stretches down to the roof of each car.
+    bars = union(bars, mirrored(union(box((0.50, 1.100, 0.28), (0.022, 0.052, 0.036), 0.008), box((0.50, 1.100, 1.16), (0.022, 0.052, 0.036), 0.008))))
     cargo = Part("RoofBox")
-    cargo.add(bars, (-0.65, 1.12, 0.24), (0.65, 1.18, 1.20), 0.009, 900, DARK, 0.45)
+    cargo.add(bars, (-0.65, 1.035, 0.22), (0.65, 1.18, 1.22), 0.009, 1300, DARK, 0.45)
     lid = lambda p: np.maximum(box((0, 1.285, 0.72), (0.40, 0.130, 0.88), 0.105)(p), -(np.abs(p[:, 1] - 1.262) - 0.004) * np.where(np.abs(p[:, 0]) > 0.385, 1, 0) - 0.004)
     cargo.add(lid, (-0.44, 1.13, -0.20), (0.44, 1.44, 1.64), 0.014, 3800, DARK, 0.28)
     cargo.make()
@@ -84,7 +88,7 @@ def roof():
 
     # Loudspeakers of a travelling salesman.
     toa = Part("RoofToa")
-    toa.add(bars, (-0.65, 1.12, 0.24), (0.65, 1.18, 1.20), 0.009, 900, DARK, 0.45)
+    toa.add(bars, (-0.65, 1.035, 0.22), (0.65, 1.18, 1.22), 0.009, 1300, DARK, 0.45)
 
     def horn(x, z, way):
         def f(p):

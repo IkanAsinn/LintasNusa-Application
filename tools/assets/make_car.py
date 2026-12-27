@@ -94,6 +94,59 @@ def surface(axis, sign, a, b, start=2.6):
     return sign * lo
 
 
+def many(surface):
+    """The same for arrays."""
+    def along(axis, sign, a, b):
+        a, b = np.broadcast_arrays(np.asarray(a, float), np.asarray(b, float))
+        out = np.reshape([surface(axis, sign, u, v) for u, v in zip(a.ravel(), b.ravel())], a.shape)
+        return out if out.shape else float(out)
+
+    return along
+
+
+# How far the tall pipes lean back for every metre up, and how high they go.
+LEAN, TALL = 0.20, 1.15
+
+
+def seats(surface, half, roof, wing, nose, tail, cab_end, end):
+    """Where the extras of the garage touch a car, in the axes of the game: heights
+    of its top every 0.1 m at four widths, the line of its chin, and room on the
+    roof. roof, wing and tail are (y, z); behind cab_end the top is as high as the wing."""
+    wide = half / 0.90
+    from_z = round(roof[1] - 0.6, 1)
+    count = int(np.floor((end - from_z) / 0.1)) + 1
+    zs = from_z + 0.1 * np.arange(count)
+    top = surface(1, 1, *np.meshgrid(np.array((0.0, 0.2, 0.4, 0.6)) * wide, zs))
+    top[zs > cab_end - 0.02] = wing[0]
+    top = np.maximum(top, top[:, :1] - 0.15)
+    # Of the box on the roof: how long it can be, and how far it moves.
+    lie = zs[(top[:, 0] > roof[0] - 0.045) & (zs < cab_end)]
+    long = min(1.0, max(0.6, (lie[-1] - lie[0]) / 1.76))
+    room = max(0.0, (lie[-1] - lie[0]) / 2 - 0.88 * long)
+    middle = (lie[0] + lie[-1]) / 2
+    middle += min(room, max(-room, roof[1] + 0.32 - middle))
+    # The lip hangs under the chin, and ends where the flank begins.
+    low = float(surface(1, -1, 0.0, nose + 0.12))
+    flank = float(surface(0, 1, low + 0.06, nose + 0.33))
+    chin = surface(2, -1, np.linspace(0, 0.84, 7) * flank / 0.88, low + 0.05) - nose
+    for i in range(1, 7):
+        chin[i] = min(max(chin[i], chin[i - 1]), chin[i - 1] + 0.12)
+    # Pipes that lean back from the tail clear the body everywhere.
+    ups = np.linspace(0.05, TALL, 23)
+    back = surface(2, 1, 0.45 * wide, tail[0] + ups)
+    behind = np.isfinite(back) & (back > 0.5)
+    rear = (back - LEAN * ups)[behind].max() if behind.any() else tail[1]
+    return {
+        "top_from": from_z,
+        "top": np.round(top, 3).tolist(),
+        "chin": np.round(chin, 3).tolist(),
+        "chin_low": round(low, 3),
+        "chin_wide": round(flank / 0.88, 3),
+        "load": [round(float(middle - 0.32 - roof[1]), 3), round(float(long), 3)],
+        "rear": round(float(rear - tail[1]), 3),
+    }
+
+
 # --- Mask ------------------------------------------------------------------
 
 SIZE = 2048
@@ -550,11 +603,7 @@ def cabin():
     """The cabin of cabinkit.py in the axes of this car."""
     import cabinkit
 
-    def along(axis, sign, a, b):
-        a, b = np.broadcast_arrays(np.asarray(a, float), np.asarray(b, float))
-        out = np.reshape([surface(axis, sign, u, v) for u, v in zip(a.ravel(), b.ravel())], a.shape)
-        return out if out.shape else float(out)
-
+    along = many(surface)
     car = types.SimpleNamespace(
         body=body, surface=along, flank=lambda h, z: along(0, 1, h, z), front=lambda x, h: along(2, -1, x, h),
         half=0.92, nose=-2.32, end=2.26, middle=0.3, floor=-0.36, belt=0.45, top=1.10,
@@ -589,6 +638,11 @@ def wiper(length=0.55, new=Part):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if "seats" in sys.argv:
+        # For raizan/fit.toml, which is written by hand.
+        for k, v in seats(many(surface), 0.90, (1.084, 0.40), (1.055, 1.93), -2.265, (-0.30, 2.211), 9.0, 2.25).items():
+            print(f"{k} = {v}")
+        return
     if "mask" in sys.argv:
         paint_mask()
         paint_plate()
