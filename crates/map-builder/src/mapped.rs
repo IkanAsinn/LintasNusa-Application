@@ -14,6 +14,15 @@ const DENSITY_CELL: f64 = 64.0;
 /// Buildings in three by three density cells in the middle of a village.
 const VILLAGE: f64 = 45.0;
 const LAND_CELL: f64 = 256.0;
+/// Share of the ground under buildings where a dense city begins, and where it
+/// is one in every respect. Villages along a road stay below.
+const CITY: [f64; 2] = [0.10, 0.22];
+/// Towers stand far apart. Above two storeys, more floors count like more
+/// ground, up to so many times.
+const MOST_FLOORS: f64 = 8.0;
+/// An interchange or a park with a city all around is part of it: cells on each
+/// side that are looked at.
+const AROUND: i32 = 2;
 /// Smaller than this is a shed, a tank or a mistake.
 const SMALLEST: f64 = 16.0;
 
@@ -30,6 +39,109 @@ pub struct Footprint {
     pub short: f64,
     /// Storeys, if the source knows.
     pub levels: Option<u8>,
+    /// Share of the rectangle that the outline covers.
+    pub fill: f32,
+    /// If it is a tall building, or could be one.
+    pub tall: Option<Tall>,
+}
+
+/// A building of about five storeys or more, by the tags of the source. With
+/// neither height nor storeys it only is of a kind that often is one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tall {
+    pub usage: Usage,
+    /// Metres above the ground, where the source has them.
+    pub height: Option<f32>,
+    pub levels: Option<f32>,
+}
+
+/// What a tall building is for. It decides the looks, which are made up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Usage {
+    Office,
+    Public,
+    Hotel,
+    Homes,
+    Unknown,
+}
+
+/// From here on a building is a tower.
+const TALL_LEVELS: f32 = 5.0;
+const TALL_HEIGHT: f32 = 18.0;
+/// Nothing in Indonesia is higher than this. More is a mistake in the source.
+const HIGHEST: f32 = 400.0;
+/// Nor does any have more storeys.
+const MOST_LEVELS: f32 = 90.0;
+/// From floor to floor in a building that exists. Heights outside of this do not
+/// go with their number of storeys: a height in feet, or a mistake.
+const STOREY: [f32; 2] = [2.2, 7.5];
+
+impl Tall {
+    /// Does the source say that it is tall?
+    pub fn is_known(&self) -> bool {
+        self.height.is_some() || self.levels.is_some()
+    }
+
+    pub fn read(tags: &Tags) -> Option<Self> {
+        let number = |key: &str| {
+            let text = tags.get(key)?.trim();
+            let text = text.strip_suffix('m').unwrap_or(text).trim_end();
+            text.replace(',', ".").parse().ok()
+        };
+        let levels = number("building:levels").filter(|l: &f32| (1.0..=MOST_LEVELS).contains(l));
+        let height = number("height").filter(|h: &f32| (2.0..=HIGHEST).contains(h));
+        let height = match (height, levels) {
+            (Some(h), Some(l)) if !(STOREY[0]..=STOREY[1]).contains(&(h / l)) => None,
+            _ => height,
+        };
+        // Whoever wrote something there did not mean that it is unknown.
+        if !tags.contains_key("building:levels") && !tags.contains_key("height") {
+            let kind = tags.get("building")?.as_str();
+            let often = ["office", "commercial", "hotel", "apartments", "condominium"];
+            return often.contains(&kind).then_some(Self {
+                usage: usage(tags)?,
+                height: None,
+                levels: None,
+            });
+        }
+        // The number of storeys says more than a height that includes a spire.
+        let is_tall = levels.map_or(height >= Some(TALL_HEIGHT), |l| l >= TALL_LEVELS);
+        if !is_tall {
+            return None;
+        }
+        Some(Self {
+            usage: usage(tags)?,
+            height,
+            levels,
+        })
+    }
+}
+
+/// Nothing for buildings that are high in another way than a tower is.
+fn usage(tags: &Tags) -> Option<Usage> {
+    let tag = |key: &str| tags.get(key).map(String::as_str);
+    if matches!(tag("tourism"), Some("hotel" | "hostel" | "apartment")) {
+        return Some(Usage::Hotel);
+    }
+    Some(match tag("building")? {
+        "office" | "commercial" | "retail" | "bank" | "mixed_use" | "mall" => Usage::Office,
+        "hotel" => Usage::Hotel,
+        "apartments" | "residential" | "dormitory" | "condominium" => Usage::Homes,
+        "hospital" | "university" | "college" | "school" | "government" | "public" | "civic" => {
+            Usage::Public
+        }
+        "yes" | "building" if tag("amenity") == Some("place_of_worship") => return None,
+        "yes" | "building" => {
+            if tag("office").is_some() || tag("shop").is_some() {
+                Usage::Office
+            } else if tag("amenity").is_some() {
+                Usage::Public
+            } else {
+                Usage::Unknown
+            }
+        }
+        _ => return None,
+    })
 }
 
 struct Area {
@@ -44,6 +156,8 @@ struct Area {
 pub struct Mapped {
     pub buildings: Vec<Footprint>,
     density: BTreeMap<(i32, i32), u32>,
+    /// Share of the ground under buildings, by [`LAND_CELL`], see [`CITY`].
+    built_up: BTreeMap<(i32, i32), f64>,
     areas: Vec<Area>,
     /// Lines with a guard rail.
     pub guard_rails: Vec<Vec<DVec2>>,
@@ -123,7 +237,56 @@ impl Mapped {
         for f in &mapped.buildings {
             *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
         }
+        mapped.measure_city();
         mapped
+    }
+
+    fn measure_city(&mut self) {
+        for f in &self.buildings {
+            // Large ones reach into the cells around them.
+            let tall = f.tall.and_then(|t| t.levels.or(t.height.map(|h| h / 3.6)));
+            let floors = tall.map_or(f.levels.map_or(1.0, f64::from), f64::from);
+            let floors = (floors / 2.0).clamp(1.0, MOST_FLOORS);
+            let area = f.long * f.short * f64::from(f.fill) * floors;
+            let steps = (f.long / 40.0).ceil().clamp(1.0, 12.0);
+            for i in 0..steps as i32 {
+                let away = ((f64::from(i) + 0.5) / steps - 0.5) * f.long;
+                let at = cell(f.at + f.along * away, LAND_CELL);
+                *self.built_up.entry(at).or_default() += area / steps / (LAND_CELL * LAND_CELL);
+            }
+        }
+        let own = std::mem::take(&mut self.built_up);
+        let near = || (-AROUND..=AROUND).flat_map(|y| (-AROUND..=AROUND).map(move |x| (x, y)));
+        for &(x, y) in own.keys() {
+            for (dx, dy) in near() {
+                let at = (x + dx, y + dy);
+                self.built_up.entry(at).or_insert_with(|| {
+                    let share = |(dx, dy)| own.get(&(at.0 + dx, at.1 + dy)).copied();
+                    // One block of flats is no city.
+                    let all = near().map(|d| share(d).unwrap_or(0.0).min(0.4));
+                    let mean = all.sum::<f64>() / f64::from((2 * AROUND + 1).pow(2));
+                    share((0, 0)).unwrap_or(0.0).max(mean)
+                });
+            }
+        }
+    }
+
+    /// How much of a dense city this is: 0 in the countryside, 1 downtown.
+    pub fn city(&self, p: DVec2) -> f64 {
+        if self.built_up.is_empty() {
+            return 0.0;
+        }
+        let q = p / LAND_CELL - 0.5;
+        let (x, y) = cell(q, 1.0);
+        let t = q - q.floor();
+        let share = |dx: i32, dy: i32| {
+            let share = self.built_up.get(&(x + dx, y + dy)).copied();
+            share.unwrap_or(0.0)
+        };
+        let south = share(0, 0) * (1.0 - t.x) + share(1, 0) * t.x;
+        let north = share(0, 1) * (1.0 - t.x) + share(1, 1) * t.x;
+        let share = south * (1.0 - t.y) + north * t.y;
+        ((share - CITY[0]) / (CITY[1] - CITY[0])).clamp(0.0, 1.0)
     }
 
     fn add_area(&mut self, class: u8, outline: Vec<DVec2>, holes: Vec<Vec<DVec2>>) {
@@ -146,7 +309,9 @@ impl Mapped {
         });
     }
 
-    /// Land class of the mapped area here. A later one lies on top.
+    /// Land class of the mapped area here. A later one lies on top. Where the
+    /// source has houses, shops or factories it is [`land::PAVED`], whether that
+    /// is a city or a village.
     pub fn land(&self, p: DVec2) -> Option<u8> {
         let list = self.index.get(&cell(p, LAND_CELL))?;
         let mut areas = list.iter().rev().map(|&i| &self.areas[i as usize]);
@@ -192,6 +357,7 @@ fn footprint(id: i64, tags: &Tags, outline: &[DVec2]) -> Option<Footprint> {
     let mut f = smallest_rectangle(outline)?;
     f.id = id;
     f.levels = tags.get("building:levels").and_then(|l| l.parse().ok());
+    f.tall = Tall::read(tags);
     (f.long * f.short >= SMALLEST).then_some(f)
 }
 
@@ -258,11 +424,14 @@ fn land_of(tags: &Tags) -> Option<u8> {
             _ => return None,
         });
     }
+    if let Some("park" | "garden" | "golf_course" | "pitch" | "nature_reserve") = tag("leisure") {
+        return Some(land::GRASS);
+    }
     Some(match tag("landuse")? {
         "forest" | "orchard" => land::FOREST,
         "farmland" | "farmyard" | "plant_nursery" => land::FARMLAND,
-        "residential" | "industrial" | "commercial" | "retail" | "grass" | "meadow"
-        | "cemetery" => land::GRASS,
+        "residential" | "industrial" | "commercial" | "retail" => land::PAVED,
+        "grass" | "meadow" | "cemetery" | "recreation_ground" | "village_green" => land::GRASS,
         "quarry" => land::ROCK,
         _ => return None,
     })
@@ -309,10 +478,18 @@ fn smallest_rectangle(outline: &[DVec2]) -> Option<Footprint> {
             long: wide.max(deep),
             short: wide.min(deep),
             levels: None,
+            fill: 1.0,
+            tall: None,
         };
         best = Some((wide * deep, found));
     }
-    best.map(|b| b.1)
+    let (around, mut found) = best?;
+    let ends = outline.iter().zip(outline.iter().cycle().skip(1));
+    let twice: f64 = ends
+        .map(|(a, b)| (*a - outline[0]).perp_dot(*b - outline[0]))
+        .sum();
+    found.fill = (twice.abs() / 2.0 / around.max(1e-9)).clamp(0.05, 1.0) as f32;
+    Some(found)
 }
 
 #[cfg(test)]
@@ -336,6 +513,74 @@ mod tests {
         assert!(f.at.distance(DVec2::new(400.0, 90.0)) < 1e-9);
         assert!((f.long - 12.0).abs() < 1e-9 && (f.short - 8.0).abs() < 1e-9);
         assert!(f.along.dot(along).abs() > 1.0 - 1e-12);
+        assert!((f.fill - 76.0 / 96.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn tall_buildings_are_known_by_storeys_or_height() {
+        let read = |list: &[(&str, &str)]| {
+            let tags = list.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+            Tall::read(&tags.collect())
+        };
+        let office = read(&[("building", "office"), ("building:levels", "32")]).unwrap();
+        assert_eq!((office.usage, office.height), (Usage::Office, None));
+        let hotel = [
+            ("building", "yes"),
+            ("tourism", "hotel"),
+            ("height", "91,5 m"),
+        ];
+        let hotel = read(&hotel).unwrap();
+        assert_eq!((hotel.usage, hotel.height), (Usage::Hotel, Some(91.5)));
+        // A house, a minaret, and buildings that nothing is known of.
+        assert_eq!(read(&[("building", "yes"), ("building:levels", "4")]), None);
+        assert_eq!(read(&[("building", "yes")]), None);
+        assert_eq!(read(&[("building", "house")]), None);
+        // An office without any number may be tall, unless it says it is low.
+        assert!(!read(&[("building", "office")]).unwrap().is_known());
+        assert_eq!(
+            read(&[("building", "office"), ("building:levels", "2")]),
+            None
+        );
+        // A slip of the keyboard, and a height in feet.
+        assert_eq!(
+            read(&[("building", "office"), ("building:levels", "123")]),
+            None
+        );
+        assert_eq!(read(&[("building", "mosque"), ("height", "60")]), None);
+        let feet = [
+            ("building", "yes"),
+            ("building:levels", "10"),
+            ("height", "130"),
+        ];
+        assert_eq!(read(&feet).unwrap().height, None);
+    }
+
+    #[test]
+    fn a_city_is_where_buildings_cover_the_ground() {
+        let mut m = Mapped::default();
+        assert_eq!(m.city(DVec2::ZERO), 0.0);
+        let mut add = |step: i32, size: f64, east: f64| {
+            for i in 0..1024 / step * (1024 / step) {
+                let at = DVec2::new(
+                    f64::from(i % (1024 / step) * step),
+                    f64::from(i / (1024 / step) * step),
+                );
+                let side = |x: f64, y: f64| at + DVec2::new(east + x, y);
+                let outline = [
+                    side(0.0, 0.0),
+                    side(size, 0.0),
+                    side(size, size),
+                    side(0.0, size),
+                ];
+                m.buildings.extend(smallest_rectangle(&outline));
+            }
+        };
+        // A quarter of the ground, and a village with a twenty-fifth of it.
+        add(64, 32.0, 0.0);
+        add(64, 12.8, 5000.0);
+        m.measure_city();
+        assert_eq!(m.city(DVec2::splat(512.0)), 1.0);
+        assert_eq!(m.city(DVec2::new(5512.0, 512.0)), 0.0);
     }
 
     #[test]
@@ -351,6 +596,8 @@ mod tests {
                 long: 10.0,
                 short: 8.0,
                 levels: None,
+                fill: 1.0,
+                tall: None,
             });
         }
         assert!(m.settled(DVec2::new(80.0, 50.0)) > 0.8);

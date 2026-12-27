@@ -3,6 +3,7 @@
 
 use godot::prelude::*;
 
+mod areas;
 mod atmosphere;
 mod bike_model;
 mod build_info;
@@ -34,18 +35,23 @@ mod motion_blur;
 mod outing;
 mod own_horn;
 mod photo;
+mod plate;
 mod port_hooks;
 mod road_signs;
 mod route;
 mod scenery;
+mod seats;
 mod shape;
 mod showroom;
 mod signals;
+mod skyline;
+mod smoke;
 mod sound;
 mod start;
 mod stops;
 mod storm;
 mod streamer;
+mod street_lamp;
 mod synth;
 mod tolls;
 mod traffic;

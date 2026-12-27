@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 TARGET = "x86_64-pc-windows-msvc"
+FONTS = pathlib.Path(__file__).resolve().parents[2] / "godot/assets/fonts"
 
 
 def cargo(*args):
@@ -54,6 +55,11 @@ def main(godot, out):
         parts.append("\n".join(head) + "\n")
         parts += [f.read_text(encoding="utf-8", errors="replace") for f in files]
         count += 1
+    parts.append("Fonts\n")
+    fonts = sorted(FONTS.glob("*-OFL.txt"))
+    if len(fonts) != len(list(FONTS.glob("*.ttf"))):
+        sys.exit("a font has no licence")
+    parts += [f"{f.stem.removesuffix('-OFL')}\n\n" + f.read_text(encoding="utf-8") for f in fonts]
     if count < 5:
         sys.exit(f"only {count} libraries found")
     pathlib.Path(out).write_text(("\n" + "=" * 78 + "\n\n").join(parts), encoding="utf-8")

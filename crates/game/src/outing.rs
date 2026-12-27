@@ -1,12 +1,13 @@
 //! Everything besides driving: getting out, walking, stops, meals, sleep.
 
+use crate::areas::Announcer;
 use crate::camera::View;
 use crate::car::Car;
-use crate::controls::menu_hints;
+use crate::controls::{menu_hints, typing_hints};
 use crate::crossing::Trip;
 use crate::custom::Look;
 use crate::drive_world::Drive;
-use crate::garage::{Garage, saved_look};
+use crate::garage::{Garage, saved_look, saved_plate};
 use crate::interlude::{Interlude, Shot, Sleep};
 use crate::lang::{self, fill, is_english, tr};
 use crate::photo::Photo;
@@ -41,6 +42,7 @@ pub enum Choice {
     /// More or fewer other vehicles.
     Traffic,
     MotionBlur,
+    Smoke,
     SleepTillMorning,
     Nap,
     CallForFuel,
@@ -123,6 +125,7 @@ pub struct Outing {
     offer: Option<Offer>,
     nearby: String,
     nearby_age: f32,
+    announcer: Announcer,
 }
 
 impl Outing {
@@ -164,6 +167,7 @@ impl Drive {
             let here = self.projection.inverse(self.player_position().plane());
             self.atmosphere.latitude = here.lat;
         }
+        self.name_the_area(dt);
         self.inputs.in_menu = self.outing.menu.is_some();
         let film = self.film();
         if film || self.outing.interlude.is_some() || self.outing.menu.is_some() {
@@ -188,6 +192,24 @@ impl Drive {
         } else if self.inputs.pressed("car_menu") {
             self.open_car_menu();
         }
+    }
+
+    /// Says where the player comes to, while nothing else covers the view.
+    fn name_the_area(&mut self, dt: f32) {
+        let o = &self.outing;
+        let covered = self.film()
+            || o.interlude.is_some()
+            || o.garage.is_some()
+            || o.photo.is_some()
+            || o.menu.is_some()
+            || o.big_map;
+        // The sample map is an invented place.
+        if covered || self.streamer.island.manifest.synthetic {
+            return;
+        }
+        let at = self.player_position().plane();
+        let place = self.projection.inverse(at);
+        self.outing.announcer.update(at, place, f64::from(dt));
     }
 
     /// "Raizan (real life: Pajero Sport, Fortuner)"
@@ -235,6 +257,7 @@ impl Drive {
                 Choice::Traffic,
             ),
             (self.blur_title(), Choice::MotionBlur),
+            (self.smoke_title(), Choice::Smoke),
             (
                 OTHER_LANGUAGE[usize::from(is_english())].to_owned(),
                 Choice::Language,
@@ -307,6 +330,17 @@ impl Drive {
         self.outing.say(state);
     }
 
+    fn smoke_title(&self) -> String {
+        let state = if self.smoke.on { "nyala" } else { "mati" };
+        fill("Asap knalpot: {}", &[&tr(state)])
+    }
+
+    pub fn switch_smoke(&mut self) {
+        self.smoke.switch();
+        let state = self.smoke_title();
+        self.outing.say(state);
+    }
+
     /// The menu stays open after a setting, to try the next one.
     fn reopen_at(&mut self, setting: fn(&Choice) -> bool) {
         self.open_car_menu();
@@ -331,6 +365,10 @@ impl Drive {
             Choice::MotionBlur => {
                 self.blur.switch();
                 self.reopen_at(|c| matches!(c, Choice::MotionBlur));
+            }
+            Choice::Smoke => {
+                self.smoke.switch();
+                self.reopen_at(|c| matches!(c, Choice::Smoke));
             }
             Choice::SleepTillMorning => {
                 let hours = (WAKE_AT - self.atmosphere.hour).rem_euclid(24.0);
@@ -409,6 +447,9 @@ impl Drive {
         car.set_look(
             saved_look(id).unwrap_or_else(|| Look::stock().with_air_horns(car.params.air_horns())),
         );
+        if let Some(number) = saved_plate(id) {
+            car.set_plate(number);
+        }
         let q = old.pose().orientation;
         let road = old.beside(Vec3::NEG_Y * old.vehicle.ride_height());
         car.place(road, q * Vec3::NEG_Z, q * Vec3::Y, self.origin.origin());
@@ -911,6 +952,16 @@ impl Drive {
         let shooting = o.photo.as_ref().is_some_and(Photo::is_shooting);
         set("shooting", shooting.to_variant());
         set("nearby", text(&o.nearby));
+        set("area_count", o.announcer.count.to_variant());
+        if let Some(area) = o.announcer.area() {
+            let line = if area.is_city {
+                "Kota di {}"
+            } else {
+                "Kabupaten di {}"
+            };
+            set("area", text(&area.name.to_uppercase()));
+            set("area_line", text(&fill(line, &[&area.province])));
+        }
         let dark = o.interlude.as_ref().map_or(0.0, Interlude::dark);
         let dark = dark.max(self.film_dark());
         set("dark", dark.to_variant());
@@ -940,6 +991,7 @@ impl Drive {
                     self.car.id,
                     &self.car.params,
                     &self.car.look,
+                    &self.car.plate,
                     self.sound.own_horn,
                 );
                 let rows = rows.iter().map(GString::from).collect();
@@ -951,7 +1003,11 @@ impl Drive {
             g.swatches(self.car.id, &self.car.params, &self.car.look)
         });
         set("menu_swatches", swatches.to_variant());
-        let hints = menu_hints(self.inputs.device(), o.garage.is_some());
+        let hints = if self.inputs.is_typing() {
+            typing_hints(self.inputs.device())
+        } else {
+            menu_hints(self.inputs.device(), o.garage.is_some())
+        };
         set("menu_hints", text(&hints));
         set("menu_title", text(title));
         set("menu_items", items.to_variant());

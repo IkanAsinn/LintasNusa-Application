@@ -11,6 +11,7 @@
 shader_type spatial;
 
 #include "surface.gdshaderinc"
+#include "paving.gdshaderinc"
 
 uniform sampler2DArray color_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -234,6 +235,15 @@ void fragment() {
 			albedo = mix(albedo, paint * (0.72 + 0.28 * small.g), lines);
 			roughness = mix(roughness, 0.55, lines);
 		}
+	} else if (COLOR.b > 0.12 && COLOR.b < 0.4) {
+		// Shoulder in a city, the same as the terrain beside it.
+		Layer l = read_layer(color_map, detail_map, CONCRETE, metres, 200.0, dx, dy);
+		vec4 far_big = texture(surface_noise, metres / 256.0);
+		albedo = paving(metres, l.albedo, far_big, texture(surface_noise, metres / 32.0)) * (0.82 + 0.36 * far_big.g);
+		slope = l.slope * 0.6;
+		roughness = l.roughness;
+		occlusion = l.occlusion;
+		height = l.height;
 	} else {
 		// Verge: earth with loose stones near the pavement.
 		float near = smoothstep(-0.7, 0.0, margin - (small.r - 0.5) * 0.7) * step(0.01, UV2.x);

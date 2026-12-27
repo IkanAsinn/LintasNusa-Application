@@ -19,6 +19,9 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Kabin semua mobil, bus, dan truk; layar, radio, tombol, dan tulisan di dalamnya | `godot/assets/cars/`, `godot/assets/car/cabin.webp` | Dibuat untuk proyek ini dengan `tools/assets/cabinkit.py` dan `cabin_print.py` | Proyek Lintas Nusa | CC0 |
 | Instrumen, jarum, sorot lampu, plat nomor (nomor karangan, kode LN) | `godot/assets/car/` | Dibuat untuk proyek ini dengan `tools/assets/make_car.py` | Proyek Lintas Nusa | CC0 |
 | Sayap, knalpot, isi atap, bemper, dan hiasan garasi | `godot/assets/car/parts.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_parts.py` | Proyek Lintas Nusa | CC0 |
+| Plat kosong dan huruf untuk nomor plat pemain | `crates/game/assets/plate_letters.webp` | Digambar kode, `tools/assets/make_car.py plate`. Hurufnya DejaVu Sans Bold | Proyek Lintas Nusa; font: lisensi Bitstream Vera/DejaVu | CC0 untuk gambarnya |
+| Font stiker garasi: Lobster | `godot/assets/fonts/Lobster-Regular.ttf` | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/lobster), tidak diubah | The Lobster Project Authors (Impallari Type) | SIL OFL 1.1, teksnya di `Lobster-OFL.txt` |
+| Font stiker garasi: Racing Sans One | `godot/assets/fonts/RacingSansOne-Regular.ttf` | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/racingsansone), tidak diubah | Pablo Impallari, Rodrigo Fuenzalida | SIL OFL 1.1, teksnya di `RacingSansOne-OFL.txt` |
 | Rumah, ruko, aula, bengkel, kios, warung, pos ronda, pagar, bangku, lampu jalan, tiang listrik, papan nama dan spanduk fiktif | `godot/assets/buildings/buildings.glb`, `prints.webp` | Dibuat untuk proyek ini dengan `tools/assets/make_buildings.py` | Proyek Lintas Nusa | CC0 |
 | Rumah khas Lampung (nuwo), Sunda (julang ngapak), dan Minangkabau (bergonjong), musholla bergonjong | `godot/assets/buildings/regional.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_regional.py`. Tipe umum, bukan tiruan rumah tertentu | Proyek Lintas Nusa | CC0 |
 | Menara Siger, dengan tiga tingkat kerincian | `godot/assets/landmarks/siger_tower.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_siger.py` dari ukuran yang dipublikasikan, tanpa model atau foto orang lain. Sumbernya di `docs/DECISIONS.md` D63 | Proyek Lintas Nusa | CC0 |
@@ -28,9 +31,12 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Papan petunjuk kapal dan pelabuhan. Jam berangkat di papannya karangan | `godot/assets/ferry/signs.webp` | Digambar kode, `tools/assets/make_ferry.py`. Hurufnya DejaVu Sans Bold, begitu juga huruf timbul di kedua model | Proyek Lintas Nusa; font: lisensi Bitstream Vera/DejaVu | CC0 untuk gambarnya |
 | Lampu lalu lintas: tiang biasa dan tiang lengan dengan hitung mundur | `godot/assets/street/signals.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_signals.py` | Proyek Lintas Nusa | CC0 |
 | Gerbang tol: pulau dengan gardu, atap per bentang, palang, dan lampu lajur | `godot/assets/toll/toll.glb` | Dibuat untuk proyek ini dengan `tools/assets/make_toll.py` dan `shipkit.py`. Rancangan sendiri, tanpa warna, nama, atau lambang operator asli | Proyek Lintas Nusa | CC0 |
+| Gedung tinggi (kaca, kantor, rumah susun, hotel) dengan lampu merahnya | tidak ada file | Dibuat kode: `crates/game/src/skyline.rs` dan `godot/shaders/tower*`. Bentuk karangan, tidak meniru gedung tertentu | Proyek Lintas Nusa | CC0 |
+| Tiang lampu jalan besar dan cahayanya | tidak ada file | Dibuat kode: `crates/game/src/street_lamp.rs`, `godot/shaders/street_lamp.gdshader`, dan `lamp_glow.gdshader` | Proyek Lintas Nusa | CC0 |
 | Rambu lalu lintas: petunjuk, batas kecepatan, tikungan, dan patok kilometer | tidak ada file | Digambar oleh `crates/game/src/road_signs.rs`. Nama tempat, nomor keluar, dan batas kecepatannya dari OSM | Proyek Lintas Nusa | CC0 |
 | Bentuk pohon, kelapa, pisang, perdu, rumput, dan gambar jauhnya | `godot/assets/plants/` | Dibuat untuk proyek ini dengan `tools/assets/make_plants.py` dan `bake_foliage.py` | Proyek Lintas Nusa | CC0 |
 | Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
+| Asap knalpot | `godot/shaders/smoke.gdshader`, `godot/shaders/smoke_drift.gdshader` | Dibuat untuk proyek ini di shader, dari noise permukaan di atas. Tidak ada tekstur baru | Proyek Lintas Nusa | CC0 |
 | Noise awan 3D, 64 x 64 x 64 | `godot/assets/textures/cloud_noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_cloud_noise.py` | Proyek Lintas Nusa | CC0 |
 | Suara telolet, "Klakson Telolet (Indonesian Big Bus Custom Horn)" | `crates/game/assets/telolet.wav` | [Freesound 371450](https://freesound.org/people/redafs/sounds/371450/). Diambil dari file pratinjaunya, lalu dijadikan mono 32 kHz dengan ffmpeg | redafs | CC0 |
 | Rem parkir truk, "air_brakes_loud_fade_out" | `crates/game/assets/air_turbo.wav` | [Freesound 504865](https://freesound.org/s/504865/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | rabbydaw | CC0 |
@@ -60,6 +66,7 @@ Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyata
 | Data | Dipakai untuk | Sumber | Lisensi |
 |---|---|---|---|
 | Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/merak`, `data/sitinjau`, `data/java`, `data/sumatra` | [OpenStreetMap](https://www.openstreetmap.org/copyright), lewat [OpenStreetMap France](https://download.openstreetmap.fr/extracts/), satu berkas per provinsi | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
+| Batas kota dan kabupaten | `crates/game/assets/areas.bin`, dibuat `tools/assets/make_areas.py` | [OpenStreetMap](https://www.openstreetmap.org/copyright), dari berkas yang sama | ODbL 1.0, © kontributor OpenStreetMap |
 | Copernicus DEM GLO-30 | `data/bakauheni`, `data/merak`, `data/sitinjau`, `data/java`, `data/sumatra` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
 
 ## Bahan dari luar
@@ -100,5 +107,5 @@ Semua CC0. Nama pembuat dicek di situs sumbernya pada 23 Desember 2026, bahan ka
 
 - Tulisan pada papan nama dirender dengan font DejaVu Sans Bold (lisensi bebas Bitstream Vera/DejaVu). File font tidak ikut di repo.
 - Suara lain (mesin motor, ban, angin, hujan, klakson, burung, jangkrik, ombak, langkah kaki, keran, mesin dan klakson kapal) disintesis langsung oleh `crates/game/src/synth.rs`. Rekamannya hanya telolet, rem angin, turbo, mesin mobil, dan guntur di tabel di atas. `engines.txt` berisi tanda awal setiap siklus mesin di `engines.wav`, dihitung dari rekaman itu.
-- Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Tulisannya, dan tulisan di rambu dan gerbang tol, digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
+- Lagu klakson "Telolet" dan tulisan stiker garasi dibuat untuk proyek ini. Stiker digambar dengan dua font di tabel di atas. Tulisan di rambu dan gerbang tol digambar dengan font bawaan Godot (Open Sans, lisensi SIL OFL 1.1).
 - "SPBU Lintas Nusa", "Toko Singgah", operator feri "Lintas Nusa", dan "KMP Selat Mayang" adalah nama fiktif. Bentuk semua kendaraan tidak meniru kendaraan tertentu. Nama model asli hanya muncul sebagai teks pembanding "real life".

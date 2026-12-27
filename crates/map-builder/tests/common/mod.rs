@@ -1,6 +1,7 @@
 //! Both sample regions, built once per test program.
 #![allow(dead_code)]
 
+pub mod city;
 pub mod port;
 
 use geo::ChunkId;
@@ -101,6 +102,16 @@ pub fn both() -> [&'static Region; 2] {
 }
 
 impl Region {
+    pub fn new(manifest: RegionManifest, atlas: Atlas, chunks: BTreeMap<ChunkId, Chunk>) -> Self {
+        Self {
+            manifest,
+            atlas,
+            chunks,
+            around: BTreeMap::new(),
+            built: None,
+        }
+    }
+
     pub fn built(&self) -> &Built {
         self.built.as_ref().expect("a region built by this program")
     }
@@ -636,6 +647,10 @@ fn outline(o: &ObjectPlacement) -> Option<[f64; 3]> {
         FenceWall | FenceWood => [6.2, 0.2, 0.3],
         Bench => [1.7, 0.4, 0.4],
         Banner => [0.9, 0.3, 0.3],
+        // Their size is that of the whole building.
+        TowerGlass | TowerOffice | TowerFlats | TowerHotel => [0.5; 3],
+        // Those on a bridge stand on its railing.
+        LampPost => [0.05; 3],
         // The pole; the arm hangs over the road on purpose.
         StreetLamp => [0.2, 0.2, 0.2],
         Paving => {
@@ -685,10 +700,15 @@ pub fn check_village(r: &Region) -> usize {
             let ahead = DVec2::new(turn.sin(), turn.cos());
             let right = DVec2::new(ahead.y, -ahead.x);
             let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| id.offset(x, y)));
+            let tower = o.kind.is_tower();
+            // A tower is in the way of roads above it as well.
+            let top = if tower { f64::INFINITY } else { LEVEL };
+            let reach = 60.0 + if tower { half.hypot(back) } else { 0.0 };
             let near: Vec<_> = around
                 .filter_map(|id| roads.get(&id))
                 .flatten()
-                .filter(|r| r.0.distance(at) < 60.0 && (r.3 - foot.up).abs() < LEVEL)
+                .filter(|r| r.0.distance(at) < reach)
+                .filter(|r| (-LEVEL..top).contains(&(r.3 - foot.up)))
                 .collect();
             let mut gap = f64::INFINITY;
             for i in 0..=8 {
@@ -704,8 +724,10 @@ pub fn check_village(r: &Region) -> usize {
                 }
             }
             closest = closest.min(gap);
-            if gap < 0.0 {
-                on_road.push((-gap, at));
+            // Room for people on foot.
+            let least = if tower { 2.8 } else { 0.0 };
+            if gap < least {
+                on_road.push((least - gap, at));
             }
         }
     }

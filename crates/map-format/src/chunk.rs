@@ -363,10 +363,20 @@ pub enum ObjectKind {
     TreeWide,
     TreeTall,
     Bush,
+    // New kinds come last: maps that players already have store the numbers.
+    /// Mapped buildings of about five storeys and more. The size of these is
+    /// that of the whole building in centimetres, with all looks made up.
+    TowerGlass,
+    TowerOffice,
+    TowerFlats,
+    TowerHotel,
+    /// A lamp on a mast of its own beside a large road in a city. The arm
+    /// reaches to the right of its yaw, like that of [`Self::StreetLamp`].
+    LampPost,
 }
 
 impl ObjectKind {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 38] = [
         Self::BridgePier,
         Self::GuidePost,
         Self::PowerPole,
@@ -400,15 +410,36 @@ impl ObjectKind {
         Self::TreeWide,
         Self::TreeTall,
         Self::Bush,
+        Self::TowerGlass,
+        Self::TowerOffice,
+        Self::TowerFlats,
+        Self::TowerHotel,
+        Self::LampPost,
     ];
 
     pub fn is_plant(self) -> bool {
-        self >= Self::Coconut
+        (Self::Coconut..=Self::Bush).contains(&self)
+    }
+
+    pub fn is_tower(self) -> bool {
+        self.storey_m().is_some()
+    }
+
+    /// From floor to floor in a tower. A guess that both the height of a
+    /// building with a known number of storeys and its rows of windows use.
+    pub fn storey_m(self) -> Option<f64> {
+        Some(match self {
+            Self::TowerGlass => 4.0,
+            Self::TowerOffice => 3.8,
+            Self::TowerFlats => 3.1,
+            Self::TowerHotel => 3.4,
+            _ => return None,
+        })
     }
 
     /// Models have their own size; other kinds are unit boxes to be stretched.
     pub fn is_model(self) -> bool {
-        self >= Self::PowerPole && self != Self::Paving
+        self >= Self::PowerPole && self != Self::Paving && !self.is_tower()
     }
 }
 
@@ -541,5 +572,7 @@ pub mod land {
     pub const FARMLAND: u8 = 4;
     pub const ROCK: u8 = 5;
     pub const VERGE: u8 = 6;
-    pub const COUNT: u8 = 7;
+    /// Concrete and paving stones between the buildings of a city.
+    pub const PAVED: u8 = 7;
+    pub const COUNT: u8 = 8;
 }

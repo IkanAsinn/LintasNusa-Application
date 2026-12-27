@@ -103,13 +103,17 @@ impl INode3D for Showroom {
                 return;
             }
         };
-        let look = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
+        let look = argument("look").and_then(|text| Look::asked(&text));
         let mut look = look.unwrap_or_else(Look::stock);
         // --tailgate=NAME, as in the garage.
         if let Some(name) = argument("tailgate") {
             look.choose(Slot::Tailgate, &name.replace('_', " "));
         }
         model.set_look(&look);
+        // --plate=B_1234_XYZ
+        if let Some(number) = argument("plate") {
+            model.set_plate(&crate::plate::clean(&number.replace('_', " ")));
+        }
         let on = argument("lights").is_some();
         let lights = Lights {
             head: on,

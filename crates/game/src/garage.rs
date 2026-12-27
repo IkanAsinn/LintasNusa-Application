@@ -7,6 +7,7 @@ use crate::interlude::Shot;
 use crate::lang::tr;
 use crate::machine::Params;
 use crate::own_horn::{self, OwnHorn};
+use crate::plate::{self, Editor};
 use crate::vehicles::{self, VEHICLES};
 use geo::WorldPos;
 use godot::classes::FileAccess;
@@ -18,7 +19,8 @@ use std::f32::consts::TAU;
 const VEHICLE: usize = 0;
 const PRESET: usize = 1;
 const FIRST_SLOT: usize = 2;
-const RANDOM: usize = FIRST_SLOT + SLOTS.len();
+const PLATE: usize = FIRST_SLOT + SLOTS.len();
+const RANDOM: usize = PLATE + 1;
 const DONE: usize = RANDOM + 1;
 const ROWS: usize = DONE + 1;
 
@@ -50,6 +52,8 @@ pub struct Garage {
     dice: u64,
     turn: f32,
     height: f32,
+    /// The number plate while it is written.
+    writing: Option<Editor>,
     /// Seconds the horn may still sound, to try it.
     pub honk: f32,
 }
@@ -69,6 +73,7 @@ impl Garage {
             dice: 1,
             turn: 0.6,
             height: 1.1,
+            writing: None,
             honk: 0.0,
         }
     }
@@ -103,6 +108,7 @@ impl Garage {
         id: &str,
         params: &Params,
         look: &Look,
+        plate: &str,
         own_horn: OwnHorn,
     ) -> (Vec<String>, usize) {
         let pair = |title, value| format!("{}:  ‹ {} ›", tr(title), tr(value));
@@ -122,6 +128,9 @@ impl Garage {
                     option => pair(title, option),
                 }),
         );
+        let number = self.writing.as_ref().map(Editor::shown);
+        let number = number.as_deref().unwrap_or(plate);
+        rows.push(format!("{}:  ‹ {number} ›", tr("Nomor plat")));
         rows.push(tr("Acak semuanya").into());
         rows.push(tr("Selesai, siap jalan").into());
         let shown = |row: &usize| fits(*row, params, id);
@@ -151,6 +160,9 @@ impl Garage {
     }
 }
 
+/// Before the number in the file of a look.
+const PLATE_LINE: &str = "Nomor plat = ";
+
 fn look_file(id: &str) -> String {
     format!("user://{id}.txt")
 }
@@ -166,9 +178,20 @@ pub fn saved_look(id: &str) -> Option<Look> {
     ))
 }
 
-fn save_look(id: &str, look: Look) {
+/// The number this vehicle got last time.
+pub fn saved_plate(id: &str) -> Option<String> {
+    let path = look_file(id);
+    if !FileAccess::file_exists(&path) {
+        return None;
+    }
+    let text = FileAccess::get_file_as_string(&path).to_string();
+    let number = text.lines().find_map(|l| l.strip_prefix(PLATE_LINE))?;
+    Some(plate::clean(number))
+}
+
+fn save_look(id: &str, look: Look, number: &str) {
     if let Some(mut file) = FileAccess::open(&look_file(id), ModeFlags::WRITE) {
-        file.store_string(&look.to_text());
+        file.store_string(&format!("{}{PLATE_LINE}{number}\n", look.to_text()));
     }
 }
 
@@ -182,6 +205,21 @@ impl Drive {
         g.turn = (g.turn - right + 0.10 * dt).rem_euclid(TAU);
         g.height = (g.height + up).clamp(0.0, 3.2);
 
+        if self.inputs.is_typing() {
+            let strokes = self.inputs.strokes();
+            if let Some(editor) = &mut g.writing {
+                if let Some(done) = strokes.into_iter().find_map(|s| editor.stroke(s)) {
+                    g.writing = None;
+                    if let Some(number) = done {
+                        self.car.set_plate(number);
+                    }
+                }
+            } else {
+                self.inputs.stop_typing();
+            }
+            self.outing.garage = Some(g);
+            return;
+        }
         let pressed = |action: &str| self.inputs.pressed(action);
         for (action, step) in [("menu_up", ROWS - 1), ("menu_down", 1)] {
             if pressed(action) {
@@ -197,7 +235,7 @@ impl Drive {
         if g.row == VEHICLE && (by != 0 || ok) {
             let at = VEHICLES.iter().position(|id| *id == self.car.id);
             let next = at.unwrap_or(0) as isize + if ok { 1 } else { by };
-            save_look(self.car.id, self.car.look);
+            save_look(self.car.id, self.car.look, &self.car.plate);
             self.change_car(VEHICLES[next.rem_euclid(VEHICLES.len() as isize) as usize]);
             g.preset = preset_of(&self.car.look, self.car.params.air_horns()).unwrap_or(0);
         }
@@ -216,6 +254,10 @@ impl Drive {
                     .wrapping_add(1 + (self.atmosphere.hour * 3.6e6) as u64);
                 look = Look::random(g.dice);
             }
+            PLATE if ok || by != 0 => {
+                g.writing = Some(Editor::new(&self.car.plate));
+                self.inputs.start_typing();
+            }
             DONE => leave |= ok,
             row if ok
                 && SLOTS
@@ -225,7 +267,7 @@ impl Drive {
             {
                 own_horn::show_folder();
             }
-            row if (FIRST_SLOT..RANDOM).contains(&row) => {
+            row if (FIRST_SLOT..PLATE).contains(&row) => {
                 let by = if ok { 1 } else { by };
                 look.step(row - FIRST_SLOT, by);
                 if by != 0 && SLOTS[row - FIRST_SLOT].0 == Slot::Horn {
@@ -238,7 +280,7 @@ impl Drive {
             self.car.set_look(look);
         }
         if leave {
-            save_look(self.car.id, look);
+            save_look(self.car.id, look, &self.car.plate);
             vehicles::save_choice(self.car.id);
             self.inputs.walk(false);
             self.camera.snap(self.car.pose().orientation);

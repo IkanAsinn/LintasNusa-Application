@@ -149,11 +149,14 @@ def cargo(d, c):
     both(c, (HALF - 0.034, (1.18 + SIDES) / 2, z - 0.006), (0.034, (SIDES - 1.18) / 2, 0.032), PAINT_COLOR, PAINT, bevel=0.007)
     slab(c, (0, 1.235, z), (HALF - 0.004, 0.062, 0.024), PAINT_COLOR, PAINT, bevel=0.008)
     slab(c, (0, 1.235, END + 0.001), (1.03, 0.026, 0.0015), (1, 1, 1), 0.35, bevel=0.0005, picture=(2, 1, np.array([-1.03, 1.209, 0]), np.array([2.06, 0, 0]), np.array([0, 0.052, 0]), part_of(TAPE)))
-    wide, low, high = 1.148, 1.310, 2.880
+    wide, low, high = 1.010, 1.310, 2.695
     corner, across, up = np.array([-wide, low, 0]), np.array([2 * wide, 0, 0]), np.array([0, high - low, 0])
     tall = (high - low) / 8
     for i in range(8):
         slab(c, (0, low + tall * (i + 0.5), z + 0.004), (wide, tall / 2 - 0.0012, 0.014), SAND, 0.55, bevel=0.0035, picture=(2, 1, corner, across, up, part_of(TAIL)))
+    both(c, (1.080, (low + high) / 2, z + 0.004), (0.068, (high - low) / 2 - 0.001, 0.014), SKY, 0.55, kind=PAINTED_WOOD, bevel=0.005)
+    # Room for the sticker of the garage.
+    slab(c, (0, (high + SIDES) / 2 - 0.006, z + 0.002), (1.148, 0.088, 0.013), SKY, 0.5, kind=PAINTED_WOOD, bevel=0.005, seed=5)
     slab(c, (0, SIDES + 0.004, z - 0.004), (HALF, 0.024, 0.034), PAINT_COLOR, PAINT, bevel=0.008)
     for x in (-0.75, 0.0, 0.75):
         slab(c, (x, 1.300, END - 0.002), (0.034, 0.055, 0.006), (0.20, 0.19, 0.18), 0.5, 0.6, bevel=0.002)
@@ -210,6 +213,6 @@ def design():
         rim={"truck": 10, "inch": 0.515},
         plates=(0.690, 1.000),
         wing=(END - 0.15, SIDES + 0.03),
-        cargo=cargo, behind=Behind(END, HEAD, HALF, DECK, 2.760), art=art, gate=TAIL, tandem=0.0,
+        cargo=cargo, behind=Behind(END, HEAD, HALF, DECK, 2.715), art=art, gate=TAIL, tandem=0.0,
         loose_lamps=loose_lamps, more_outside=outside,
     )

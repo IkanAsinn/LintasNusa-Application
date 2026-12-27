@@ -7,6 +7,7 @@ use crate::convoy::Mount;
 use crate::custom::Look;
 use crate::driver::{self, Driver};
 use crate::machine::{Machine, Params};
+use crate::plate;
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use crate::synth::Motor;
 use crate::traffic::TRAFFIC_LAYER;
@@ -85,6 +86,13 @@ impl Model {
         }
     }
 
+    pub fn set_plate(&mut self, number: &str) {
+        match self {
+            Self::Car(m) => m.set_plate(number),
+            Self::Bike(m) => m.set_plate(number),
+        }
+    }
+
     pub fn set_look(&mut self, look: &Look) {
         match self {
             Self::Car(m) => m.set_look(look),
@@ -143,6 +151,8 @@ pub struct Car {
     /// As it leaves the factory.
     pub params: Params,
     pub look: Look,
+    /// The number on it.
+    pub plate: String,
 }
 
 impl Car {
@@ -208,6 +218,7 @@ impl Car {
             shape,
             frozen: None,
             look: Look::stock(),
+            plate: plate::FACTORY.into(),
             vehicle: Machine::new(&params),
             params,
             body,
@@ -224,6 +235,11 @@ impl Car {
             grounded_wheels: 0,
             left: None,
         })
+    }
+
+    pub fn set_plate(&mut self, number: String) {
+        self.model.set_plate(&number);
+        self.plate = number;
     }
 
     pub fn set_look(&mut self, look: Look) {

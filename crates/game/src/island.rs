@@ -4,14 +4,14 @@
 //! while the player looks on.
 
 use crate::convert::Surface;
-use crate::streamer::{read_atlas, read_far, read_manifest};
+use crate::streamer::{read_atlas, read_far, read_manifest, read_skyline};
 use geo::{CHUNK_SIZE, ChunkId};
 use glam::{DVec2, Vec3};
 use godot::classes::ArrayMesh;
 use godot::prelude::*;
 use map_format::{
     Atlas, ChunkStore, FAR_BLOCK, FAR_REACH, FarBlock, FarTerrain, MeshData, RegionManifest,
-    far_tile_mesh,
+    Skyline, far_tile_mesh,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -30,6 +30,8 @@ pub struct Island {
     pub manifest: RegionManifest,
     pub chunks: Arc<ChunkStore>,
     pub atlas: Atlas,
+    /// Without towers for a map that has no list of them.
+    pub skyline: Skyline,
     far: FarTerrain,
     /// Finished blocks of coarse ground, by their south-west chunk.
     meshes: RefCell<HashMap<ChunkId, Gd<ArrayMesh>>>,
@@ -46,6 +48,7 @@ impl Island {
         let island = Self {
             atlas: read_atlas(folder)?,
             far: read_far(folder, &manifest)?,
+            skyline: read_skyline(folder, &manifest)?,
             chunks: Arc::new(ChunkStore::open(folder)?),
             folder: folder.to_owned(),
             manifest,

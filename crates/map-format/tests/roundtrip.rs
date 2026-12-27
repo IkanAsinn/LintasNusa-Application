@@ -190,6 +190,48 @@ fn far_terrain_survives_a_round_trip() {
 }
 
 #[test]
+fn skyline_survives_a_round_trip() {
+    let tower = ObjectPlacement {
+        kind: ObjectKind::TowerHotel,
+        size_cm: [3000, 12_345, 2000],
+        ..sample_chunk().objects[0]
+    };
+    let mut skyline = Skyline {
+        island: Island::Java,
+        synthetic: true,
+        towers: vec![([-7, 12], tower), ([3, 4], tower)],
+    };
+    let bytes = skyline.encode();
+    assert_eq!(Skyline::decode(&bytes).unwrap(), skyline);
+    assert!(Skyline::decode(&bytes[..bytes.len() - 9]).is_err());
+    // Only towers belong there.
+    skyline.towers[0].1.kind = ObjectKind::Bush;
+    assert!(Skyline::decode(&skyline.encode()).is_err());
+}
+
+/// Players have maps with these numbers in them.
+#[test]
+fn numbers_of_object_kinds_never_change() {
+    use ObjectKind::*;
+    for (i, kind) in ObjectKind::ALL.into_iter().enumerate() {
+        assert_eq!(kind as usize, i);
+    }
+    let known = [
+        (BridgePier, 0),
+        (Shophouse, 11),
+        (Hall, 25),
+        (Coconut, 26),
+        (Bush, 32),
+        (TowerGlass, 33),
+        (LampPost, 37),
+    ];
+    assert!(known.iter().all(|&(kind, n)| kind as u16 == n));
+    let plants = ObjectKind::ALL.into_iter().filter(|k| k.is_plant());
+    assert_eq!(plants.count(), 7);
+    assert!(!LampPost.is_plant() && LampPost.is_model() && !TowerFlats.is_model());
+}
+
+#[test]
 fn shared_world_points_give_identical_vertices() {
     // The same world point stored in two neighbouring chunks.
     let west = ChunkId::new(Island::Java, 100, -40);

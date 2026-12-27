@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 
 const CHUNK_MAGIC: &[u8; 4] = b"LNCK";
 const FAR_MAGIC: &[u8; 4] = b"LNFB";
+const SKYLINE_MAGIC: &[u8; 4] = b"LNSK";
 const HEADER_BYTES: usize = 28;
 const FLAG_SYNTHETIC: u8 = 1;
 /// Upper bound on the unpacked size, so a corrupt header cannot exhaust memory.
@@ -199,12 +200,7 @@ pub fn encode_chunk(chunk: &Chunk) -> Vec<u8> {
     });
     w.section(b"OBJS", |w| {
         w.len(chunk.objects.len());
-        for o in &chunk.objects {
-            w.u16(o.kind as u16);
-            put_point(w, o.position);
-            w.u16(o.yaw);
-            o.size_cm.iter().for_each(|&v| w.u16(v));
-        }
+        chunk.objects.iter().for_each(|o| put_object(w, o));
     });
     w.section(b"WIRE", |w| {
         w.len(chunk.power_spans.len());
@@ -592,6 +588,13 @@ fn get_rail(r: &mut Reader) -> Result<RailSpan> {
     })
 }
 
+fn put_object(w: &mut Writer, o: &ObjectPlacement) {
+    w.u16(o.kind as u16);
+    put_point(w, o.position);
+    w.u16(o.yaw);
+    o.size_cm.iter().for_each(|&v| w.u16(v));
+}
+
 fn get_object(r: &mut Reader) -> Result<ObjectPlacement> {
     Ok(ObjectPlacement {
         kind: pick(&ObjectKind::ALL, r.u16()?, "object kind")?,
@@ -599,6 +602,39 @@ fn get_object(r: &mut Reader) -> Result<ObjectPlacement> {
         yaw: r.u16()?,
         size_cm: [r.u16()?, r.u16()?, r.u16()?],
     })
+}
+
+impl Skyline {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::default();
+        w.len(self.towers.len());
+        for ([x, y], tower) in &self.towers {
+            w.i32(*x);
+            w.i32(*y);
+            put_object(&mut w, tower);
+        }
+        seal(SKYLINE_MAGIC, self.island, self.synthetic, [0, 0], &w.bytes)
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        let file = open(SKYLINE_MAGIC, bytes)?;
+        let mut r = Reader::new(&file.payload);
+        let count = r.len(30)?;
+        let mut towers = Vec::with_capacity(count);
+        for _ in 0..count {
+            let chunk = [r.i32()?, r.i32()?];
+            let tower = get_object(&mut r)?;
+            if !tower.kind.is_tower() {
+                return Err(FormatError::Invalid("tower"));
+            }
+            towers.push((chunk, tower));
+        }
+        Ok(Self {
+            island: file.island,
+            synthetic: file.synthetic,
+            towers,
+        })
+    }
 }
 
 impl FarTerrain {

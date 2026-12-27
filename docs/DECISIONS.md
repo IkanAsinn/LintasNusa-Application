@@ -826,7 +826,93 @@ Workflow **Maps** dan **Installer** merilis kalau dijalankan dengan pilihan `rel
 - Pemicu tag dihapus, supaya hanya ada satu cara merilis. Kalau tidak, menerbitkan draf akan membuat tag dan menjalankan pembuatan installer sekali lagi.
 - Rilis yang sudah ada tidak ditimpa: workflow berhenti dan meminta nomornya dinaikkan.
 
-## D97. Sopir dari MakeHuman, disusun sendiri dari datanya
+## D97. Aksesori garasi mengikuti bentuk tiap kendaraan
+
+Aksesori di `parts.glb` dibuat untuk Raizan. Di kendaraan lain dulu hanya digeser dan dilebarkan, jadi boks atap mengambang, bibir depan menggantung di depan bemper, dan spoiler tiga tingkat selebar 2,16 m lebih lebar dari mobilnya.
+
+- `carkit.py` mengukur atap, bagasi, dan dagu tiap model dan menulisnya sebagai `[seats]` di `fit.toml`. Untuk Raizan yang ditulis tangan, angkanya dari `make_car.py seats`.
+- `seats.rs` memindahkan setiap titik aksesori saat dimuat: kaki spoiler dan rak turun sampai ke bodi, boks memendek di atap pendek, dan bibir depan mengikuti lengkung bemper. Tesnya memeriksa semua kendaraan.
+- Sayap GT selebar 1,4 m dan berdiri 18 cm di atas bagasi, di bawah garis atap mobil rendah. Yang pertama (1,7 m, 32 cm) menurut pemilik proyek masih terlalu besar. Tiga tingkat selebar 1,5 m, dan yang teratas 34 cm di atas bagasi. Knalpot tinggi dipendekkan dari 2,2 m menjadi sekitar 0,8 m, setinggi tutup bagasi, dan berdiri di belakang bodi, tidak lagi menembus bagasi.
+- Knalpot ganda keluar dari bemper, di tempat knalpot bawaan (`pipe` dan `stock` di `[seats]`), dan knalpot bawaannya disembunyikan. Dulu keduanya tumpang tindih dan yang ganda tergantung di bawah lantai.
+- Rumah roda belakang di kabin dibuka ke arah roda. Sejak kabin dibangun ulang, pelatnya menutupi roda belakang dari luar.
+- Dipertimbangkan: aksesori tersendiri per mobil. Itu 14 aksesori untuk 13 kendaraan, dan harus dibuat lagi untuk setiap mobil baru.
+
+## D98. Asap hitam dari knalpot diesel
+
+Pemain meminta asap knalpot untuk truk, bus, dan mobil diesel, yang bisa dimatikan.
+
+- Yang berasap ditentukan `fuel.name` di data kendaraan, bukan daftar baru. Tes memeriksa bahwa setiap mobil diesel punya data pipa, dan yang lain tidak.
+- **Tebalnya mengikuti turbo.** Asap hitam muncul kalau solar lebih banyak daripada udaranya, terutama sebelum turbo mengejar pedal ([RACV](https://www.racv.com.au/royalauto/transport/cars/why-diesel-car-engine-blowing-black-smoke.html), [Lubrizol](https://360.lubrizol.com/2013/Black-Smoke-Cause-Impact-and-Prevention)). Jadi kepulan paling hitam keluar saat mulai jalan dan sesudah pindah gigi, lalu menipis. Saat diam hampir tidak ada. Angkanya perkiraan untuk mata, bukan emisi terukur.
+- Beban kendaraan lain dihitung dari percepatan, tanjakan, laju, dan tenaganya, karena `traffic-core` tidak punya pedal gas.
+- **Ujung pipa ada di `godot/data/exhaust.toml`**, diukur dari model. `extras.tail` di `fit.toml` tidak cocok untuk pipa bawaan: letaknya di tengah belakang, sedangkan pipa truk berakhir di kiri di depan roda belakang. File `fit.toml` juga ditulis ulang oleh alat. Raizan tidak punya pipa yang terlihat, jadi letaknya perkiraan. Knalpot dari garasi dipindahkan dengan `seats::seat`, sama seperti modelnya.
+- Dibuat dengan `GPUParticles3D` dan shader partikel. Partikelnya diam terhadap dunia di dalam simpul yang ikut bergeser bersama titik asal, jadi asap tidak melompat. Debu ban tidak melakukan itu. Gumpalan asap lahir di sepanjang jalan pipa sejak frame sebelumnya, supaya tidak menggumpal saat laju.
+- Di bawah bak truk asap tidak naik, supaya tidak menembus lantainya.
+- Selain pemain, paling banyak 6 kendaraan terdekat yang berasap, sampai 90 m. Kendaraan di antrean feri dan di atas kapal belum. **Biayanya belum diukur di kartu grafis mana pun.**
+- Piksel yang tidak terkena cahaya tetap gelap, jadi asap tidak menyala di malam hari.
+
+## D99. Nomor plat ditulis pemain
+
+Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller hurufnya diganti dengan D-pad. Paling panjang 11 tanda, hanya huruf A sampai Z, angka, dan spasi. Nomornya disimpan per kendaraan di berkas garasi yang sama, dan tidak berubah oleh "Paket jadi" atau "Acak semuanya".
+
+- Selama menulis, semua tombol lain diam. Kalau tidak, huruf W, Q, atau F ikut menggerakkan menu.
+- Gambar plat dirakit dari `crates/game/assets/plate_letters.webp` di CPU, sekali setiap nomor dipasang.
+- Plat bawaan tetap "LN 2026 NUS, CONTOH". Plat buatan pemain memuat bulan dan tahun karangan, 12 · 31.
+- Lalu lintas tetap memakai `plates.webp`.
+
+## D100. Gedung tinggi dan lampu jalan kota
+
+Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di tepi jalan protokol, dan lampu hanya di tiang listrik.
+
+**Gedung tinggi.** Bangunan OSM dengan `building:levels` 5 atau lebih, atau `height` 18 m atau lebih kalau jumlah lantainya kosong, menjadi gedung tinggi.
+
+- Dari data: letak, arah, luas tapak, dan tinggi. Tapaknya selalu persegi panjang, dikecilkan sampai luasnya sama dengan garis luar OSM.
+- Perkiraan: kalau hanya jumlah lantai yang ada, tingginya jumlah lantai dikali tinggi lantai tebakan (kaca 4,0 m, kantor 3,8 m, rumah susun 3,1 m, hotel 3,4 m). `height` yang tidak cocok dengan jumlah lantainya (di luar 2,2 sampai 7,5 m per lantai) atau di atas 400 m tidak dipakai. `report.txt` menulis berapa yang dari data dan berapa yang dari jumlah lantai.
+- **Tinggi perkiraan**: di pusat kota, bangunan `office`, `commercial`, `hotel`, `apartments`, dan `condominium` tanpa kedua tag itu, dengan tapak mulai 450 m² dan sisi pendek mulai 15 m, mendapat 5 sampai 22 lantai dari luas tapak dan nomor OSM-nya. Tinggi ini **buatan**. `report.txt` menghitungnya terpisah. Batas 22 lantai membuat gedung tertinggi sebuah kota selalu berasal dari data. Bangunan lain tanpa kedua tag itu tidak dibuat tinggi.
+- Angka janggal: lebih dari 90 lantai dianggap salah tulis. Gedung 20 lantai ke atas yang tidak punya `height`, dan tidak punya tetangga 8 lantai ke atas dalam 2 km, tidak dibuat tinggi. `report.txt` menulis jumlahnya, dan juga sepuluh gedung tertinggi dengan letak, nomor OSM, dan asal tingginya, supaya bisa diperiksa.
+- Karangan: bentuk, podium, mahkota, warna, jendela, dan garis lampunya. Tidak meniru gedung mana pun, tanpa nama dan logo. Jenisnya mengikuti kegunaan di OSM kalau ada.
+- Jarak ke aspal, termasuk jalan layang di atasnya, paling sedikit 3 m. Gedung yang menutup jalan digeser sampai 6 m atau dikecilkan sampai 0,7, dan kalau tetap menutup, ditinggalkan.
+
+**Cakrawala.** Semua gedung ada di `skyline.lns` dan digambar sampai 16 km dalam petak 2 km dengan MultiMesh. Satu gedung dekat hanya tiga badan sederhana, jendelanya dihitung shader. Balkon dan tiang fasad hanya ada dalam jarak 420 m. Lampu merah ada di gedung setinggi 45 m ke atas.
+
+**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik dan patok pengarah tidak ada di jalan itu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
+
+**Kota.** Seberapa kota sebuah tempat dihitung dari bagian tanah yang tertutup bangunan, di petak 256 m. Gedung bertingkat dihitung lebih, karena gedung tinggi berdiri berjauhan. Rata-rata petak di sekelilingnya ikut dihitung, supaya simpang susun di tengah kota tetap bagian kota. Aturannya sama untuk semua kota. Di pusat kota:
+
+- Tanah kosong menjadi beton dan paving (kelas lahan baru, 7), juga bahu jalan. Taman, lapangan, makam, dan hutan dari OSM tetap hijau.
+- Ruko dan rumah beratap datar jauh lebih sering daripada rumah genteng. Rupa rumah tetap tebakan.
+- Kelapa, pisang, dan semak hilang, dan pohon peneduh jarang-jarang.
+- Tanah di samping jalan ditarik ke tinggi jalan, paling banyak 9 m. Copernicus GLO-30 mengukur permukaan atap, jadi di antara gedung ada gundukan yang aslinya tidak ada. Karena sebab yang sama, gedung boleh berdiri di tanah yang beda tingginya sampai 16 m, dan lantai terbawahnya bisa tertimbun sebagian.
+
+- Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
+- Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
+- Dipertimbangkan: membiarkan gedung kantor tanpa tinggi tetap rendah. Ditolak, karena tinggi di OSM banyak yang kosong di sebagian kota, dan pusat kota seperti itu akan tampak seperti kampung.
+- Tes otomatisnya memakai kota karangan (`crates/map-builder/tests/common/city.rs`), jadi tidak butuh data unduhan.
+
+Diukur 27 Desember 2026 di container 4 inti tanpa GPU, peta `merak` (Merak sampai Jakarta):
+
+| Hal | Sebelum | Sesudah |
+|---|---|---|
+| Gedung tinggi dari data | 0 | 2.384: 303 dari `height`, 2.081 dari jumlah lantai |
+| Gedung dengan tinggi perkiraan | 0 | 346 |
+| Tiang lampu jalan besar | 0 | 38.147, 8.890 di antaranya di jembatan dan jalan layang |
+| Besar peta | 497,1 MB | 456,6 MB. `skyline.lns` 54 KB |
+| Cacat di `real_region` | 82 | 82, jenis dan jumlahnya sama |
+
+Build memakan 564 detik dan RAM puncak 3,8 GB, sambil tes lain berjalan. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java`, `sumatra`, dan `bakauheni` belum dibangun ulang dengan aturan ini.
+
+## D101. Nama kota dan kabupaten muncul saat dimasuki
+
+Saat pemain masuk ke kota atau kabupaten lain, kartu kecil dengan namanya turun di tengah atas layar, diam sebentar, lalu naik lagi. Tulisan besar tanpa latar sudah dicoba dan ditolak pemilik proyek. Seluruhnya sekitar 3 detik. Di bawahnya tertulis "Kota di ..." atau "Kabupaten di ..." beserta provinsinya, karena Bogor, Bandung, dan Solok ada dua.
+
+- Batasnya dari relasi administrasi OpenStreetMap tingkat 5: 259 kota dan kabupaten, seluruh Jawa dan Sumatera. `tools/assets/make_areas.py` menuliskannya ke `crates/game/assets/areas.bin` sebagai petak 0,001 derajat, sekitar 110 m, 1,1 MB.
+- Berkas itu ikut program, bukan peta. Peta yang sudah terbit tidak perlu dibangun ulang.
+- Potongan data terputus di laut utara Riau, jadi batasnya ditutup dengan garis lurus di sana. Satu nama yang salah ketik di sumber dan satu kota tanpa keterangan dibetulkan di alat itu.
+- Nama baru muncul setelah 150 m di dalam kawasan, dan tidak diulang dalam 4 menit. Tanpa itu, jalan di sepanjang batas akan menampilkan dua nama bergantian.
+- Tidak muncul selama film feri, menu, garasi, foto, atau peta besar, dan tidak di peta contoh yang tempatnya buatan.
+- Dipertimbangkan: kecamatan. Datanya tidak lengkap, misalnya Lampung paling banyak punya 31, dan di kota namanya akan muncul terlalu sering.
+- D102 disediakan untuk orang di dalam mobil, yang dikerjakan di cabang lain.
+
+## D102. Sopir dari MakeHuman, disusun sendiri dari datanya
 
 Mobil, truk, dan bus pemain dikemudikan orang yang terlihat. Modelnya dibuat oleh `tools/assets/make_people.py` dari data CC0 MakeHuman, dengan resep di `tools/assets/people.toml`. Orangnya fiktif. Di showroom ia muncul dengan `--driver`. Motor tetap memakai pengendaranya sendiri, dan kendaraan lain di jalan belum punya sopir.
 
@@ -834,7 +920,7 @@ Mobil, truk, dan bus pemain dikemudikan orang yang terlihat. Modelnya dibuat ole
 - Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan mengikuti setir dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
 - Letak tangan dihitung dari setir di `fit.toml`: jari menekuk sampai menyentuh lingkar setir. Kiri dan kanan sengaja berbeda, karena yang simetris terlihat kaku.
 - Satu model untuk 13 kendaraan. `driver.toml` menyimpan putaran tulang lengan, jari, dan kaki per kendaraan, dihitung dari setir, lantai, dan atap di `model.glb`. **Setelah kabin, setir, atau kursi sebuah mobil diubah, jalankan lagi `make_people.py`.** Mobil baru tanpa pose membuat tes `the_player_can_drive_every_car` gagal.
-- Semua kursi terlalu jauh dari setir untuk orang setinggi 1,71 m. Kursi sopir digeser 20 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). Kalau setirnya rendah atau atapnya pendek, kursi juga turun sampai 9 cm dan lutut melebar (batasnya di `[driver.pose.elsewhere]`). File mobil tidak berubah.
+- Semua kursi terlalu jauh dari setir untuk orang setinggi 1,71 m. Kursi sopir digeser 20 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). Kalau setirnya rendah atau atapnya pendek, kursi juga turun sampai 9 cm dan lutut kanan melebar, selama kaki tidak masuk ke konsol, dasbor, atau pintu (batasnya di `[driver.pose.elsewhere]`). File mobil tidak berubah.
 - Tekstur orang dikompresi untuk GPU dengan mipmap. Tanpa itu memuatnya sekitar 0,8 detik di llvmpipe; sekarang sekitar 0,4 detik, diukur saat dua proses berjalan bersamaan.
 - Tangan ikut berputar bersama setir, lalu lepas dan memegang lagi di tempat baru setelah batas `follow` di `people.toml` (paling jauh 80° searah jarum jam dan 35° sebaliknya, lebih sempit di mobil dengan setir rendah). Lebih jauh dari itu siku menjadi lurus dan lengan terlihat panjang. Satu tangan selalu memegang; pada putaran yang sangat cepat lingkar setir bergeser di dalam genggaman. Hitungannya di `crates/game/src/grip.rs`, tanpa mesin game, dan sudutnya dibaca dari setir mobil.
 - Dari pandangan sopir sendiri hanya tangan dan sedikit lengan yang terlihat, atas permintaan pemilik proyek: lengan yang utuh terlihat terlalu panjang dari dekat. Lengan memudar 4,5 sampai 12,5 cm di belakang pergelangan (`seen` di `people.toml`). Bayangan orangnya tetap utuh.
