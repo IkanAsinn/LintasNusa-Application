@@ -35,6 +35,33 @@ static func card(edge: Color = GOLD, side: Side = SIDE_LEFT, margin := 18.0) -> 
 	return box
 
 
+## The icon with the name of the game beside it, and a line under the name.
+static func logo(height: float, line: Label) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", roundi(height * 0.14))
+	row.add_child(_drawing(preload("res://icon.svg"), height))
+	var words := VBoxContainer.new()
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	words.add_child(_drawing(preload("res://assets/logo/title.svg"), height * 0.68))
+	words.add_child(line)
+	row.add_child(words)
+	return row
+
+
+static func _drawing(texture: Texture2D, height: float) -> TextureRect:
+	var made := TextureRect.new()
+	made.texture = texture
+	made.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	made.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	made.custom_minimum_size = Vector2(height * texture.get_width() / texture.get_height(), height)
+	made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return made
+
+
 static func label(text := "", size := 20, color := CREAM, font: Font = null) -> Label:
 	var made := Label.new()
 	made.text = text

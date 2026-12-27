@@ -80,8 +80,8 @@ func _build() -> void:
 	page.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 72)
 	page.add_theme_constant_override("separation", 26)
 	add_child(page)
-	page.add_child(Kit.label("LINTAS NUSA", 68, Kit.CREAM, Kit.bold(0.14)))
-	page.add_child(Kit.label(StartChoice.words("Jawa dan Sumatera, satu banding satu"), 24, Kit.GOLD, Kit.bold()))
+	var motto := Kit.label(StartChoice.words("Jawa dan Sumatera, satu banding satu"), 24, Kit.GOLD, Kit.bold())
+	page.add_child(Kit.logo(128.0, motto))
 
 	if _journey:
 		page.add_child(_continue_button())
