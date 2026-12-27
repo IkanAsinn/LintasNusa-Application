@@ -854,7 +854,8 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 
 - Dari data: letak, arah, luas tapak, dan tinggi. Tapaknya selalu persegi panjang, dikecilkan sampai luasnya sama dengan garis luar OSM.
 - Perkiraan: kalau hanya jumlah lantai yang ada, tingginya jumlah lantai dikali tinggi lantai tebakan (kaca 4,0 m, kantor 3,8 m, rumah susun 3,1 m, hotel 3,4 m). `height` yang tidak cocok dengan jumlah lantainya (di luar 2,2 sampai 7,5 m per lantai) atau di atas 400 m tidak dipakai. `report.txt` menulis berapa yang dari data dan berapa yang dari jumlah lantai.
-- Bangunan tanpa tinggi dan tanpa jumlah lantai **tidak** dibuat tinggi. Jadi gedung yang belum diisi tingginya di OSM tetap rendah atau tidak ada.
+- **Tinggi perkiraan**: di pusat kota, bangunan `office`, `commercial`, `hotel`, `apartments`, dan `condominium` tanpa kedua tag itu, dengan tapak mulai 450 m² dan sisi pendek mulai 15 m, mendapat 5 sampai 22 lantai dari luas tapak dan nomor OSM-nya. Tinggi ini **buatan**. `report.txt` menghitungnya terpisah. Batas 22 lantai membuat gedung tertinggi sebuah kota selalu berasal dari data. Bangunan lain tanpa kedua tag itu tidak dibuat tinggi.
+- Angka janggal: lebih dari 90 lantai dianggap salah tulis. Gedung 20 lantai ke atas yang tidak punya `height`, dan tidak punya tetangga 8 lantai ke atas dalam 2 km, tidak dibuat tinggi. `report.txt` menulis jumlahnya, dan juga sepuluh gedung tertinggi dengan letak, nomor OSM, dan asal tingginya, supaya bisa diperiksa.
 - Karangan: bentuk, podium, mahkota, warna, jendela, dan garis lampunya. Tidak meniru gedung mana pun, tanpa nama dan logo. Jenisnya mengikuti kegunaan di OSM kalau ada.
 - Jarak ke aspal, termasuk jalan layang di atasnya, paling sedikit 3 m. Gedung yang menutup jalan digeser sampai 6 m atau dikecilkan sampai 0,7, dan kalau tetap menutup, ditinggalkan.
 
@@ -866,5 +867,5 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 
 - Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
 - Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
-- Dipertimbangkan: menebak tinggi gedung yang kosong dari luas tapaknya. Ditolak, karena hasilnya kota karangan yang tampak seperti data.
-- Dites di kota karangan (`crates/map-builder/tests/common/city.rs`), 130 gedung dan 557 tiang lampu. **Belum dibangun dengan data Jakarta**, dan fps di RTX 2060 belum diukur.
+- Dipertimbangkan: membiarkan gedung kantor tanpa tinggi tetap rendah. Ditolak, karena tinggi di OSM banyak yang kosong di sebagian kota, dan pusat kota seperti itu akan tampak seperti kampung.
+- Dites di kota karangan (`crates/map-builder/tests/common/city.rs`), 131 gedung dan 557 tiang lampu. **Belum dibangun dengan data Jakarta**, dan fps di RTX 2060 belum diukur.

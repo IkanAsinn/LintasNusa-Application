@@ -20,6 +20,7 @@ use crate::signs::{Board, SignRules, plan_signs, store_signs};
 use crate::site::{Forecourts, read_pois};
 use crate::terrain::Ground;
 use crate::tolls::place_gates;
+use crate::towers::{HeightFrom, Tower};
 use crate::{Result, in_file, in_parallel, in_parallel_near, osm, pbf};
 use geo::{CHUNK_SIZE, ChunkId, Island, LatLon, WorldPos};
 use glam::DVec2;
@@ -449,15 +450,37 @@ fn build(
             report,
             "Gedung tinggi dari peta: {} berdiri, {} dengan tinggi dari peta dan {} dari jumlah \
              lantai, tertinggi {:.0} m. Tidak dibuat sebagai gedung tinggi: {} terlalu ramping, \
-             {} menutup jalan atau gedung lain, {} di tanah miring",
-            towers.stand,
+             {} menutup jalan atau gedung lain, {} di tanah miring, {} dengan jumlah lantai yang \
+             meragukan",
+            towers.stand - towers.guessed,
             towers.measured,
-            towers.stand - towers.measured,
+            towers.stand - towers.guessed - towers.measured,
             towers.highest,
             towers.thin,
             towers.blocked,
-            towers.steep
+            towers.steep,
+            towers.doubtful
         );
+        let _ = writeln!(
+            report,
+            "Gedung dengan tinggi perkiraan: {}, di pusat kota, dari luas tapaknya",
+            towers.guessed
+        );
+        let mut highest: Vec<&Tower> = village.towers.list.iter().collect();
+        highest.sort_by(|a, b| b.height.total_cmp(&a.height).then(a.id.cmp(&b.id)));
+        for t in highest.iter().take(10) {
+            let at = projection.inverse(t.at);
+            let from = match t.from {
+                HeightFrom::Source => "tinggi dari peta",
+                HeightFrom::Levels => "dari jumlah lantai",
+                HeightFrom::Guess => "perkiraan",
+            };
+            let _ = writeln!(
+                report,
+                "  {:.0} m di {:.5},{:.5}, {from}, OSM {}",
+                t.height, at.lat, at.lon, t.id
+            );
+        }
     }
     let _ = writeln!(
         report,

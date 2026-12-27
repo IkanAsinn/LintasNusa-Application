@@ -21,6 +21,7 @@ pub const STREET: f64 = 1900.0;
 pub const ON_THE_ROAD: i64 = 1_000_001;
 pub const TOO_THIN: i64 = 1_000_002;
 pub const NO_HEIGHT: i64 = 1_000_003;
+pub const NO_KIND: i64 = 1_000_005;
 pub const MOSQUE: i64 = 1_000_004;
 
 struct Sketch {
@@ -198,6 +199,13 @@ pub fn write(folder: &Path) -> PathBuf {
         DVec2::splat(30.0),
         0.0,
         &tall[..1],
+    );
+    s.block(
+        NO_KIND,
+        on(-182.0, 740.0),
+        DVec2::splat(30.0),
+        0.0,
+        &[("building", "yes")],
     );
     let mosque = [("building", "mosque"), ("height", "40")];
     s.block(MOSQUE, on(-182.0, 690.0), DVec2::splat(24.0), 0.0, &mosque);

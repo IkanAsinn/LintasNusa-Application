@@ -110,12 +110,24 @@ fn what_cannot_be_a_tower_is_none() {
     };
     assert!(!near(-14.0, 700.0), "on the road");
     assert!(!near(-182.0, 600.0), "too thin");
-    assert!(!near(-182.0, 640.0), "without a height");
+    assert!(!near(-182.0, 740.0), "neither a height nor a use");
     assert!(!near(-182.0, 690.0), "a mosque");
     let line = built().report.lines().find(|l| l.contains("Gedung tinggi"));
     let line = line.unwrap();
     assert!(line.contains("1 terlalu ramping"), "{line}");
     assert!(line.contains(" 1 menutup"), "{line}");
+}
+
+#[test]
+fn a_guessed_height_is_reported_as_one() {
+    let p = city::corner() + DVec2::new(BOULEVARD - 182.0, 640.0);
+    let mut towers = objects().filter(|o| o.1.kind.is_tower());
+    let guess = towers.find(|(_, o, at)| wall_distance(o, at.plane(), p) < 1.0);
+    // 22 storeys at most, and the foundation.
+    let height = guess.expect("an office downtown").1.size_cm[1];
+    assert!((1_500..9_300).contains(&height), "{height}");
+    let report = &built().report;
+    assert!(report.contains("Gedung dengan tinggi perkiraan: 1,"));
 }
 
 #[test]

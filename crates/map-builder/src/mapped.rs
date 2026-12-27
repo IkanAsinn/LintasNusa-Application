@@ -35,11 +35,12 @@ pub struct Footprint {
     pub levels: Option<u8>,
     /// Share of the rectangle that the outline covers.
     pub fill: f32,
-    /// If the source has it as a tall building.
+    /// If it is a tall building, or could be one.
     pub tall: Option<Tall>,
 }
 
-/// A building of about five storeys or more, by the tags of the source.
+/// A building of about five storeys or more, by the tags of the source. With
+/// neither height nor storeys it only is of a kind that often is one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tall {
     pub usage: Usage,
@@ -63,23 +64,40 @@ const TALL_LEVELS: f32 = 5.0;
 const TALL_HEIGHT: f32 = 18.0;
 /// Nothing in Indonesia is higher than this. More is a mistake in the source.
 const HIGHEST: f32 = 400.0;
+/// Nor does any have more storeys.
+const MOST_LEVELS: f32 = 90.0;
 /// From floor to floor in a building that exists. Heights outside of this do not
 /// go with their number of storeys: a height in feet, or a mistake.
 const STOREY: [f32; 2] = [2.2, 7.5];
 
 impl Tall {
+    /// Does the source say that it is tall?
+    pub fn is_known(&self) -> bool {
+        self.height.is_some() || self.levels.is_some()
+    }
+
     pub fn read(tags: &Tags) -> Option<Self> {
         let number = |key: &str| {
             let text = tags.get(key)?.trim();
             let text = text.strip_suffix('m').unwrap_or(text).trim_end();
             text.replace(',', ".").parse().ok()
         };
-        let levels = number("building:levels").filter(|l: &f32| (1.0..=130.0).contains(l));
+        let levels = number("building:levels").filter(|l: &f32| (1.0..=MOST_LEVELS).contains(l));
         let height = number("height").filter(|h: &f32| (2.0..=HIGHEST).contains(h));
         let height = match (height, levels) {
             (Some(h), Some(l)) if !(STOREY[0]..=STOREY[1]).contains(&(h / l)) => None,
             _ => height,
         };
+        // Whoever wrote something there did not mean that it is unknown.
+        if !tags.contains_key("building:levels") && !tags.contains_key("height") {
+            let kind = tags.get("building")?.as_str();
+            let often = ["office", "commercial", "hotel", "apartments", "condominium"];
+            return often.contains(&kind).then_some(Self {
+                usage: usage(tags)?,
+                height: None,
+                levels: None,
+            });
+        }
         // The number of storeys says more than a height that includes a spire.
         let is_tall = levels.map_or(height >= Some(TALL_HEIGHT), |l| l >= TALL_LEVELS);
         if !is_tall {

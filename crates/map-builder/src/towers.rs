@@ -1,8 +1,9 @@
 //! Buildings of about five storeys and more, where the map source has them.
 //!
 //! Place, direction, ground area and height follow the source. Each stands as
-//! one box; the game makes up what it looks like. Buildings without a height
-//! or a number of storeys are left to [`crate::scenery`].
+//! one box; the game makes up what it looks like. Downtown, large offices,
+//! hotels and flats without a height or a number of storeys get a guess, which
+//! is counted apart. All others without are left to [`crate::scenery`].
 
 use crate::build::yaw_units;
 use crate::in_parallel_near;
@@ -32,6 +33,20 @@ const FOUNDATION: f64 = 5.0;
 /// Towers may touch, but not stand in each other by more than this.
 const OVERLAP: f64 = 1.0;
 const LOWEST_GROUND: f64 = 0.4;
+/// Where a height is guessed: how much of a city it has to be, and how large
+/// the building, in metres and square metres.
+const GUESS_CITY: f64 = 0.5;
+const GUESS_SHORT: f64 = 15.0;
+const GUESS_AREA: f64 = 450.0;
+/// Storeys of a guess. The highest towers of a city are always real ones.
+const GUESS_LEVELS: [f64; 2] = [5.0, 22.0];
+/// So many storeys and more, with no height and no other high building near,
+/// are more likely a slip of the keyboard than a tower.
+const LONELY_LEVELS: f32 = 20.0;
+const LONELY: f64 = 2_000.0;
+/// Company for those has at least so many storeys, or metres.
+const HIGH_LEVELS: f32 = 8.0;
+const HIGH: f32 = 28.0;
 const CELL: f64 = 128.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -45,6 +60,16 @@ pub struct Tower {
     pub front: DVec2,
     pub up: f64,
     pub height: f64,
+    pub from: HeightFrom,
+}
+
+/// Where the height of a tower comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeightFrom {
+    Source,
+    /// The source has the number of storeys only.
+    Levels,
+    Guess,
 }
 
 impl Tower {
@@ -100,13 +125,16 @@ impl Tower {
 pub struct Count {
     pub stand: usize,
     /// Of those that stand, how many have their height from the source, and how
-    /// many only the number of storeys.
+    /// many a guess. The others have their number of storeys from the source.
     pub measured: usize,
+    pub guessed: usize,
     /// Too thin, or in the way of a road or of another tower. Whatever fits
     /// there from the smaller models may stand instead.
     pub thin: usize,
     pub blocked: usize,
     pub steep: usize,
+    /// See [`LONELY`].
+    pub doubtful: usize,
     pub highest: f64,
 }
 
@@ -136,13 +164,22 @@ impl Towers {
             .iter()
             .filter(|f| wanted.contains(&ChunkId::containing(island, f.at)))
             .filter_map(|f| Some((f, f.tall?)))
+            .filter(|(f, t)| t.is_known() || may_guess(f, ground))
             .collect();
+        let doubtful = lonely(&tall);
+        // Those that are known take the room first.
+        let sure = tall.into_iter().filter(|t| !doubtful.contains(&t.0.id));
+        let (known, guessed): (Vec<_>, Vec<_>) = sure.partition(|t| t.1.is_known());
+        let tall = [known, guessed].concat();
         let found = in_parallel_near(&tall, |t| t.0.at, |(f, t)| stand(seed, f, t, ground));
         let mut towers = Self::default();
+        towers.count.doubtful = doubtful.len();
         for ((_, tall), fate) in tall.iter().zip(found) {
             let count = &mut towers.count;
             let tower = match fate {
                 Fate::Stands(tower) => tower,
+                // Nobody said that it is a tower.
+                _ if !tall.is_known() => continue,
                 Fate::Thin => {
                     count.thin += 1;
                     continue;
@@ -158,11 +195,12 @@ impl Towers {
             };
             let reach = tower.extent();
             if towers.near(tower.at, reach).any(|t| t.overlaps(&tower)) {
-                towers.count.blocked += 1;
+                towers.count.blocked += usize::from(tall.is_known());
                 continue;
             }
             towers.count.stand += 1;
-            towers.count.measured += usize::from(tall.height.is_some());
+            towers.count.measured += usize::from(tower.from == HeightFrom::Source);
+            towers.count.guessed += usize::from(tower.from == HeightFrom::Guess);
             towers.count.highest = towers.count.highest.max(tower.height);
             let index = towers.list.len() as u32;
             towers.list.push(tower);
@@ -226,12 +264,70 @@ fn kind(usage: Usage, height: f64, random: f64) -> ObjectKind {
     }
 }
 
+/// As large as the outline, also where that leaves a corner out.
+fn sides(f: &Footprint) -> [f64; 2] {
+    let shrink = f64::from(f.fill).sqrt();
+    [f.long, f.short].map(|v| (v * shrink).min(LONGEST))
+}
+
+fn may_guess(f: &Footprint, ground: &Ground) -> bool {
+    let [long, short] = sides(f);
+    short >= GUESS_SHORT && long * short >= GUESS_AREA && ground.city(f.at) >= GUESS_CITY
+}
+
+/// More on more ground, but most are not very high.
+fn guess_levels(area: f64, random: f64) -> f64 {
+    let [low, high] = GUESS_LEVELS;
+    let size = ((area - GUESS_AREA) / 2_000.0).clamp(0.0, 1.0);
+    let most = low + (high - low) * (0.35 + 0.65 * size);
+    (low + (most - low) * random * random).round()
+}
+
+/// Ids of those that nothing speaks for but a large number of storeys.
+fn lonely(tall: &[(&Footprint, Tall)]) -> BTreeSet<i64> {
+    let is_high = |t: &Tall| t.levels >= Some(HIGH_LEVELS) || t.height >= Some(HIGH);
+    let square = |p: DVec2| {
+        let c = (p / LONELY).floor();
+        (c.x as i32, c.y as i32)
+    };
+    let mut high: BTreeMap<(i32, i32), Vec<&Footprint>> = BTreeMap::new();
+    for (f, _) in tall.iter().filter(|t| is_high(&t.1)) {
+        high.entry(square(f.at)).or_default().push(f);
+    }
+    let has_company = |f: &Footprint| {
+        let (x, y) = square(f.at);
+        (-1..=1).any(|dy| {
+            (-1..=1).any(|dx| {
+                let list = high.get(&(x + dx, y + dy));
+                let mut others = list.into_iter().flatten().filter(|o| o.id != f.id);
+                others.any(|o| o.at.distance(f.at) < LONELY)
+            })
+        })
+    };
+    let odd = tall
+        .iter()
+        .filter(|(_, t)| t.height.is_none() && t.levels >= Some(LONELY_LEVELS));
+    odd.filter(|(f, _)| !has_company(f))
+        .map(|(f, _)| f.id)
+        .collect()
+}
+
 fn stand(seed: u64, f: &Footprint, tall: &Tall, ground: &Ground) -> Fate {
     let random = hash01(f.id, 17, seed.wrapping_mul(157));
-    // As large as the outline, also where that leaves a corner out.
-    let shrink = f64::from(f.fill).sqrt();
-    let [long, short] = [f.long, f.short].map(|v| (v * shrink).min(LONGEST));
-    let levels = tall.levels.map(f64::from);
+    let [long, short] = sides(f);
+    let from = match tall {
+        Tall {
+            height: Some(_), ..
+        } => HeightFrom::Source,
+        Tall {
+            levels: Some(_), ..
+        } => HeightFrom::Levels,
+        _ => HeightFrom::Guess,
+    };
+    let levels = tall.levels.map(f64::from).or_else(|| {
+        let random = hash01(f.id, 19, seed.wrapping_mul(163));
+        (from == HeightFrom::Guess).then(|| guess_levels(long * short, random))
+    });
     let guess = tall.height.map_or(levels.unwrap_or(0.0) * 3.8, f64::from);
     let kind = kind(tall.usage, guess, random);
     let height = tall
@@ -266,6 +362,7 @@ fn stand(seed: u64, f: &Footprint, tall: &Tall, ground: &Ground) -> Fate {
         front: front * deep / 2.0 * size,
         up: 0.0,
         height,
+        from,
     });
     let Some(mut tower) = tries.find(|t| t.is_clear(ground)) else {
         return Fate::Blocked;
@@ -301,6 +398,7 @@ mod tests {
             front: front * 10.0,
             up: 0.0,
             height: 80.0,
+            from: HeightFrom::Source,
         }
     }
 
@@ -311,6 +409,45 @@ mod tests {
         assert!((t.distance(t.at + t.right * 1.5) - 10.0).abs() < 1e-9);
         let corner = t.at + t.right * 1.15 + t.front * 1.4;
         assert!((t.distance(corner) - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_guess_is_never_a_landmark() {
+        assert_eq!(guess_levels(450.0, 0.0), 5.0);
+        assert!(guess_levels(450.0, 1.0) <= 11.0);
+        assert_eq!(guess_levels(90_000.0, 1.0), 22.0);
+        let all = (0..1000).map(|i| guess_levels(1_500.0, f64::from(i) / 1000.0));
+        let middle = all.sum::<f64>() / 1000.0;
+        assert!((6.0..11.0).contains(&middle), "{middle}");
+    }
+
+    #[test]
+    fn a_very_high_building_needs_a_height_or_company() {
+        let one = |id: i64, east: f64| Footprint {
+            id,
+            at: DVec2::new(east, 0.0),
+            along: DVec2::X,
+            long: 30.0,
+            short: 30.0,
+            levels: None,
+            fill: 1.0,
+            tall: None,
+        };
+        let tall = |levels: Option<f32>, height: Option<f32>| Tall {
+            usage: Usage::Office,
+            height,
+            levels,
+        };
+        let places = [0.0, 10_000.0, 11_500.0, 20_000.0, 30_000.0];
+        let places = [1, 2, 3, 4, 5].map(|i| one(i, places[i as usize - 1]));
+        let all = [
+            (&places[0], tall(Some(33.0), None)),
+            (&places[1], tall(Some(33.0), None)),
+            (&places[2], tall(Some(9.0), None)),
+            (&places[3], tall(Some(33.0), Some(120.0))),
+            (&places[4], tall(Some(12.0), None)),
+        ];
+        assert_eq!(lonely(&all), BTreeSet::from([1]));
     }
 
     #[test]
