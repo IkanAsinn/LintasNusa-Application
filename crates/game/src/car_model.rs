@@ -572,10 +572,12 @@ impl CarModel {
         let mut sticker = Label3D::new_alloc();
         sticker.set_position(crate::convert::to_godot(fit.sticker.at));
         sticker.set_rotation(Vector3::new(-fit.sticker.lean, 0.0, 0.0));
-        sticker.set_pixel_size(0.0015);
+        // One line on the board above the picture of a truck, else up to three.
+        let truck = fit.gate != [0.0; 2];
+        sticker.set_pixel_size(if truck { 0.0013 } else { 0.0015 });
         sticker.set_font_size(64);
         sticker.set_outline_size(14);
-        sticker.set_width(700.0);
+        sticker.set_width(if truck { 1420.0 } else { 700.0 });
         sticker.set("vertical_alignment", &2.to_variant());
         sticker.set("autowrap_mode", &2.to_variant());
         sticker.set("shaded", &true.to_variant());
