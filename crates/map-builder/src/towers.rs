@@ -27,12 +27,17 @@ const LONGEST: f64 = 600.0;
 /// of roads. A tower gives way this far, or gets this much smaller.
 const SHIFTS: [f64; 5] = [0.0, 1.5, 3.0, 4.5, 6.0];
 const SHRINKS: [f64; 4] = [1.0, 0.9, 0.8, 0.7];
-/// Steepest ground, from the lowest to the highest corner. The model reaches
-/// this far below the ground as well.
+/// The model reaches this far below the ground.
 const FOUNDATION: f64 = 5.0;
+/// Steepest ground, from the lowest to the highest corner. The elevation is one
+/// of roofs and tree tops, smoothed: under a tower in a flat city it rises to a
+/// mound. The lowest storeys may be in it, but nothing hangs in the air.
+const STEEPEST: f64 = 16.0;
 /// Towers may touch, but not stand in each other by more than this.
 const OVERLAP: f64 = 1.0;
-const LOWEST_GROUND: f64 = 0.4;
+/// Beside the sea and in the polders of the coast.
+const LOWEST_GROUND: f64 = -2.0;
+const LOWEST_FLOOR: f64 = 0.6;
 /// Where a height is guessed: how much of a city it has to be, and how large
 /// the building, in metres and square metres.
 const GUESS_CITY: f64 = 0.5;
@@ -377,10 +382,12 @@ fn stand(seed: u64, f: &Footprint, tall: &Tall, ground: &Ground) -> Fate {
     let heights = corners.map(|(x, y)| ground.height(tower.at + tower.right * x + tower.front * y));
     let low = heights.into_iter().fold(f64::INFINITY, f64::min);
     let high = heights.into_iter().fold(f64::NEG_INFINITY, f64::max);
-    if low < LOWEST_GROUND || high - low > FOUNDATION {
+    if low < LOWEST_GROUND || high < LOWEST_FLOOR || high - low > STEEPEST {
         return Fate::Steep;
     }
-    tower.up = (low + high) / 2.0;
+    tower.up = ((low + high) / 2.0)
+        .min(low + FOUNDATION - 0.5)
+        .max(LOWEST_FLOOR);
     Fate::Stands(tower)
 }
 

@@ -22,7 +22,7 @@ const WIDE: f64 = 11.5;
 /// From the outer edge of the shoulder. On a bridge that edge has a railing
 /// 25 cm thick, and masts stand on it.
 const BESIDE_SHOULDER: f64 = 0.55;
-const ON_RAILING: f64 = -0.1;
+const ON_RAILING: f64 = 0.0;
 /// Height of the model.
 pub const TALL: f64 = 10.0;
 const MOTORWAY_SCALE: f64 = 1.15;

@@ -572,5 +572,7 @@ pub mod land {
     pub const FARMLAND: u8 = 4;
     pub const ROCK: u8 = 5;
     pub const VERGE: u8 = 6;
-    pub const COUNT: u8 = 7;
+    /// Concrete and paving stones between the buildings of a city.
+    pub const PAVED: u8 = 7;
+    pub const COUNT: u8 = 8;
 }

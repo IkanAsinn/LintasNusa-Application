@@ -71,6 +71,7 @@ impl Prepared {
         for patch in &chunk.junctions {
             road.append(&junction_mesh(patch));
         }
+        pave_shoulders(&mut road, &chunk.terrain);
         let mut solid = road.clone();
         solid.append(&rail_walls(&chunk.rails));
         // Clockwise, like the drawn mesh.
