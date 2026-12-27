@@ -33,6 +33,7 @@ Setiap aset yang bukan kode wajib dicatat di sini sebelum masuk repo. Utamakan C
 | Rambu lalu lintas: petunjuk, batas kecepatan, tikungan, dan patok kilometer | tidak ada file | Digambar oleh `crates/game/src/road_signs.rs`. Nama tempat, nomor keluar, dan batas kecepatannya dari OSM | Proyek Lintas Nusa | CC0 |
 | Bentuk pohon, kelapa, pisang, perdu, rumput, dan gambar jauhnya | `godot/assets/plants/` | Dibuat untuk proyek ini dengan `tools/assets/make_plants.py` dan `bake_foliage.py` | Proyek Lintas Nusa | CC0 |
 | Noise permukaan | `godot/assets/textures/noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_noise.py` | Proyek Lintas Nusa | CC0 |
+| Asap knalpot | `godot/shaders/smoke.gdshader`, `godot/shaders/smoke_drift.gdshader` | Dibuat untuk proyek ini di shader, dari noise permukaan di atas. Tidak ada tekstur baru | Proyek Lintas Nusa | CC0 |
 | Noise awan 3D, 64 x 64 x 64 | `godot/assets/textures/cloud_noise.png` | Dibuat untuk proyek ini dengan `tools/assets/make_cloud_noise.py` | Proyek Lintas Nusa | CC0 |
 | Suara telolet, "Klakson Telolet (Indonesian Big Bus Custom Horn)" | `crates/game/assets/telolet.wav` | [Freesound 371450](https://freesound.org/people/redafs/sounds/371450/). Diambil dari file pratinjaunya, lalu dijadikan mono 32 kHz dengan ffmpeg | redafs | CC0 |
 | Rem parkir truk, "air_brakes_loud_fade_out" | `crates/game/assets/air_turbo.wav` | [Freesound 504865](https://freesound.org/s/504865/). Dipotong dari file pratinjaunya, suara mesin di bawahnya disaring, mono 32 kHz | rabbydaw | CC0 |

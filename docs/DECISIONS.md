@@ -835,3 +835,16 @@ Aksesori di `parts.glb` dibuat untuk Raizan. Di kendaraan lain dulu hanya digese
 - Spoiler tiga tingkat sekarang selebar 1,7 m dan lebih rendah. Knalpot tinggi dipendekkan dari 2,2 m menjadi sekitar 1,1 m di atas bemper, dan berdiri di belakang bodi, tidak lagi menembus bagasi.
 - Rumah roda belakang di kabin dibuka ke arah roda. Sejak kabin dibangun ulang, pelatnya menutupi roda belakang dari luar.
 - Dipertimbangkan: aksesori tersendiri per mobil. Itu 14 aksesori untuk 13 kendaraan, dan harus dibuat lagi untuk setiap mobil baru.
+
+## D98. Asap hitam dari knalpot diesel
+
+Pemain meminta asap knalpot untuk truk, bus, dan mobil diesel, yang bisa dimatikan.
+
+- Yang berasap ditentukan `fuel.name` di data kendaraan, bukan daftar baru. Tes memeriksa bahwa setiap mobil diesel punya data pipa, dan yang lain tidak.
+- **Tebalnya mengikuti turbo.** Asap hitam muncul kalau solar lebih banyak daripada udaranya, terutama sebelum turbo mengejar pedal ([RACV](https://www.racv.com.au/royalauto/transport/cars/why-diesel-car-engine-blowing-black-smoke.html), [Lubrizol](https://360.lubrizol.com/2013/Black-Smoke-Cause-Impact-and-Prevention)). Jadi kepulan paling hitam keluar saat mulai jalan dan sesudah pindah gigi, lalu menipis. Saat diam hampir tidak ada. Angkanya perkiraan untuk mata, bukan emisi terukur.
+- Beban kendaraan lain dihitung dari percepatan, tanjakan, laju, dan tenaganya, karena `traffic-core` tidak punya pedal gas.
+- **Ujung pipa ada di `godot/data/exhaust.toml`**, diukur dari model. `extras.tail` di `fit.toml` tidak cocok untuk pipa bawaan: letaknya di tengah belakang, sedangkan pipa truk berakhir di kiri di depan roda belakang. File `fit.toml` juga ditulis ulang oleh alat. Raizan tidak punya pipa yang terlihat, jadi letaknya perkiraan. Knalpot dari garasi dipindahkan dengan `seats::seat`, sama seperti modelnya.
+- Dibuat dengan `GPUParticles3D` dan shader partikel. Partikelnya diam terhadap dunia di dalam simpul yang ikut bergeser bersama titik asal, jadi asap tidak melompat. Debu ban tidak melakukan itu. Gumpalan asap lahir di sepanjang jalan pipa sejak frame sebelumnya, supaya tidak menggumpal saat laju.
+- Di bawah bak truk asap tidak naik, supaya tidak menembus lantainya.
+- Selain pemain, paling banyak 6 kendaraan terdekat yang berasap, sampai 90 m. Kendaraan di antrean feri dan di atas kapal belum. **Biayanya belum diukur di kartu grafis mana pun.**
+- Piksel yang tidak terkena cahaya tetap gelap, jadi asap tidak menyala di malam hari.
