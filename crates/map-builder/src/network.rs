@@ -433,11 +433,15 @@ pub fn build_network(
         {
             return Err(format!("override for way {id}: unknown class '{class}'"));
         }
-        if !osm.ways.iter().any(|w| w.id.to_string() == *id) {
-            return Err(format!(
-                "override for way {id}, which is not in the OSM data"
-            ));
-        }
+    }
+    let known: BTreeSet<String> = osm.ways.iter().map(|w| w.id.to_string()).collect();
+    let missing = overrides.ways.keys().filter(|id| !known.contains(*id));
+    let missing: Vec<&str> = missing.map(String::as_str).collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "override for way {}, which is not in the OSM data",
+            missing.join(", ")
+        ));
     }
     let mut net = Network::default();
     let mut places: BTreeMap<i64, DVec2> = BTreeMap::new();
