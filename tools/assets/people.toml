@@ -89,9 +89,11 @@ seen = [0.045, 0.125]
 # In other cars the seat may go down this far (metres) and the knees apart
 # (degrees), until the hair clears the roof, the rim is this far above the
 # legs (metres), and the elbows are no wider than this (degrees).
-down = 0.11
+down = 0.14
 knees = 33.0
 room = 0.003
+# Room between the legs and the console, dashboard and doors, metres.
+wall = 0.005
 # Room between the hair and the roof, metres.
 head = 0.015
 elbow = 138.0
