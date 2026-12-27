@@ -46,7 +46,7 @@ Draf `v0.1.0` dibuat 27 Desember 2026 dari commit 75bbef3. Installernya 1,12 GB 
 
 **Yang masih perlu:**
 
-- Rilis pertama: draf `v0.1.0` diterbitkan pemilik proyek setelah mencobanya.
+- Rilis pertama: draf `v0.1.1` dengan peta `maps-2` dibuat menggantikan draf `v0.1.0`, lalu diterbitkan pemilik proyek setelah mencobanya. Isinya yang baru: gedung tinggi di kota besar, dua belas tengara, sungai dan danau, sopir, nomor pelat sendiri, dan nama daerah.
 - Coba installer di Windows sungguhan dengan GPU: jendela installer, ukuran unduhan, gambar, dan suara. Mesin GitHub tidak punya GPU, jadi di sana game hanya dijalankan tanpa layar.
 - Sebelum rilis umum: tinjau nama mobil asli di teks "real life".
 - Tanda tangan digital installer, kalau peringatan Windows SmartScreen mau dihilangkan. Sertifikatnya berbayar.

@@ -168,9 +168,9 @@ checks!(
 // A car got past the walls and bumps on each of the 106 lanes that lead there.
 const JAVA: [(&str, usize); 6] = [
     ("clearance", 28),
-    ("lane bumps", 7),
+    ("lane bumps", 4),
     ("lane ground", 2),
-    ("lane walls", 5),
+    ("lane walls", 4),
     ("roadside", 3),
     ("village", 15),
 ];

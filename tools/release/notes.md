@@ -5,6 +5,12 @@ Unduh `LintasNusa-Setup-….exe`, jalankan, lalu pilih:
 
 Butuh Windows 10 atau 11 64-bit dan kartu grafis dengan Vulkan. Installer belum ditandatangani, jadi Windows bisa memberi peringatan. Pilih "More info", lalu "Run anyway".
 
+Yang ada di versi ini:
+
+- Dua belas tengara kota, di antaranya Monas, Gedung Sate, Candi Prambanan, Suramadu, Ampera, dan Masjid Raya Baiturrahman, beserta jalan menuju ke sana.
+- Gedung tinggi di kota besar, sungai dan danau, dan nama daerah yang muncul saat memasukinya.
+- Sopir di balik setir, dan nomor pelat yang bisa ditulis sendiri.
+
 Yang belum rapi di versi ini:
 
 - Di beberapa simpang susun yang rapat, terutama di Jakarta, ada undakan atau dinding di lajur. Kalau mobil tersangkut, tekan **R** (View di Xbox, Create/Share di PlayStation) untuk kembali ke jalan.
