@@ -6,8 +6,9 @@
 [o_drone]
 size = [1080, 1920]
 frames = 164
+blur = 8
 map = "sitinjau"
-args = "--drive-test --start=-0.952,100.504 --hour=7.0 --vehicle=kazeno --look=Pabrikan,Warna_cat=Putih_mutiara --warm=7 --rise=-5:-15:75:130:222:80:46 --shade=220"
+args = "--drive-test --start=-0.952,100.504 --hour=7.0 --vehicle=kazeno --look=Pabrikan,Warna_cat=Putih_mutiara --warm=7 --rise=0:-9:75:130:222:80:46 --shade=220"
 
 [o_ex]
 size = [1080, 1920]
@@ -15,16 +16,16 @@ frames = 108
 blur = 16
 shutter = 0.5
 map = "bakauheni"
-args = "--drive-test --start=-5.8700,105.7500 --other-way --hour=17.45 --vehicle=akatsuki_rs --look=Pabrikan,Warna_cat=Putih_mutiara,Lapisan=Mutiara,Warna_velg=Abu_semen,Knalpot=Racing_ganda,Kaki-kaki=Ceper --traffic=1 --warm=8 --rig=1.20:-0.37:4.45:0.0:0.12:-2:62"
+args = "--drive-test --start=-5.7500,105.7000 --other-way --pace=80 --hour=17.45 --vehicle=akatsuki_rs --look=Pabrikan,Warna_cat=Putih_mutiara,Lapisan=Mutiara,Warna_velg=Abu_semen,Knalpot=Racing_ganda,Kaki-kaki=Ceper --traffic=1 --warm=11.5 --rig=1.20:-0.37:4.45:0.0:0.12:-2:62"
 
 [o_motor]
 size = [1080, 1920]
 frames = 110
 blur = 16
 shutter = 1.0
-dark = 1.45
+dark = 1.25
 map = "merak"
-args = "--drive-test --start=-6.2130,106.8195 --pace=128 --hour=19.2 --vehicle=raiko_250rr --look=Pabrikan,Warna_cat=Hijau_stabilo,Warna_velg=Hitam --traffic=1 --warm=11 --cam=90:0.85:14:90:0.85:14:54:0:2.55"
+args = "--drive-test --start=-6.2130,106.8195 --pace=140 --hour=19.2 --vehicle=raiko_250rr --look=Pabrikan,Warna_cat=Hijau_stabilo,Warna_velg=Hitam --traffic=1 --warm=11 --cam=90:0.85:14:90:0.85:14:54:0:2.55"
 
 [o_top]
 size = [1080, 1920]
@@ -35,12 +36,14 @@ args = "--drive-test --start=-6.2197,106.8145 --hour=10.5 --traffic=3 --warm=9 -
 [o_naik]
 size = [1080, 960]
 frames = 104
+blur = 8
 map = "sitinjau"
-args = "--drive-test --start=-0.940113,100.531532 --hour=8.3 --vehicle=goriki_16 --look=Truk_pantura --exhaust=on --traffic=1 --warm=6 --cam=-32:1.5:13:-14:1.9:12:46"
+args = "--drive-test --start=-0.940162,100.538227 --hour=8.3 --vehicle=goriki_16 --look=Truk_pantura --exhaust=on --traffic=1 --warm=5 --cam=300:1.6:12:285:1.8:12:46"
 
 [o_hutan]
 size = [1080, 640]
 frames = 210
+blur = 12
 map = "sitinjau"
 args = "--drive-test --start=-0.952,100.504 --hour=8.0 --vehicle=tenryu_liner --traffic=1 --warm=9 --cam=218:2.4:18:192:3.6:23:42"
 
@@ -53,6 +56,7 @@ args = "--hour=17.2 --deck=0:0 --sail=2400 --subject=Ferry --blur=off --cam=158:
 [o_kota]
 size = [1080, 640]
 frames = 112
+blur = 12
 map = "merak"
 args = "--drive-test --start=-6.24297,106.84185 --hour=17.4 --vehicle=akatsuki_rs --look=Pabrikan,Warna_cat=Putih_mutiara --traffic=3 --warm=8 --cam=20:3.2:10:-10:6.0:16:54"
 
@@ -71,6 +75,7 @@ args = "--start=-5.37716,105.19568 --hour=17.75 --vehicle=akatsuki_rs --look=Pab
 [o_hujan]
 size = [1080, 640]
 frames = 104
+blur = 12
 map = "bakauheni"
 args = "--drive-test --start=-5.795553,105.727908 --hour=17.35 --vehicle=yamaneko_trail --weather=storm --traffic=2 --warm=8 --lift=1.35 --cam=158:1.1:7.5:174:1.3:6.8:42"
 
