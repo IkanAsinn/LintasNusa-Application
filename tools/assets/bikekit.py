@@ -25,6 +25,7 @@ GOLD = ((0.62, 0.40, 0.12), 0.24, 0.9)
 IRON = ((0.16, 0.16, 0.165), 0.42, 0.75)
 CAST = ((0.30, 0.30, 0.31), 0.48, 0.7)
 STEEL = ((0.55, 0.55, 0.56), 0.22, 1.0)
+DISC = ((0.42, 0.42, 0.43), 0.34, 0.95)
 SATIN = ((0.035, 0.035, 0.038), 0.45, 0.1)
 SEAT = ((0.022, 0.022, 0.024), 0.72, 0.0)
 PLASTIC = ((0.030, 0.030, 0.032), 0.62, 0.0)
@@ -173,13 +174,13 @@ def wheel(b, i, spokes=5, wide=0.016, discs=(), disc_r=0.15, fork=0.0, look=ALLO
             rho = np.hypot(p[:, 1], p[:, 2])
             a = np.arctan2(p[:, 2], p[:, 1])
             ring = np.maximum(np.abs(rho - disc_r * 0.86) - disc_r * 0.14, np.abs(p[:, 0] - x) - 0.0028)
-            step = 2 * np.pi / 30
-            turn = (a + rho * 9) % step - step / 2
-            holes = np.hypot(turn * rho, rho - disc_r * 0.86 - 0.010 * np.sin(a * 15)) - 0.0042
+            step = 2 * np.pi / 20
+            row = lambda at, shift: np.hypot(((a + shift * step) % step - step / 2) * rho, rho - disc_r * at) - 0.0045
+            holes = np.minimum(row(0.93, 0.0), row(0.80, 0.5))
             arms = np.maximum(np.abs(((a + np.pi) % (np.pi / 3)) - np.pi / 6) * rho - 0.010, np.maximum(np.abs(p[:, 0] - x * 0.92) - 0.0035, np.maximum(rho - disc_r * 0.76, 0.03 - rho)))
             return np.minimum(np.maximum(ring, -holes), arms)
 
-        part.put(disc, (x - 0.012, -disc_r - 0.01, -disc_r - 0.01), (x + 0.012, disc_r + 0.01, disc_r + 0.01), 0.0036, 2600, STEEL)
+        part.put(disc, (x - 0.012, -disc_r - 0.01, -disc_r - 0.01), (x + 0.012, disc_r + 0.01, disc_r + 0.01), 0.0032, 5200, DISC)
     if sprocket:
         x = -0.085
 
@@ -339,7 +340,7 @@ def mirrors(b, foot, glass, steer=True, size=(0.058, 0.036)):
 
 
 THIGH, SHIN, ARM, FOREARM, SPINE, SHOULDER, HIP = 0.43, 0.42, 0.29, 0.265, 0.47, 0.175, 0.095
-JEANS = ((0.040, 0.058, 0.095), 0.88, 0.0)
+JEANS = ((0.020, 0.023, 0.030), 0.88, 0.0)
 JACKET = ((0.030, 0.031, 0.034), 0.70, 0.0)
 CLOTH = 0.0018
 
@@ -397,7 +398,7 @@ def make_rider():
         h.put(box((0, 0.014, -0.01), (0.075, 0.030, 0.085), 0.03), (-0.1, -0.03, -0.12), (0.1, 0.06, 0.1), 0.010, 500, ((0.02, 0.02, 0.02), 0.9, 0.0))
         for x in (-1, 1):
             h.put(cylinder((x * 0.118, 0.115, -0.018), 0, 0.022, 0.010), (x * 0.118 - 0.02, 0.08, -0.05), (x * 0.118 + 0.02, 0.15, 0.015), 0.005, 220, SATIN)
-        vent = union(box((0, 0.262, -0.055), (0.030, 0.008, 0.028), 0.006, turn=0.35), box((0, 0.050, -0.165), (0.026, 0.010, 0.006), 0.004))
+        vent = union(box((0, 0.252, -0.060), (0.028, 0.007, 0.030), 0.006, turn=0.42), box((0, 0.050, -0.165), (0.026, 0.010, 0.006), 0.004))
         h.put(vent, (-0.05, 0.03, -0.18), (0.05, 0.285, -0.01), 0.006, 400, SATIN)
 
     arm = part("UpperArm")
