@@ -11,9 +11,9 @@ use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::image::Format;
 use godot::classes::mesh::PrimitiveType;
 use godot::classes::{
-    ArrayMesh, BoxMesh, Decal, GeometryInstance3D, Image, ImageTexture, Label3D, Material, Mesh,
-    MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D,
-    StandardMaterial3D, Texture2D, TextureLayered,
+    ArrayMesh, BoxMesh, Decal, Font, GeometryInstance3D, Image, ImageTexture, Label3D, Material,
+    Mesh, MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial,
+    SpotLight3D, StandardMaterial3D, Texture2D, TextureLayered,
 };
 use godot::prelude::*;
 use std::f32::consts::PI;
@@ -230,6 +230,20 @@ pub fn head_beam() -> Gd<SpotLight3D> {
     }
     beam.set_visible(false);
     beam
+}
+
+/// Stickers that look like the name of a team.
+const RACING: [&str; 3] = ["RAIZAN SPORT", "TOUGE SPIRIT", "DRIFT TAXI"];
+
+/// "TAK PULANG" as "Tak Pulang": a brush does not write whole words in capitals.
+fn capitals_only_first(words: &str) -> String {
+    let mut inside = false;
+    let change = |c: char| {
+        let c = if inside { c.to_ascii_lowercase() } else { c };
+        inside = c.is_alphanumeric();
+        c
+    };
+    words.chars().map(change).collect()
 }
 
 /// A tailgate wider than this many times its height gets the low picture.
@@ -575,8 +589,13 @@ impl CarModel {
         // One line on the board above the picture of a truck, else up to three.
         let truck = fit.gate != [0.0; 2];
         sticker.set_pixel_size(if truck { 0.0013 } else { 0.0015 });
-        sticker.set_font_size(64);
-        sticker.set_outline_size(14);
+        sticker.set_font_size(if truck { 92 } else { 72 });
+        sticker.set_outline_size(if truck { 20 } else { 14 });
+        if truck {
+            // The colours of the titles in `tailgates.py`.
+            sticker.set_modulate(Color::from_rgb(0.98, 0.80, 0.25));
+            sticker.set_outline_modulate(Color::from_rgb(0.55, 0.05, 0.03));
+        }
         sticker.set_width(if truck { 1420.0 } else { 700.0 });
         sticker.set("vertical_alignment", &2.to_variant());
         sticker.set("autowrap_mode", &2.to_variant());
@@ -712,7 +731,18 @@ impl CarModel {
             0 => "",
             _ => look.option(Slot::Sticker),
         };
-        self.sticker.set_text(words);
+        // Racing teams in slanted capitals, wisdom of the road by brush.
+        let racing = RACING.contains(&words);
+        let font = if racing { "RacingSansOne" } else { "Lobster" };
+        self.sticker.set(
+            "font",
+            &load::<Font>(&format!("res://assets/fonts/{font}-Regular.ttf")).to_variant(),
+        );
+        if racing {
+            self.sticker.set_text(words);
+        } else {
+            self.sticker.set_text(&capitals_only_first(words));
+        }
         for strip in &mut self.strips {
             strip.set_visible(look.get(Slot::Glow) > 0);
         }
