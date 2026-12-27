@@ -7,7 +7,7 @@
 size = [1080, 1920]
 frames = 164
 map = "sitinjau"
-args = "--drive-test --start=-0.952,100.504 --hour=7.0 --vehicle=kazeno --look=Pabrikan,Warna_cat=Putih_mutiara --warm=7 --rise=-22:-6:34:112:30:62:46 --shade=220"
+args = "--drive-test --start=-0.952,100.504 --hour=7.0 --vehicle=kazeno --look=Pabrikan,Warna_cat=Putih_mutiara --warm=7 --rise=-5:-15:75:130:222:80:46 --shade=220"
 
 [o_ex]
 size = [1080, 1920]
