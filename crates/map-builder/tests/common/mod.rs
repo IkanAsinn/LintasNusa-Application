@@ -803,16 +803,16 @@ pub fn check_roadside(r: &Region) {
     println!("{booths} booths, lanes pass the islands with {narrowest:.2} m on each side");
     assert!(wrong.is_empty(), "islands in a lane: {wrong:#?}");
 
-    let mut roads: BTreeMap<ChunkId, Vec<([DVec2; 2], f64, f64)>> = BTreeMap::new();
+    let mut roads: BTreeMap<ChunkId, Vec<([DVec2; 2], [f64; 2], f64)>> = BTreeMap::new();
     for (id, chunk) in r.all() {
         for pair in chunk.roads.iter().flat_map(|s| s.stations.windows(2)) {
             let ends = [0, 1].map(|i| pair[i].center.to_world(id.origin()).plane());
-            let wide = pair.iter().map(|s| f64::from(s.half_width) / 1024.0);
-            let wide = wide.fold(0.0, f64::max);
+            let wide = [0, 1].map(|i| f64::from(pair[i].half_width) / 1024.0);
             let up = pair[0].center.to_world(id.origin()).up;
             roads.entry(*id).or_default().push((ends, wide, up));
         }
     }
+    let mut wrong = Vec::new();
     let (mut signs, mut closest) = (0, f64::INFINITY);
     for (id, chunk) in &r.chunks {
         for sign in &chunk.signs {
@@ -824,7 +824,16 @@ pub fn check_roadside(r: &Region) {
             for ([a, b], wide, _) in beside.filter(|r| (r.2 - foot.up).abs() < 4.0) {
                 let d = *b - *a;
                 let t = ((at - *a).dot(d) / d.length_squared().max(1e-9)).clamp(0.0, 1.0);
-                closest = closest.min((*a + d * t).distance(at) - wide);
+                let wide = wide[0] + (wide[1] - wide[0]) * t;
+                let gap = (*a + d * t).distance(at) - wide;
+                if gap < 0.3 {
+                    wrong.push(format!(
+                        "{:?} {gap:.2} m from a lane at {}",
+                        sign.kind,
+                        r.describe(at)
+                    ));
+                }
+                closest = closest.min(gap);
             }
             // In the wedge of an exit the road is on the right as well.
             let own = near(*id, at, 30.0).any(|[a, b]| {
@@ -836,5 +845,5 @@ pub fn check_roadside(r: &Region) {
         }
     }
     println!("{signs} signs, the closest {closest:.2} m from a lane");
-    assert!(closest > 0.3);
+    assert!(wrong.is_empty(), "signs in a lane: {wrong:#?}");
 }
