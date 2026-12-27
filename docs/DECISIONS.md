@@ -732,7 +732,7 @@ Tiga aturan terakhir baru terasa di dalam kota. Di potongan Cawang-Matraman deng
 
 Semua rute panjang di Sumatera lulus, tetapi enam rute pendek lewat kaki jalan layang Jalan Gubernur Bastari, Palembang, semuanya gagal. OSM menyambung tanjakan jalan layang dengan jalan di sampingnya 80 m sebelum jembatan, saat tanjakan aslinya baru mulai. Tanjakan kita lebih panjang, jadi di titik itu sudah 3 m lebih tinggi. Penghubung 12 m itu menjadi tebing, dan dindingnya berdiri di lajur Jalan Lintas Timur.
 
-- **Penghubung yang harus naik lebih dari 25% di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
+- **Penghubung yang harus naik lebih dari 18% (dulu 25%, lihat D100) di antara tepi kedua jalan tidak dibuat.** Tinggi jalan dihitung, penghubung yang terlalu curam dibuang, lalu semuanya dihitung ulang sampai tidak ada lagi. Kedua jalan tetap menerus, jadi yang hilang hanya satu tempat berpindah. Setiap yang dibuang dicatat di `report.txt`.
 - Dipertimbangkan: tanjakan yang lebih pendek dan curam, atau jembatan yang mulai rendah. Itu lebih mirip aslinya, tetapi mengubah semua jalan layang di semua peta.
 - **Uji baru:** `cargo run --release -p map-builder --example approaches` mencetak titik mulai di setiap lajur menuju sebuah tempat, dan `--drive-test --distance=250` menyetir melewatinya. Rute panjang hanya memilih satu cabang di tiap simpang, jadi tidak pernah melewati sebagian besar lajur di simpang susun.
 - Uji itu lalu menemukan sebab lain, yang juga dibetulkan:
@@ -868,7 +868,15 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 - Tanah kosong menjadi beton dan paving (kelas lahan baru, 7), juga bahu jalan. Taman, lapangan, makam, dan hutan dari OSM tetap hijau.
 - Ruko dan rumah beratap datar jauh lebih sering daripada rumah genteng. Rupa rumah tetap tebakan.
 - Kelapa, pisang, dan semak hilang, dan pohon peneduh jarang-jarang.
-- Tanah di samping jalan ditarik ke tinggi jalan, paling banyak 9 m. Copernicus GLO-30 mengukur permukaan atap, jadi di antara gedung ada gundukan yang aslinya tidak ada. Karena sebab yang sama, gedung boleh berdiri di tanah yang beda tingginya sampai 16 m, dan lantai terbawahnya bisa tertimbun sebagian.
+- Tanah di samping jalan ditarik ke tinggi jalan, paling banyak 9 m. Gedung boleh berdiri di tanah yang beda tingginya sampai 16 m.
+
+**Tanah di bawah kota.** Copernicus GLO-30 mengukur permukaan, termasuk atap. Jakarta yang datar menjadi berbukit: di Sudirman nilainya -6 sampai 50 m. Di tempat yang padat bangunan, tanahnya **diperkirakan** (`bare.rs`):
+
+- Dari contoh setiap 32 m diambil persentil 15 dalam radius 160 m, lalu persentil 85 dari hasilnya, lalu dihaluskan 128 m. Langkah kedua mengembalikan lereng, jadi hanya benda yang lebih sempit dari itu yang hilang: atap, dan lubang yang salah ukur.
+- Hasilnya dicampur dengan data asli menurut kepadatan kota. Di luar kota tidak ada yang berubah.
+- Kalau tanah perkiraannya sendiri naik turun lebih dari 14 m dalam radius 512 m, pengaruhnya berkurang, dan mulai 28 m data asli dipakai utuh. Jadi kota berbukit tidak diratakan. Diperiksa pada data tinggi Bogor, Sentul, dan Puncak: bukitnya tetap.
+- Jalan, gedung, dan rumah memakai tanah yang sama. `report.txt` menulis luas yang diperkirakan.
+- Setelah medannya rata, beberapa penghubung yang dulu dibuang karena curam sedikit di bawah batas 25%, dan dindingnya masuk ke lajur. Batasnya sekarang 18%, untuk semua peta. Pagar di tepi simpangan juga tidak berdiri lagi di bawah jembatan yang kurang dari 4 m di atasnya.
 
 - Versi format tetap 8. Jenis baru ada di akhir daftar, dan peta yang sudah terbit tetap terbuka tanpa gedung tinggi. Untuk mendapatkannya, peta harus dibangun ulang.
 - Dipertimbangkan: gedung digambar per chunk seperti rumah. Chunk hanya dimuat sampai 1,3 km, jadi cakrawala akan muncul tiba-tiba.
@@ -879,10 +887,16 @@ Diukur 27 Desember 2026 di container 4 inti tanpa GPU, peta `merak` (Merak sampa
 
 | Hal | Sebelum | Sesudah |
 |---|---|---|
-| Gedung tinggi dari data | 0 | 2.384: 303 dari `height`, 2.081 dari jumlah lantai |
-| Gedung dengan tinggi perkiraan | 0 | 346 |
-| Tiang lampu jalan besar | 0 | 38.147, 8.890 di antaranya di jembatan dan jalan layang |
-| Besar peta | 497,1 MB | 456,6 MB. `skyline.lns` 54 KB |
-| Cacat di `real_region` | 82 | 82, jenis dan jumlahnya sama |
+| Gedung tinggi dari data | 0 | 2.405: 313 dari `height`, 2.092 dari jumlah lantai |
+| Gedung dengan tinggi perkiraan | 0 | 318 |
+| Gedung ditolak karena tanah miring | | 0. Sebelum tanahnya diperkirakan 33, dan 690 dengan batas miring yang pertama |
+| Tiang lampu jalan besar | 0 | 33.513, 7.808 di antaranya di jembatan dan jalan layang |
+| Tanah yang diperkirakan | 0 | 898 km² |
+| Ruas jalan di tanah yang tanjakan terbesarnya di atas 4% | 50% panjangnya | 27% |
+| Sudirman, 3 km, tanjakan per 30 m | median 2,2%, persentil 95 8,3% | median 0,8%, persentil 95 4,7% |
+| Besar peta | 497,1 MB | 434,2 MB. `skyline.lns` 53 KB |
+| Cacat di `real_region` | 82 | 85: dinding di lajur 8 menjadi 12, tanah di lajur 6 menjadi 9, pagar atau benda di jalan 17 menjadi 18, tonjolan 17 menjadi 13, jarak ke tanah 33 menjadi 32 |
 
-Build memakan 564 detik dan RAM puncak 3,8 GB, sambil tes lain berjalan. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java`, `sumatra`, dan `bakauheni` belum dibangun ulang dengan aturan ini.
+Angka tanjakan "sebelum" diambil dari cabang ini sebelum tanahnya diperkirakan. Tambahan cacatnya ada di simpang susun yang memang belum rapi, yaitu cabang yang meninggalkan jalan layang saat masih menempel di sampingnya. Peta `bakauheni` (Bandar Lampung) turun dari 11 menjadi 9 cacat, dan `sitinjau` tetap tanpa cacat.
+
+Build memakan 689 detik dan RAM puncak 3,8 GB, sambil tes lain berjalan. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java` dan `sumatra` belum dibangun ulang dengan aturan ini, jadi jumlah cacat yang tercatat untuk keduanya bisa berubah.

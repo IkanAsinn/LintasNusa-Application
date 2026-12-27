@@ -8,7 +8,7 @@ use crate::junction::{Mouth, build_mouths, fill_gaps, settle_connectors};
 use crate::lamps::has_lamps;
 use crate::landmark::Landmarks;
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
-use crate::mapped::{Mapped, only_a_building};
+use crate::mapped::{BuiltUp, Mapped, only_a_building};
 use crate::network::{Network, Selection, build_network, named_class};
 use crate::paving::fit_shoulders;
 use crate::place::Index;
@@ -100,7 +100,9 @@ pub fn plan_roads(source_dir: &Path, defaults: &RoadDefaults) -> Result<RoadPlan
         .map(|f| DemSheet::read(&source_dir.join(f)))
         .collect::<Result<Vec<_>>>()?;
     let holes = source.max_hole_cells;
-    let field = HeightField::from_sheets(sheets, &coast, &projection, min, max, holes);
+    let mut field = HeightField::from_sheets(sheets, &coast, &projection, min, max, holes);
+    field.clear_cities(&BuiltUp::measure(&osm.buildings));
+    clock::mark("city ground");
     let mut selection = Selection {
         classes: source.road_classes()?,
         area: source.roads.is_some().then(|| [min - BORDER, max + BORDER]),
@@ -1027,6 +1029,13 @@ fn write_report(
         gaps.filled_cells,
         gaps.sea_cells
     );
+    if field.cleared() > 0.0 {
+        let _ = writeln!(
+            out,
+            "Tanah di bawah kota padat: {:.0} km2, perkiraan. Data ketinggian mengukur atap gedung",
+            field.cleared() / 1e6
+        );
+    }
     let points = || roads.iter().flat_map(|r| r.stations.iter().step_by(20));
     if let Some(s) = points().find(|s| !field.is_covered(s.pos)) {
         let without = points().filter(|s| !field.is_covered(s.pos)).count();

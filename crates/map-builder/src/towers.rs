@@ -29,9 +29,9 @@ const SHIFTS: [f64; 5] = [0.0, 1.5, 3.0, 4.5, 6.0];
 const SHRINKS: [f64; 4] = [1.0, 0.9, 0.8, 0.7];
 /// The model reaches this far below the ground.
 const FOUNDATION: f64 = 5.0;
-/// Steepest ground, from the lowest to the highest corner. The elevation is one
-/// of roofs and tree tops, smoothed: under a tower in a flat city it rises to a
-/// mound. The lowest storeys may be in it, but nothing hangs in the air.
+/// Steepest ground, from the lowest to the highest corner. In a hilly city the
+/// elevation is still one of roofs. The lowest storeys may be in the ground, but
+/// nothing hangs in the air.
 const STEEPEST: f64 = 16.0;
 /// Towers may touch, but not stand in each other by more than this.
 const OVERLAP: f64 = 1.0;

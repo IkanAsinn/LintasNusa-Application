@@ -1478,7 +1478,7 @@ impl SteepLink {
 /// are longer, and the link would be a cliff with its foot in the lanes of the
 /// street. Both roads go on past it, so only a way to change over is lost.
 pub fn steep_links(net: &Network, roads: &[Road]) -> Vec<SteepLink> {
-    const STEEPEST: f64 = 0.25;
+    const STEEPEST: f64 = 0.18;
     /// For those that run beside the lower road first: their side stands in its
     /// lanes much earlier.
     const STEEPEST_BESIDE: f64 = 0.15;

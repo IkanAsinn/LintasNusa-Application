@@ -152,12 +152,92 @@ struct Area {
     holes: Vec<Vec<DVec2>>,
 }
 
+/// Share of the ground under buildings, by [`LAND_CELL`], see [`CITY`].
+#[derive(Default)]
+pub struct BuiltUp(BTreeMap<(i32, i32), f64>);
+
+impl BuiltUp {
+    pub fn measure(buildings: &[Footprint]) -> Self {
+        let mut own: BTreeMap<(i32, i32), f64> = BTreeMap::new();
+        for f in buildings {
+            // Large ones reach into the cells around them.
+            let tall = f.tall.and_then(|t| t.levels.or(t.height.map(|h| h / 3.6)));
+            let floors = tall.map_or(f.levels.map_or(1.0, f64::from), f64::from);
+            let floors = (floors / 2.0).clamp(1.0, MOST_FLOORS);
+            let area = f.long * f.short * f64::from(f.fill) * floors;
+            let steps = (f.long / 40.0).ceil().clamp(1.0, 12.0);
+            for i in 0..steps as i32 {
+                let away = ((f64::from(i) + 0.5) / steps - 0.5) * f.long;
+                let at = cell(f.at + f.along * away, LAND_CELL);
+                *own.entry(at).or_default() += area / steps / (LAND_CELL * LAND_CELL);
+            }
+        }
+        let mut built_up = own.clone();
+        let near = || (-AROUND..=AROUND).flat_map(|y| (-AROUND..=AROUND).map(move |x| (x, y)));
+        for &(x, y) in own.keys() {
+            for (dx, dy) in near() {
+                let at = (x + dx, y + dy);
+                built_up.entry(at).or_insert_with(|| {
+                    let share = |(dx, dy)| own.get(&(at.0 + dx, at.1 + dy)).copied();
+                    // One block of flats is no city.
+                    let all = near().map(|d| share(d).unwrap_or(0.0).min(0.4));
+                    let mean = all.sum::<f64>() / f64::from((2 * AROUND + 1).pow(2));
+                    share((0, 0)).unwrap_or(0.0).max(mean)
+                });
+            }
+        }
+        Self(built_up)
+    }
+
+    /// How much of a dense city this is: 0 in the countryside, 1 downtown.
+    pub fn city(&self, p: DVec2) -> f64 {
+        if self.0.is_empty() {
+            return 0.0;
+        }
+        let q = p / LAND_CELL - 0.5;
+        let (x, y) = cell(q, 1.0);
+        let t = q - q.floor();
+        let share = |dx: i32, dy: i32| {
+            let share = self.0.get(&(x + dx, y + dy)).copied();
+            share.unwrap_or(0.0)
+        };
+        let south = share(0, 0) * (1.0 - t.x) + share(1, 0) * t.x;
+        let north = share(0, 1) * (1.0 - t.x) + share(1, 1) * t.x;
+        let share = south * (1.0 - t.y) + north * t.y;
+        ((share - CITY[0]) / (CITY[1] - CITY[0])).clamp(0.0, 1.0)
+    }
+
+    /// All squares of this size, counted from the origin, in which there may be
+    /// a dense city.
+    pub fn squares(&self, size: f64) -> Vec<[i64; 2]> {
+        let dense = self.0.iter().filter(|c| *c.1 > CITY[0]);
+        let mut found = std::collections::BTreeSet::new();
+        for (&(x, y), _) in dense {
+            // Heights and shares are blended with those of the next cell.
+            let reach = [-1.0, 2.0].map(|d| {
+                let p = (DVec2::new(f64::from(x), f64::from(y)) + d) * LAND_CELL;
+                (p / size).floor()
+            });
+            for y in reach[0].y as i64..=reach[1].y as i64 {
+                found.extend((reach[0].x as i64..=reach[1].x as i64).map(|x| [x, y]));
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    #[cfg(test)]
+    pub fn everywhere(min: DVec2, max: DVec2) -> Self {
+        let (low, high) = (cell(min, LAND_CELL), cell(max, LAND_CELL));
+        let cells = (low.1..=high.1).flat_map(|y| (low.0..=high.0).map(move |x| ((x, y), 1.0)));
+        Self(cells.collect())
+    }
+}
+
 #[derive(Default)]
 pub struct Mapped {
     pub buildings: Vec<Footprint>,
     density: BTreeMap<(i32, i32), u32>,
-    /// Share of the ground under buildings, by [`LAND_CELL`], see [`CITY`].
-    built_up: BTreeMap<(i32, i32), f64>,
+    built_up: BuiltUp,
     areas: Vec<Area>,
     /// Lines with a guard rail.
     pub guard_rails: Vec<Vec<DVec2>>,
@@ -237,56 +317,13 @@ impl Mapped {
         for f in &mapped.buildings {
             *mapped.density.entry(cell(f.at, DENSITY_CELL)).or_default() += 1;
         }
-        mapped.measure_city();
+        mapped.built_up = BuiltUp::measure(&mapped.buildings);
         mapped
-    }
-
-    fn measure_city(&mut self) {
-        for f in &self.buildings {
-            // Large ones reach into the cells around them.
-            let tall = f.tall.and_then(|t| t.levels.or(t.height.map(|h| h / 3.6)));
-            let floors = tall.map_or(f.levels.map_or(1.0, f64::from), f64::from);
-            let floors = (floors / 2.0).clamp(1.0, MOST_FLOORS);
-            let area = f.long * f.short * f64::from(f.fill) * floors;
-            let steps = (f.long / 40.0).ceil().clamp(1.0, 12.0);
-            for i in 0..steps as i32 {
-                let away = ((f64::from(i) + 0.5) / steps - 0.5) * f.long;
-                let at = cell(f.at + f.along * away, LAND_CELL);
-                *self.built_up.entry(at).or_default() += area / steps / (LAND_CELL * LAND_CELL);
-            }
-        }
-        let own = std::mem::take(&mut self.built_up);
-        let near = || (-AROUND..=AROUND).flat_map(|y| (-AROUND..=AROUND).map(move |x| (x, y)));
-        for &(x, y) in own.keys() {
-            for (dx, dy) in near() {
-                let at = (x + dx, y + dy);
-                self.built_up.entry(at).or_insert_with(|| {
-                    let share = |(dx, dy)| own.get(&(at.0 + dx, at.1 + dy)).copied();
-                    // One block of flats is no city.
-                    let all = near().map(|d| share(d).unwrap_or(0.0).min(0.4));
-                    let mean = all.sum::<f64>() / f64::from((2 * AROUND + 1).pow(2));
-                    share((0, 0)).unwrap_or(0.0).max(mean)
-                });
-            }
-        }
     }
 
     /// How much of a dense city this is: 0 in the countryside, 1 downtown.
     pub fn city(&self, p: DVec2) -> f64 {
-        if self.built_up.is_empty() {
-            return 0.0;
-        }
-        let q = p / LAND_CELL - 0.5;
-        let (x, y) = cell(q, 1.0);
-        let t = q - q.floor();
-        let share = |dx: i32, dy: i32| {
-            let share = self.built_up.get(&(x + dx, y + dy)).copied();
-            share.unwrap_or(0.0)
-        };
-        let south = share(0, 0) * (1.0 - t.x) + share(1, 0) * t.x;
-        let north = share(0, 1) * (1.0 - t.x) + share(1, 1) * t.x;
-        let share = south * (1.0 - t.y) + north * t.y;
-        ((share - CITY[0]) / (CITY[1] - CITY[0])).clamp(0.0, 1.0)
+        self.built_up.city(p)
     }
 
     fn add_area(&mut self, class: u8, outline: Vec<DVec2>, holes: Vec<Vec<DVec2>>) {
@@ -578,7 +615,7 @@ mod tests {
         // A quarter of the ground, and a village with a twenty-fifth of it.
         add(64, 32.0, 0.0);
         add(64, 12.8, 5000.0);
-        m.measure_city();
+        m.built_up = BuiltUp::measure(&m.buildings);
         assert_eq!(m.city(DVec2::splat(512.0)), 1.0);
         assert_eq!(m.city(DVec2::new(5512.0, 512.0)), 0.0);
     }

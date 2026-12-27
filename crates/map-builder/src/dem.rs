@@ -1,6 +1,8 @@
 //! Elevation rasters and the projected 8 m height field built from them.
 
+use crate::bare::{self, BareGround};
 use crate::coast::{Coast, Rows};
+use crate::mapped::BuiltUp;
 use crate::{Result, in_file};
 use geo::{LatLon, Mercator};
 use glam::DVec2;
@@ -222,6 +224,7 @@ pub struct HeightField {
     number: u64,
     grid: Grid,
     source: Source,
+    bare: BareGround,
     max_hole_cells: usize,
     kept: Mutex<Kept>,
     /// What was found in every block that was ever worked out.
@@ -378,9 +381,48 @@ impl HeightField {
             grid,
             source,
             max_hole_cells,
+            bare: BareGround::default(),
             kept: Mutex::default(),
             stats: Mutex::default(),
         }
+    }
+
+    /// Takes the roofs of dense cities off the ground. Before anybody asks for
+    /// a height, because heights are kept.
+    pub(crate) fn clear_cities(&mut self, city: &BuiltUp) {
+        let every = (bare::SPACING / BASE_SPACING) as i64;
+        let found = BareGround::find(city, |first, side| {
+            let first = [0, 1].map(|i| first[i] * every - self.grid.first[i]);
+            let mut out = Vec::with_capacity(side * side);
+            for r in 0..side as i64 {
+                for c in 0..side as i64 {
+                    let (c, r) = (first[0] + c * every, first[1] + r * every);
+                    let columns = 0..self.grid.columns as i64;
+                    let inside = columns.contains(&c) && (0..self.grid.rows as i64).contains(&r);
+                    out.push(if inside {
+                        self.measured((c as usize, r as usize))
+                    } else {
+                        f64::NAN
+                    });
+                }
+            }
+            out
+        });
+        self.bare = found;
+    }
+
+    /// Square metres of city whose ground is an estimate.
+    pub fn cleared(&self) -> f64 {
+        self.bare.area()
+    }
+
+    fn measured(&self, (column, row): Cell) -> f64 {
+        self.raw(Window {
+            column,
+            row,
+            columns: 1,
+            rows: 1,
+        })[0]
     }
 
     /// Of all blocks that were needed at some time.
@@ -421,7 +463,8 @@ impl HeightField {
                 let xs: Vec<f64> = columns.map(|c| place(c, 0).x).collect();
                 let lons: Vec<f64> = xs.iter().map(|&x| projection.longitude(x)).collect();
                 for r in 0..window.rows {
-                    let lat = projection.latitude(place(0, r).y);
+                    let y = place(0, r).y;
+                    let lat = projection.latitude(y);
                     for (&x, &lon) in xs.iter().zip(&lons) {
                         if sea.as_ref().is_some_and(|s| s.is_sea(window.row + r, x)) {
                             out.push(f64::NAN);
@@ -433,11 +476,12 @@ impl HeightField {
                             sum += h * w;
                             weight += w;
                         }
+                        let bare = |h: f64| self.bare.height(DVec2::new(x, y), h);
                         // `max` would turn a gap into land.
                         out.push(match (weight > 0.0, sea) {
                             (false, _) => f64::NAN,
-                            (true, None) => sum / weight,
-                            (true, Some(_)) => (sum / weight).max(LOWEST_LAND),
+                            (true, None) => bare(sum / weight),
+                            (true, Some(_)) => bare(sum / weight).max(LOWEST_LAND),
                         });
                     }
                 }
@@ -596,12 +640,7 @@ impl HeightField {
     fn height_of(&self, window: Window, heights: &[f64], cell: Cell) -> f64 {
         match window.index(cell) {
             Some(i) => heights[i],
-            None => self.raw(Window {
-                column: cell.0,
-                row: cell.1,
-                columns: 1,
-                rows: 1,
-            })[0],
+            None => self.measured(cell),
         }
     }
 
