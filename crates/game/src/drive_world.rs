@@ -960,9 +960,13 @@ impl DriveWorld {
             d.open_car_menu();
             d.outing.say(tr("Tangki sudah penuh."));
         }
-        // --garage shows the garage, for screenshots.
-        if argument("garage").is_some() {
+        // --garage shows the garage, and --garage=driver its second row, for
+        // screenshots.
+        if let Some(row) = argument("garage") {
             d.enter_garage();
+            if let Some(g) = d.outing.garage.as_mut().filter(|_| row == "driver") {
+                g.show_driver();
+            }
         }
         // --big-map opens it, for screenshots.
         d.outing.big_map = argument("big-map").is_some();

@@ -8,10 +8,12 @@ use glam::{Quat, Vec2, Vec3};
 use godot::classes::base_material_3d::{
     AlphaAntiAliasing, CullMode, Feature, Flags, TextureChannel, TextureParam, Transparency,
 };
+use godot::classes::file_access::ModeFlags;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayType, BlendShapeMode, PrimitiveType};
 use godot::classes::{
-    ArrayMesh, Material, MeshInstance3D, PackedScene, Skeleton3D, StandardMaterial3D, SurfaceTool,
+    ArrayMesh, FileAccess, Material, Mesh, MeshInstance3D, PackedScene, Skeleton3D,
+    StandardMaterial3D, SurfaceTool,
 };
 use godot::prelude::*;
 use serde::Deserialize;
@@ -21,8 +23,35 @@ use vehicle_core::Gear;
 
 const FOLDER: &str = "res://assets/people";
 
-/// Who drives the player's car.
-pub const PLAYER: &str = "driver";
+/// Who can drive the player's car: folder and name in the garage.
+pub const PEOPLE: [(&str, &str); 5] = [
+    ("driver", "Abang berkaus biru"),
+    ("young_man", "Pemuda berkaus merah"),
+    ("woman", "Mbak berkuncir"),
+    ("old_man", "Kakek berbatik"),
+    ("trucker", "Sopir truk"),
+];
+
+/// The driver chosen last time.
+const CHOICE: &str = "user://driver.txt";
+
+/// Place in `PEOPLE` of the driver chosen last time.
+pub fn saved_choice() -> usize {
+    if !FileAccess::file_exists(CHOICE) {
+        return 0;
+    }
+    let name = FileAccess::get_file_as_string(CHOICE).to_string();
+    PEOPLE
+        .iter()
+        .position(|p| p.0 == name.trim())
+        .unwrap_or_default()
+}
+
+pub fn save_choice(who: usize) {
+    if let Some(mut file) = FileAccess::open(CHOICE, ModeFlags::WRITE) {
+        file.store_string(PEOPLE[who].0);
+    }
+}
 
 /// How a person sits in one vehicle.
 #[derive(Deserialize)]
@@ -154,6 +183,8 @@ pub struct Driver {
     stick: Stick,
     shift: Shift,
     first_person: Option<bool>,
+    /// The cabin and how it was before the seat moved for this person.
+    cabin: Option<(Gd<MeshInstance3D>, Gd<Mesh>)>,
 }
 
 impl Driver {
@@ -161,7 +192,7 @@ impl Driver {
     /// `gears` is how many there are forward.
     pub fn sit(name: &str, id: &str, gears: usize, car: &mut Gd<Node3D>) -> Result<Self, String> {
         let file = format!("{FOLDER}/{name}/seats.toml");
-        let text = godot::classes::FileAccess::get_file_as_string(&file).to_string();
+        let text = FileAccess::get_file_as_string(&file).to_string();
         let mut seats = seats(&text).map_err(|e| format!("{file}: {e}"))?;
         let seat = seats
             .remove(id)
@@ -177,7 +208,11 @@ impl Driver {
         for node in meshes(&root) {
             dress(node, name);
         }
-        let lever = rebuild_cabin(car, &seat);
+        let cabin = car.try_get_node_as::<MeshInstance3D>("Cabin");
+        let cabin = cabin.and_then(|c| c.get_mesh().map(|mesh| (c, mesh)));
+        let lever = cabin
+            .as_ref()
+            .and_then(|(cabin, mesh)| rebuild_cabin(cabin.clone(), mesh, &seat));
         let mut bones = root
             .find_children_ex("*")
             .type_("Skeleton3D")
@@ -217,6 +252,7 @@ impl Driver {
             stick,
             shift: Shift::default(),
             first_person: None,
+            cabin,
         };
         driver.first_person(false);
         Ok(driver)
@@ -243,6 +279,23 @@ impl Driver {
 }
 
 impl Driver {
+    /// Makes room for another person.
+    pub fn get_out(self) {
+        if let Some((mut cabin, mesh)) = self.cabin {
+            cabin.set_mesh(&mesh);
+        }
+        let lever = self.stick.node.map(|n| n.upcast::<Node>());
+        for mut node in [Some(self.root.upcast::<Node>()), lever]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(mut above) = node.get_parent() {
+                above.remove_child(&node);
+            }
+            node.queue_free();
+        }
+    }
+
     /// The person gets out, or comes back.
     pub fn leave(&mut self, away: bool) {
         self.root.set_visible(!away);
@@ -615,9 +668,11 @@ fn material(who: &str, name: &str) -> Gd<Material> {
 /// Makes a copy of the cabin with the driver's seat nearer to the wheel: the
 /// model has it too far away for this person. The gear lever becomes a part of
 /// its own, which is returned.
-fn rebuild_cabin(car: &Gd<Node3D>, seat: &Seat) -> Option<Gd<MeshInstance3D>> {
-    let mut cabin = car.try_get_node_as::<MeshInstance3D>("Cabin")?;
-    let mesh = cabin.get_mesh()?;
+fn rebuild_cabin(
+    mut cabin: Gd<MeshInstance3D>,
+    mesh: &Gd<Mesh>,
+    seat: &Seat,
+) -> Option<Gd<MeshInstance3D>> {
     let held = |at: Vec3| {
         let inside = |b: &[Vec3]| at.cmpge(b[0]).all() && at.cmple(b[1]).all();
         seat.seat.chunks_exact(2).any(inside)
@@ -738,8 +793,8 @@ mod tests {
     #[test]
     fn everyone_can_drive_every_car() {
         let godot = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../godot");
-        for person in std::fs::read_dir(godot.join("assets/people")).expect("people") {
-            let file = person.expect("a person").path().join("seats.toml");
+        for (person, _) in PEOPLE {
+            let file = godot.join("assets/people").join(person).join("seats.toml");
             check(&godot, &std::fs::read_to_string(file).expect("seats"));
         }
     }
