@@ -32,7 +32,7 @@ const CLEAN: f32 = 0.006;
 /// Ends of the pipes in `parts.glb`, right side, and where they point. Of three
 /// tall ones it is the middle one.
 const TWIN: (&str, [f32; 3], [f32; 3]) = ("PipesTwin", [0.47, -0.30, 2.33], [0.0, -0.05, 1.0]);
-const TALL: (&str, [f32; 3], [f32; 3]) = ("PipesTall", [0.55, 0.60, 2.57], [0.0, 0.98, 0.2]);
+const TALL: (&str, [f32; 3], [f32; 3]) = ("PipesTall", [0.55, 0.38, 2.53], [0.0, 0.98, 0.2]);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -26,23 +26,24 @@ def wings():
     lip.add(box((0, 1.055, 2.085), (0.60, 0.016, 0.190), 0.014, turn=0.12), (-0.65, 0.98, 1.85), (0.65, 1.13, 2.32), 0.009, 1600, WHITE, PAINT)
     lip.make()
 
+    # Low enough to stay below the roof of a saloon or a coupe.
     gt = Part("WingGt")
-    legs = mirrored(box((0.42, 1.175, 1.88), (0.010, 0.170, 0.055), 0.006, turn=-0.25))
-    plane = union(box((0, 1.350, 1.955), (0.84, 0.013, 0.150), 0.011, turn=0.16), box((0, 1.392, 2.105), (0.84, 0.007, 0.045), 0.006, turn=0.55))
-    ends = mirrored(box((0.850, 1.345, 1.985), (0.008, 0.085, 0.190), 0.006))
-    gt.add(legs, (-0.45, 0.98, 1.72), (0.45, 1.37, 2.04), 0.005, 1600, DARK, 0.4, 0.6)
-    gt.add(plane, (-0.88, 1.29, 1.78), (0.88, 1.45, 2.17), 0.008, 3000, WHITE, PAINT)
-    gt.add(ends, (-0.88, 1.24, 1.77), (0.88, 1.46, 2.20), 0.008, 900, DARK, 0.35)
+    legs = mirrored(box((0.42, 1.105, 1.90), (0.009, 0.100, 0.045), 0.005, turn=-0.20))
+    plane = union(box((0, 1.205, 1.950), (0.68, 0.011, 0.105), 0.009, turn=0.14), box((0, 1.232, 2.055), (0.68, 0.006, 0.030), 0.005, turn=0.50))
+    ends = mirrored(box((0.686, 1.205, 1.970), (0.006, 0.050, 0.130), 0.005))
+    gt.add(legs, (-0.45, 0.98, 1.76), (0.45, 1.23, 2.04), 0.005, 1600, DARK, 0.4, 0.6)
+    gt.add(plane, (-0.71, 1.15, 1.82), (0.71, 1.28, 2.11), 0.007, 3000, WHITE, PAINT)
+    gt.add(ends, (-0.71, 1.14, 1.82), (0.71, 1.27, 2.12), 0.006, 900, DARK, 0.35)
     gt.make()
 
-    # More wing than anyone needs, but no wider than the car.
+    # More wing than anyone needs, but narrower than the car.
     huge = Part("WingHuge")
-    legs = mirrored(union(box((0.46, 1.20, 1.90), (0.012, 0.230, 0.055), 0.007, turn=-0.30), box((0.20, 1.20, 1.90), (0.012, 0.230, 0.055), 0.007, turn=-0.30)))
-    huge.add(legs, (-0.5, 0.94, 1.72), (0.5, 1.46, 2.10), 0.0060, 3000, STEEL, 0.3, 0.9)
-    for y, z in ((1.25, 1.96), (1.40, 2.01), (1.55, 2.06)):
-        huge.add(box((0, y, z), (0.83, 0.015, 0.150), 0.012, turn=0.20), (-0.86, y - 0.08, z - 0.19), (0.86, y + 0.08, z + 0.19), 0.010, 1600, WHITE, PAINT)
-    ends = mirrored(box((0.840, 1.40, 2.01), (0.010, 0.215, 0.205), 0.008, turn=0.22))
-    huge.add(ends, (-0.87, 1.12, 1.74), (0.87, 1.68, 2.28), 0.010, 1400, WHITE, PAINT)
+    legs = mirrored(union(box((0.46, 1.14, 1.90), (0.010, 0.160, 0.045), 0.006, turn=-0.22), box((0.20, 1.14, 1.90), (0.010, 0.160, 0.045), 0.006, turn=-0.22)))
+    huge.add(legs, (-0.5, 0.94, 1.74), (0.5, 1.34, 2.07), 0.0055, 3000, STEEL, 0.3, 0.9)
+    for y, z in ((1.19, 1.95), (1.28, 1.98), (1.37, 2.01)):
+        huge.add(box((0, y, z), (0.73, 0.012, 0.105), 0.010, turn=0.18), (-0.76, y - 0.06, z - 0.14), (0.76, y + 0.06, z + 0.14), 0.008, 1600, WHITE, PAINT)
+    ends = mirrored(box((0.738, 1.28, 1.98), (0.008, 0.130, 0.140), 0.007, turn=0.20))
+    huge.add(ends, (-0.76, 1.11, 1.79), (0.76, 1.45, 2.17), 0.008, 1400, WHITE, PAINT)
     huge.make()
 
 
@@ -53,11 +54,11 @@ def pipes():
     twin.add(mirrored(minus(outer, inner, r=0.003)), (-0.62, -0.38, 2.05), (0.62, -0.22, 2.35), 0.006, 5000, CHROME, 0.14, 1.0)
     twin.make()
 
-    # After the pipes of Japanese street gangs, up to the roof. The game moves
+    # After the pipes of Japanese street gangs, up to the boot lid. The game moves
     # what is behind z = 2.30 to the back of each car.
     tall = Part("PipesTall")
     shapes, holes = [], []
-    for x, top in ((0.43, 0.42), (0.53, 0.60), (0.63, 0.78)):
+    for x, top in ((0.43, 0.25), (0.53, 0.38), (0.63, 0.51)):
         bend = np.array((x, -0.27, 2.40))
         end = np.array((x + 0.02, top, bend[2] + 0.20 * (top - bend[1])))
         shapes.append(pipe([(x, -0.30, 2.05), tuple(bend), tuple(end)], 0.032))

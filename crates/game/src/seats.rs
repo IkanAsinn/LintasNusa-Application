@@ -89,7 +89,7 @@ pub fn seat(name: &str, v: Vec3, home: &Fit, car: &Fit) -> Vec3 {
     match name {
         "WingLip" => p.y += sink(v.x, to.z - 0.04, from.z - 0.04),
         "WingGt" | "WingHuge" if v.x.abs() < 0.6 => {
-            p.y += foot(1.19, 1.03).min(1.2) * sink(v.x, to.z - 0.03, from.z - 0.03);
+            p.y += foot(1.15, 1.03).min(1.2) * sink(v.x, to.z - 0.03, from.z - 0.03);
         }
         "RoofBox" | "RoofToa" => {
             let (middle, half) = load(car);
@@ -147,8 +147,8 @@ mod tests {
         let home = home();
         for (name, v) in [
             ("WingLip", Vec3::new(0.5, 1.05, 1.95)),
-            ("WingGt", Vec3::new(0.42, 1.02, 1.88)),
-            ("WingHuge", Vec3::new(0.8, 1.5, 2.0)),
+            ("WingGt", Vec3::new(0.42, 1.02, 1.90)),
+            ("WingHuge", Vec3::new(0.7, 1.36, 2.0)),
             ("RoofBox", Vec3::new(0.5, 1.05, 1.16)),
             ("RoofBar", Vec3::new(0.54, 1.07, -0.13)),
             ("BumperLip", Vec3::new(0.7, -0.34, -2.1)),
@@ -192,8 +192,24 @@ mod tests {
     fn no_wing_is_wider_than_its_car() {
         let home = home();
         for (id, _, fit) in cars() {
-            let tip = seat("WingHuge", Vec3::new(0.85, 1.4, 2.0), &home, &fit).x;
+            let tip = seat("WingHuge", Vec3::new(0.75, 1.3, 2.0), &home, &fit).x;
             assert!(tip < fit.size[0] / 2.0, "{id}: {tip} m");
         }
+    }
+
+    #[test]
+    fn the_gt_wing_stays_below_the_roof_of_low_cars() {
+        let home = home();
+        let mut low = 0;
+        for (id, _, fit) in cars() {
+            // Those with a boot lid well below the roof.
+            if fit.extras.roof.y - fit.extras.wing.y < 0.25 {
+                continue;
+            }
+            low += 1;
+            let top = seat("WingGt", Vec3::new(0.3, 1.25, 2.05), &home, &fit).y;
+            assert!(top < fit.extras.roof.y, "{id}: {top} m");
+        }
+        assert!(low >= 2, "{low}");
     }
 }
