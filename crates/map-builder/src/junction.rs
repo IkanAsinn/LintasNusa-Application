@@ -178,7 +178,7 @@ fn rest(
 ) -> BTreeMap<usize, [Option<usize>; 2]> {
     /// More than this apart is another level.
     const LEVEL: f64 = 2.0;
-    /// Metres along the road on which it comes back to its own height.
+    /// Metres along the road on which it comes back to its own height and slope.
     const BACK: f64 = 15.0;
     let mut rested: BTreeMap<usize, [Option<usize>; 2]> = BTreeMap::new();
     for (node, junction) in &net.junctions {
@@ -194,7 +194,8 @@ fn rest(
             if last <= SHORT {
                 end_at_edge(roads, main, joint, arm, end);
             }
-            // How much the last station on the pavement moved up, and where.
+            // How much the last station on the pavement moved up, where, and how
+            // it leans now.
             let mut moved = None;
             for k in 0..=last {
                 let i = roads[arm].from_end(end, k);
@@ -213,11 +214,13 @@ fn rest(
                 }
                 let slopes = sides.map(|side| (side.1 - middle) / s.half_width);
                 let s = &mut roads[arm].stations[i];
-                moved = Some((k, middle - s.up));
+                moved = Some((k, middle - s.up, slopes));
                 s.up = middle;
                 [s.left_slope, s.right_slope] = slopes;
             }
-            let Some((from, by)) = moved else { continue };
+            let Some((from, by, plane)) = moved else {
+                continue;
+            };
             rested.entry(arm).or_default()[end] = Some(roads[arm].from_end(end, from));
             let along = |k: usize| roads[arm].stations[roads[arm].from_end(end, k)].along;
             // The other half belongs to the other end.
@@ -225,10 +228,13 @@ fn rest(
             let shifts: Vec<(usize, f64)> = (from + 1..=last / 2)
                 .map(|k| (k, (along(k) - along(from)).abs() / room))
                 .take_while(|&(_, t)| t < 1.0)
-                .map(|(k, t)| (roads[arm].from_end(end, k), by * ease(1.0 - t)))
+                .map(|(k, t)| (roads[arm].from_end(end, k), ease(1.0 - t)))
                 .collect();
-            for (i, shift) in shifts {
-                roads[arm].stations[i].up += shift;
+            for (i, share) in shifts {
+                let s = &mut roads[arm].stations[i];
+                s.up += by * share;
+                s.left_slope += (plane[0] - s.left_slope) * share;
+                s.right_slope += (plane[1] - s.right_slope) * share;
             }
         }
     }
@@ -1691,5 +1697,58 @@ mod tests {
         assert!(up.windows(2).all(|w| (w[1] - w[0]).abs() < 0.5), "{up:?}");
         let along: Vec<f64> = roads[gap].stations.iter().map(|s| s.along).collect();
         assert!(along.windows(2).all(|w| w[1] > w[0] + 0.2), "{along:?}");
+    }
+    /// A side road lies flat on the main road, which climbs past it. It must not
+    /// turn over to its own crown at once behind that.
+    #[test]
+    fn a_side_road_turns_slowly_off_the_slope_of_the_main_road() {
+        use crate::osm::{OsmData, Way};
+        let projection = geo::Island::Java.projection();
+        let mut osm = OsmData::default();
+        let nodes = [
+            (1, -300.0, 0.0),
+            (2, 0.0, 0.0),
+            (3, 300.0, 0.0),
+            (4, 0.0, 300.0),
+        ];
+        for (id, x, y) in nodes {
+            osm.nodes.insert(id, projection.inverse(DVec2::new(x, y)));
+        }
+        let ways: [(i64, &[i64], &str); 2] =
+            [(1, &[1, 2, 3], "primary"), (2, &[2, 4], "secondary")];
+        for (id, nodes, class) in ways {
+            osm.ways.push(Way {
+                id,
+                nodes: nodes.to_vec(),
+                tags: [("highway".to_string(), class.to_string())].into(),
+            });
+        }
+        let net = crate::network::build_network(
+            &osm,
+            &projection,
+            &crate::config::RoadDefaults::load(None).unwrap(),
+            &crate::config::Overrides::default(),
+            &crate::network::Selection::default(),
+        )
+        .unwrap();
+        let far = DVec2::splat(600.0);
+        let field = crate::dem::HeightField::from_fn(-far, far, 0, |p| Some(100.0 + 0.06 * p.x));
+        let (mut roads, _) = crate::road::build_roads(&net, &field, &[]);
+        rest_on_main(&net, &mut roads);
+        let side = (0..roads.len())
+            .min_by(|&a, &b| roads[a].length().total_cmp(&roads[b].length()))
+            .unwrap();
+        let leans = |s: &RoadStation| [s.left_slope, s.right_slope];
+        let stations = &roads[side].stations;
+        let steepest = stations.iter().flat_map(leans).fold(0.0, f64::max);
+        assert!(
+            steepest > 0.04,
+            "{steepest} is not the slope of the main road"
+        );
+        for w in stations.windows(2) {
+            let [a, b] = [&w[0], &w[1]].map(leans);
+            let turn = (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
+            assert!(turn < 0.03, "turns {turn:.3} at {}", w[1].pos);
+        }
     }
 }
