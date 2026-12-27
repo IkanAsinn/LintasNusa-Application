@@ -5,6 +5,7 @@ use crate::coast::Coast;
 use crate::config::{Overrides, RegionSource, RoadDefaults, class_name, read_toml};
 use crate::dem::{DemSheet, HeightField};
 use crate::junction::{Mouth, build_mouths, fill_gaps, settle_connectors};
+use crate::lamps::has_lamps;
 use crate::landmark::Landmarks;
 use crate::lanes::{build_lanes, cluster_junctions, cut_into_chunks};
 use crate::mapped::{Mapped, only_a_building};
@@ -915,7 +916,11 @@ fn place_objects(
             }
             next_pier = f64::NEG_INFINITY;
             let in_mouth = road.in_junction(i);
-            if s.along >= next_post && !in_mouth && !attrs.tunnel {
+            if s.along >= next_post
+                && !in_mouth
+                && !attrs.tunnel
+                && !has_lamps(attrs.class, ground, s.pos)
+            {
                 next_post = s.along + POST_SPACING;
                 for side in [-1.0, 1.0] {
                     let p = s.offset(side * (s.outer(side) + 0.3));

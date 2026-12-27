@@ -17,6 +17,12 @@ const LAND_CELL: f64 = 256.0;
 /// Share of the ground under buildings where a dense city begins, and where it
 /// is one in every respect. Villages along a road stay below.
 const CITY: [f64; 2] = [0.10, 0.22];
+/// Towers stand far apart. Above two storeys, more floors count like more
+/// ground, up to so many times.
+const MOST_FLOORS: f64 = 8.0;
+/// An interchange or a park with a city all around is part of it: cells on each
+/// side that are looked at.
+const AROUND: i32 = 2;
 /// Smaller than this is a shed, a tank or a mistake.
 const SMALLEST: f64 = 16.0;
 
@@ -150,7 +156,7 @@ struct Area {
 pub struct Mapped {
     pub buildings: Vec<Footprint>,
     density: BTreeMap<(i32, i32), u32>,
-    /// Square metres under buildings, by [`LAND_CELL`].
+    /// Share of the ground under buildings, by [`LAND_CELL`], see [`CITY`].
     built_up: BTreeMap<(i32, i32), f64>,
     areas: Vec<Area>,
     /// Lines with a guard rail.
@@ -238,12 +244,29 @@ impl Mapped {
     fn measure_city(&mut self) {
         for f in &self.buildings {
             // Large ones reach into the cells around them.
-            let area = f.long * f.short * f64::from(f.fill);
+            let tall = f.tall.and_then(|t| t.levels.or(t.height.map(|h| h / 3.6)));
+            let floors = tall.map_or(f.levels.map_or(1.0, f64::from), f64::from);
+            let floors = (floors / 2.0).clamp(1.0, MOST_FLOORS);
+            let area = f.long * f.short * f64::from(f.fill) * floors;
             let steps = (f.long / 40.0).ceil().clamp(1.0, 12.0);
             for i in 0..steps as i32 {
                 let away = ((f64::from(i) + 0.5) / steps - 0.5) * f.long;
                 let at = cell(f.at + f.along * away, LAND_CELL);
-                *self.built_up.entry(at).or_default() += area / steps;
+                *self.built_up.entry(at).or_default() += area / steps / (LAND_CELL * LAND_CELL);
+            }
+        }
+        let own = std::mem::take(&mut self.built_up);
+        let near = || (-AROUND..=AROUND).flat_map(|y| (-AROUND..=AROUND).map(move |x| (x, y)));
+        for &(x, y) in own.keys() {
+            for (dx, dy) in near() {
+                let at = (x + dx, y + dy);
+                self.built_up.entry(at).or_insert_with(|| {
+                    let share = |(dx, dy)| own.get(&(at.0 + dx, at.1 + dy)).copied();
+                    // One block of flats is no city.
+                    let all = near().map(|d| share(d).unwrap_or(0.0).min(0.4));
+                    let mean = all.sum::<f64>() / f64::from((2 * AROUND + 1).pow(2));
+                    share((0, 0)).unwrap_or(0.0).max(mean)
+                });
             }
         }
     }
@@ -257,8 +280,8 @@ impl Mapped {
         let (x, y) = cell(q, 1.0);
         let t = q - q.floor();
         let share = |dx: i32, dy: i32| {
-            let area = self.built_up.get(&(x + dx, y + dy)).copied();
-            area.unwrap_or(0.0) / (LAND_CELL * LAND_CELL)
+            let share = self.built_up.get(&(x + dx, y + dy)).copied();
+            share.unwrap_or(0.0)
         };
         let south = share(0, 0) * (1.0 - t.x) + share(1, 0) * t.x;
         let north = share(0, 1) * (1.0 - t.x) + share(1, 1) * t.x;
@@ -286,7 +309,9 @@ impl Mapped {
         });
     }
 
-    /// Land class of the mapped area here. A later one lies on top.
+    /// Land class of the mapped area here. A later one lies on top. Where the
+    /// source has houses, shops or factories it is [`land::PAVED`], whether that
+    /// is a city or a village.
     pub fn land(&self, p: DVec2) -> Option<u8> {
         let list = self.index.get(&cell(p, LAND_CELL))?;
         let mut areas = list.iter().rev().map(|&i| &self.areas[i as usize]);
@@ -399,11 +424,14 @@ fn land_of(tags: &Tags) -> Option<u8> {
             _ => return None,
         });
     }
+    if let Some("park" | "garden" | "golf_course" | "pitch" | "nature_reserve") = tag("leisure") {
+        return Some(land::GRASS);
+    }
     Some(match tag("landuse")? {
         "forest" | "orchard" => land::FOREST,
         "farmland" | "farmyard" | "plant_nursery" => land::FARMLAND,
-        "residential" | "industrial" | "commercial" | "retail" | "grass" | "meadow"
-        | "cemetery" => land::GRASS,
+        "residential" | "industrial" | "commercial" | "retail" => land::PAVED,
+        "grass" | "meadow" | "cemetery" | "recreation_ground" | "village_green" => land::GRASS,
         "quarry" => land::ROCK,
         _ => return None,
     })

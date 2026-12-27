@@ -44,6 +44,10 @@ const SLOPE_GROWTH: f64 = 0.012;
 /// Ranks count from the middle of a road this wide.
 const USUAL_HALF_WIDTH: f64 = 3.5;
 
+/// The elevation of a city is that of its roofs, so the ground between is full
+/// of mounds. Beside roads it is drawn to their level, by at most this much.
+const MOST_LEVELLED: f64 = 9.0;
+
 const INDEX_CELL: f64 = 64.0;
 /// Mouths further away than this do not matter for anything.
 const MOUTH_REACH: f64 = 70.0;
@@ -209,6 +213,8 @@ impl<'a> Ground<'a> {
         let mut limits: Vec<(f64, Structure, f64, f64)> = Vec::new();
         // Pavements whose edge is too near for a slope: road, distance, height.
         let mut touching: Vec<(u32, f64, f64)> = Vec::new();
+        // Level of the roads on the ground around, by nearness, for cities.
+        let (mut levels, mut weights, mut nearest) = (0.0, 0.0, 0.0_f64);
         // Bridges right above: road and surface.
         let mut decks: Vec<(u32, f64)> = Vec::new();
         for &(r, i) in self.near(p) {
@@ -236,6 +242,10 @@ impl<'a> Ground<'a> {
                     decks.push((r, surface));
                 }
             } else {
+                let nearness = 1.0 - x / self.reach;
+                levels += surface * nearness.powi(4);
+                weights += nearness.powi(4);
+                nearest = nearest.max(nearness);
                 let target = surface - PAVEMENT_CLEARANCE - self.turns[r as usize][i as usize];
                 // Only the part of the road that is beside this point: further
                 // along, a steep road is much lower.
@@ -253,6 +263,13 @@ impl<'a> Ground<'a> {
                     target + x * (CUT_SLOPE + SLOPE_GROWTH * x),
                 ));
             }
+        }
+        if weights > 0.0 {
+            // Fully up to half the reach.
+            let t = (2.0 * nearest).min(1.0);
+            let share = self.city(p) * t * t * (3.0 - 2.0 * t);
+            let level = levels / weights - PAVEMENT_CLEARANCE;
+            h += (level - h).clamp(-MOST_LEVELLED, MOST_LEVELLED) * share;
         }
         for court in self.courts.near(p) {
             let (surface, distance) = court.nearest(p);
@@ -352,9 +369,21 @@ impl<'a> Ground<'a> {
             // well above it.
             above < -4.0 || above - DECK > tall || (above < 3.5 && edge > BESIDE)
         });
+        // Nor may it stand on asphalt where a road gets wider at once, its own
+        // included.
+        let beside = || {
+            self.near(p).iter().all(|&(r, i)| {
+                let road = &self.roads[r as usize];
+                let n = road.nearest_on(i as usize, p);
+                let ends = [i as usize, i as usize + 1].map(|i| &road.stations[i]);
+                let level = ends.iter().any(|s| (s.up - up).abs() < 4.5);
+                let paved = ends.map(|s| s.half_width + s.paved(n.lateral));
+                !level || n.distance >= paved[0].max(paved[1]) + 0.1
+            })
+        };
         // On the ground the caller has looked for mouths already.
         let mouths = || self.mouths_near(p, 1.0).any(|m| m.distance(p) < 0.6);
-        free && !(on_bridge && mouths())
+        free && beside() && !(on_bridge && mouths())
     }
 
     /// Direction to the nearest road within reach, and how far its pavement is.
@@ -480,6 +509,13 @@ impl<'a> Ground<'a> {
         }
     }
 
+    /// Is the ground between the buildings here paved? Downtown nearly all of it
+    /// is, at the edge of a city in patches.
+    fn is_paved(&self, p: DVec2) -> bool {
+        let city = self.city(p);
+        city > 0.2 && value_noise(p / 47.0) < 0.2 + city
+    }
+
     /// Guess from height, slope and noise. Real land use arrives with later data.
     pub fn land_class(&self, p: DVec2, normal: [i8; 2]) -> u8 {
         self.land_class_at(p, self.height(p), normal)
@@ -494,11 +530,20 @@ impl<'a> Ground<'a> {
         } else if h < 1.8 + patchy {
             land::SAND
         } else if self.road_distance(p) < 2.0 {
-            land::VERGE
+            if self.is_paved(p) {
+                land::PAVED
+            } else {
+                land::VERGE
+            }
         } else if steep > STEEP && steep > self.bare_slope(p) {
             land::ROCK
         } else if let Some(class) = self.mapped.land(p) {
-            class
+            match class {
+                land::PAVED if !self.is_paved(p) => land::GRASS,
+                _ => class,
+            }
+        } else if self.is_paved(p) {
+            land::PAVED
         } else if h > MOUNTAIN && self.is_wild(p) {
             land::FOREST
         } else if h < 35.0 && steep < 0.08 && patchy > 0.65 {

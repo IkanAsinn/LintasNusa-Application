@@ -209,6 +209,30 @@ fn few_palms_grow_downtown() {
 }
 
 #[test]
+fn downtown_is_paved_and_has_few_tiled_roofs() {
+    let middle = city::corner() + DVec2::new(BOULEVARD, 1500.0);
+    let mut classes = [0; land::COUNT as usize];
+    for c in &built().chunks {
+        for y in 0..BASE_VERTS {
+            for x in 0..BASE_VERTS {
+                let p = c.id.origin() + DVec2::new(x as f64, y as f64) * BASE_SPACING;
+                if (p - middle).abs().max_element() < 900.0 {
+                    classes[c.terrain.classes[y * BASE_VERTS + x] as usize] += 1;
+                }
+            }
+        }
+    }
+    let all: i32 = classes.iter().sum();
+    let paved = f64::from(classes[land::PAVED as usize]) / f64::from(all);
+    let count = |kinds: &[ObjectKind]| objects().filter(|o| kinds.contains(&o.1.kind)).count();
+    let tiled = count(&[ObjectKind::HouseGable, ObjectKind::HouseHip]);
+    let flat = count(&[ObjectKind::HouseModern, ObjectKind::Shophouse]);
+    println!("{:.0}% paved, {tiled} tiled, {flat} flat", paved * 100.0);
+    assert!(paved > 0.5, "{classes:?}");
+    assert!(flat > tiled, "{flat} flat roofs, {tiled} tiled ones");
+}
+
+#[test]
 fn a_city_fits_together_like_every_map() {
     let chunks = built().chunks.iter();
     let region = Region::new(

@@ -105,7 +105,7 @@ Isi chunk adalah deretan bagian: tag 4 byte, panjang `u32`, lalu data. Tag yang 
 |---|---|
 | 65 x 65 tinggi | Selisih antar-titik sebagai varint zigzag, baris dari selatan ke utara |
 | 65 x 65 normal | 2 x i8: komponen timur dan utara, dikali 127 |
-| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan |
+| 65 x 65 kelas lahan | u8: 0 dasar laut, 1 pasir, 2 rumput, 3 hutan, 4 pertanian, 5 batu, 6 tepi jalan, 7 beton atau paving di kota |
 | Mask 66 x 66 bit | Sel 8 m mana yang dirinci, termasuk cincin satu sel di luar chunk |
 | Daftar petak rinci | Sel (2 x u8), 5 x 5 tinggi, 5 x 5 normal. Jarak titik 2 m |
 

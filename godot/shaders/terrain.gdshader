@@ -2,9 +2,13 @@
 shader_type spatial;
 
 #include "surface.gdshaderinc"
+#include "paving.gdshaderinc"
 
 uniform sampler2DArray color_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
+// Of the roads: concrete.
+uniform sampler2DArray paving_color_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray paving_detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 
 const float GRASS = 0.0;
 const float FARMLAND = 1.0;
@@ -12,6 +16,7 @@ const float FOREST = 2.0;
 const float SAND = 3.0;
 const float ROCK = 4.0;
 const float EARTH = 5.0;
+const float CONCRETE = 3.0;
 
 varying float altitude;
 varying vec3 place;
@@ -63,8 +68,11 @@ void fragment() {
 	w.b = max(w.b, beach);
 	w.a = max(w.a, steep);
 	w.rg *= 1.0 - max(beach, steep);
+	float paved = smoothstep(0.42, 0.58, UV2.y + (small.g - 0.5) * 0.08) * (1.0 - max(beach, steep));
+	w *= 1.0 - paved;
+	earth *= 1.0 - paved;
 	// Trodden, thin spots in the grass.
-	float grass = clamp(1.0 - dot(w, vec4(1.0)) - earth, 0.0, 1.0);
+	float grass = clamp(1.0 - dot(w, vec4(1.0)) - earth - paved, 0.0, 1.0);
 	float bare = smoothstep(0.74, 0.92, small.g * 0.6 + big.r * 0.4) * grass * 0.7;
 	earth += bare;
 	grass -= bare;
@@ -84,11 +92,19 @@ void fragment() {
 		side = mix(metres, side, step(n.y, 0.75));
 		add(color, surface, total, ROCK, w.a, side, 36.0, dFdx(side), dFdy(side));
 	}
+	if (paved > 0.02) {
+		Layer l = read_layer(paving_color_map, paving_detail_map, CONCRETE, metres, 200.0, dx, dy);
+		vec3 albedo = paving(metres, l.albedo, big, small);
+		float share = paved * paved;
+		color += vec4(albedo, l.height) * share;
+		surface += vec4(l.slope * 0.6, l.roughness, l.occlusion) * share;
+		total += share;
+	}
 	color /= max(total, 1e-4);
 	surface /= max(total, 1e-4);
 
 	// Slow changes in colour over tens and hundreds of metres.
-	float green = 1.0 - max(w.b, w.a);
+	float green = 1.0 - max(max(w.b, w.a), paved);
 	vec3 tint = ground_tint(big, small);
 	vec3 albedo = color.rgb * mix(vec3(1.0), tint, green);
 	albedo *= 0.82 + 0.36 * big.g;
@@ -106,7 +122,7 @@ void fragment() {
 	albedo *= mix(1.0, 0.55, shore);
 	roughness = mix(roughness, 0.25, shore * 0.8);
 	float pool = smoothstep(0.55, 1.0, wetness) * smoothstep(0.62, 0.75, small.b * 0.5 + (1.0 - color.a) * 0.5)
-		* smoothstep(0.97, 0.995, n.y) * earth;
+		* smoothstep(0.97, 0.995, n.y) * max(earth, paved);
 	apply_water(albedo, roughness, slope, 0.8, pool);
 
 	vec3 bumped = normalize(n + vec3(slope.x, 0.0, -slope.y) * 0.9);

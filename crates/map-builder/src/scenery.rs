@@ -200,6 +200,21 @@ const SHAPES: [Shape; 13] = {
     ]
 };
 
+/// How many times more often a model stands downtown than in a village: flat
+/// roofs and shops there, tiled roofs here. `city` is from 0 to 1.
+fn in_city(kind: ObjectKind, city: f64) -> f64 {
+    use ObjectKind::*;
+    let downtown = match kind {
+        Shophouse => 6.0,
+        HouseModern => 4.0,
+        HouseGable | HouseHip | Warung | GuardPost => 0.25,
+        HouseStilts | HouseLampung | HouseSunda | HouseMinang => 0.0,
+        Kiosk => 0.5,
+        _ => 1.0,
+    };
+    1.0 + (downtown - 1.0) * city
+}
+
 /// The models of a region with their shares.
 fn shapes_of(buildings: &Buildings, projection: &Mercator) -> Result<Vec<Shape>> {
     let known = |name: &String| SHAPES.iter().any(|s| s.name == name) || name == HORNED;
@@ -546,6 +561,7 @@ impl Village {
         let random = |salt: u64| hash01(f.id, 11, seed.wrapping_mul(151) + salt);
         let road = ground.toward_road(f.at);
         let shop = road.is_some_and(|(_, distance)| distance - f.short / 2.0 < SHOP_DISTANCE);
+        let city = ground.city(f.at);
         // The door is on the side of the road, or else on a long side.
         let sides = [f.along.perp(), -f.along.perp(), f.along, -f.along];
         let front = match road {
@@ -566,7 +582,10 @@ impl Village {
 
         // How well each model fits, alone or in a row of equal ones.
         let fits = self.shapes.iter().filter_map(|s| {
-            if s.shop && !shop || !is_at_home(f.at, s.home) {
+            // Downtown they are along the small streets as well, which not
+            // every map has.
+            let anywhere = s.kind == ObjectKind::Shophouse && city > 0.5;
+            if s.shop && !shop && !anywhere || !is_at_home(f.at, s.home) {
                 return None;
             }
             let row = (wide / (2.0 * s.half)).round().max(1.0);
@@ -600,6 +619,7 @@ impl Village {
             // Hardly anybody lives in a hall.
             let odd_one = tall || s.kind == ObjectKind::Hall && wide * deep < 300.0;
             let share = s.share * libm::exp(-9.0 * odd) * if odd_one { 0.03 } else { 1.0 };
+            let share = share * in_city(s.kind, city);
             Some((s, [row, rows], stretch, share / (row * rows).min(6.0)))
         });
         let fits: Vec<_> = fits.collect();
@@ -925,6 +945,11 @@ impl Village {
             if s.along < next || attrs.bridge || in_mouth {
                 continue;
             }
+            // Where masts with lamps line the road, the cables are in the ground.
+            if has_lamps(attrs.class, ground, s.pos) {
+                last = None;
+                continue;
+            }
             let p = s.offset(-(s.outer(-1.0) + 1.4));
             let up = ground.height(p);
             if up < 0.8
@@ -936,8 +961,7 @@ impl Village {
             }
             next = s.along + POLE_SPACING;
             let index = self.poles.len();
-            // Where masts with lamps line the road, poles have none.
-            let lit = ground.settled(p) > 0.25 && !has_lamps(attrs.class, ground, s.pos);
+            let lit = ground.settled(p) > 0.25;
             self.poles.push((p, up - 0.1, yaw_units(s.forward()), lit));
             let id = ChunkId::containing(self.island, p);
             self.poles_in.entry(id).or_default().push(index);
@@ -1021,6 +1045,8 @@ pub fn scatter_plants(
                 land::GRASS => (0.05, 0.06, [0.20, 0.08, 0.17, 0.30, 0.17, 0.08]),
                 land::SAND if up > 1.6 => (0.05, 0.02, [0.70, 0.30, 0.0, 0.0, 0.0, 0.0]),
                 land::FARMLAND => (0.007, 0.004, [0.42, 0.16, 0.30, 0.08, 0.04, 0.0]),
+                // In a hole in the pavement.
+                land::PAVED => (0.02, 0.0, [0.0, 0.0, 0.0, 0.75, 0.25, 0.0]),
                 _ => (0.0, 0.0, [0.0; 6]),
             };
             let mut mix = mix;
@@ -1029,8 +1055,7 @@ pub fn scatter_plants(
                 mix[0] = 0.0;
                 mix[1] = 0.0;
             }
-            // Downtown the ground between buildings is paved, and what grows
-            // there is planted for shade.
+            // What grows downtown is planted for shade.
             let city = ground.city(p);
             if city > 0.0 {
                 let kept = 1.0 - 0.75 * city;
@@ -1045,7 +1070,9 @@ pub fn scatter_plants(
             let home = ground.settled(p) * (1.0 - city);
             if trees > 0.0 && class != land::FOREST && from_road < 32.0 {
                 trees += 0.07 + 0.16 * home;
-                bushes += 0.10 * (1.0 - 0.7 * city);
+                if class != land::PAVED {
+                    bushes += 0.10 * (1.0 - city);
+                }
             }
             let pick = random(3);
             let (kind, clearance) = if pick < trees {
