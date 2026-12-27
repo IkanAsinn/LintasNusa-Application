@@ -15,6 +15,7 @@ pub mod dem;
 pub mod fetch;
 pub mod glb;
 pub mod junction;
+pub mod lamps;
 pub mod landmark;
 pub mod lanes;
 mod mapped;
@@ -37,6 +38,7 @@ mod spread;
 mod stack;
 pub mod terrain;
 pub mod tolls;
+pub mod towers;
 
 /// Errors are for a person at a terminal, so plain text is enough.
 pub type Result<T> = std::result::Result<T, String>;

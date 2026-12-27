@@ -18,6 +18,9 @@ pub struct RegionManifest {
     pub english: Option<RegionText>,
     pub spawn: Spawn,
     pub far_terrain: String,
+    /// File with the towers, if there are any. Older maps have no such file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skyline: Option<String>,
     /// `[x, y]` of every chunk in the region, sorted.
     pub chunks: Vec<[i32; 2]>,
     /// Ferry ports. Last, because TOML wants tables after plain values.

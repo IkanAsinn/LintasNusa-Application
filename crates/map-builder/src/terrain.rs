@@ -318,6 +318,45 @@ impl<'a> Ground<'a> {
         self.mapped.settled(p)
     }
 
+    /// How much of a dense city this is, from 0 to 1.
+    pub fn city(&self, p: DVec2) -> f64 {
+        self.mapped.city(p)
+    }
+
+    /// Can a pole stand beside road `own`, with its foot at `up`? No other road
+    /// may lead through it, and none above may be lower than its top.
+    pub fn has_room_for_pole(
+        &self,
+        own: usize,
+        p: DVec2,
+        up: f64,
+        tall: f64,
+        on_bridge: bool,
+    ) -> bool {
+        /// Half the thickness of the pole, and room around it.
+        const BESIDE: f64 = 0.3;
+        /// The arm and its light are wider than the pole.
+        const BELOW_DECK: f64 = 3.0;
+        const DECK: f64 = 1.5;
+        let others = self.near(p).iter().filter(|n| n.0 as usize != own);
+        let free = others.into_iter().all(|&(r, i)| {
+            let road = &self.roads[r as usize];
+            let n = road.nearest_on(i as usize, p);
+            let edge =
+                n.distance - road.half_width(&n) - road.between(&n, |s| s.shoulder(n.lateral));
+            if edge > BELOW_DECK {
+                return true;
+            }
+            let above = road.surface(&n) - up;
+            // Roads far below are none of its business, and neither are those
+            // well above it.
+            above < -4.0 || above - DECK > tall || (above < 3.5 && edge > BESIDE)
+        });
+        // On the ground the caller has looked for mouths already.
+        let mouths = || self.mouths_near(p, 1.0).any(|m| m.distance(p) < 0.6);
+        free && !(on_bridge && mouths())
+    }
+
     /// Direction to the nearest road within reach, and how far its pavement is.
     pub fn toward_road(&self, p: DVec2) -> Option<(DVec2, f64)> {
         let near = self.near(p).iter().map(|&(r, i)| {
