@@ -53,13 +53,18 @@ impl Driver {
             dress(node);
         }
         slide_seat(car, &seat);
-        Ok(Self { root })
+        let mut driver = Self { root };
+        driver.first_person(false);
+        Ok(driver)
     }
 
-    /// Hides the head, which the eyes would see from within. Its shadow stays.
+    /// Shows only the hands and a little of the arms, as the driver sees them.
+    /// The shadow of the whole person stays.
     pub fn first_person(&mut self, on: bool) {
         for mut node in meshes(&self.root) {
-            if node.get_name() == "Head" {
+            if node.get_name() == "Hands" {
+                node.set_visible(on);
+            } else {
                 node.set_cast_shadows_setting(if on {
                     ShadowCastingSetting::SHADOWS_ONLY
                 } else {
@@ -98,15 +103,24 @@ fn material(name: &str) -> Gd<Material> {
         m.set_texture(slot, texture.as_ref());
     };
     let (roughness, specular) = match name {
-        "skin" => {
+        "skin" | "hands" | "wrists" => {
             picture(TextureParam::ALBEDO, "skin_color");
             picture(TextureParam::NORMAL, "skin_normal");
             picture(TextureParam::ROUGHNESS, "skin_rough");
             m.set_feature(Feature::NORMAL_MAPPING, true);
             m.set_roughness_texture_channel(TextureChannel::GREEN);
-            m.set_feature(Feature::SUBSURFACE_SCATTERING, true);
-            m.set_subsurface_scattering_strength(0.12);
-            m.set_flag(Flags::SUBSURFACE_MODE_SKIN, true);
+            if name == "wrists" {
+                // The arm fades out behind the wrist. Never write its depth:
+                // clear skin in the depth pass hung the software renderer.
+                m.set_flag(Flags::ALBEDO_FROM_VERTEX_COLOR, true);
+                m.set_transparency(Transparency::ALPHA);
+                // After the glass of the car.
+                m.set_render_priority(1);
+            } else if name == "skin" {
+                m.set_feature(Feature::SUBSURFACE_SCATTERING, true);
+                m.set_subsurface_scattering_strength(0.12);
+                m.set_flag(Flags::SUBSURFACE_MODE_SKIN, true);
+            }
             (1.0, 0.35)
         }
         "clothes" => {

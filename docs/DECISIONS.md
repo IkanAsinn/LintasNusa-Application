@@ -833,5 +833,6 @@ Sopir contoh di showroom (`--driver`) dibuat oleh `tools/assets/make_people.py` 
 - Skrip membaca berkas data saja. Kode MPFB berlisensi GPL, jadi tidak dijalankan dan tidak disalin.
 - Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan bisa mengikuti setir nanti dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
 - Letak tangan dihitung dari setir di `fit.toml`: jari menekuk sampai menyentuh lingkar setir. Kiri dan kanan sengaja berbeda, karena yang simetris terlihat kaku.
-- Kursi `akari_7` terlalu jauh dari setir untuk orang setinggi 1,71 m. Dengan `--driver`, kursi sopir digeser 16 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). File mobil tidak berubah.
-- Kepala terpisah dari badan, supaya bisa disembunyikan dari pandangan sopir sendiri.
+- Kursi `akari_7` terlalu jauh dari setir untuk orang setinggi 1,71 m. Dengan `--driver`, kursi sopir digeser 20 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). File mobil tidak berubah.
+- Dari pandangan sopir sendiri hanya tangan dan sedikit lengan yang terlihat, atas permintaan pemilik proyek: lengan yang utuh terlihat terlalu panjang dari dekat. Lengan memudar 4,5 sampai 12,5 cm di belakang pergelangan (`seen` di `people.toml`). Bayangan orangnya tetap utuh.
+- Potongan yang memudar dipisah dari tangan. Transparansi yang ikut menulis kedalaman (`ALPHA_HASH`, `ALPHA_DEPTH_PRE_PASS`) membuat render llvmpipe macet di sini; di GPU belum dicoba.

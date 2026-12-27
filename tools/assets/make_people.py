@@ -13,6 +13,7 @@ import json
 import struct
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from pathlib import Path
 
 import bpy
@@ -382,7 +383,7 @@ def sit(bones, points, pose, fit):
     skin = bones.weights[14600]
     now = bones.bend(eyes[None], skin[None])[0]
     want = np.array(fit["eyes"]) + pose["eyes"]
-    bones.at = want - now
+    bones.at = bones.at + want - now
     print(f"  hips at {bones.at.round(3)}")
     for side, foot, pitch in zip(SIDES, pose["feet"], pose["pitch"]):
         goal = np.array(foot) + [want[0], 0, 0]
@@ -667,6 +668,7 @@ class Surface:
         key = np.stack([faces.ravel(), uv_faces.ravel()], 1)
         corner, index = np.unique(key, axis=0, return_inverse=True)
         self.material = material
+        self.colors = None
         self.points, self.normals = points[corner[:, 0]], normals[corner[:, 0]]
         self.uvs = uvs[corner[:, 1]] * [1, -1] + [0, 1]
         self.faces = index.reshape(-1, 3)
@@ -753,6 +755,8 @@ def write_glb(path, meshes, bones, heads):
                 "JOINTS_0": add(s.joints.astype("u1"), "VEC4", 34962),
                 "WEIGHTS_0": add(s.weights.astype("f4"), "VEC4", 34962),
             }
+            if s.colors is not None:
+                attributes["COLOR_0"] = add(s.colors.astype("f4"), "VEC4", 34962)
             index = add(s.faces.astype("u2").ravel(), "SCALAR", 34963)
             primitives.append(
                 {"attributes": attributes, "indices": index, "material": len(materials) - 1}
@@ -773,6 +777,31 @@ def write_glb(path, meshes, bones, heads):
         f.write(struct.pack("<III", 0x46546C67, 2, size))
         f.write(struct.pack("<II", len(text), 0x4E4F534A) + text)
         f.write(struct.pack("<II", len(blob), 0x004E4942) + blob)
+
+
+def own_hands(bones, skin, shown, bent, faces, weights, origin, pose):
+    """The hands and a little of the arms, for the view of the driver."""
+    _, p = bones.solve()
+    full, gone = pose["seen"]
+    surfaces = []
+    for side in SIDES:
+        wrist, elbow = (p[bones.index(f"{n}.{side}")] for n in ("wrist", "lowerarm01"))
+        back = unit(elbow - wrist)
+        own = [i for i, b in enumerate(bones.names) if b.endswith(side) and b[:3] in ("fin", "wri", "low")]
+        own = [i for i in own if "leg" not in bones.names[i]]
+        near = (weights[:, own].sum(1) > 0.5) & ((bent - wrist) @ back < gone)
+        part = thin(skin(shown & near[faces].any(1), "hands"), pose["keep"]["hands"])
+        behind = (part.points + origin - wrist) @ back
+        clear = np.clip((gone - behind) / (gone - full), 0, 1)
+        clear = clear * clear * (3 - 2 * clear)
+        part.colors = np.column_stack([np.ones((len(clear), 3)), clear])
+        fades = clear[part.faces].min(1) < 1
+        # Only the arm is clear: fingers in front of each other need the depth.
+        for material, mine in (("hands", ~fades), ("wrists", fades)):
+            piece = copy(part)
+            piece.material, piece.faces = material, part.faces[mine]
+            surfaces.append(piece)
+    return surfaces
 
 
 def make(name, who, assets, data, out, pictures):
@@ -862,6 +891,7 @@ def make(name, who, assets, data, out, pictures):
             thin(dress("shoes", "shoes", low), keep["shoes"]),
         ],
     }
+    meshes["Hands"] = own_hands(bones, skin, shown, bent, faces, up, origin, pose)
     out.mkdir(parents=True, exist_ok=True)
     corners = [np.round(c, 4).tolist() for c in pose["seat_boxes"]]
     (out / f"{name}.toml").write_text(
@@ -875,7 +905,7 @@ def make(name, who, assets, data, out, pictures):
     total = 0
     for part, surfaces in meshes.items():
         for s in surfaces:
-            total += len(s.faces)
+            total += len(s.faces) if part != "Hands" else 0
             print(f"  {part} {s.material}: {len(s.faces)} triangles")
     print(f"  {total} triangles, {(out / f'{name}.glb').stat().st_size / 1e6:.2f} MB")
     if not pictures:

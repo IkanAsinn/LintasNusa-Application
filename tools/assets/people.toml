@@ -21,7 +21,7 @@ height = 0.08   # -1 is short, 1 is tall
 "eyes/l-eye-bag-incr" = 0.35
 "eyes/r-eye-bag-incr" = 0.40
 "forehead/forehead-scale-vert-decr" = 0.5
-"arms/measure-upperarm-length-incr" = 0.75
+"arms/measure-upperarm-length-incr" = 0.5
 "arms/l-lowerarm-muscle-incr" = 0.7
 "arms/r-lowerarm-muscle-incr" = 0.7
 "arms/l-lowerarm-fat-incr" = 0.3
@@ -57,13 +57,13 @@ car = "akari_7"
 # Degrees each part of the back leans backwards.
 lean = { root = 24, spine05 = 18, spine04 = 9, spine03 = 1, spine02 = -4, spine01 = -6, neck01 = -9, neck02 = -6, head = -3 }
 # Middle of the eyes from the eyes of the car, metres.
-eyes = [0.0, 0.05, -0.065]
+eyes = [0.0, 0.04, -0.105]
 shoulders_forward = 18.0
 # Hands on the rim: degrees above the middle of the wheel, left and right.
 hands = [-30.0, 22.0]
 palm = [27.0, 40.0] # degrees the palm sits towards the driver from the outside
 slant = [20.0, 26.0] # degrees the rim crosses the palm
-elbows_out = [42.0, 24.0]
+elbows_out = [34.0, 24.0]
 # How loosely each finger holds, from the first to the last, metres.
 loose = [[0.004, 0.001, 0.0, 0.003], [0.007, 0.002, 0.001, 0.004]]
 look = [4.0, 2.0]   # degrees the head turns to the right and tilts
@@ -73,10 +73,13 @@ rim = 0.183        # radius of the rim
 feet = [[-0.15, -0.165, -0.42], [0.06, -0.150, -0.50]]
 pitch = [12.0, 34.0]
 # The seat as lines of (z, y) in the car, after it moved forward.
-seat_forward = 0.16
+seat_forward = 0.20
 cushion = [[-0.02, 0.040], [0.39, 0.008]]
 backrest = [[0.395, 0.06], [0.56, 0.60]]
 # Low and high corners of the boxes that hold the seat, pair after pair.
 seat_boxes = [[0.122, -0.258, -0.12], [0.612, 0.1, 0.708], [0.122, 0.1, 0.36], [0.612, 0.81, 0.708]]
 # Share of the triangles that stays.
-keep = { head = 0.75, arms = 0.55, shoes = 0.35 }
+keep = { head = 0.75, arms = 0.55, shoes = 0.35, hands = 0.8 }
+# What the driver sees of their own arms: solid up to the first length behind
+# the wrist and gone at the second, metres.
+seen = [0.045, 0.125]
