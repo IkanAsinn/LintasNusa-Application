@@ -170,7 +170,7 @@ impl Car {
         let (mut model, shape) = Model::load(id, &params)?;
         parent.add_child(&*model.root());
         let driver = match &mut model {
-            Model::Car(m) => Driver::sit(driver::PLAYER, id, &mut m.root)
+            Model::Car(m) => Driver::sit(driver::PLAYER, id, params.gears(), &mut m.root)
                 .inspect_err(|e| godot_error!("{e}"))
                 .ok(),
             Model::Bike(_) => None,
@@ -553,6 +553,7 @@ impl Car {
         }
         let dt = std::mem::take(&mut self.drawn);
         if let Some(driver) = &mut self.driver {
+            driver.gear(self.vehicle.telemetry().gear);
             driver.animate(dt);
         }
     }

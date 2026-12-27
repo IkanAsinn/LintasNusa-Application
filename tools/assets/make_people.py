@@ -138,13 +138,13 @@ def shape_of(who, data):
     macro = folder / "macrodetails"
     for age, a in ages.items():
         for race, r in who["races"].items():
-            points += a * r * read_target(macro / f"{race}-male-{age}.target.gz", count)
+            points += a * r * read_target(macro / f"{race}-{who['sex']}-{age}.target.gz", count)
         for muscle, m in split(who["muscle"], "min", "max").items():
             for weight, w in split(who["weight"], "min", "max").items():
                 share = a * m * w
                 if share < 1e-4:
                     continue
-                name = f"male-{age}-{muscle}muscle-{weight}weight"
+                name = f"{who['sex']}-{age}-{muscle}muscle-{weight}weight"
                 points += share * read_target(macro / f"universal-{name}.target.gz", count)
                 tall = who["height"]
                 end = "maxheight" if tall > 0 else "minheight"
@@ -297,6 +297,30 @@ class Cabin:
         self.floor = float(inside[:, 1].min())
         self.inside = np.concatenate([inside, read_part(folder / "model.glb", "Lining")])
 
+        self.lever = self.find_lever()
+
+    def find_lever(self):
+        """The gear lever between the seats, as cabinkit.py builds it: from the
+        middle of the car, at one place from the eyes."""
+        start = np.array([0, self.eyes[1] - 0.79, self.eyes[2] - 0.16])
+        p = self.inside - start
+        near = (np.abs(p[:, 0]) < 0.05) & (p[:, 2] > -0.42) & (p[:, 2] < -0.16) & (p[:, 1] < 0.6)
+        top = p[near][:, 1].max()
+        if top > 0.42:
+            kind, pivot, knob, wide = "manual", (0, 0.062, -0.235), (0, 0.480, -0.335), 0.07
+        elif top > 0.335:
+            kind, pivot, knob, wide = "manual", (0, 0.158, -0.235), (0, 0.326, -0.247), 0.07
+        else:
+            kind, pivot, knob, wide = "automatic", (0.006, 0.158, -0.205), (0.006, 0.290, -0.213), 0.04
+        pivot, knob = np.array(pivot), np.array(knob)
+        low = np.minimum(pivot, knob) - [wide, 0, 0.075]
+        high = np.maximum(pivot, knob) + [wide, 0.09, 0.075]
+        low[1] += 0.0125
+        return {
+            "kind": kind, "pivot": pivot + start, "knob": knob + start,
+            "low": low + start, "high": high + start,
+        }
+
     def over_head(self, hair):
         """Room above the hair, metres. Less than none if it is in the roof."""
         top = hair[:, 1].max()
@@ -314,6 +338,7 @@ class Wheel:
         # A little thicker than it is, for the soft skin.
         self.rim, self.tube = cabin.rim + 0.001, cabin.tube + 0.0045
         self.normal = self.basis[:, 2]
+        self.curl = (88, 88, 88)
 
     def away(self, points):
         """Distance to the line in the middle of the tube of the rim."""
@@ -330,6 +355,65 @@ def grip(bones, wheel, side, pose, fingers=True):
     tilt = np.radians(pose["palm"][side == "R"])
     palm = -(np.cos(tilt) * out + np.sin(tilt) * wheel.normal)
     along = turn(palm, -sign * pose["slant"][side == "R"]) @ along
+    thumb = middle + along * 0.072 + wheel.normal * 0.027 - out * 0.012
+    swing = sign * pose["elbows_out"][side == "R"]
+    hold(bones, wheel, side, middle, along, palm, thumb, swing, pose["loose"][side == "R"], fingers)
+
+
+class Knob:
+    """Of a gear lever: what a hand can close around."""
+
+    def __init__(self, middle):
+        self.middle, self.tube = middle, 0.0265
+        # A finger that misses the knob does not close any further, degrees.
+        self.curl = (34, 46, 26)
+
+    def away(self, points):
+        return np.linalg.norm(points - self.middle, axis=-1)
+
+
+def take_lever(bones, pose, lever):
+    """The left hand on the gear lever. The body leans over if it is far."""
+    before, knob = dict(bones.turned), Knob(lever["knob"])
+    waist = bones.index("spine05")
+    above = lambda i: i == waist or (bones.parent[i] >= 0 and above(bones.parent[i]))
+    moving = [n for i, n in enumerate(bones.names) if above(i) and n not in ("neck02", "head")]
+    for lean in np.arange(0, 38, 1.5):
+        sway = turn(unit(np.array([-0.45, -0.5, 1.0])), lean)
+        bones.turned = before | {n: sway @ before[n] for n in moving if n in before}
+        _, p = bones.solve()
+        way = knob.middle - p[bones.index("upperarm01.L")]
+        # First gear is the farthest.
+        high = (lever["knob"] - lever["pivot"])[1] * (lever["kind"] == "manual")
+        first = np.array([-pose["throw"][0], 0, -pose["throw"][1]]) * high
+        # The hand lies in line with the lower arm, a little lower.
+        for _ in range(6):
+            flat = unit(way * [1, 0, 1])
+            pitch = np.degrees(np.arcsin(unit(way)[1])) - pose["lever_pitch"]
+            pitch = np.radians(np.clip(pitch, -40, 8))
+            ahead = flat * np.cos(pitch) + np.array([0, np.sin(pitch), 0])
+            along = np.cross(flat, [0, 1, 0])
+            palm = turn(ahead, pose["lever_roll"]) @ np.cross(ahead, along)
+            along = np.cross(palm, ahead)
+            thumb = knob.middle + along * (knob.tube + 0.011) + ahead * 0.018 + palm * 0.004
+            grasp = along, palm, thumb, pose["lever_swing"], pose["lever_loose"]
+            hold(bones, knob, "L", knob.middle, *grasp, False)
+            _, p = bones.solve()
+            way = p[bones.index("wrist.L")] - p[bones.index("lowerarm01.L")]
+        wide = hold(bones, knob, "L", knob.middle + first, *grasp, False)
+        if wide <= pose["lever_elbow"]:
+            break
+    wide = hold(bones, knob, "L", knob.middle, *grasp)
+    print(f"  {lever['kind']} lever: leans {lean:.0f} degrees, elbow {wide:.0f}")
+    turned, places = bones.solve()
+    bones.turned = before
+    return sway, turned, places
+
+
+def hold(bones, thing, side, middle, along, palm, thumb_at, swing, loose, fingers=True):
+    """Closes a hand around a thing at `middle`, with the palm that way and
+    `along` from the little finger to the first. Returns the angle of the elbow."""
+    sign = -1.0 if side == "L" else 1.0
     ahead = np.cross(along, palm) * -sign
 
     def rest(name):
@@ -341,16 +425,21 @@ def grip(bones, wheel, side, pose, fingers=True):
     n = np.cross(f, s) * -sign
     hand = np.stack([ahead, along, palm], 1) @ np.stack([f, s, n], 1).T
     long = np.linalg.norm(rest("finger3-1") - rest("wrist"))
-    wrist = middle - ahead * long * 0.86 - palm * (wheel.tube + 0.0165)
+    wrist = middle - ahead * long * 0.86 - palm * (thing.tube + 0.0165)
 
     arm = [f"{b}.{side}" for b in ("upperarm01", "upperarm02", "lowerarm01", "lowerarm02")]
     # The elbow hangs down and a little out.
     one, two = reach(
         bones, arm[0], arm[2], f"wrist.{side}", wrist,
-        sign * pose["elbows_out"][side == "R"], np.array([0.0, -1.0, 0.25]),
+        swing, np.array([0.0, -1.0, 0.25]),
     )
     bones.turned[arm[0]] = one
     bones.turned[arm[1]] = one
+    _, p = bones.solve()
+    a, b = (p[bones.index(f"{x}.{side}")] for x in ("upperarm01", "lowerarm01"))
+    wide = np.degrees(np.arccos(unit(a - b) @ unit(wrist - b)))
+    # Out of reach is worse than straight.
+    wide += 1000 * max(np.linalg.norm(wrist - b) - np.linalg.norm(rest("wrist") - rest("lowerarm01")) - 0.002, 0)
     # Half of the turn of the hand happens in the lower arm.
     line = unit(two @ (rest("wrist") - rest("lowerarm01")))
     spin = Rotation.from_matrix(hand @ two.T).as_rotvec()
@@ -359,13 +448,16 @@ def grip(bones, wheel, side, pose, fingers=True):
     bones.turned[arm[3]] = half(np.eye(3), twist, 0.80) @ two
     bones.turned[f"wrist.{side}"] = hand
     if not fingers:
-        return
+        return wide
     bend = Rotation.from_matrix(hand @ (twist @ two).T).magnitude()
     print(f"  wrist {side} bends {np.degrees(bend):.0f} degrees")
 
+    # They start out straight, not from what they held before.
+    for name in [n for n in bones.turned if n.startswith("finger") and n.endswith(side)]:
+        del bones.turned[name]
     thick = {2: 0.0088, 3: 0.0090, 4: 0.0086, 5: 0.0076}
     share = np.linspace(0.15, 1, 8)[:, None]
-    for (finger, radius), loose in zip(thick.items(), pose["loose"][side == "R"]):
+    for (finger, radius), slack in zip(thick.items(), loose):
         for joint in range(1, 4):
             name = f"finger{finger}-{joint}.{side}"
             r, p = bones.solve()
@@ -374,11 +466,11 @@ def grip(bones, wheel, side, pose, fingers=True):
             hinge = unit(np.cross(rest_way, n))
             hinge = r[i] @ hinge
             best = r[i]
-            for angle in np.arange(-15 if joint == 1 else 0, 88, 1.0):
+            for angle in np.arange(-15 if joint == 1 else 0, thing.curl[joint - 1], 1.0):
                 new = turn(hinge, angle) @ r[i]
                 line = p[i] + share * (new @ (bones.tail[i] - bones.head[i]))
-                room = radius * (1.0 - 0.08 * joint) + loose * joint / 2
-                if wheel.away(line).min() < wheel.tube + room:
+                room = radius * (1.0 - 0.08 * joint) + slack * joint / 2
+                if thing.away(line).min() < thing.tube + room:
                     break
                 best = new
             bones.turned[name] = best
@@ -405,17 +497,17 @@ def grip(bones, wheel, side, pose, fingers=True):
         for name, room in zip(names, (0.013, 0.0105, 0.0095)):
             i = bones.index(name)
             line = p[i] + share * (r[i] @ (bones.tail[i] - bones.head[i]))
-            gap = (wheel.away(line) - wheel.tube - room) / 0.01
+            gap = (thing.away(line) - thing.tube - room) / 0.01
             total += 8 * (np.clip(-gap, 0, None) ** 2).sum()
             if name != names[0]:
                 total += 0.4 * (np.clip(gap, 0, None) ** 2).mean()
         end = bones.tip(names[2], r, p)
-        want = middle + along * 0.072 + wheel.normal * 0.027 - out * 0.012
-        return total + 0.5 * np.sum(((end - want) / 0.02) ** 2)
+        return total + 0.5 * np.sum(((end - thumb_at) / 0.02) ** 2)
 
     found = minimize(cost, np.zeros(5), method="Powell", options={"maxiter": 40})
     pose_thumb(found.x)
     print(f"  thumb {side} {found.x.round(2).tolist()} costs {found.fun:.2f}")
+    return wide
 
 
 def sit(bones, points, pose, cabin, home, down=0.0, knees=(0.0, 0.0), fingers=True):
@@ -432,14 +524,10 @@ def sit(bones, points, pose, cabin, home, down=0.0, knees=(0.0, 0.0), fingers=Tr
     for name, share in (("neck01", 0.3), ("neck02", 0.6), ("head", 1.0)):
         twist = turn([0, 1, 0], -aside * share) @ turn([0, 0, 1], -over * share)
         bones.turned[name] = twist @ bones.turned[name]
-    eyes = to_car(points[14598:14742].mean(0))
-    skin = bones.weights[14600]
-    now = bones.bend(eyes[None], skin[None])[0]
-    want = cabin.eyes + pose["eyes"] - [0, down, 0]
-    bones.at = bones.at + want - now
+    bones.at = cabin.eyes + pose["hips"] - [0, down, 0]
     for side, foot, pitch in zip(SIDES, pose["feet"], pose["pitch"]):
         moved = cabin.eyes - home.eyes
-        goal = np.array(foot) + [want[0], cabin.floor - home.floor, moved[2]]
+        goal = np.array(foot) + [cabin.eyes[0], cabin.floor - home.floor, moved[2]]
         one, two = reach(
             bones, f"upperleg01.{side}", f"lowerleg01.{side}", f"foot.{side}", goal,
             -knees[0] if side == "L" else knees[1], np.array([-0.12 if side == "L" else 0.10, 1.0, -0.2]),
@@ -557,7 +645,7 @@ def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
     limits = pose["elsewhere"]
     head = cabin.over_head(hair + cabin.eyes - home.eyes)
     least = np.ceil(max(limits["head"] - head, 0) * 100) / 100
-    downs = np.arange(least, limits["down"] + 1e-6, 0.01)
+    downs = np.arange(least, max(limits["down"], least) + 1e-6, 0.01)
     apart = np.arange(0, limits["knees"] + 1e-6, 3.0)
     walls = beside_seat(cabin, np.array(pose["seat_boxes"]) + cabin.eyes - home.eyes)
     tries = [(d, k, q) for d in downs for k in apart for q in apart]
@@ -565,6 +653,8 @@ def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
     tries.sort(key=effort)
     best = None
     for down in downs:
+        if best and best[0][0] == 0 and (down / limits["down"]) ** 2 > best[0][1]:
+            break
         # The knees do not matter to each other, so each side is looked at alone.
         found = []
         for knee in apart:
@@ -598,6 +688,18 @@ def fit_in(bones, points, pose, cabin, home, cloth, weights, hair):
     return down, follow
 
 
+def draw_near(bones, points, pose, home):
+    """Moves the seat to where the arms of this person are bent as they should."""
+    hips, forward = np.array(pose["hips"]), pose["seat_forward"]
+    for near in np.arange(-0.06, 0.20, 0.01):
+        pose["hips"], pose["seat_forward"] = hips - [0, 0, near], round(float(forward + near), 3)
+        wheel = sit(bones, points, pose, home, home, fingers=False)
+        wide = max(elbows(bones, wheel, side, [0])[0] for side in SIDES)
+        if wide < pose["elbow"]:
+            break
+    print(f"  seat {near * 100:.0f} cm nearer than that of the first driver, elbows {wide:.0f}")
+
+
 def press(points, pose, sink):
     """The seat does not give way as much as the person does."""
     points = points.copy()
@@ -615,7 +717,7 @@ def press(points, pose, sink):
     return points
 
 
-def tuck(skin, standing, cloth, cloth_standing, faces, room=0.006):
+def tuck(skin, standing, cloth, cloth_standing, faces, room=0.006, end=0.035):
     """Skin that was under the cloth while standing stays under it."""
     away, near = cKDTree(cloth_standing).query(standing)
     n = normals_of(cloth_standing, faces)[near]
@@ -635,7 +737,7 @@ def tuck(skin, standing, cloth, cloth_standing, faces, room=0.006):
         push = np.where(under & (high > -room), high + room, 0)
         skin -= n[near[:, 0]] * push[:, None]
     from_hem, _ = cKDTree(hem).query(standing)
-    return skin, under & (from_hem > 0.035)
+    return skin, under & (from_hem > end)
 
 
 # --------------------------------------------------------------- pictures
@@ -681,7 +783,7 @@ def covered(uvs, uv_faces, size):
 
 
 def paint_skin(who, assets, out, face_at, brows, sheet, roots):
-    source = assets / "skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png"
+    source = next((assets / "skins" / who["wear"]["skin"]).glob("*diffuse*.png"))
     color = linear(picture(source))
     # The dark skin has short hair painted on; its darkness is the mask here.
     source = assets / "skins/middleage_african_male/middleage_darkskinned_male_diffuse.png"
@@ -701,7 +803,7 @@ def paint_skin(who, assets, out, face_at, brows, sheet, roots):
     grey = display(color).mean(2)
     fine = grey - ndimage.gaussian_filter(grey, 5)
     hair = linear(who["colors"]["hair"]) * 1.2
-    grown = np.maximum(grown, roots * 0.85)[..., None] * 0.92
+    grown = np.maximum(grown * who["colors"].get("stubble", 1.0), roots * 0.85)[..., None] * 0.92
     color = color * (1 - grown) + hair * grown
     ink, shade = brows
     color = color * (1 - ink) + shade * ink
@@ -780,12 +882,26 @@ def print_brows(who, worn, file, points, skin, uvs, faces, uv_faces, size=2048):
     np.add.at(total, at, alpha)
     np.add.at(count, at, 1)
     solid = ndimage.gaussian_filter(total, 0.6) / np.maximum(ndimage.gaussian_filter(count, 0.6), 0.05)
-    return (np.clip(solid * 1.6, 0, 1) ** 0.7)[..., None] * 0.92, linear(who["colors"]["hair"]) * 1.3
+    return (np.clip(solid * 1.6, 0, 1) ** 0.7)[..., None] * 0.92, linear(who["colors"].get("brows", who["colors"]["hair"])) * 1.3
+
+
+def kawung(size, tile):
+    """Our own drawing of the old kawung pattern: four petals around a point."""
+    y, x = np.mgrid[0:size, 0:size] / tile
+    x, y = (x + y) / 2, (x - y) / 2
+    x, y = x % 1, y % 1
+    corners = np.sort([np.hypot(x - i, y - j) for i in (0, 1) for j in (0, 1)], axis=0)
+    petal = np.clip((0.665 - corners[1]) * tile / 3, 0, 1)
+    # A line along each petal, and a dot where four of them meet.
+    vein = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) < 0.022
+    vein &= (np.abs(corners[0] - 0.5) < 0.0) | (corners[0] > 0.30)
+    dot = np.clip((0.07 - np.hypot(x - 0.5, y - 0.5)) * tile / 3, 0, 1)
+    return np.maximum(petal * ~vein, dot)
 
 
 def paint_clothes(who, folder, out, shirt):
-    color = picture(folder / "male_casualsuit06_diffuse.png", size=2048)
-    shade = picture(folder / "male_casualsuit06_ao.png", "L", 2048)[..., None] / 255
+    color = picture(next(folder.glob("*_diffuse.png")), size=2048)
+    shade = picture(next(folder.glob("*_ao.png")), "L", 2048)[..., None] / 255
     denim = linear(color)
     grey = denim.mean(2, keepdims=True)
     middle = np.median(grey[~shirt])
@@ -795,9 +911,12 @@ def paint_clothes(who, folder, out, shirt):
     trousers = linear(who["colors"]["trousers"]) * np.clip(grey / middle, 0.3, 1.9) ** 0.55
     # The print on the chest is left out: only the plain colour is used.
     cloth = linear(who["colors"]["shirt"]) * np.where(shirt[..., None], 1, 0)
+    if "batik" in who["colors"]:
+        print_on = kawung(shirt.shape[0], who["colors"]["tile"])[..., None]
+        cloth = cloth * (1 - print_on) + linear(who["colors"]["batik"]) * print_on
     mixed = np.where(shirt[..., None], cloth, trousers) * weave * (0.35 + 0.65 * shade)
     save(display(mixed), out / "clothes_color.webp", 86)
-    n = picture(folder / "male_casualsuit06_normal.png", size=2048)
+    n = picture(next(folder.glob("*_normal.png")), size=2048)
     save(n, out / "clothes_normal.webp", 88)
 
 
@@ -872,11 +991,7 @@ def write_seats(path, bones, points, pose, home, cloth, weights, hair):
             continue
         print(f" {car}")
         cabin = Cabin(car)
-        down, follow = 0.0, pose["follow"]
-        if car == pose["car"]:
-            sit(bones, points, pose, home, home)
-        else:
-            down, follow = fit_in(bones, points, pose, cabin, home, cloth, weights, hair)
+        down, follow = fit_in(bones, points, pose, cabin, home, cloth, weights, hair)
         turned, places = bones.solve()
         seat = np.array(pose["seat_boxes"]) + cabin.eyes - home.eyes
         rows += [
@@ -884,11 +999,26 @@ def write_seats(path, bones, points, pose, home, cloth, weights, hair):
             f"slide = {[0.0, round(0.0 - float(down), 4), -pose['seat_forward']]}",
             f"seat = {seat.round(4).tolist()}", f"follow = {follow}", f"[{car}.turns]",
         ]
-        for i, bone in enumerate(bones.names):
-            change = Rotation.from_matrix(turned[i] @ rest[i].T)
-            if change.magnitude() > 1e-3:
-                q = change.as_quat(canonical=True).round(4).tolist()
-                rows.append(f"{bone.replace('.', '_')} = {q}")
+        def write(turned, chosen):
+            for i, bone in enumerate(bones.names):
+                change = Rotation.from_matrix(turned[i] @ rest[i].T)
+                if chosen(bone) and change.magnitude() > 1e-3:
+                    q = change.as_quat(canonical=True).round(4).tolist()
+                    rows.append(f"{bone.replace('.', '_')} = {q}")
+
+        write(turned, lambda bone: True)
+        lever = cabin.lever
+        sway, turned, held = take_lever(bones, pose, lever)
+        lean = Rotation.from_matrix(sway).as_quat(canonical=True).round(4).tolist()
+        rows += [f"[{car}.lever]", f"manual = {str(lever['kind'] == 'manual').lower()}"]
+        rows += [f"{k} = {lever[k].round(4).tolist()}" for k in ("pivot", "knob", "low", "high")]
+        wrist = held[bones.index("wrist.L")] - places[0]
+        elbow = held[bones.index("lowerarm01.L")] - places[0]
+        rows += [f"sway = {lean}", f"elbow = {elbow.round(4).tolist()}", f"wrist = {wrist.round(4).tolist()}"]
+        moved = [cabin.eyes[0], cabin.floor - home.floor, cabin.eyes[2] - home.eyes[2]]
+        clutch = np.array(pose["clutch"]) + moved
+        rows += [f"clutch = {(clutch - places[0]).round(4).tolist()}", f"[{car}.lever.turns]"]
+        write(turned, lambda bone: bone.startswith(("wrist", "finger")) and bone.endswith("L"))
     path.write_text("\n".join(rows) + "\n")
 
 
@@ -992,6 +1122,8 @@ def make(name, who, assets, data, out, pictures):
     print(f"  {tall:.3f} m tall")
     pose = who["pose"]
     home = Cabin(pose["car"])
+    if who["moves_seat"]:
+        draw_near(bones, points, pose, home)
     sit(bones, points, pose, home, home)
     wear = who["wear"]
     worn = {
@@ -1023,7 +1155,7 @@ def make(name, who, assets, data, out, pictures):
     clothes_bent = bend_soft(bones, clothes_at, clothes.weights, clothes.faces, 10)
     clothes_bent = press(clothes_bent, pose, 0.012)
     skin_normals = normals_of(bent, faces)
-    bent, tucked = tuck(bent, base[:BODY_VERTICES], clothes_bent, clothes_at, clothes.faces)
+    bent, tucked = tuck(bent, base[:BODY_VERTICES], clothes_bent, clothes_at, clothes.faces, *who.get("tuck", ()))
     hidden = np.zeros(BODY_VERTICES, bool)
     for part in ("clothes", "shoes"):
         i = worn[part].hidden
@@ -1073,17 +1205,17 @@ def make(name, who, assets, data, out, pictures):
     }
     meshes["Hands"] = own_hands(bones, skin, shown, bent, faces, up, origin, pose)
     out.mkdir(parents=True, exist_ok=True)
-    write_glb(out / f"{name}.glb", meshes, bones, heads - origin)
+    write_glb(out / "model.glb", meshes, bones, heads - origin)
     hair = bones.bend(to_car(worn["hair"].points), worn["hair"].weights)
     write_seats(
-        out / f"{name}.toml", bones, points, pose, home, clothes_at, clothes.weights, hair
+        out / "seats.toml", bones, points, pose, home, clothes_at, clothes.weights, hair
     )
     total = 0
     for part, surfaces in meshes.items():
         for s in surfaces:
             total += len(s.faces) if part != "Hands" else 0
             print(f"  {part} {s.material}: {len(s.faces)} triangles")
-    print(f"  {total} triangles, {(out / f'{name}.glb').stat().st_size / 1e6:.2f} MB")
+    print(f"  {total} triangles, {(out / 'model.glb').stat().st_size / 1e6:.2f} MB")
     if not pictures:
         return
     face = np.nonzero(covered(uvs, uv_faces[shown & is_head], 2048))
@@ -1100,7 +1232,7 @@ def make(name, who, assets, data, out, pictures):
     )
     sheet = ndimage.binary_dilation(covered(uvs, uv_faces, 2048), iterations=6)
     # The shirt is the upper part of the sheet.
-    legs = [i for i, b in enumerate(bones.names) if "leg" in b or b in ("root", "spine05")]
+    legs = [i for i, b in enumerate(bones.names) if "leg" in b or "foot" in b or b in ("root", "spine05")]
     is_shirt = clothes.weights[:, legs].sum(1)[clothes.faces].mean(1) < 0.5
     shirt = shirt_sheet(clothes, is_shirt)
     colors = who["colors"]
@@ -1138,10 +1270,20 @@ def main():
     options.add_argument("--assets", type=Path, required=True)
     options.add_argument("--mpfb", type=Path, required=True)
     options.add_argument("--out", type=Path, default=GODOT / "assets/people")
+    options.add_argument("--only", nargs="*", help="names of people")
     options.add_argument("--no-pictures", action="store_true")
     args = options.parse_args()
-    for name, who in tomllib.loads((HERE / "people.toml").read_text()).items():
-        make(name, who, args.assets, args.mpfb, args.out, not args.no_pictures)
+    people = tomllib.loads((HERE / "people.toml").read_text())
+    first = people["driver"]
+    for name, who in people.items():
+        if args.only and name not in args.only:
+            continue
+        # The others say only how they differ from the first.
+        whole = first | who
+        whole["moves_seat"] = who is not first
+        for part in ("wear", "colors", "pose"):
+            whole[part] = first[part] | who.get(part, {})
+        make(name, whole, args.assets, args.mpfb, args.out / name, not args.no_pictures)
 
 
 if __name__ == "__main__":
