@@ -2,11 +2,11 @@
 
 use crate::camera::View;
 use crate::car::Car;
-use crate::controls::menu_hints;
+use crate::controls::{menu_hints, typing_hints};
 use crate::crossing::Trip;
 use crate::custom::Look;
 use crate::drive_world::Drive;
-use crate::garage::{Garage, saved_look};
+use crate::garage::{Garage, saved_look, saved_plate};
 use crate::interlude::{Interlude, Shot, Sleep};
 use crate::lang::{self, fill, is_english, tr};
 use crate::photo::Photo;
@@ -409,6 +409,9 @@ impl Drive {
         car.set_look(
             saved_look(id).unwrap_or_else(|| Look::stock().with_air_horns(car.params.air_horns())),
         );
+        if let Some(number) = saved_plate(id) {
+            car.set_plate(number);
+        }
         let q = old.pose().orientation;
         let road = old.beside(Vec3::NEG_Y * old.vehicle.ride_height());
         car.place(road, q * Vec3::NEG_Z, q * Vec3::Y, self.origin.origin());
@@ -940,6 +943,7 @@ impl Drive {
                     self.car.id,
                     &self.car.params,
                     &self.car.look,
+                    &self.car.plate,
                     self.sound.own_horn,
                 );
                 let rows = rows.iter().map(GString::from).collect();
@@ -951,7 +955,11 @@ impl Drive {
             g.swatches(self.car.id, &self.car.params, &self.car.look)
         });
         set("menu_swatches", swatches.to_variant());
-        let hints = menu_hints(self.inputs.device(), o.garage.is_some());
+        let hints = if self.inputs.is_typing() {
+            typing_hints(self.inputs.device())
+        } else {
+            menu_hints(self.inputs.device(), o.garage.is_some())
+        };
         set("menu_hints", text(&hints));
         set("menu_title", text(title));
         set("menu_items", items.to_variant());

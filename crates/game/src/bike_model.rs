@@ -134,6 +134,7 @@ pub struct BikeModel {
     beam: Gd<SpotLight3D>,
     pub coats: Vec<Gd<ShaderMaterial>>,
     pub rims: Gd<ShaderMaterial>,
+    plate: Gd<ShaderMaterial>,
     glow: Vec<Gd<OmniLight3D>>,
     ground_shade: Gd<Decal>,
     look: Look,
@@ -218,11 +219,8 @@ impl BikeModel {
             node
         };
         on("Glass", clear.upcast(), fit.lamp_turns);
-        on(
-            "Plates",
-            textured("car_plate", "print", "plate").upcast(),
-            false,
-        );
+        let plate = textured("car_plate", "print", "plate");
+        on("Plates", plate.clone().upcast(), false);
         let (face, speed, rpm) = if max_rpm < 12_000.0 {
             ("dials_moped", 140.0f32, 10_000.0f32)
         } else {
@@ -305,6 +303,7 @@ impl BikeModel {
             rims,
             glow,
             ground_shade,
+            plate,
             look: Look::stock(),
             clock: 0.0,
             steering: Quat::IDENTITY,
@@ -394,6 +393,11 @@ impl BikeModel {
     /// In the view of the rider the helmet would be in the way.
     pub fn first_person(&mut self, on: bool) {
         self.rider.helmet.set_visible(!on);
+    }
+
+    pub fn set_plate(&mut self, number: &str) {
+        self.plate
+            .set_shader_parameter("print", &crate::plate::picture(number).to_variant());
     }
 
     pub fn set_look(&mut self, look: &Look) {

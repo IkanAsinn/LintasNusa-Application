@@ -67,6 +67,10 @@ impl INode3D for Showroom {
             look.choose(Slot::Tailgate, &name.replace('_', " "));
         }
         model.set_look(&look);
+        // --plate=B_1234_XYZ
+        if let Some(number) = argument("plate") {
+            model.set_plate(&crate::plate::clean(&number.replace('_', " ")));
+        }
         let on = argument("lights").is_some();
         let lights = Lights {
             head: on,

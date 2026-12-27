@@ -1,6 +1,6 @@
 """Models "Raizan", a fictional mid-size SUV with a cabin.
 
-usage: python tools/assets/make_car.py [mask]   (needs bpy, numpy, scipy, scikit-image)
+usage: python tools/assets/make_car.py [mask|plate|seats]   (needs bpy, numpy, scipy, scikit-image)
 Writes model.glb of godot/assets/cars/raizan, or with `mask` its mask.webp, and
 plate, dials and beam of godot/assets/car. The shape is our own
 and copies no real car. Axes are those of the game: x right, y up, z back, with
@@ -296,6 +296,25 @@ def paint_plate():
     small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
     d.text((430, 226), "CONTOH", font=small, fill=(18, 18, 18), anchor="mm")
     im.save(OUT / "plate.webp", lossless=True)
+    paint_plate_letters()
+
+
+def paint_plate_letters():
+    """An empty plate, and the letters for the numbers that players write. The
+    game puts them together in crates/game/src/plate.rs."""
+    cell, row, letters = 112, 7, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    im = Image.new("RGBA", (860, 270 + cell * -(-len(letters) // row)), (18, 18, 18, 0))
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 859, 269), fill=(228, 228, 222, 255))
+    d.rounded_rectangle((8, 8, 851, 261), 22, outline=(24, 24, 24, 255), width=7)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 104)
+    small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
+    # Month and year, as below the number of real ones.
+    d.text((430, 226), "12 · 31", font=small, fill=(18, 18, 18, 255), anchor="mm")
+    for i, c in enumerate(letters):
+        x, y = (i % row + 0.5) * cell, 270 + (i // row + 0.5) * cell
+        d.text((x, y), c, font=font, fill=(18, 18, 18, 255), anchor="mm")
+    im.save(OUT.parents[2] / "crates/game/assets/plate_letters.webp", lossless=True, exact=True)
 
 
 def paint_plates():
@@ -642,6 +661,9 @@ def main():
         # For raizan/fit.toml, which is written by hand.
         for k, v in seats(many(surface), 0.90, (1.084, 0.40), (1.055, 1.93), -2.265, (-0.30, 2.211), 9.0, 2.25).items():
             print(f"{k} = {v}")
+        return
+    if "plate" in sys.argv:
+        paint_plate_letters()
         return
     if "mask" in sys.argv:
         paint_mask()

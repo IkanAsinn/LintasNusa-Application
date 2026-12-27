@@ -12,7 +12,7 @@ use crate::custom::{Look, PRESETS, Slot};
 use crate::drive_test::{DriveTest, EdgeTest, Observation, Options, ResetStep, ResetTest};
 use crate::effects::Effects;
 use crate::ferry::Harbour;
-use crate::garage::saved_look;
+use crate::garage::{saved_look, saved_plate};
 use crate::graphics::{Quality, keep_out_of_bounce};
 use crate::interlude::{Interlude, Shot, Sleep};
 use crate::island::Island;
@@ -1309,6 +1309,12 @@ impl DriveWorld {
         let ready = preset.or(own.is_none().then(Look::stock));
         let ready = ready.map(|l| l.with_air_horns(car.params.air_horns()));
         car.set_look(ready.or(own).unwrap_or_default());
+        // --plate=B_1234_XYZ
+        let given = argument("plate").map(|p| crate::plate::clean(&p.replace('_', " ")));
+        let own = saved_plate(vehicle).filter(|_| !self.is_unattended());
+        if let Some(number) = given.or(own) {
+            car.set_plate(number);
+        }
         let forward = Vec3::new(heading.x as f32, 0.0, -heading.y as f32);
         // A long vehicle put level on a climb would start halfway in the road.
         let normal = (Vec3::Y - forward * climb as f32).normalize();

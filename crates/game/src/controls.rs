@@ -4,6 +4,7 @@
 //! the lowest of the four, which is a cross on a PlayStation controller.
 
 use crate::lang::tr;
+use crate::plate::Stroke;
 use godot::classes::input::MouseMode;
 use godot::classes::{
     Input, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey,
@@ -292,6 +293,32 @@ pub fn help_photo(device: Device) -> String {
     help_lines(device, HELP_PHOTO.iter()).trim_end().to_owned()
 }
 
+/// The same while a number plate is written.
+pub fn typing_hints(device: Device) -> String {
+    let keys = device == Device::Keyboard;
+    let (write, ok, back) = if keys {
+        (tr("Ketik").to_owned(), "Enter", "Esc")
+    } else {
+        let write = format!("D-pad, {}", device.button(JoyButton::X));
+        (
+            write,
+            button_of(device, "menu_ok"),
+            button_of(device, "menu_back"),
+        )
+    };
+    let what = if keys {
+        "nomor plat"
+    } else {
+        "ganti huruf, geser, hapus"
+    };
+    format!(
+        "{write}  {}\n{ok}  {}\n{back}  {}",
+        tr(what),
+        tr("pasang"),
+        tr("batal")
+    )
+}
+
 /// What the buttons do in a menu, or in the garage.
 pub fn menu_hints(device: Device, garage: bool) -> String {
     let keys = device == Device::Keyboard;
@@ -397,10 +424,42 @@ pub struct Inputs {
     shift_down: bool,
     /// Esc closes a menu then, and keeps the mouse.
     pub in_menu: bool,
+    /// Strokes since the last frame, while a number plate is written.
+    typed: Option<Vec<Stroke>>,
     /// Movement of the mouse since the last frame, in pixels.
     mouse: Vector2,
     on_foot: bool,
     mouse_speed: f32,
+}
+
+/// What an event does to a number plate.
+fn stroke_of(event: &Gd<InputEvent>) -> Option<Stroke> {
+    if !event.is_pressed() {
+        return None;
+    }
+    if let Ok(key) = event.clone().try_cast::<InputEventKey>() {
+        return Some(match key.get_keycode() {
+            Key::ENTER | Key::KP_ENTER => Stroke::Done,
+            Key::ESCAPE => Stroke::Cancel,
+            Key::BACKSPACE => Stroke::Erase,
+            Key::LEFT => Stroke::Left,
+            Key::RIGHT => Stroke::Right,
+            Key::UP => Stroke::Up,
+            Key::DOWN => Stroke::Down,
+            _ => Stroke::Letter(char::from_u32(key.get_unicode()).filter(|c| *c >= ' ')?),
+        });
+    }
+    let button = event.clone().try_cast::<InputEventJoypadButton>().ok()?;
+    Some(match button.get_button_index() {
+        JoyButton::A => Stroke::Done,
+        JoyButton::B => Stroke::Cancel,
+        JoyButton::X => Stroke::Erase,
+        JoyButton::DPAD_LEFT => Stroke::Left,
+        JoyButton::DPAD_RIGHT => Stroke::Right,
+        JoyButton::DPAD_UP => Stroke::Up,
+        JoyButton::DPAD_DOWN => Stroke::Down,
+        _ => return None,
+    })
 }
 
 impl Inputs {
@@ -452,6 +511,7 @@ impl Inputs {
             shift_up: false,
             shift_down: false,
             in_menu: false,
+            typed: None,
             mouse: Vector2::ZERO,
             on_foot: false,
             mouse_speed: setting("lintas_nusa/input/mouse_speed", 1.0.to_variant())
@@ -475,6 +535,9 @@ impl Inputs {
     /// Call for every event, to follow the driver from keyboard to pad and
     /// between pads. Pads may come and go while driving.
     pub fn notice(&mut self, event: &Gd<InputEvent>) {
+        if let Some(typed) = &mut self.typed {
+            typed.extend(stroke_of(event));
+        }
         if let Ok(key) = event.clone().try_cast::<InputEventKey>() {
             self.device = Device::Keyboard;
             let free = self.on_foot && !self.in_menu;
@@ -592,11 +655,30 @@ impl Inputs {
     }
 
     pub fn held(&self, action: &str) -> bool {
-        self.input.is_action_pressed(action)
+        self.typed.is_none() && self.input.is_action_pressed(action)
+    }
+
+    /// From now on keys are letters and nothing else.
+    pub fn start_typing(&mut self) {
+        self.typed = Some(Vec::new());
+    }
+
+    /// Call one frame after the last stroke, so that its key does nothing more.
+    pub fn stop_typing(&mut self) {
+        self.typed = None;
+    }
+
+    pub fn is_typing(&self) -> bool {
+        self.typed.is_some()
+    }
+
+    /// What was typed since the last time.
+    pub fn strokes(&mut self) -> Vec<Stroke> {
+        self.typed.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
     pub fn pressed(&self, action: &str) -> bool {
-        self.input.is_action_just_pressed(action)
+        self.typed.is_none() && self.input.is_action_just_pressed(action)
     }
 
     /// Call once per drawn frame: a press is seen in one frame, but that frame

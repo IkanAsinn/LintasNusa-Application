@@ -32,6 +32,7 @@ mod motion_blur;
 mod outing;
 mod own_horn;
 mod photo;
+mod plate;
 mod port_hooks;
 mod road_signs;
 mod route;

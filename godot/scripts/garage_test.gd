@@ -72,10 +72,12 @@ func _ready() -> void:
 	await _tap(KEY_LEFT)
 	_check("Left changes the paint", world.hud().menu_items[2] != color, color)
 	color = world.hud().menu_items[2]
+	await _number_plate()
 	await _tap(KEY_ESCAPE)
 	await _seconds(0.5)
 	_check("Esc leaves the garage", world.hud().mode == "car")
 	_check("the look is remembered", FileAccess.get_file_as_string(FILE).contains("Geng") == false and FileAccess.get_file_as_string(FILE).contains("Tiga tingkat"))
+	_check("and so is the number", FileAccess.get_file_as_string(FILE).contains("Nomor plat = B 1234 WQF\n"))
 	Input.parse_input_event(_key(KEY_W, true))
 	await _seconds(4.0)
 	_check("the changed car drives", world.hud().speed_kmh > 25.0, world.hud().speed_kmh)
@@ -140,13 +142,47 @@ func _ready() -> void:
 
 
 ## The horn is the third row from the end, and the player's file its last option.
+## W, Q, F and Space do something else in the garage when nothing is typed.
+func _number_plate() -> void:
+	var row: int = world.hud().menu_selected
+	while not world.hud().menu_items[world.hud().menu_selected].begins_with("Nomor plat"):
+		await _tap(KEY_DOWN)
+	var at: int = world.hud().menu_selected
+	await _tap(KEY_ENTER)
+	_check("Enter opens the number plate", world.hud().menu_items[at].contains("|"), world.hud().menu_items[at])
+	for letter in "b 1234 wqfx":
+		await _type(letter)
+	await _tap(KEY_BACKSPACE)
+	var v := world.hud()
+	_check("letters are typed and not obeyed", v.mode == "garage" and v.menu_selected == at and v.menu_items[at].contains("B 1234 WQF|"), v.menu_items[at])
+	await _tap(KEY_ENTER)
+	await _seconds(0.1)
+	_check("Enter puts it on", world.hud().menu_items[at].contains("‹ B 1234 WQF ›"), world.hud().menu_items[at])
+	await _tap(KEY_ENTER)
+	await _type("z")
+	await _tap(KEY_ESCAPE)
+	await _seconds(0.1)
+	v = world.hud()
+	_check("Esc keeps the old one and the garage", v.mode == "garage" and v.menu_items[at].contains("‹ B 1234 WQF ›"), v.menu_items[at])
+	while world.hud().menu_selected != row:
+		await _tap(KEY_UP)
+
+
+func _type(letter: String) -> void:
+	for down in [true, false]:
+		var event := _key(OS.find_keycode_from_string("Space" if letter == " " else letter.to_upper()), down)
+		event.unicode = letter.unicode_at(0)
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+
+
 func _own_horn() -> void:
 	for ending: String in ["mp3", "ogg", "wav"]:
 		if FileAccess.file_exists("user://klakson." + ending):
 			print("skip  there is a horn of the player already")
 			return
-	var row := func() -> String: return world.hud().menu_items[-3]
-	for i in 3:
+	var row := func() -> String: return world.hud().menu_items[-4]
+	for i in 4:
 		await _tap(KEY_UP)
 	await _tap(KEY_LEFT)
 	await _seconds(0.2)
@@ -162,7 +198,7 @@ func _own_horn() -> void:
 	DirAccess.remove_absolute("user://klakson.wav")
 	await _tap(KEY_RIGHT)
 	_check("and the plain horn comes after it", row.call().contains("Standar"), row.call())
-	for i in 3:
+	for i in 4:
 		await _tap(KEY_DOWN)
 
 
@@ -184,6 +220,7 @@ func _hold(code: Key, seconds: float) -> void:
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
 		event.physical_keycode = code
+		event.keycode = code
 		event.pressed = pressed
 		Input.parse_input_event(event)
 		if pressed:
@@ -229,5 +266,6 @@ func _camera() -> Camera3D:
 func _key(code: Key, pressed: bool) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
+	event.keycode = code
 	event.pressed = pressed
 	return event

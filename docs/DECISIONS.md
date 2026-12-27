@@ -835,3 +835,13 @@ Aksesori di `parts.glb` dibuat untuk Raizan. Di kendaraan lain dulu hanya digese
 - Spoiler tiga tingkat sekarang selebar 1,7 m dan lebih rendah. Knalpot tinggi dipendekkan dari 2,2 m menjadi sekitar 1,1 m di atas bemper, dan berdiri di belakang bodi, tidak lagi menembus bagasi.
 - Rumah roda belakang di kabin dibuka ke arah roda. Sejak kabin dibangun ulang, pelatnya menutupi roda belakang dari luar.
 - Dipertimbangkan: aksesori tersendiri per mobil. Itu 14 aksesori untuk 13 kendaraan, dan harus dibuat lagi untuk setiap mobil baru.
+
+## D99. Nomor plat ditulis pemain
+
+Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller hurufnya diganti dengan D-pad. Paling panjang 11 tanda, hanya huruf A sampai Z, angka, dan spasi. Nomornya disimpan per kendaraan di berkas garasi yang sama, dan tidak berubah oleh "Paket jadi" atau "Acak semuanya".
+
+- Selama menulis, semua tombol lain diam. Kalau tidak, huruf W, Q, atau F ikut menggerakkan menu.
+- Gambar plat dirakit dari `crates/game/assets/plate_letters.webp` di CPU, sekali setiap nomor dipasang.
+- Plat bawaan tetap "LN 2026 NUS, CONTOH". Plat buatan pemain memuat bulan dan tahun karangan, 12 · 31.
+- Lalu lintas tetap memakai `plates.webp`.
+- D98 dipakai untuk asap knalpot, yang dikerjakan di cabang lain.

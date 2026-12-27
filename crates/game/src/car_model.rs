@@ -2,6 +2,7 @@
 //! `tools/assets/carkit.py`.
 
 use crate::custom::{Look, Slot, TAILGATES};
+use crate::plate;
 use crate::seats::seat;
 use crate::vehicles::{self, Fit, Screen};
 use glam::{Vec2, Vec3};
@@ -100,6 +101,7 @@ pub struct CarModel {
     roof_beam: Gd<SpotLight3D>,
     key: Gd<MeshInstance3D>,
     sticker: Gd<Label3D>,
+    plate: Gd<ShaderMaterial>,
     strips: [Gd<MeshInstance3D>; 2],
     strip_paint: Gd<ShaderMaterial>,
     under_lights: Vec<Gd<OmniLight3D>>,
@@ -169,6 +171,10 @@ pub fn textured(shader: &str, parameter: &str, texture: &str) -> Gd<ShaderMateri
     let texture = load::<Texture2D>(&format!("res://assets/car/{texture}.webp"));
     m.set_shader_parameter(parameter, &texture.to_variant());
     m
+}
+
+pub fn plate_of_the_factory() -> Option<Gd<Texture2D>> {
+    load("res://assets/car/plate.webp")
 }
 
 /// Everything of the car that is drawn.
@@ -452,7 +458,8 @@ impl CarModel {
             place("Cargo", &m);
             m
         });
-        place("Plates", &textured("car_plate", "print", "plate"));
+        let plate = textured("car_plate", "print", "plate");
+        place("Plates", &plate);
         // Petrol engines turn faster, and so do their cars.
         let (face, speed, rpm) = if max_rpm < 4900.0 {
             ("dials", 180.0f32, 5000.0f32)
@@ -693,6 +700,7 @@ impl CarModel {
             roof_beam,
             key,
             sticker,
+            plate,
             strips,
             strip_paint,
             under_lights,
@@ -716,6 +724,11 @@ impl CarModel {
         if let Some(wheel) = i.checked_sub(2).and_then(|i| self.followers.get_mut(i)) {
             wheel.set_transform(at(hub + half));
         }
+    }
+
+    pub fn set_plate(&mut self, number: &str) {
+        self.plate
+            .set_shader_parameter("print", &plate::picture(number).to_variant());
     }
 
     pub fn set_look(&mut self, look: &Look) {
