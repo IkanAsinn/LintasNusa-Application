@@ -1,0 +1,99 @@
+# Recipe of the people. Read by make_people.py.
+# Shapes are targets of the MakeHuman base mesh, with how much of each.
+
+[driver]
+# 1.0 is old and 0.0 is young, on the scale of the base mesh.
+old = 0.26
+races = { asian = 0.70, african = 0.20, caucasian = 0.10 }
+muscle = 0.50   # 0.5 is average
+weight = 0.60
+height = 0.08   # -1 is short, 1 is tall
+
+[driver.shape]
+"nose/nose-scale-horiz-incr" = 0.35
+"nose/nose-flaring-incr" = 0.25
+"nose/nose-hump-decr" = 0.2
+"head/head-square" = 0.25
+"head/head-fat-incr" = 0.15
+"cheek/l-cheek-bones-incr" = 0.35
+"cheek/r-cheek-bones-incr" = 0.30
+"mouth/mouth-laugh-lines-in" = 0.4
+"eyes/l-eye-bag-incr" = 0.35
+"eyes/r-eye-bag-incr" = 0.40
+"forehead/forehead-scale-vert-decr" = 0.5
+"arms/measure-upperarm-length-incr" = 0.5
+"arms/l-lowerarm-muscle-incr" = 0.7
+"arms/r-lowerarm-muscle-incr" = 0.7
+"arms/l-lowerarm-fat-incr" = 0.3
+"arms/r-lowerarm-fat-incr" = 0.3
+"arms/l-upperarm-muscle-incr" = 0.2
+"arms/r-upperarm-muscle-incr" = 0.2
+"asym/asym-brown-1-l" = 0.3
+"asym/asym-jaw-1-r" = 0.3
+"hands/l-hand-scale-decr" = 0.45
+"hands/r-hand-scale-decr" = 0.45
+"expression/units/asian/mouth-compression" = 0.35
+"asym/asym-nose-1-r" = 0.3
+"expression/units/asian/eye-left-closure" = 0.10
+"expression/units/asian/eye-right-closure" = 0.10
+
+[driver.wear]
+# Folders of the system assets of MakeHuman.
+clothes = "male_casualsuit06"
+shoes = "shoes04"
+hair = "short04"
+brows = "eyebrow001"
+lashes = "eyelashes01"
+
+[driver.colors]
+# Mean colour of the skin of the face, sRGB.
+skin = [132, 84, 56]
+shirt = [44, 66, 74]
+trousers = [52, 50, 48]
+hair = [34, 29, 26]
+
+[driver.pose]
+car = "akari_7"
+# Degrees each part of the back leans backwards.
+lean = { root = 24, spine05 = 18, spine04 = 9, spine03 = 1, spine02 = -4, spine01 = -6, neck01 = -9, neck02 = -6, head = -3 }
+# Middle of the eyes from the eyes of the car, metres.
+eyes = [0.0, 0.04, -0.105]
+shoulders_forward = 18.0
+# Hands on the rim: degrees above the middle of the wheel, left and right.
+hands = [-30.0, 22.0]
+# How far each hand follows the wheel before it takes hold again, degrees
+# clockwise (negative) and counterclockwise. Further on the elbow straightens.
+follow = [[-80.0, 35.0], [-80.0, 35.0]]
+palm = [27.0, 40.0] # degrees the palm sits towards the driver from the outside
+slant = [20.0, 26.0] # degrees the rim crosses the palm
+elbows_out = [34.0, 24.0]
+# How loosely each finger holds, from the first to the last, metres.
+loose = [[0.004, 0.001, 0.0, 0.003], [0.007, 0.002, 0.001, 0.004]]
+look = [4.0, 2.0]   # degrees the head turns to the right and tilts
+# Feet: ankle from the middle of the seat, and pitch of the sole in degrees.
+feet = [[-0.15, -0.165, -0.42], [0.06, -0.150, -0.50]]
+pitch = [12.0, 34.0]
+# The seat as lines of (z, y) in the car, after it moved forward.
+seat_forward = 0.20
+cushion = [[-0.02, 0.040], [0.39, 0.008]]
+backrest = [[0.395, 0.06], [0.56, 0.60]]
+# Low and high corners of the boxes that hold the seat, pair after pair.
+seat_boxes = [[0.122, -0.258, -0.12], [0.612, 0.1, 0.708], [0.122, 0.1, 0.36], [0.612, 0.81, 0.708]]
+# Share of the triangles that stays.
+keep = { head = 0.75, arms = 0.55, shoes = 0.35, hands = 0.8 }
+# What the driver sees of their own arms: solid up to the first length behind
+# the wrist and gone at the second, metres.
+seen = [0.045, 0.125]
+
+[driver.pose.elsewhere]
+# In other cars the seat may go down this far (metres) and the knees apart
+# (degrees), until the hair clears the roof, the rim is this far above the
+# legs (metres), and the elbows are no wider than this (degrees).
+down = 0.11
+knees = 33.0
+room = 0.003
+# Room between the hair and the roof, metres.
+head = 0.015
+elbow = 138.0
+# A hand follows the wheel until the elbow is this wide, degrees.
+reach = 145.0

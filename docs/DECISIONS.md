@@ -910,4 +910,17 @@ Saat pemain masuk ke kota atau kabupaten lain, kartu kecil dengan namanya turun 
 - Nama baru muncul setelah 150 m di dalam kawasan, dan tidak diulang dalam 4 menit. Tanpa itu, jalan di sepanjang batas akan menampilkan dua nama bergantian.
 - Tidak muncul selama film feri, menu, garasi, foto, atau peta besar, dan tidak di peta contoh yang tempatnya buatan.
 - Dipertimbangkan: kecamatan. Datanya tidak lengkap, misalnya Lampung paling banyak punya 31, dan di kota namanya akan muncul terlalu sering.
-- D102 disediakan untuk orang di dalam mobil, yang dikerjakan di cabang lain.
+
+## D102. Sopir dari MakeHuman, disusun sendiri dari datanya
+
+Mobil, truk, dan bus pemain dikemudikan orang yang terlihat. Modelnya dibuat oleh `tools/assets/make_people.py` dari data CC0 MakeHuman, dengan resep di `tools/assets/people.toml`. Orangnya fiktif. Di showroom ia muncul dengan `--driver`. Motor tetap memakai pengendaranya sendiri, dan kendaraan lain di jalan belum punya sopir.
+
+- Skrip membaca berkas data saja. Kode MPFB berlisensi GPL, jadi tidak dijalankan dan tidak disalin.
+- Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan mengikuti setir dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
+- Letak tangan dihitung dari setir di `fit.toml`: jari menekuk sampai menyentuh lingkar setir. Kiri dan kanan sengaja berbeda, karena yang simetris terlihat kaku.
+- Satu model untuk 13 kendaraan. `driver.toml` menyimpan putaran tulang lengan, jari, dan kaki per kendaraan, dihitung dari setir, lantai, dan atap di `model.glb`. **Setelah kabin, setir, atau kursi sebuah mobil diubah, jalankan lagi `make_people.py`.** Mobil baru tanpa pose membuat tes `the_player_can_drive_every_car` gagal.
+- Semua kursi terlalu jauh dari setir untuk orang setinggi 1,71 m. Kursi sopir digeser 20 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). Kalau setirnya rendah atau atapnya pendek, kursi juga turun sampai 9 cm dan lutut melebar (batasnya di `[driver.pose.elsewhere]`). File mobil tidak berubah.
+- Tekstur orang dikompresi untuk GPU dengan mipmap. Tanpa itu memuatnya sekitar 0,8 detik di llvmpipe; sekarang sekitar 0,4 detik, diukur saat dua proses berjalan bersamaan.
+- Tangan ikut berputar bersama setir, lalu lepas dan memegang lagi di tempat baru setelah batas `follow` di `people.toml` (paling jauh 80° searah jarum jam dan 35° sebaliknya, lebih sempit di mobil dengan setir rendah). Lebih jauh dari itu siku menjadi lurus dan lengan terlihat panjang. Satu tangan selalu memegang; pada putaran yang sangat cepat lingkar setir bergeser di dalam genggaman. Hitungannya di `crates/game/src/grip.rs`, tanpa mesin game, dan sudutnya dibaca dari setir mobil.
+- Dari pandangan sopir sendiri hanya tangan dan sedikit lengan yang terlihat, atas permintaan pemilik proyek: lengan yang utuh terlihat terlalu panjang dari dekat. Lengan memudar 4,5 sampai 12,5 cm di belakang pergelangan (`seen` di `people.toml`). Bayangan orangnya tetap utuh.
+- Potongan yang memudar dipisah dari tangan. Transparansi yang ikut menulis kedalaman (`ALPHA_HASH`, `ALPHA_DEPTH_PRE_PASS`) membuat render llvmpipe macet di sini; di GPU belum dicoba.

@@ -5,6 +5,7 @@ use crate::car_model::{CarModel, Lights, Wipers};
 use crate::convert::*;
 use crate::convoy::Mount;
 use crate::custom::Look;
+use crate::driver::{self, Driver};
 use crate::machine::{Machine, Params};
 use crate::plate;
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
@@ -133,6 +134,10 @@ pub struct Car {
     hull: Rid,
     ray: Gd<PhysicsRayQueryParameters3D>,
     model: Model,
+    /// The person at the wheel; a motorcycle has its own rider.
+    driver: Option<Driver>,
+    /// Seconds since the last picture.
+    drawn: f32,
     brake: f32,
     compression: [f32; WHEELS],
     senses: Senses,
@@ -164,6 +169,12 @@ impl Car {
         }
         let (mut model, shape) = Model::load(id, &params)?;
         parent.add_child(&*model.root());
+        let driver = match &mut model {
+            Model::Car(m) => Driver::sit(driver::PLAYER, id, &mut m.root)
+                .inspect_err(|e| godot_error!("{e}"))
+                .ok(),
+            Model::Bike(_) => None,
+        };
 
         let mut server = PhysicsServer3D::singleton();
         let hull = server.box_shape_create();
@@ -214,6 +225,8 @@ impl Car {
             hull,
             ray,
             model,
+            driver,
+            drawn: 0.0,
             brake: 0.0,
             compression: [0.0; WHEELS],
             senses: Senses::default(),
@@ -237,6 +250,7 @@ impl Car {
 
     /// Lamps and toys that move by themselves.
     pub fn animate(&mut self, dt: f32, head: bool, night: f32) {
+        self.drawn += dt;
         self.model
             .animate(dt, head && self.vehicle.ignition(), night);
     }
@@ -316,6 +330,9 @@ impl Car {
         if let Model::Bike(m) = &mut self.model {
             m.leave(out);
         }
+        if let Some(driver) = &mut self.driver {
+            driver.leave(out);
+        }
         self.brake = 0.0;
         self.before = self.now;
     }
@@ -349,6 +366,9 @@ impl Car {
         match &mut self.model {
             Model::Bike(m) => m.first_person(on),
             Model::Car(m) => m.look_through(on),
+        }
+        if let Some(driver) = &mut self.driver {
+            driver.first_person(on);
         }
     }
 
@@ -530,6 +550,10 @@ impl Car {
                 m.pose_steering_wheel(a.steering_wheel + (b.steering_wheel - a.steering_wheel) * t);
             }
             Model::Bike(m) => m.pose_rider(self.vehicle.foot_down(), self.vehicle.lean()),
+        }
+        let dt = std::mem::take(&mut self.drawn);
+        if let Some(driver) = &mut self.driver {
+            driver.animate(dt);
         }
     }
 
