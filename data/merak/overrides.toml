@@ -167,3 +167,9 @@ note = "Cabang ke Jalan Margaguna Raya, Pondok Indah"
 [ways."758619246"]
 leave_out = true
 note = "Jalan penghubung di samping Jalan MT Haryono, Cawang"
+
+# Putaran balik satu lajur di atas lintas bawah. Pelatnya menonjol sampai 0,5 m di
+# lajur kanan Jalan Margaguna Raya, dan mobil di sana macet atau terguling.
+[ways."229062378"]
+leave_out = true
+note = "Putaran balik di Pondok Indah"

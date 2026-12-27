@@ -311,3 +311,21 @@ note = "Putaran balik di Jalan Sultan Iskandar Muda, Pondok Indah"
 [ways."123085454"]
 leave_out = true
 note = "Cabang ke Jalan Margaguna Raya, Pondok Indah"
+
+# Jalan keluar bundaran Kartasura ke arah Yogyakarta. Bundarannya 1,1 m lebih tinggi
+# dari awal Jalan Jenderal Ahmad Yani. Sebagai jalan utama, pelat simpangannya
+# menjulur ke lajur kanan jalan itu dan melempar mobil.
+[ways."300751596"]
+class = "trunk_link"
+note = "Bundaran Kartasura"
+
+# Putaran balik di antara kedua jalur. Belokannya ke arah Banjar terlalu rapat, dan
+# mobil selalu macet di sana.
+[ways."801503715"]
+leave_out = true
+note = "Putaran balik di Karangkamulyan"
+
+# Potongan 13 m dekat Yogyakarta yang tidak bisa dicapai dari jalan lain di peta ini.
+[ways."1493908645"]
+leave_out = true
+note = "Potongan buntu di dekat Yogyakarta"

@@ -799,3 +799,13 @@ Pulau gardu lurus dan panjangnya 21,5 m, tetapi jalan tol masuk dan keluar serin
 - Pulau yang tetap menghalangi, kurang dari 1,95 m dari garis lajur ke tengah pulau, ditinggalkan. Lajurnya terbuka tanpa gardu. Kalau lebih dari sepertiga pulaunya begitu, gerbangnya tidak dibuat.
 - **Cara menemukannya:** uji pendek di setiap lajur menuju setiap gardu. Contoh `gates` mencetak tempat gardu di peta jadi, untuk `approaches`. Tes peta jadi sekarang juga mencetak tempat setiap pulau yang terlalu dekat dengan lajur.
 - **Diukur:** potongan peta di ketiga gerbang itu, 72 dari 72 uji mobil di semua lajur lulus, dan 36 dari 36 dengan bus Tenryu Liner. Peta Bakauheni penuh: 62 dari 62 uji mobil ke semua gardu lulus, dan jumlah gardunya tetap 28.
+
+## D94. Empat pembetulan terakhir di data peta sebelum rilis pertama
+
+Uji pendek yang jaraknya cukup dan rute panjang di peta setelah D93 menemukan tempat yang masih menjatuhkan mobil. Semuanya dibetulkan di `overrides.toml`, karena aturan umum akan mengubah semua peta.
+
+- **Bundaran Kartasura (Java).** Bundarannya 1,1 m lebih tinggi dari awal Jalan Jenderal Ahmad Yani, dan pelat simpangan jalan keluarnya menjulur ke lajur kanan jalan nasional itu. Jalan keluar ke Yogyakarta sekarang `trunk_link`. Di potongan peta 38 dari 38 uji lulus, sebelumnya 24, dan miring paling jauh 5 derajat, sebelumnya 28.
+- **Putaran balik di Karangkamulyan (Java) ditinggalkan.** Belokannya selalu memacetkan mobil. Tanpa itu 8 dari 8 uji lulus.
+- **Potongan 13 m dekat Yogyakarta (Java) ditinggalkan.** Tidak ada jalan yang menuju ke sana.
+- **Putaran balik di Pondok Indah (Merak) ditinggalkan**, seperti di peta Java (D91). Pelatnya menonjol di lajur kanan Jalan Margaguna Raya. Di potongan peta 48 dari 48 uji lulus, sebelumnya 46, dan miring paling jauh 9 derajat, sebelumnya 28.
+- Dipertimbangkan untuk Kartasura: mempersempit jalan (32 dari 38) dan bundaran satu lajur (38 dari 38). Yang kedua mengubah lebar jalan, padahal lebarnya harus mengikuti aslinya.
