@@ -1304,7 +1304,7 @@ impl DriveWorld {
         );
         let mut car = Car::new(vehicle, None, &mut parent)?;
         // --look=PRESET, as in the garage, with _ for spaces.
-        let preset = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
+        let preset = argument("look").and_then(|text| Look::asked(&text));
         let own = saved_look(vehicle).filter(|_| !self.is_unattended());
         let ready = preset.or(own.is_none().then(Look::stock));
         let ready = ready.map(|l| l.with_air_horns(car.params.air_horns()));

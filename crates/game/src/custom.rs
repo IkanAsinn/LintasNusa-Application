@@ -356,6 +356,19 @@ impl Look {
         Some(look)
     }
 
+    /// For `--look=PRESET` or `--look=PRESET,Warna_cat=Hitam,Knalpot=Standar`,
+    /// with _ for spaces.
+    pub fn asked(text: &str) -> Option<Self> {
+        let text = text.replace('_', " ");
+        let mut parts = text.split(',');
+        let mut look = Self::preset(parts.next()?)?;
+        for (title, option) in parts.filter_map(|p| p.split_once('=')) {
+            let slot = SLOTS.iter().find(|s| s.1 == title)?.0;
+            look.choose(slot, option).then_some(())?;
+        }
+        Some(look)
+    }
+
     pub fn get(&self, slot: Slot) -> usize {
         usize::from(self.0[slot as usize])
     }
@@ -454,6 +467,16 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_can_be_asked_for_by_its_parts() {
+        let look = Look::asked("Hitam_doff,Motif=Polos,Warna_velg=Emas_sultan").unwrap();
+        assert_eq!(look.option(Slot::Paint), "Hitam");
+        assert_eq!(look.option(Slot::Pattern), "Polos");
+        assert_eq!(look.option(Slot::Rims), "Emas sultan");
+        assert!(Look::asked("Pabrikan,Motif=Apa").is_none());
+        assert!(Look::asked("Tidak ada").is_none());
+    }
 
     #[test]
     fn slots_stand_in_the_order_of_the_enum() {

@@ -60,7 +60,7 @@ impl INode3D for Showroom {
                 return;
             }
         };
-        let look = argument("look").and_then(|name| Look::preset(&name.replace('_', " ")));
+        let look = argument("look").and_then(|text| Look::asked(&text));
         let mut look = look.unwrap_or_else(Look::stock);
         // --tailgate=NAME, as in the garage.
         if let Some(name) = argument("tailgate") {
