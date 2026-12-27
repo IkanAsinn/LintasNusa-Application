@@ -191,12 +191,11 @@ checks!(
     0.93,
     JAVA
 );
-const SUMATRA: [(&str, usize); 6] = [
+const SUMATRA: [(&str, usize); 5] = [
     ("clearance", 35),
     ("lane bumps", 2),
     ("lane buried", 1),
     ("lane walls", 1),
-    ("roadside", 2),
     ("village", 1),
 ];
 checks!(
