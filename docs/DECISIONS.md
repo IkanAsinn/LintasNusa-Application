@@ -817,3 +817,11 @@ Kendaraan yang turun dari kapal kadang tidak bisa masuk ke jalan: 2 dari 35 kali
 - Petugas sekarang juga memanggil mobil di lajur keluar, asal menghadap ke pelabuhan. Mobil itu selalu ikut mengantre, tidak putar balik di pelataran.
 - **Diukur:** satu mobil dipaksa berhenti di tempat itu, 14 benih acak yang sama. Tanpa perbaikan macet 11 dari 14, dengan perbaikan 1 dari 14. Yang satu itu motor yang melintang akibat paksaannya. Kegagalan aslinya terlalu jarang untuk dibandingkan: 2 dari 369.
 - Dipertimbangkan: melarang menyalip menjelang jalan buntu. Hasilnya lemah, dan mengubah seluruh lalu lintas.
+
+## D96. Rilis dijalankan dengan tangan, bukan dengan mendorong tag
+
+Workflow **Maps** dan **Installer** merilis kalau dijalankan dengan pilihan `release`. Tag dibuat oleh workflow, dengan nama dari `tools/release/MAPS` dan versi dari `Cargo.toml`.
+
+- Dulu rilis dimulai dengan mendorong tag. Sesi cloud yang mengerjakan proyek ini tidak boleh mendorong tag, tetapi boleh menjalankan workflow.
+- Pemicu tag dihapus, supaya hanya ada satu cara merilis. Kalau tidak, menerbitkan draf akan membuat tag dan menjalankan pembuatan installer sekali lagi.
+- Rilis yang sudah ada tidak ditimpa: workflow berhenti dan meminta nomornya dinaikkan.
