@@ -951,3 +951,6 @@ Tes `lane walls` menemukan 12 titik di peta Merak-Jakarta tempat sesuatu berdiri
 - Di sana jalan utama dan jalan keluarnya hanya berjarak 9 sampai 10 m di OSM, dan masing-masing dibuat 10 m. `width_m = 9` untuk ketiga way-nya, di `data/merak` dan `data/java`. **Angka itu perkiraan, bukan hasil ukur.** Setelah peta dibangun ulang, 66 dari 66 lintasan sampai, dan cacat `lane walls` turun dari 12 ke 11.
 - Sebelas titik lain dibiarkan. Penyebabnya berbeda di tiap simpang susun, dan mobil bisa lewat.
 - Peta kecil di sekitar titik itu tidak menampakkan kegagalannya, karena susunan lajurnya lain. Perbaikan seperti ini harus diuji di peta penuh.
+- Titik di luar peta Jakarta diuji di peta kecil di sekitarnya: 57 dari 59 lintasan sampai. Di Jatiasih, pangkal jalan masuk tol dari jalan kota yang tidak ada di peta menjorok 1,7 m di atas lajur JORR, jadi jalan masuk itu dibuang. Di Cimanggis, dua jembatan di atas Tol Cijago saling menindih, jadi keduanya dipersempit ke 18 dan 13 m (**perkiraan**).
+- Dari titik Cimanggis juga ketahuan bahwa jalan samping berpindah dari kemiringan jalan utama ke kemiringannya sendiri dalam satu langkah, sampai 8% dalam 3 m. Sekarang itu terjadi sepanjang 15 m, sama seperti ketinggiannya (`rest` di `junction.rs`).
+- Yang masih kasar: mulut jalan cabang di dekat Pasar Rebo (-346166, 109802). Mobil lewat, tetapi miring sampai 22°.
