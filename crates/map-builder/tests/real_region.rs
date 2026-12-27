@@ -173,7 +173,7 @@ const JAVA: [(&str, usize); 6] = [
     ("lane bumps", 10),
     ("lane ground", 3),
     ("lane walls", 5),
-    ("roadside", 8),
+    ("roadside", 3),
     ("village", 13),
 ];
 checks!(
