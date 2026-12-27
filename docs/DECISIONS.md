@@ -942,3 +942,12 @@ Mobil, truk, dan bus pemain dikemudikan orang yang terlihat. Modelnya dibuat ole
 - Tuasnya menyatu dengan mesh kabin. `driver.rs` memisahkannya saat mobil dimuat, memakai kotak dari `seats.toml`, dan melenturkannya dengan dua blend shape supaya karet di kakinya ikut. `find_lever` di `make_people.py` mengikuti ukuran di `cabinkit.py`; **kalau tuas di sana diubah, ubah juga di sini.** Pola gigi di kenop dicetak untuk lima gigi, sedangkan tuas bergerak sebanyak gigi mobilnya.
 - Ada lima orang di `people.toml`: `driver`, `young_man`, `woman`, `old_man`, `trucker`. Empat yang baru hanya menulis bedanya dari yang pertama. Jarak kursi mengikuti panjang lengan masing-masing. Pemain memilihnya di baris "Sopir" di garasi, dan kamera mendekat ke jendela sopir selama baris itu dipilih. Satu pilihan berlaku untuk semua mobil, truk, dan bus, disimpan di `user://driver.txt`. Di motor barisnya disembunyikan. "Acak semuanya" tidak mengganti sopir. Daftarnya `PEOPLE` di `driver.rs`; orang baru ditambahkan di sana dan di `people.toml`. Sepatu `shoes05` tidak dipakai karena garisnya mirip merek asli.
 - Kemeja lengan panjang belum bisa: dari pandangan sopir lengannya hilang, karena `Hands` hanya berisi kulit.
+
+## D103. Lebar dua jalan tol di Cempaka Putih, dan cacat simpang susun yang dibiarkan
+
+Tes `lane walls` menemukan 12 titik di peta Merak-Jakarta tempat sesuatu berdiri di lajur. Sebagian besar bukan pagar, melainkan tepi aspal jalan sebelah: jalan cabang sudah turun, padahal badannya masih menempel di jalan layang. Tes itu sekarang menulis jenis dan letaknya (`step`, `railing`, `guard rail`, `junction step`).
+
+- Tiap titik dilewati mobil uji di setiap lajur menuju ke sana, dengan `approaches` dan `--drive-test --traffic=0`: 64 dari 65 lintasan sampai. Yang gagal terguling di jalan keluar tol layang di timur Cempaka Putih (-6.1650, 106.8799).
+- Di sana jalan utama dan jalan keluarnya hanya berjarak 9 sampai 10 m di OSM, dan masing-masing dibuat 10 m. `width_m = 9` untuk ketiga way-nya, di `data/merak` dan `data/java`. **Angka itu perkiraan, bukan hasil ukur.** Setelah peta dibangun ulang, 66 dari 66 lintasan sampai, dan cacat `lane walls` turun dari 12 ke 11.
+- Sebelas titik lain dibiarkan. Penyebabnya berbeda di tiap simpang susun, dan mobil bisa lewat.
+- Peta kecil di sekitar titik itu tidak menampakkan kegagalannya, karena susunan lajurnya lain. Perbaikan seperti ini harus diuji di peta penuh.

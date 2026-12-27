@@ -150,7 +150,7 @@ const JAKARTA: [(&str, usize); 6] = [
     ("clearance", 32),
     ("lane bumps", 13),
     ("lane ground", 9),
-    ("lane walls", 12),
+    ("lane walls", 11),
     ("roadside", 1),
     ("village", 18),
 ];
