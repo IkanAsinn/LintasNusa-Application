@@ -90,6 +90,8 @@ const WORDS: &[(&str, &str)] = &[
         "The engine is off, so the wipers do not move.",
     ),
     ("Berkabut", "Misty"),
+    ("Kota di {}", "City in {}"),
+    ("Kabupaten di {}", "Regency in {}"),
     ("otomatis", "automatic"),
     ("nyala", "on"),
     ("mati", "off"),

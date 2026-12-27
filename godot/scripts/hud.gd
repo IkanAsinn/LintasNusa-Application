@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const HELP_SECONDS := 14.0
 const Kit := preload("res://scripts/ui_kit.gd")
+const PlaceName := preload("res://scripts/place_name.gd")
 
 @onready var world: DriveWorld = $"../World"
 @onready var drive: Control = $Drive
@@ -38,6 +39,7 @@ var _prayer := Kit.label("", 18, Kit.CREAM)
 var _tank := Kit.label("", 18, Kit.CREAM)
 var _place := Kit.label("", 15, Kit.SOFT)
 var _machine := Kit.label("", 15, Kit.SOFT)
+var _area := PlaceName.new()
 var _made_up := Kit.label("", 15, Kit.GOLD)
 
 
@@ -69,6 +71,8 @@ func _ready() -> void:
 	gear.add_theme_color_override("font_color", Kit.INK)
 	clock.add_theme_font_override("font", Kit.bold())
 	clock.add_theme_color_override("font_color", Kit.GOLD)
+	add_child(_area)
+	move_child(_area, $Shade.get_index())
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	var beside := VBoxContainer.new()
@@ -130,6 +134,7 @@ func _process(delta: float) -> void:
 	rpm.self_modulate = Kit.TEAL.lerp(Kit.RED, smoothstep(0.55, 0.95, v.rpm / v.max_rpm))
 	if not film:
 		_show_facts(v)
+	_area.show_area(v, not film and not garage and not v.map_big)
 	message.say("" if film else v.message)
 	_show_prompt(v)
 	menu.show_menu(v, delta)

@@ -3,6 +3,7 @@
 
 use godot::prelude::*;
 
+mod areas;
 mod atmosphere;
 mod bike_model;
 mod build_info;

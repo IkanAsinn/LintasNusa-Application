@@ -59,6 +59,7 @@ Data mentahnya tidak masuk Git. Cara mendapatkannya ada di `README.md`. Pernyata
 | Data | Dipakai untuk | Sumber | Lisensi |
 |---|---|---|---|
 | Jalan, bangunan, penggunaan lahan, garis pantai, tempat singgah, pagar pengaman | `data/bakauheni`, `data/merak`, `data/sitinjau`, `data/java`, `data/sumatra` | [OpenStreetMap](https://www.openstreetmap.org/copyright), lewat [OpenStreetMap France](https://download.openstreetmap.fr/extracts/), satu berkas per provinsi | ODbL 1.0, © kontributor OpenStreetMap. Hasil build adalah turunannya dan ikut ODbL |
+| Batas kota dan kabupaten | `crates/game/assets/areas.bin`, dibuat `tools/assets/make_areas.py` | [OpenStreetMap](https://www.openstreetmap.org/copyright), dari berkas yang sama | ODbL 1.0, © kontributor OpenStreetMap |
 | Copernicus DEM GLO-30 | `data/bakauheni`, `data/merak`, `data/sitinjau`, `data/java`, `data/sumatra` | [Copernicus DEM di AWS](https://registry.opendata.aws/copernicus-dem/) | Lisensi Copernicus DEM: bebas dipakai dengan pernyataan sumber. © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan di bawah COPERNICUS oleh Uni Eropa dan ESA |
 
 ## Bahan dari luar

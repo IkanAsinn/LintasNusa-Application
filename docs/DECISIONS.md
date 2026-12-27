@@ -845,3 +845,15 @@ Baris "Nomor plat" di garasi membuka tulisan: di keyboard diketik, di controller
 - Plat bawaan tetap "LN 2026 NUS, CONTOH". Plat buatan pemain memuat bulan dan tahun karangan, 12 · 31.
 - Lalu lintas tetap memakai `plates.webp`.
 - D98 dipakai untuk asap knalpot, yang dikerjakan di cabang lain.
+
+## D101. Nama kota dan kabupaten muncul saat dimasuki
+
+Saat pemain masuk ke kota atau kabupaten lain, namanya turun dari atas layar, diam sebentar, lalu naik lagi. Seluruhnya sekitar 3 detik. Di bawahnya tertulis "Kota di ..." atau "Kabupaten di ..." beserta provinsinya, karena Bogor, Bandung, dan Solok ada dua.
+
+- Batasnya dari relasi administrasi OpenStreetMap tingkat 5: 259 kota dan kabupaten, seluruh Jawa dan Sumatera. `tools/assets/make_areas.py` menuliskannya ke `crates/game/assets/areas.bin` sebagai petak 0,001 derajat, sekitar 110 m, 1,1 MB.
+- Berkas itu ikut program, bukan peta. Peta yang sudah terbit tidak perlu dibangun ulang.
+- Potongan data terputus di laut utara Riau, jadi batasnya ditutup dengan garis lurus di sana. Satu nama yang salah ketik di sumber dan satu kota tanpa keterangan dibetulkan di alat itu.
+- Nama baru muncul setelah 150 m di dalam kawasan, dan tidak diulang dalam 4 menit. Tanpa itu, jalan di sepanjang batas akan menampilkan dua nama bergantian.
+- Tidak muncul selama film feri, menu, garasi, foto, atau peta besar, dan tidak di peta contoh yang tempatnya buatan.
+- Dipertimbangkan: kecamatan. Datanya tidak lengkap, misalnya Lampung paling banyak punya 31, dan di kota namanya akan muncul terlalu sering.
+- D98, D100, dan D102 dipakai cabang lain.
