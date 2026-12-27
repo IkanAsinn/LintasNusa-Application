@@ -22,6 +22,7 @@ mod far_ground;
 mod ferry;
 mod garage;
 mod graphics;
+mod grip;
 mod interlude;
 mod island;
 mod journey;

@@ -61,6 +61,9 @@ eyes = [0.0, 0.04, -0.105]
 shoulders_forward = 18.0
 # Hands on the rim: degrees above the middle of the wheel, left and right.
 hands = [-30.0, 22.0]
+# How far each hand follows the wheel before it takes hold again, degrees
+# clockwise (negative) and counterclockwise. Further on the elbow straightens.
+follow = [[-80.0, 35.0], [-80.0, 35.0]]
 palm = [27.0, 40.0] # degrees the palm sits towards the driver from the outside
 slant = [20.0, 26.0] # degrees the rim crosses the palm
 elbows_out = [34.0, 24.0]

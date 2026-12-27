@@ -900,6 +900,7 @@ def make(name, who, assets, data, out, pictures):
         f"hips = {origin.round(4).tolist()}\n"
         f"slide = {pose['seat_forward']}\n"
         f"seat = {corners}\n"
+        f"follow = {pose['follow']}\n"
     )
     write_glb(out / f"{name}.glb", meshes, bones, heads - origin)
     total = 0

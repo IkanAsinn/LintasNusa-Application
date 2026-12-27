@@ -2,14 +2,17 @@
 //! The model and `NAME.toml` are written by `tools/assets/make_people.py`.
 
 use crate::car_model::load;
-use crate::convert::to_godot;
-use glam::Vec3;
+use crate::convert::{quat_to_godot, to_glam, to_godot};
+use crate::grip::{Arm, Hands};
+use glam::{Quat, Vec3};
 use godot::classes::base_material_3d::{
     AlphaAntiAliasing, CullMode, Feature, Flags, TextureChannel, TextureParam, Transparency,
 };
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
-use godot::classes::{ArrayMesh, Material, MeshInstance3D, PackedScene, StandardMaterial3D};
+use godot::classes::{
+    ArrayMesh, Material, MeshInstance3D, PackedScene, Skeleton3D, StandardMaterial3D,
+};
 use godot::prelude::*;
 use serde::Deserialize;
 
@@ -26,10 +29,42 @@ struct Seat {
     slide: f32,
     /// Low and high corners of the boxes that hold the seat, pair after pair.
     seat: Vec<Vec3>,
+    /// How far the left and the right hand follow the wheel, degrees.
+    follow: [[f32; 2]; 2],
+}
+
+/// How far a hand rises from the rim to take hold elsewhere, metres: towards
+/// the driver and away from the middle of the wheel.
+const LIFT: [f32; 2] = [0.045, 0.02];
+/// How far the fingers open for it, radians at the first joint.
+const OPEN: f32 = 0.75;
+/// Share of the turn of the hand that lifts the elbow.
+const SWING: f32 = 0.22;
+/// Share of that turn in the two halves of the lower arm.
+const TWIST: [f32; 2] = [0.35, 0.80];
+
+/// One arm of the skeleton. All bones have the axes of the vehicle at rest.
+struct Limb {
+    rest: Arm,
+    /// Clavicle side to wrist: both halves of the upper and the lower arm.
+    chain: [i32; 5],
+    places: [Vec3; 5],
+    /// First and second joints of the fingers, and which way they open.
+    fingers: Vec<(i32, f32)>,
+    /// The rim runs this way through the hand.
+    along: Vec3,
 }
 
 pub struct Driver {
     root: Gd<Node3D>,
+    bones: Gd<Skeleton3D>,
+    /// The part of the steering wheel that turns.
+    rim: Gd<Node3D>,
+    /// Middle of the wheel from the hips, and the line it turns around.
+    middle: Vec3,
+    axis: Vec3,
+    limbs: [Limb; 2],
+    hands: Hands,
 }
 
 impl Driver {
@@ -53,7 +88,36 @@ impl Driver {
             dress(node);
         }
         slide_seat(car, &seat);
-        let mut driver = Self { root };
+        let bones = root
+            .find_children_ex("*")
+            .type_("Skeleton3D")
+            .owned(false)
+            .done()
+            .get(0)
+            .and_then(|n| n.try_cast::<Skeleton3D>().ok())
+            .ok_or_else(|| format!("{name} has no bones"))?;
+        let rim = car
+            .find_child_ex("SteeringWheel")
+            .owned(false)
+            .done()
+            .and_then(|n| n.try_cast::<Node3D>().ok())
+            .ok_or("the car has no steering wheel")?;
+        let wheel = rim.get_parent_node_3d().ok_or("the wheel is loose")?;
+        let middle = to_glam(wheel.get_position()) - seat.hips;
+        let axis = to_glam(wheel.get_basis().col_c()).normalize();
+        let limbs = [
+            limb(&bones, "L", middle, axis).ok_or("an arm lacks bones")?,
+            limb(&bones, "R", middle, axis).ok_or("an arm lacks bones")?,
+        ];
+        let mut driver = Self {
+            root,
+            bones,
+            rim,
+            middle,
+            axis,
+            limbs,
+            hands: Hands::new(seat.follow.map(|r| r.map(f32::to_radians))),
+        };
         driver.first_person(false);
         Ok(driver)
     }
@@ -73,6 +137,101 @@ impl Driver {
             }
         }
     }
+}
+
+impl Driver {
+    /// Moves the arms with the steering wheel, wherever that has been turned.
+    pub fn animate(&mut self, dt: f32) {
+        self.hands.follow(self.rim.get_rotation().z, dt);
+        for (limb, hand) in self.limbs.iter().zip(self.hands.hands) {
+            let turn = Quat::from_axis_angle(self.axis, hand.angle);
+            let from_middle = turn * (limb.rest.wrist - self.middle);
+            let out = from_middle.reject_from_normalized(self.axis).normalize();
+            let lift = (self.axis * LIFT[0] + out * LIFT[1]) * hand.lift;
+            let goal = self.middle + from_middle + lift;
+            let bent = limb.rest.reach(goal, turn, hand.angle * SWING);
+            let shared = |share: f32| Quat::IDENTITY.slerp(bent.twist, share) * bent.lower;
+            let turns = [
+                bent.upper,
+                bent.upper,
+                shared(TWIST[0]),
+                shared(TWIST[1]),
+                turn,
+            ];
+            let p = &limb.places;
+            let places = [
+                p[0],
+                p[0] + bent.upper * (p[1] - p[0]),
+                bent.elbow,
+                bent.elbow + bent.lower * (p[3] - p[2]),
+                bent.wrist,
+            ];
+            // Every bone is given from the one above it.
+            let above = self.bones.get_bone_parent(limb.chain[0]);
+            let mut parent = (
+                Quat::IDENTITY,
+                to_glam(self.bones.get_bone_global_rest(above).origin),
+            );
+            for (i, bone) in limb.chain.into_iter().enumerate() {
+                let back = parent.0.inverse();
+                self.bones
+                    .set_bone_pose_rotation(bone, quat_to_godot((back * turns[i]).normalize()));
+                self.bones
+                    .set_bone_pose_position(bone, to_godot(back * (places[i] - parent.1)));
+                parent = (turns[i], places[i]);
+            }
+            for &(bone, way) in &limb.fingers {
+                let open = Quat::from_axis_angle(limb.along, way * OPEN * hand.lift);
+                self.bones.set_bone_pose_rotation(bone, quat_to_godot(open));
+            }
+        }
+    }
+}
+
+fn limb(bones: &Gd<Skeleton3D>, side: &str, middle: Vec3, axis: Vec3) -> Option<Limb> {
+    let find = |name: &str| {
+        let bone = bones.find_bone(&format!("{name}_{side}"));
+        (bone >= 0).then_some(bone)
+    };
+    let place = |bone: i32| to_glam(bones.get_bone_global_rest(bone).origin);
+    let mut chain = [0; 5];
+    let names = [
+        "upperarm01",
+        "upperarm02",
+        "lowerarm01",
+        "lowerarm02",
+        "wrist",
+    ];
+    for (bone, name) in chain.iter_mut().zip(names) {
+        *bone = find(name)?;
+    }
+    let places = chain.map(place);
+    // The rim at the hand, from the knuckle of the middle finger.
+    let knuckle = place(find("finger3-1")?);
+    let out = (knuckle - middle).reject_from_normalized(axis);
+    let rim = middle + out;
+    let along = axis.cross(out).normalize();
+    let mut fingers = Vec::new();
+    for finger in 2..=5 {
+        for (joint, share) in [(1, 1.0), (2, 0.8)] {
+            let bone = find(&format!("finger{finger}-{joint}"))?;
+            let next = place(find(&format!("finger{finger}-{}", joint + 1))?) - place(bone);
+            // Opening swings the finger outwards, away from the middle.
+            let outwards = along.cross(next).dot(rim - middle).signum();
+            fingers.push((bone, outwards * share));
+        }
+    }
+    Some(Limb {
+        rest: Arm {
+            shoulder: places[0],
+            elbow: places[2],
+            wrist: places[4],
+        },
+        chain,
+        places,
+        fingers,
+        along,
+    })
 }
 
 fn meshes(root: &Gd<Node3D>) -> Vec<Gd<MeshInstance3D>> {

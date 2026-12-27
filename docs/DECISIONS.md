@@ -831,8 +831,9 @@ Workflow **Maps** dan **Installer** merilis kalau dijalankan dengan pilihan `rel
 Sopir contoh di showroom (`--driver`) dibuat oleh `tools/assets/make_people.py` dari data CC0 MakeHuman, dengan resep di `tools/assets/people.toml`. Ini **contoh untuk dinilai**, belum fitur untuk pemain. Orangnya fiktif.
 
 - Skrip membaca berkas data saja. Kode MPFB berlisensi GPL, jadi tidak dijalankan dan tidak disalin.
-- Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan bisa mengikuti setir nanti dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
+- Pose duduk langsung menjadi pose diam model, dan sumbu semua tulang sama dengan sumbu mobil. Tangan mengikuti setir dengan putaran biasa, tanpa menghitung sumbu tiap tulang.
 - Letak tangan dihitung dari setir di `fit.toml`: jari menekuk sampai menyentuh lingkar setir. Kiri dan kanan sengaja berbeda, karena yang simetris terlihat kaku.
 - Kursi `akari_7` terlalu jauh dari setir untuk orang setinggi 1,71 m. Dengan `--driver`, kursi sopir digeser 20 cm ke depan di salinan kabin (`crates/game/src/driver.rs`). File mobil tidak berubah.
+- Tangan ikut berputar bersama setir, lalu lepas dan memegang lagi di tempat baru setelah batas `follow` di `people.toml` (80° searah jarum jam, 35° sebaliknya). Lebih jauh dari itu siku menjadi lurus dan lengan terlihat panjang. Satu tangan selalu memegang; pada putaran yang sangat cepat lingkar setir bergeser di dalam genggaman. Hitungannya di `crates/game/src/grip.rs`, tanpa mesin game, dan sudutnya dibaca dari setir mobil.
 - Dari pandangan sopir sendiri hanya tangan dan sedikit lengan yang terlihat, atas permintaan pemilik proyek: lengan yang utuh terlihat terlalu panjang dari dekat. Lengan memudar 4,5 sampai 12,5 cm di belakang pergelangan (`seen` di `people.toml`). Bayangan orangnya tetap utuh.
 - Potongan yang memudar dipisah dari tangan. Transparansi yang ikut menulis kedalaman (`ALPHA_HASH`, `ALPHA_DEPTH_PRE_PASS`) membuat render llvmpipe macet di sini; di GPU belum dicoba.
