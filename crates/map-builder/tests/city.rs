@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::city::{self, BOULEVARD, FLYOVER, LARGE};
+use common::city::{self, BOULEVARD, FLYOVER, LANE, LARGE, STREET};
 use common::*;
 use geo::{ChunkId, WorldPos};
 use glam::DVec2;
@@ -228,10 +228,10 @@ fn nothing_else_stands_in_a_tower() {
 }
 
 #[test]
-fn lamps_line_large_roads_also_on_bridges() {
+fn lamps_line_roads_also_on_bridges() {
     let stations: Vec<_> = stations().collect();
     let corner = city::corner();
-    let (mut bridge, mut boulevard) = (0, 0);
+    let (mut bridge, mut boulevard, mut lane) = (0, 0, 0);
     for (_, o, foot) in objects().filter(|o| o.1.kind == ObjectKind::LampPost) {
         let near = stations
             .iter()
@@ -250,10 +250,25 @@ fn lamps_line_large_roads_also_on_bridges() {
         bridge += usize::from(station.3);
         let local = foot.plane() - corner;
         boulevard += usize::from((local.x - BOULEVARD).abs() < 40.0);
+        if (local.x - LANE).abs() < 12.0 && local.y > STREET + 20.0 {
+            lane += 1;
+            // Lower ones, across from the power line.
+            assert_eq!(o.size_cm[1], 80);
+            assert!(local.x > LANE);
+        }
         assert!(!station.3 || (local.y - FLYOVER).abs() < 25.0);
     }
-    println!("{bridge} lamps on the bridge, {boulevard} on the boulevard");
+    println!("{bridge} lamps on the bridge, {boulevard} on the boulevard, {lane} in a street");
     assert!(bridge > 50 && boulevard > 50);
+    // 660 m of it.
+    assert!(lane >= 15, "{lane}");
+    let wired = objects()
+        .filter(|o| o.1.kind == ObjectKind::PowerPole)
+        .filter(|o| {
+            let local = o.2.plane() - corner;
+            (local.x - LANE).abs() < 12.0 && local.y > STREET + 20.0
+        });
+    assert!(wired.count() >= 8);
 }
 
 #[test]

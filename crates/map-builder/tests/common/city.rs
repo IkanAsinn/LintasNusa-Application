@@ -16,6 +16,8 @@ const LEVEL: f32 = 12.0;
 pub const BOULEVARD: f64 = 1500.0;
 pub const FLYOVER: f64 = 1300.0;
 pub const STREET: f64 = 1900.0;
+/// A smaller street goes north from there.
+pub const LANE: f64 = 900.0;
 /// A tower drawn on the boulevard by mistake, one that is far too thin, an
 /// office without a height, and a mosque.
 pub const ON_THE_ROAD: i64 = 1_000_001;
@@ -75,7 +77,18 @@ pub fn write(folder: &Path) -> PathBuf {
         next: 1,
     };
     // The boulevard, joined with the street at two junctions.
-    let mut street = vec![s.node(DVec2::new(60.0, STREET))];
+    let turn = s.node(DVec2::new(LANE, STREET));
+    let mut street = vec![s.node(DVec2::new(60.0, STREET)), turn];
+    let mut lane = vec![turn];
+    for i in 1..=11 {
+        lane.push(s.node(DVec2::new(LANE, STREET + 60.0 * f64::from(i))));
+    }
+    let tags = [
+        ("highway", "tertiary"),
+        ("surface", "asphalt"),
+        ("name", "Jalan Contoh Kecil"),
+    ];
+    s.way(4, lane, &tags);
     for (id, x, way) in [(1, -13.0, 1.0), (2, 13.0, -1.0)] {
         let cross = s.node(DVec2::new(BOULEVARD + x, STREET));
         let mut nodes = Vec::new();
@@ -175,6 +188,9 @@ pub fn write(folder: &Path) -> PathBuf {
             let line = (p.y - FLYOVER).abs().min((p.y - STREET).abs());
             let large = (p - DVec2::new(BOULEVARD, 130.0) - LARGE).abs();
             if large.x < 70.0 && large.y < 190.0 {
+                continue;
+            }
+            if (p.x - LANE).abs() < 22.0 && p.y > STREET && p.y < STREET + 680.0 {
                 continue;
             }
             if away < 190.0 || line < 34.0 || hash01(row.into(), column.into(), 31) < 0.2 {

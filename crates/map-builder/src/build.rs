@@ -504,8 +504,10 @@ fn build(
     );
     let _ = writeln!(
         report,
-        "Tiang lampu di jalan besar kota: {}, {} di jembatan dan jalan layang, letaknya tebakan",
+        "Tiang lampu di jalan kota: {}, {} di antaranya di jalan yang lebih kecil, {} di jembatan dan \
+         jalan layang. Letaknya tebakan",
         village.lamps.list.len(),
+        village.lamps.on_streets,
         village.lamps.on_bridges
     );
     for l in &source.landmarks {

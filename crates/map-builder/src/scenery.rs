@@ -7,7 +7,7 @@ use crate::Result;
 use crate::build::yaw_units;
 use crate::config::Buildings;
 use crate::in_parallel_near;
-use crate::lamps::{Lamps, has_lamps};
+use crate::lamps::{CITY, Lamps, has_lamps, has_power_line};
 use crate::landmark;
 use crate::mapped::{Footprint, Mapped};
 use crate::network::Network;
@@ -991,7 +991,8 @@ impl Village {
                 continue;
             }
             // Where masts with lamps line the road, the cables are in the ground.
-            if has_lamps(attrs.class, ground, s.pos) {
+            let has_lamps = has_lamps(attrs.class, ground, s.pos);
+            if has_lamps && !has_power_line(attrs.class) {
                 last = None;
                 continue;
             }
@@ -1006,7 +1007,7 @@ impl Village {
             }
             next = s.along + POLE_SPACING;
             let index = self.poles.len();
-            let lit = ground.settled(p) > 0.25;
+            let lit = !has_lamps && (ground.settled(p) > 0.25 || ground.city(p) > CITY);
             self.poles.push((p, up - 0.1, yaw_units(s.forward()), lit));
             let id = ChunkId::containing(self.island, p);
             self.poles_in.entry(id).or_default().push(index);

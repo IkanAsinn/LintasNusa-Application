@@ -179,7 +179,7 @@ Jenis u16, titik dasar 3 x i32, arah u16 (1/65536 putaran, searah jarum jam dari
 | 25 | aula, gudang, atau pasar |
 | 26 sampai 32 | kelapa, kelapa muda, pisang, pohon rindang, pohon lebar, pohon hutan, perdu |
 | 33, 34, 35, 36 | gedung tinggi: kaca, kantor beton, rumah susun, hotel |
-| 37 | tiang lampu jalan besar |
+| 37 | tiang lampu jalan kota |
 | 38, 39 | bangunan besar yang rendah: pertokoan, pabrik atau gudang |
 | 40, 41 | potongan trotoar, potongan jalur tanaman |
 

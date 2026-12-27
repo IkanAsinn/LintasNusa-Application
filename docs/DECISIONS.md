@@ -861,7 +861,7 @@ Kota besar tampak seperti kampung: bangunan paling tinggi dua lantai, kelapa di 
 
 **Cakrawala.** Semua gedung ada di `skyline.lns` dan digambar sampai 16 km dalam petak 2 km dengan MultiMesh. Satu gedung dekat hanya tiga badan sederhana, jendelanya dihitung shader. Balkon dan tiang fasad hanya ada dalam jarak 420 m. Lampu merah ada di gedung setinggi 45 m ke atas.
 
-**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik dan patok pengarah tidak ada di jalan itu. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
+**Lampu jalan.** Tiang 10 m setiap 36 m di jalan kelas primary ke atas, tol dan jalan layang termasuk, kalau di sekitarnya cukup banyak bangunan. OSM hampir tidak punya data tiang lampu, jadi **letaknya tebakan**. Tiang listrik dan patok pengarah tidak ada di jalan itu. Jalan secondary dan tertiary di kota punya tiang 8 m setiap 30 m, di seberang tiang listriknya, atau di kiri kalau satu arah. Kalau di sisi itu tidak ada tempat, tiangnya pindah ke seberang. Diukur di wilayah Semanggi: 411,8 dari 415,3 km jalan kota punya lampu dalam 28 m. Yang benar-benar menerangi jalan 64 lampu terdekat (dulu 48), sisanya hanya bintik terang dan kolam cahaya yang digambar.
 
 **Kota.** Seberapa kota sebuah tempat dihitung dari bagian tanah yang tertutup bangunan, di petak 256 m. Gedung bertingkat dihitung lebih, karena gedung tinggi berdiri berjauhan. Rata-rata petak di sekelilingnya ikut dihitung, supaya simpang susun di tengah kota tetap bagian kota. Aturannya sama untuk semua kota. Di pusat kota:
 
@@ -899,16 +899,16 @@ Diukur 27 Desember 2026 di container 4 inti tanpa GPU, peta `merak` (Merak sampa
 | Gedung tinggi dari data | 0 | 2.405: 313 dari `height`, 2.092 dari jumlah lantai |
 | Gedung dengan tinggi perkiraan | 0 | 318 |
 | Gedung ditolak karena tanah miring | | 0. Sebelum tanahnya diperkirakan 33, dan 690 dengan batas miring yang pertama |
-| Tiang lampu jalan besar | 0 | 33.513, 7.808 di antaranya di jembatan dan jalan layang |
+| Tiang lampu | 0 | 86.902, 52.653 di antaranya di jalan secondary dan tertiary, 8.945 di jembatan dan jalan layang |
 | Tanah yang diperkirakan | 0 | 898 km² |
 | Bangunan besar yang rendah | 0 | 21.336, 17.726 di antaranya dengan jumlah lantai tebakan |
 | Trotoar | 0 | 2.855 km |
 | Jalur tanaman | 0 | 1.609 km, 123.335 pohon, 16.247 tembok pagar |
 | Ruas jalan di tanah yang tanjakan terbesarnya di atas 4% | 50% panjangnya | 27% |
 | Sudirman, 3 km, tanjakan per 30 m | median 2,2%, persentil 95 8,3% | median 0,8%, persentil 95 4,7% |
-| Besar peta | 497,1 MB | 448,0 MB. `skyline.lns` 464 KB |
+| Besar peta | 497,1 MB | 448,4 MB. `skyline.lns` 464 KB |
 | Cacat di `real_region` | 82 | 85: dinding di lajur 8 menjadi 12, tanah di lajur 6 menjadi 9, pagar atau benda di jalan 17 menjadi 18, tonjolan 17 menjadi 13, jarak ke tanah 33 menjadi 32 |
 
 Angka tanjakan "sebelum" diambil dari cabang ini sebelum tanahnya diperkirakan. Tambahan cacatnya ada di simpang susun yang memang belum rapi, yaitu cabang yang meninggalkan jalan layang saat masih menempel di sampingnya. Peta `bakauheni` (Bandar Lampung) turun dari 11 menjadi 9 cacat, dan `sitinjau` tetap tanpa cacat.
 
-Build memakan 690 detik dan RAM puncak 4,0 GB, sambil tes lain berjalan. Bangunan OSM yang masih dilewati karena terlalu besar turun dari 57.538 menjadi 36.202. Di sekitar Semanggi hampir semuanya petak selebar 2 sampai 5 m, sisanya saling menumpuk atau jenis yang memang dilewati. Karena bangunan besar sekarang berdiri, 15.376 bangunan kecil yang bertumpuk dengannya tidak lagi dibuat. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java` dan `sumatra` belum dibangun ulang dengan aturan ini, jadi jumlah cacat yang tercatat untuk keduanya bisa berubah.
+Build memakan 677 detik dan RAM puncak 4,1 GB, sambil tes lain berjalan. Bangunan OSM yang masih dilewati karena terlalu besar turun dari 57.538 menjadi 36.202. Di sekitar Semanggi hampir semuanya petak selebar 2 sampai 5 m, sisanya saling menumpuk atau jenis yang memang dilewati. Karena bangunan besar sekarang berdiri, 15.376 bangunan kecil yang bertumpuk dengannya tidak lagi dibuat. Lama build sebelumnya tidak terukur dengan adil, karena berjalan bersamaan dengan pekerjaan lain. **Fps di RTX 2060 belum diukur.** Peta `java` dan `sumatra` belum dibangun ulang dengan aturan ini, jadi jumlah cacat yang tercatat untuk keduanya bisa berubah.
