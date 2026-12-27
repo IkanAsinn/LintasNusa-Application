@@ -40,6 +40,7 @@ mod seats;
 mod shape;
 mod showroom;
 mod signals;
+mod smoke;
 mod sound;
 mod start;
 mod stops;

@@ -1,0 +1,74 @@
+# Smoke of diesel engines. Which engine burns diesel is in `data/vehicles`.
+# Everything here is an estimate for the eye, not a measured emission.
+
+[burn]
+# Blackness from 0 to 1: at idle, and what a full pedal adds once the turbo has
+# caught up. Until then fuel comes without air, which adds the most.
+idle = 0.03
+steady = 0.42
+lag = 0.75
+# Seconds the turbo takes to follow the pedal, up and down.
+spool_s = [1.3, 0.45]
+# What is left of the boost after a change of gears.
+shift_keeps = 0.45
+
+[plume]
+lifetime_s = 3.2
+# Width of a puff in metres when it is born and when it is gone.
+size_m = [0.18, 2.3]
+opacity = 0.66
+color = [0.055, 0.051, 0.048]
+# Speed of the gas out of the pipe at idle and at full load.
+jet_m_s = [1.0, 3.6]
+# How fast the air stops it, per second.
+drag = 3.2
+rise_m_s = 1.1
+# A light breeze: east, up, south.
+breeze_m_s = [0.35, 0.0, 0.15]
+player_puffs = 130
+
+[traffic]
+# How many of the others smoke at the same time, and up to where.
+vehicles = 6
+distance_m = 90.0
+puffs = 64
+
+# `soot` is the blackness compared with an old truck. `tips` are the ends of the
+# pipes of the model, one or two, in metres from the centre of mass: right, up,
+# back. `to` is where they point. Pipes from the garage replace both.
+
+[vehicles.goriki_16]
+soot = 1.0
+tips = [[-0.66, -0.61, 0.50]]
+to = [-0.92, -0.15, 0.35]
+
+[vehicles.goriki_6]
+soot = 0.85
+tips = [[-0.61, -0.52, 0.92]]
+to = [-0.92, -0.15, 0.35]
+
+[vehicles.daitetsu_26]
+soot = 1.0
+tips = [[-0.66, -0.62, -0.40]]
+to = [-0.92, -0.15, 0.35]
+
+[vehicles.tenryu_liner]
+soot = 0.85
+tips = [[-0.90, -0.81, 4.48]]
+to = [0.0, -0.05, 1.0]
+
+[vehicles.hakobi]
+soot = 0.75
+tips = [[0.58, -0.53, 2.37]]
+to = [0.0, -0.1, 1.0]
+
+[vehicles.emperion]
+soot = 0.58
+tips = [[0.66, -0.27, 2.66], [-0.66, -0.27, 2.66]]
+to = [0.0, -0.1, 1.0]
+
+# This model shows no pipe; it would end under the bumper on the right.
+[vehicles.raizan]
+soot = 0.68
+tips = [[0.55, -0.38, 2.20]]
+to = [0.0, -0.1, 1.0]

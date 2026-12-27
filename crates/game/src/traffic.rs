@@ -4,6 +4,7 @@
 use crate::car_model::head_beam;
 use crate::convert::{quat_to_glam, quat_to_godot, to_glam, to_godot};
 use crate::custom::{COLORS, Look, SLOTS, Slot};
+use crate::smoke::{Source, load_of};
 use crate::streamer::{GROUND_LAYER, OBSTACLE_LAYER, Streamer};
 use crate::synth::{PASSING, Passing};
 use crate::traffic_model::{Design, Shared, Shell, Signals};
@@ -862,6 +863,54 @@ impl Others {
             };
         }
         out
+    }
+
+    /// Diesel engines within `reach` of the camera, as drawn at `t`.
+    pub fn diesels(&self, t: f32, origin: DVec2, eye: Vec3, reach: f32) -> Vec<Source> {
+        let mut found = Vec::new();
+        for (id, o) in &self.others {
+            let design = &self.designs[o.kind];
+            let (a, b) = (&o.before, &o.now);
+            let position = local(a.position.lerp(b.position, f64::from(t)), origin);
+            let away = position.distance(eye);
+            let kind = &self.core.config.kinds[o.kind];
+            let Some(vehicle) = vehicles::known(&kind.id) else {
+                continue;
+            };
+            if away > reach || !design.params.motor().diesel {
+                continue;
+            }
+            let turn = a.orientation.slerp(b.orientation, t);
+            let forward = turn * Vec3::NEG_Z;
+            let engine = design.params.engine();
+            let speed = o.speed as f32;
+            let (gear, _) = turning(speed, false, engine.idle_rpm, engine.max_rpm);
+            let load = match &o.adrift {
+                Some(_) => 0.0,
+                None => load_of(
+                    speed,
+                    o.acceleration as f32,
+                    forward.y,
+                    (kind.power_kw * 1000.0 / kind.mass_kg) as f32,
+                    self.core.config.manners(kind.class).acceleration as f32,
+                ),
+            };
+            let body = design.params.body();
+            found.push(Source {
+                id: id + 1,
+                vehicle,
+                // Nobody else has pipes from the garage.
+                pipes: 0,
+                position,
+                turn,
+                velocity: forward * speed,
+                plan: [design.size[0], design.size[2], body.box_center_m[2]],
+                load,
+                gear,
+                away,
+            });
+        }
+        found
     }
 
     /// For tests.
