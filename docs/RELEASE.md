@@ -17,19 +17,17 @@ Pemain mengunduh `LintasNusa-Setup-<versi>.exe` dari GitHub Releases dan menjala
 
 ## Membuat rilis
 
-Peta dulu, sekali saja, dan lagi kalau peta berubah. Nama tag harus sama dengan isi `tools/release/MAPS`:
+Kedua workflow dijalankan dengan tangan dari `main`, dengan pilihan `release`: di halaman Actions lewat "Run workflow", atau dengan perintah di bawah. Tag dibuat oleh workflow, jadi tidak perlu dibuat sendiri (D96). Tidak ada secret yang perlu diisi.
+
+Peta dulu, sekali saja, dan lagi kalau peta berubah. Nama rilisnya diambil dari `tools/release/MAPS`:
 
 ```bash
-git tag maps-1
+gh api -X POST repos/IkanAsinn/LintasNusa-Application/actions/workflows/maps.yml/dispatches -f ref=main -F 'inputs[release]=true'
 ```
 
-```bash
-git push origin maps-1
-```
+Workflow **Maps** mengunduh OSM dan Copernicus terbaru, membangun kelima peta di mesin GitHub, mengemasnya, lalu menaruhnya di rilis itu. Baca langkah "Look for faults" di tiap peta: data OSM berubah tiap hari, jadi kesalahan baru bisa muncul. Kesalahan tidak menghentikan rilis.
 
-Workflow **Maps** mengunduh OSM dan Copernicus terbaru, membangun kelima peta di mesin GitHub, mengemasnya, lalu menaruhnya di rilis `maps-1`. Baca langkah "Look for faults" di tiap peta: data OSM berubah tiap hari, jadi kesalahan baru bisa muncul. Kesalahan tidak menghentikan rilis.
-
-Peta ini bukan peta yang sudah diuji di mesin pengembang, karena datanya lebih baru. Jadi sebelum membuat tag game, unduh peta rilis dan jalankan rute panjang autopilot di peta itu:
+Peta ini bukan peta yang sudah diuji di mesin pengembang, karena datanya lebih baru. Jadi sebelum merilis game, unduh peta rilis dan jalankan rute panjang autopilot di peta itu:
 
 ```bash
 gh release download maps-1 --dir data/build/maps-1
@@ -39,19 +37,15 @@ gh release download maps-1 --dir data/build/maps-1
 python3 tools/release/maps.py unlist data/build/maps-1/java.json data/build/release
 ```
 
-Kalau ada yang gagal, perbaiki datanya, naikkan nomor di `tools/release/MAPS`, dan buat tag peta yang baru.
+Kalau ada yang gagal, perbaiki datanya, naikkan nomor di `tools/release/MAPS`, dan jalankan rilis peta lagi.
 
-Setelah semua peta selesai, game:
-
-```bash
-git tag v0.1.0
-```
+Setelah semua peta selesai, game. Versinya diambil dari `Cargo.toml`:
 
 ```bash
-git push origin v0.1.0
+gh api -X POST repos/IkanAsinn/LintasNusa-Application/actions/workflows/installer.yml/dispatches -f ref=main -F 'inputs[release]=true'
 ```
 
-Workflow **Installer** membangun game untuk Windows, membuat installer, memasangnya di Windows, menjalankan autopilot dengan game yang terpasang, melepasnya, lalu membuat rilis sebagai **draf**. Coba dulu installernya di komputer sungguhan, baru terbitkan draf itu di halaman Releases.
+Workflow **Installer** membangun game untuk Windows, membuat installer, memasangnya di Windows, menjalankan autopilot dengan game yang terpasang, melepasnya, lalu membuat rilis sebagai **draf**. Coba dulu installernya di komputer sungguhan, baru terbitkan draf itu di halaman Releases. Tag-nya, misalnya `v0.1.0`, baru dibuat saat draf diterbitkan. Workflow berhenti kalau rilis dengan versi itu sudah ada.
 
 Kalau format peta (`FORMAT_VERSION`) berubah, naikkan juga nomor di `tools/release/MAPS` dan buat peta baru. Game menolak peta dengan versi lain.
 
