@@ -283,7 +283,6 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
 - Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Tes peta jadi menemukan 3 tempat di peta Bakauheni, 80 di Merak-Jakarta, 56 di Jawa, dan 40 di Sumatera. Mobil uji sudah melewati semua tempat itu di setiap lajur dan tidak ada yang tersangkut (D106), tetapi undakannya terasa, dan ada badan jalan lain yang tampak menonjol. Tombol reset mengembalikan mobil ke jalan.
 - Tempat yang masih membuat mobil autopilot oleng 15 sampai 22° tanpa keluar lajur: Pondok Indah (-6.264, 106.784), Tangerang (-6.124, 106.655), dekat Bintaro (-6.282, 106.727), Kebon Jeruk (-6.185, 106.783), Kota Tua (-6.138, 106.814), dan Jalan Pasar Minggu Raya (-6.286, 106.844).
-- Jalan Raya Bogor dekat Cisalak (-6.381, 106.867): di peta lama mobil autopilot macet di satu lajur. Belum diuji lagi di peta Jawa yang baru.
 - Putaran balik di Jalan Soekarno-Hatta, Jambi (-1.632, 103.641) sangat sempit. Mobil autopilot melewatinya, tetapi melebar 2,4 m dari tengah lajur pada 21 km/jam.
 - Di tikungan jepit dekat Pagar Alam (-3.993, 103.412) mobil autopilot melebar 1,6 m dari tengah lajur.
 - Di pedalaman Aceh (4.257, 97.175) mobil autopilot oleng 17° dan melebar 1,9 m, tetapi jalan terus.
