@@ -13,7 +13,7 @@ Status: Milestone 0 dan 1 selesai. Yang asli dan sudah bisa dikendarai: Bakauhen
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Jadi dan lolos tes otomatis: Bakauheni sampai Bandar Lampung dan Merak sampai Jakarta dengan jalan sampai kelas tertier, dan semua jalan tol serta jalan nasional di Jawa dan Sumatera (D69). Di persimpangan rapat dalam kota masih ada tempat yang salah, lihat batasan. Belum dicek manusia |
-| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Peta rilis `maps-3` sudah terbit dan lolos uji (D106). Game `v0.1.1` dibuat sebagai draf dengan peta itu, dan belum dicoba manusia |
+| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Peta rilis `maps-3` sudah terbit dan lolos uji (D106). Game `v0.1.1` dengan peta itu masih draf, dan belum dicoba manusia |
 
 ## Milestone 7: rilis
 
@@ -56,9 +56,11 @@ Tiga lintasan yang tidak lolos di Sumatera sampai ke ujung, tetapi melewati bata
 
 Draf `v0.1.0` dibuat 27 Desember 2026 dari commit 75bbef3. Installernya 1,12 GB dengan tiga peta di dalamnya. Di Windows milik GitHub, pilihan **Ringkas** dipasang, game menempuh 1,7 km di Sitinjau Lauik, lalu dipasang ulang dan dilepas dengan bersih. Pilihan **Lengkap** belum dicoba dengan peta Jawa dan Sumatera yang asli: alamat semua filenya diperiksa, dan pengunduhannya diuji dengan peta kecil.
 
+Draf `v0.1.1` dibuat 28 Desember 2026 dari commit c6c03eb, 1,08 GB, dengan peta `maps-3`. Uji yang sama di Windows milik GitHub lolos. Installer dari draf itu juga dipasang di Wine 9 di mesin cloud dengan pilihan **Lengkap**: 8,49 GB peta Jawa dan Sumatera terunduh dari rilis dan lolos pemeriksaan SHA-256, lama seluruhnya 161 detik di jaringan mesin itu. Dari peta yang terpasang, autopilot (game versi Linux) menempuh 20,3 km di Jawa dan 6 km di Sumatera. Pemasangan ulang tidak mengunduh apa pun lagi, dan pelepasan menghapus foldernya sampai bersih.
+
 **Yang masih perlu:**
 
-- Rilis pertama: draf `v0.1.1` dengan peta `maps-3` dibuat menggantikan draf `v0.1.0`, lalu diterbitkan pemilik proyek setelah mencobanya. Isinya yang baru: gedung tinggi di kota besar, dua belas tengara, sungai dan danau, sopir, nomor pelat sendiri, dan nama daerah.
+- Rilis pertama: draf `v0.1.1` menggantikan draf `v0.1.0`, dan diterbitkan pemilik proyek setelah mencobanya. Isinya yang baru: gedung tinggi di kota besar, dua belas tengara, sungai dan danau, sopir, nomor pelat sendiri, dan nama daerah.
 - Coba installer di Windows sungguhan dengan GPU: jendela installer, ukuran unduhan, gambar, dan suara. Mesin GitHub tidak punya GPU, jadi di sana game hanya dijalankan tanpa layar.
 - Sebelum rilis umum: tinjau nama mobil asli di teks "real life".
 - Tanda tangan digital installer, kalau peringatan Windows SmartScreen mau dihilangkan. Sertifikatnya berbayar.
