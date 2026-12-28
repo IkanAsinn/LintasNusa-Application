@@ -402,3 +402,13 @@ note = "Lebar disempitkan supaya mobil tidak oleng 26 derajat"
 [ways."297913030"]
 max_shift_m = 0.0
 note = "Supaya sebaris dengan jembatannya"
+
+# Di Matraman jalan penghubung ini menyeberang di samping mulut terowongan. Dengan
+# lebar biasa, dinding terowongan berdiri di lajurnya. Lebarnya perkiraan.
+[ways."572404789"]
+width_m = 4.0
+note = "Jalan Matraman Raya, jalan masuk terowongan"
+
+[ways."815244305"]
+width_m = 5.0
+note = "Jalan penghubung Salemba ke Matraman"
