@@ -62,3 +62,12 @@ note = "Bagian tengah setinggi aslinya"
 [ways."43106894"]
 deck = { at = { lat = -2.991694, lon = 104.763501 }, up_m = 12.0, level_m = 110.0 }
 note = "Bagian tengah setinggi aslinya"
+
+# Di tikungan jepit ini garis OSM kedua kakinya hanya 7 m berjauhan, dengan beda
+# tinggi 4 m, jadi tanah kaki atas menutup lajur di bawahnya. Geseran 7 m ini
+# perkiraan.
+[ways."329730425"]
+moved = [
+    { from = { lat = 1.763428, lon = 98.794108 }, to = { lat = 1.763463, lon = 98.794160 }, over_m = 30.0 },
+]
+note = "Jalan Sibolga-Tarutung, tikungan jepit setelah terowongan"
