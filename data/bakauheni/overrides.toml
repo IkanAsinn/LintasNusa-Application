@@ -40,3 +40,37 @@ points = [
     { lat = -5.8728887, lon = 105.7511960 },
 ]
 note = "Dari jalan masuk pelabuhan ke pelataran Dermaga 6"
+
+# Di Bandar Lampung beberapa jalan samping terlalu dekat ke jalan layang atau jalan
+# bawah tanah di sebelahnya, jadi tepi yang satu masuk ke lajur yang lain. Lebar di
+# bawah ini perkiraan yang muat di antaranya, bukan hasil ukur.
+[ways."654028041"]
+lanes = 1
+width_m = 4.5
+note = "Jalan Sultan Agung di samping jalan layang"
+
+[ways."654028042"]
+lanes = 1
+width_m = 4.5
+note = "Jalan Sultan Agung di samping jalan layang"
+
+[ways."923593834"]
+lanes = 1
+width_m = 4.5
+note = "Jalan Sultan Agung di samping jalan layang"
+
+[ways."923593987"]
+lanes = 1
+width_m = 4.5
+note = "Jalan Sultan Agung di samping jalan layang"
+
+[ways."816835071"]
+lanes = 1
+width_m = 4.0
+note = "Jalan Zainal Abidin Pagar Alam di samping jalan bawah tanah"
+
+# Potongan 60 m yang memotong sudut simpang. Tanahnya miring, jadi tepinya beda tinggi
+# 0,8 m dengan jalan yang sudah ada di kedua sisinya.
+[ways."653997103"]
+leave_out = true
+note = "Jalan Sultan Badaruddin, jalan pintas di simpang Jalan Sisingamangaraja"
