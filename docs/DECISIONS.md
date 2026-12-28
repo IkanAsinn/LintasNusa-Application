@@ -997,3 +997,16 @@ Di bawah Ampera ternyata hanya ada pasir: pembangun map mengenal laut, tetapi me
 - Versi format tetap 8: tata letak chunk tidak berubah. Game lama menolak chunk dengan kelas 8, tetapi ia sudah tidak bisa membaca `region.toml` dengan tengara baru.
 
 **Pantai hanya di dekat laut.** Tanah di bawah sekitar 2,5 m tadinya selalu pasir. Di pesisir utara Jawa itu berarti padang pasir berkilo-kilometer di tengah kota, tanpa rumah. Sekarang pasir hanya ada kalau laut berjarak paling jauh 90 m (`is_near_sea`), dan shader mengikuti kelas lahan itu, bukan ketinggian saja.
+
+## D106. Mobil uji melewati setiap tempat bercacat di peta rilis, dan perbaikan di Bandar Lampung, Matraman, dan Sibolga
+
+Peta rilis `maps-2` lulus semua rute panjang, tetapi rute itu hanya memilih satu cabang di tiap simpang. Jadi setiap tempat yang dicatat tes peta jadi juga dilewati, di semua lajur yang menuju ke sana, dengan `approaches` dan `--drive-test --traffic=0`.
+
+- **Uji yang lama kurang lengkap.** Yang dilewati sebelumnya hanya cacat berjenis pagar melintang. Sekarang semua jenis: undakan, tanah di atas aspal, badan jalan lain di lajur, rumah atau tiang yang terlalu dekat, dan ruang bebas di bawah jembatan.
+- **Bandar Lampung:** 11 dari 43 lintasan di peta Bakauheni gagal, sebagian mobilnya terguling. Jalan samping di Jalan Layang Sultan Agung dan di lintas bawah Jalan Zainal Abidin Pagar Alam (Rajabasa) menabrak badan jalan utamanya. Lima way dijadikan satu lajur selebar 4 sampai 4,5 m, dan potongan 60 m di simpangan Jalan Sisingamangaraja (way 653997103) dibuang. Setelahnya 41 dari 41 lintasan sampai, dan cacatnya turun dari 9 menjadi 3.
+- **Matraman, Jakarta:** dinding terowongan berdiri di satu lajur jalan samping. Dua way dipersempit ke 4 dan 5 m, di `data/merak` dan `data/java`. Setelahnya 348 dari 348 lintasan di peta Merak sampai.
+- **Jalan Sibolga-Tarutung:** di satu tikungan jepit (1.7635, 98.7940) garis OSM kedua kakinya hanya 7 m berjauhan dengan beda tinggi sekitar 4 m. Tanah kaki atas menutup lajur di bawahnya sampai 2,3 m, dan mobil terpental 2,3 m ke samping. Menyempitkan jalan dan bahunya tidak menolong. `moved` di `[[ways]]` `overrides.toml` sekarang bisa menggeser titik sebuah way, dan titik di dekatnya di sepanjang way itu ikut bergeser makin sedikit. Kaki atasnya digeser 7 m (**perkiraan**). Di peta kecil sekitarnya 7 dari 7 lintasan sampai, dan tidak ada lagi tanah di atas lajur.
+- **Sumatera:** 129 dari 134 lintasan lolos di `maps-2`. Dua yang gagal ada di tikungan tadi. Tiga lainnya sampai tujuan tetapi melewati batas penyimpangan 1,5 m: putaran balik yang sangat sempit di Jambi dan tikungan jepit dekat Pagar Alam. Keduanya dibiarkan dan dicatat di `ROADMAP.md`.
+- **Lebar dan jumlah lajur di Lampung dan Matraman juga perkiraan**, dipilih supaya jalan yang bersebelahan tidak saling menimpa.
+- 910 lintasan lain melewati tempat yang bercacat di peta Merak sebelum perbaikan-perbaikan terdahulu, termasuk tempat di Jakarta yang tadinya tercatat membuat mobil macet. Semuanya sampai, begitu juga simpangan dekat Ciawi dan tikungan jepit dekat Pagar Alam di peta `maps-2`, jadi tempat-tempat itu dihapus dari `ROADMAP.md`. Yang belum diuji lagi: Jalan Raya Bogor dekat Cisalak, yang hanya ada di peta Jawa.
+- Mobil yang hanya oleng, paling besar 22°, dibiarkan: menyempitkan jalannya hampir tidak menolong.
