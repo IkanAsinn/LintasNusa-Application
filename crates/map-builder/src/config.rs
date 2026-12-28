@@ -247,8 +247,22 @@ pub struct WayOverride {
     pub profile_smoothing_m: Option<f64>,
     /// For a bridge that rises above the straight line between its banks.
     pub deck: Option<Deck>,
+    /// Where the line in OSM lies too close to another leg of the same road.
+    #[serde(default)]
+    pub moved: Vec<Moved>,
     #[serde(default)]
     pub note: String,
+}
+
+/// The node nearest to `from` goes to `to`, and those up to `over_m` along the
+/// way before and after it follow, less and less. Must not reach nodes shared
+/// with another way.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Moved {
+    pub from: LatLon,
+    pub to: LatLon,
+    pub over_m: f64,
 }
 
 /// The high middle of a long bridge.

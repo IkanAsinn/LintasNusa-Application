@@ -432,6 +432,30 @@ impl Edge {
 
 type EdgeEnd = (usize, usize);
 
+/// Moves the node nearest to `from` by `shift`, and its neighbours less the
+/// further they are along the way, up to `over` metres.
+fn shift_nodes(
+    nodes: &[i64],
+    places: &mut BTreeMap<i64, DVec2>,
+    from: DVec2,
+    shift: DVec2,
+    over: f64,
+) {
+    let line: Vec<DVec2> = nodes.iter().map(|n| places[n]).collect();
+    let far = |i: &usize| line[*i].distance_squared(from);
+    let Some(middle) = (0..line.len()).min_by(|a, b| far(a).total_cmp(&far(b))) else {
+        return;
+    };
+    for (i, n) in nodes.iter().enumerate() {
+        let between = &line[i.min(middle)..=i.max(middle)];
+        let along: f64 = between.windows(2).map(|p| p[0].distance(p[1])).sum();
+        if along < over {
+            let part = 0.5 + 0.5 * (std::f64::consts::PI * along / over).cos();
+            places.insert(*n, line[i] + shift * part);
+        }
+    }
+}
+
 pub fn build_network(
     osm: &OsmData,
     projection: &Mercator,
@@ -491,6 +515,10 @@ pub fn build_network(
                 return Err(format!("way {} uses missing node {n}", way.id));
             };
             places.insert(*n, projection.forward(at));
+        }
+        for m in fix.iter().flat_map(|f| &f.moved) {
+            let [from, to] = [m.from, m.to].map(|p| projection.forward(p));
+            shift_nodes(&nodes, &mut places, from, to - from, m.over_m);
         }
         // Two nodes in the same place have no direction between them.
         nodes.dedup_by(|b, a| places[a].distance(places[b]) < 0.05);
@@ -1246,6 +1274,33 @@ mod tests {
         let link = "[ways.\"3\"]\nclass = \"trunk_link\"";
         assert_eq!(roads(link), [vec![1, 2, 3], vec![2, 4]]);
         assert_eq!(roads("[ways.\"3\"]\nleave_out = true"), [vec![1, 2, 3]]);
+    }
+
+    /// The legs of a hairpin: only the one that is named moves, although the
+    /// other is just as near.
+    #[test]
+    fn moved_nodes_take_their_neighbours_along_the_way_with_them() {
+        let nodes = [1, 2, 3, 4, 5, 6];
+        let line = [
+            (0., 0.),
+            (10., 0.),
+            (20., 0.),
+            (20., 6.),
+            (10., 6.),
+            (0., 6.),
+        ];
+        let before: BTreeMap<i64, DVec2> = nodes.into_iter().zip(line.map(DVec2::from)).collect();
+        let mut places = before.clone();
+        let up = DVec2::new(0.0, 4.0);
+        shift_nodes(&nodes, &mut places, DVec2::new(10.0, 5.5), up, 15.0);
+        assert_eq!(places[&5], before[&5] + up);
+        for n in [4, 6] {
+            let by = places[&n] - before[&n];
+            assert!(by.x == 0.0 && (0.9..1.1).contains(&by.y), "{by}");
+        }
+        for n in [1, 2, 3] {
+            assert_eq!(places[&n], before[&n]);
+        }
     }
 
     #[test]
