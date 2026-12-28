@@ -13,7 +13,7 @@ Status: Milestone 0 dan 1 selesai. Yang asli dan sudah bisa dikendarai: Bakauhen
 | 4. Lalu lintas | Mobil, truk, bus, motor, menyalip, lampu merah | Jalan di area contoh dan lolos tes otomatis. Rasa berkendara di antara mereka, suara, dan fps belum dicek manusia |
 | 5. Feri dan dua pulau | Merak dan Bakauheni, tiga pilihan penyeberangan | Jalan di antara Merak dan Bakauheni asli dan di antara dua pulau contoh. Lolos tes otomatis: antre, parkir di dek, tiga pilihan, fast travel. Belum dicek manusia |
 | 6. Perluasan | Lintas Sumatera, Trans Jawa, Pantura, jalur selatan, kota besar | Jadi dan lolos tes otomatis: Bakauheni sampai Bandar Lampung dan Merak sampai Jakarta dengan jalan sampai kelas tertier, dan semua jalan tol serta jalan nasional di Jawa dan Sumatera (D69). Di persimpangan rapat dalam kota masih ada tempat yang salah, lihat batasan. Belum dicek manusia |
-| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Peta rilis `maps-1` dan `maps-2` sudah terbit dan diuji, `maps-3` menyusul dengan perbaikannya (D106). Game `v0.1.0` masih draf, dan belum dicoba manusia |
+| 7. Rilis | Workflow yang membangun game dan menghasilkan installer. Pemain tinggal mengunduh, memasang, dan bermain | Installer dan workflow jadi dan lolos uji otomatis di Windows. Peta rilis `maps-3` sudah terbit dan lolos uji (D106). Game `v0.1.1` dibuat sebagai draf dengan peta itu, dan belum dicoba manusia |
 
 ## Milestone 7: rilis
 
@@ -41,6 +41,18 @@ Rilis peta `maps-1` dibuat 27 Desember 2026: lima peta, 9,65 GB, dibangun GitHub
 | Sumatera | 4 dari 4 | 20 dari 20, 1.204 km | 1,71 m |
 
 Caranya: headless `--fixed-fps 60` di mesin cloud 4 inti. Batasnya 1,5 m, atau 2,5 m di bawah 20 km/jam. Dua titik mulai di Jawa dan dua di Sumatera ternyata menempuh jalur yang sama. Feri antara Merak dan Bakauheni di peta rilis lulus 4 dari 4, bagian `real` dan `travel` dari kedua pelabuhan.
+
+Rilis peta `maps-3` dibuat 28 Desember 2026 dari commit e50ba0c: 49 file, 9,26 GB. Diuji dengan cara yang sama, ditambah mobil uji di semua lajur yang menuju tiap tempat bercacat (D106).
+
+| Peta | Tes peta di GitHub | Rute autopilot | Melenceng paling jauh | Lintasan di tempat bercacat |
+|---|---|---|---|---|
+| Sitinjau Lauik | 4 dari 4 | 2 dari 2, 34 km | 1,13 m | tidak ada cacat |
+| Bakauheni | 4 dari 4 | 9 dari 9, 283 km | 1,87 m | 14 dari 14 |
+| Merak-Jakarta | 4 dari 4 | 17 dari 17, 392 km | 1,69 m | 343 dari 343 |
+| Jawa | 4 dari 4 | 24 dari 24, 1.275 km | 1,76 m | 217 dari 217 |
+| Sumatera | 4 dari 4 | 24 dari 24, 1.112 km | 1,72 m | 129 dari 132 |
+
+Tiga lintasan yang tidak lolos di Sumatera sampai ke ujung, tetapi melewati batas penyimpangan: dua di putaran balik Jambi dan satu dekat Pagar Alam (lihat batasan).
 
 Draf `v0.1.0` dibuat 27 Desember 2026 dari commit 75bbef3. Installernya 1,12 GB dengan tiga peta di dalamnya. Di Windows milik GitHub, pilihan **Ringkas** dipasang, game menempuh 1,7 km di Sitinjau Lauik, lalu dipasang ulang dan dilepas dengan bersih. Pilihan **Lengkap** belum dicoba dengan peta Jawa dan Sumatera yang asli: alamat semua filenya diperiksa, dan pengunduhannya diuji dengan peta kecil.
 
@@ -281,7 +293,7 @@ Diukur 24 Desember 2026 di mesin yang sama, **tanpa GPU**.
 - Di simpangan yang rapat, letak jalan bisa bergeser sampai 3,6 m dari garis OSM supaya tidak saling menimpa (D72).
 - Bakauheni-Panjang: jalan lokal dan gang tidak dibuat, jadi sebagian rumah berdiri tanpa jalan.
 - Di batas area jalan berhenti begitu saja tanpa rambu. Mobil diputar balik di sana.
-- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Tes peta jadi menemukan 3 tempat di peta Bakauheni, 80 di Merak-Jakarta, 56 di Jawa, dan 40 di Sumatera. Mobil uji sudah melewati semua tempat itu di setiap lajur dan tidak ada yang tersangkut (D106), tetapi undakannya terasa, dan ada badan jalan lain yang tampak menonjol. Tombol reset mengembalikan mobil ke jalan.
+- Persimpangan yang sangat rapat di dalam kota belum rapi: ada undakan, pagar yang melintang, atau tanah di atas aspal. Tes peta jadi menemukan 3 tempat di peta Bakauheni, 80 di Merak-Jakarta, 56 di Jawa, dan 38 di Sumatera. Mobil uji sudah melewati semua tempat itu di setiap lajur dan tidak ada yang tersangkut (D106), tetapi undakannya terasa, dan ada badan jalan lain yang tampak menonjol. Tombol reset mengembalikan mobil ke jalan.
 - Tempat yang masih membuat mobil autopilot oleng 15 sampai 22° tanpa keluar lajur: Pondok Indah (-6.264, 106.784), Tangerang (-6.124, 106.655), dekat Bintaro (-6.282, 106.727), Kebon Jeruk (-6.185, 106.783), Kota Tua (-6.138, 106.814), dan Jalan Pasar Minggu Raya (-6.286, 106.844).
 - Putaran balik di Jalan Soekarno-Hatta, Jambi (-1.632, 103.641) sangat sempit. Mobil autopilot melewatinya, tetapi melebar 2,4 m dari tengah lajur pada 21 km/jam.
 - Di tikungan jepit dekat Pagar Alam (-3.993, 103.412) mobil autopilot melebar 1,6 m dari tengah lajur.
